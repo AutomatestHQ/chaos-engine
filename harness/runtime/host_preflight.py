@@ -104,6 +104,18 @@ def _read_git_config(root: Path, key: str) -> str:
         return ""
 
 
+def jdk_javac_hint(root: Path, *, environ: Mapping[str, str] | None = None, platform: str | None = None) -> str | None:
+    e = os.environ if environ is None else environ
+    w = (platform if platform is not None else sys.platform).strip().lower().startswith("win")
+    jn = "javac.exe" if w else "javac"
+    vh = 'Test-Path "$env:JAVA_HOME\\bin\\javac.exe"' if w else 'test -x "$JAVA_HOME/bin/javac"'
+    jh = str(e.get("JAVA_HOME") or "").strip()
+    if jh:
+        jc = Path(jh) / "bin" / jn
+        try: ok = jc.is_file() and (w or os.access(jc, os.X_OK))
+        except OSError: ok = False
+        return None if ok else f"JAVA_HOME ({jh}) missing bin/{jn} (JRE-only); verify `{vh}`"
+    return f"JAVA_HOME unset; set JDK and verify `{vh}`" if any((Path(root) / m).exists() for m in ("gradlew", "mvnw", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "pom.xml")) else None
 def host_tuning_hints(
     root: Path,
     *,
@@ -125,6 +137,8 @@ def host_tuning_hints(
         missing = [f"{k}={v}" for k, v in _GIT_EXT4_RECOMMENDED if not str(reader(repo, k) or "").strip()]
         if missing:
             hints.append("git ext4 tuning unset; recommend: " + ", ".join(missing))
+    if (jh := jdk_javac_hint(repo, environ=env, platform=plat)):
+        hints.append(jh)
     return hints
 
 

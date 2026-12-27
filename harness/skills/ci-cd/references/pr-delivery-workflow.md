@@ -35,3 +35,5 @@ Ignore or fix stuck/queued macOS GitHub Actions runners; never wait 38+ min when
 3. CPU / self-hosted runner admission control: check `load < 6` and idle `rog-chaoshub` / `rog-automatest-website` / `rog-chaoscut` before heavy local builds.
 4. Auto-merge immediately on 100% green + reviewed (no idling across competing PRs).
 5. Mechanical anti-stall (`#1225` / PR `#1227`): always use `tool.py run --timeout` + `CE-CMD-BOUND-001`.
+6. Gradle/JDK: pass `--no-daemon` on `gradle`/`./gradlew` (`CE-CMD-BOUND-001`) and check `test -x "$JAVA_HOME/bin/javac"`.
+7. Ignore check: run `git check-ignore -v <paths>` before staging under `scripts/build/`, `scripts/dist/` (`.gitignore` shadows).

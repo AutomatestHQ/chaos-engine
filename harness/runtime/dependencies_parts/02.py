@@ -262,10 +262,12 @@ def release_optional_store_blocks(
   record["classification"] = "degraded-policy-blocked"
   record["code"] = "CE-OS-APP-CONTROL-BLOCKED"
   record["fixNext"] = _optional_store_fix_next(name)
-  executable = record.get("executable")
-  python = record.get("python")
-  if isinstance(executable, str) and isinstance(python, str):
-   write_optional_store_cmd_shim(executable, python)
+  if name in {"graphify", "mempalace"}:
+   exe, py = record.get("executable"), record.get("python")
+   if isinstance(exe, str) and exe and (not isinstance(py, str) or not py):
+    py = _signed_module_python(name, exe)
+    if py: record["python"] = py
+   if isinstance(exe, str) and isinstance(py, str) and py: write_optional_store_cmd_shim(exe, py)
  return [name for name in unhealthy if name not in advisory]
 def _module_launch_fallback(command: list[str]) -> list[str] | None:
  """Swap an unsigned uv ``.exe``/``.cmd``/``.bat`` for ``.cmd`` or signed ``python -m``."""
@@ -471,7 +473,7 @@ def _graphify_setup_parts(command: list[str]) -> tuple[list[str], str] | None:
  p = Path(command[0].replace("\\", "/"))
  if p.name.casefold() in {"graphify", "graphify.exe", "graphify.cmd"} and len(command) >= 2 and command[1] in GRAPHIFY_ABSORBED_SUBCOMMANDS:
   return command[:1], command[1]
- if len(command) >= 4 and re.fullmatch(r"python(?:\d+(?:\.\d+)*)?w?", p.stem.casefold()) and command[1:3] == ["-m", "graphify"] and command[3] in GRAPHIFY_ABSORBED_SUBCOMMANDS:
+ if len(command) >= 4 and re.fullmatch(r"python(?:\d+(?:\.\d+)*)?w?(?:\.exe)?", p.name.casefold()) and command[1:3] == ["-m", "graphify"] and command[3] in GRAPHIFY_ABSORBED_SUBCOMMANDS:
   return command[:3], command[3]
  return None
 def is_graphify_empty_output(command: list[str], error: BaseException) -> bool:
@@ -1546,9 +1548,10 @@ def install_account_dependencies(  # noqa: MC0001 - preflight then ordered accou
    except (_AccountCommandError, OSError) as error:
     if name not in {"graphify", "mempalace"} or not _command_is_app_control_block(error):
      raise
-    python = commands.get("python3") or commands.get("python") or ""
-    if command and isinstance(python, str) and python:
-     shim = write_optional_store_cmd_shim(command[0], python)
+    fb_py = python_executable or commands.get("python3") or commands.get("python") or ""
+    cmd_py = (command and optional_store_cmd_path(command[0]) is not None and _signed_module_python(name, command[0])) or fb_py
+    if command and optional_store_cmd_path(command[0]) is not None and isinstance(cmd_py, str) and cmd_py:
+     shim = write_optional_store_cmd_shim(command[0], cmd_py)
      if shim:
       try:
        _run_account_command([shim, *command[1:]], project, runner=runner)
@@ -1556,6 +1559,12 @@ def install_account_dependencies(  # noqa: MC0001 - preflight then ordered accou
       except (_AccountCommandError, OSError):
        pass
     record = local.setdefault(name, {})
+    exe = commands.get(name) or (record.get("executable") if isinstance(record.get("executable"), str) else "")
+    python = (exe and _signed_module_python(name, exe)) or fb_py
+    if python: record["python"] = python
+    if exe:
+     record.setdefault("executable", exe)
+     if python: write_optional_store_cmd_shim(exe, python)
     record["status"] = "degraded"
     record["healthy"] = False
     record["taskImpact"] = "advisory"

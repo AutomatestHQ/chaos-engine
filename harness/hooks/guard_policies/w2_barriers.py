@@ -605,6 +605,40 @@ def _tool_py_run_info(core):
   if j+1<len(core) and core[j].replace("\\","/").rsplit("/",1)[-1].casefold()=="tool.py" and core[j+1]=="run":
    return core[j],core[j+2:]
  return "",[]
+def _unwrap_shell_gradle(toks):
+ if not toks or _strip_exe(toks[0]) not in _BOUND_SHELLS:return toks
+ i,rest=0,toks[1:]
+ while i<len(rest):
+  a=rest[i]
+  if a=="--":i+=1;break
+  if a in _BOUND_SHELL_ARG:i+=2;continue
+  if a.startswith(("--rcfile=","--init-file=")):i+=1;continue
+  if a=="-c" or (a.startswith("-") and not a.startswith("--") and "c" in a[1:]):return toks
+  if a.startswith("-"):i+=1;continue
+  break
+ return rest[i:] if i<len(rest) and _strip_exe(rest[i]) in {"gradle","gradlew"} else toks
+def _gradle_daemon_err(toks):
+ toks=_unwrap_shell_gradle(toks)
+ if not toks or (hd:=_strip_exe(toks[0])) not in {"gradle","gradlew"}:return ""
+ rest=toks[1:]
+ if _leading_help_flag(rest,hd):return ""
+ opts=rest[:rest.index("--")] if "--" in rest else rest
+ if "--stop" in opts:return ""
+ last=next((t for t in reversed(opts) if t in {"--no-daemon","--daemon"}),"")
+ return "" if last=="--no-daemon" else 'CE-CMD-BOUND-001: gradle/gradlew requires `--no-daemon` (or `--stop`) to prevent orphaned daemon FD stalls; also verify `test -x "$JAVA_HOME/bin/javac"`.'
+def _check_gradle_nested(toks,depth=0):
+ if depth>4 or not toks:return ""
+ if (ge:=_gradle_daemon_err(toks)):return ge
+ inner=_extract_shell_inner(toks)
+ if not inner:return ""
+ for seg in _split_bound_segments(_strip_unquoted_comments(inner)):
+  s,_=_unwrap_grouping(seg)
+  while s and (m:=_BOUND_RE_KW.match(s)):s,_=_unwrap_grouping(s[m.end():].lstrip())
+  if not s:continue
+  try:stoks=shlex.split(s)
+  except ValueError:stoks=s.split()
+  if (ge:=_check_gradle_nested(_strip_cmd_prefix(stoks),depth+1)):return ge
+ return ""
 def _check_tool_py_run(scr,rest,cwd):
  if not _is_real_tool_py(scr,cwd):return False,""
  inner_watch=False
@@ -612,6 +646,7 @@ def _check_tool_py_run(scr,rest,cwd):
   di=rest.index("--")
   opts,inner=rest[:di],rest[di+1:]
   ic=_strip_cmd_prefix(inner)
+  if (ge:=_check_gradle_nested(ic)):return True,ge
   _,_,inner_watch=_bound_target(ic)
  else:
   opts=rest
@@ -656,6 +691,7 @@ def _extract_shell_inner(core):
  return ""
 def _bound_target(toks):
  if not toks:return "",False,False
+ toks=_unwrap_shell_gradle(toks)
  hd=_strip_exe(toks[0])
  rest=toks[1:]
  if hd not in _BOUND_SHELLS and not _BOUND_RE_PY.match(hd) and _leading_help_flag(rest,hd):
@@ -732,6 +768,7 @@ def _check_bound_segment(ev,d,s,cwd,depth=0,ps_bounded=False,outer_ni=False):
  if (tp:=_parse_timeout_cmd(core)) is not None:
   dur,dur_lbl,rest_to=tp
   inner_toks=_strip_cmd_prefix(rest_to)
+  if (ge:=_check_gradle_nested(inner_toks)):return ge
   lbl_i,inter_i,w_inner=_bound_target(inner_toks)
   max_s=1800 if w_inner else 600
   if not (1<=dur<=max_s):
@@ -739,6 +776,7 @@ def _check_bound_segment(ev,d,s,cwd,depth=0,ps_bounded=False,outer_ni=False):
   if inter_i and not (outer_ni or _BOUND_RE_NI.search(unq)):
    return f"CE-CMD-BOUND-001: interactive-prone `{lbl_i}` needs non-interactive stdin; wrap with `tool.py run --timeout {min(max_s,300)} -- <cmd>` (or add `< /dev/null`)."
   return ""
+ if (ge:=_gradle_daemon_err(core)):return ge
  lbl,inter,w_flag=_bound_target(core)
  if not lbl:return ""
  eff_max=1800 if w_flag else 600

@@ -22,21 +22,21 @@ class Issue839PreDoneChecklistTests(unittest.TestCase):
  def test_verdict_and_result_columns_with_approved_and_fixed_pass(self) -> None:
   for col, value in (("Verdict", "FIXED / PASS"), ("Result", "APPROVED")):
    report = (
-     "# Adversarial Sign-off\n\n"
-     f"| ID | {col} | Notes |\n"
-     "| --- | --- | --- |\n"
-     f"| R2-01 | {value} | Verified on head |\n\n"
-     "## What's missing\n\n"
-     "Nothing omitted — verified: full frame sheet checked.\n"
-   )
+ "# Adversarial Sign-off\n\n"
+ f"| ID | {col} | Notes |\n"
+ "| --- | --- | --- |\n"
+ f"| R2-01 | {value} | Verified on head |\n\n"
+ "## What's missing\n\n"
+ "Nothing omitted — verified: full frame sheet checked.\n"
+ )
    self.assertEqual([], pre_done_review.review(report, [ROOT]))
  def test_documented_template_in_video_checklist_passes_pre_done(self) -> None:
   doc = (HARNESS / "references" / "design-review-video-checklist.md").read_text(encoding="utf-8")
   match = re.search(
-    r"### Canonical pre-done review report template\s+.*?```markdown\n(.*?)```",
-    doc,
-    re.S,
-  )
+ r"### Canonical pre-done review report template\s+.*?```markdown\n(.*?)```",
+ doc,
+ re.S,
+ )
   self.assertIsNotNone(match, "missing canonical markdown template section")
   template = match.group(1)
   self.assertEqual([], pre_done_review.review(template, [ROOT]))
@@ -52,24 +52,24 @@ class Issue839PreDoneChecklistTests(unittest.TestCase):
   self.assertTrue(any("unverified adversarial pass" in item for item in pre_done_review.review(bare_nothing)))
  def test_negated_and_mixed_verdicts_and_gap_enforcement(self) -> None:
   for raw in (
-    "NOT FIXED",
-    "NOT APPROVED",
-    "NOT YET FIXED",
-    "NOT YET APPROVED",
-    "NEVER FIXED",
-    "FIXED / FAIL",
-    "APPROVED / FAILED",
-  ):
+ "NOT FIXED",
+ "NOT APPROVED",
+ "NOT YET FIXED",
+ "NOT YET APPROVED",
+ "NEVER FIXED",
+ "FIXED / FAIL",
+ "APPROVED / FAILED",
+ ):
    self.assertEqual("failed", pre_done_review.norm(raw), raw)
   verdict_with_prose = (
-    "| ID | Verdict | Notes |\n"
-    "| --- | --- | --- |\n"
-    "| R1 | APPROVED | ok |\n"
-    "| R2 | FIXED | ok |\n\n"
-    "Approved: 1. Fixed: 1.\n\n"
-    "## What's missing\n\n"
-    "Nothing omitted — verified: checked.\n"
-  )
+ "| ID | Verdict | Notes |\n"
+ "| --- | --- | --- |\n"
+ "| R1 | APPROVED | ok |\n"
+ "| R2 | FIXED | ok |\n\n"
+ "Approved: 1. Fixed: 1.\n\n"
+ "## What's missing\n\n"
+ "Nothing omitted — verified: checked.\n"
+ )
   self.assertEqual([], pre_done_review.review(verdict_with_prose, [ROOT]))
   verdict_blocked = "| ID | Result |\n| --- | --- |\n| R1 | BLOCKED |\n\n## What's missing\n\nverified: gap\n"
   findings = pre_done_review.review(verdict_blocked, [ROOT])
@@ -85,10 +85,10 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
    deliverable = base / "deliverable-workspace"
    deliverable.mkdir()
    obs_good = {
-     "project_root": str(primary),
-     "deliverable_root": str(deliverable),
-     "proofs": [{"id": "unit", "ran": True}],
-   }
+ "project_root": str(primary),
+ "deliverable_root": str(deliverable),
+ "proofs": [{"id": "unit", "ran": True}],
+ }
    self.assertEqual([], pre_done_review.mechanical_problems(obs_good))
    tests_dir = deliverable / "tests"
    tests_dir.mkdir()
@@ -98,9 +98,9 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
    (tests_dir / "test_placeholder.py").write_text("def test_ok():\n    assert 1 + 1 == 2\n", encoding="utf-8")
    obs_file = base / "obs.json"
    obs_file.write_text(
-     json.dumps({"project_root": str(primary), "proofs": [{"id": "unit", "ran": True}]}),
-     encoding="utf-8",
-   )
+ json.dumps({"project_root": str(primary), "proofs": [{"id": "unit", "ran": True}]}),
+ encoding="utf-8",
+ )
    exit_code = pre_done_review.main(["--gate", str(obs_file), "--deliverable-root", str(deliverable)])
    self.assertEqual(0, exit_code)
  def test_deliverable_root_invalid_partitions_fail_closed(self) -> None:
@@ -111,16 +111,16 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
    regular_file = base / "not-a-dir.txt"
    regular_file.write_text("hi", encoding="utf-8")
    missing_findings = pre_done_review.mechanical_problems(
-     {"project_root": str(primary), "deliverable_root": str(base / "does-not-exist")}
-   )
+ {"project_root": str(primary), "deliverable_root": str(base / "does-not-exist")}
+ )
    self.assertTrue(any("path missing or not a directory" in item for item in missing_findings))
    file_findings = pre_done_review.mechanical_problems(
-     {"project_root": str(primary), "deliverable_root": str(regular_file)}
-   )
+ {"project_root": str(primary), "deliverable_root": str(regular_file)}
+ )
    self.assertTrue(any("path missing or not a directory" in item for item in file_findings))
    empty_findings = pre_done_review.mechanical_problems(
-     {"project_root": str(primary), "work_roots": []}
-   )
+ {"project_root": str(primary), "work_roots": []}
+ )
    self.assertTrue(any("must not be empty" in item for item in empty_findings))
    obs_file = base / "obs.json"
    obs_file.write_text(json.dumps({"project_root": str(primary)}), encoding="utf-8")
@@ -129,9 +129,9 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
    valid_deliv.mkdir()
    bad_combo = base / "bad-combo.json"
    bad_combo.write_text(
-     json.dumps({"project_root": str(primary), "proofs": [{"id": "u", "ran": True}], "work_roots": []}),
-     encoding="utf-8",
-   )
+ json.dumps({"project_root": str(primary), "proofs": [{"id": "u", "ran": True}], "work_roots": []}),
+ encoding="utf-8",
+ )
    self.assertEqual(1, pre_done_review.main(["--gate", str(bad_combo), "--deliverable-root", str(valid_deliv)]))
  def test_pdca_round_recording_and_learning_session_aggregation(self) -> None:
   with _TD() as tmp:
@@ -139,44 +139,44 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
    sid = "pdca-session-840"
    deliverable = str(project / "work-out")
    session_scratch.record_pdca_round(
-     project,
-     sid,
-     round_id="R1",
-     role="reviewer",
-     agent_id="rev-1",
-     verdict="changes_requested",
-     findings=["fix crop bounds"],
-     head_sha="a" * 40,
-     deliverable_root=deliverable,
-   )
+ project,
+ sid,
+ round_id="R1",
+ role="reviewer",
+ agent_id="rev-1",
+ verdict="changes_requested",
+ findings=["fix crop bounds"],
+ head_sha="a" * 40,
+ deliverable_root=deliverable,
+ )
    session_scratch.record_pdca_round(
-     project,
-     sid,
-     round_id="R2",
-     role="implementer",
-     agent_id="impl-1",
-     verdict="fixed",
-     deliverable_root=deliverable,
-   )
+ project,
+ sid,
+ round_id="R2",
+ role="implementer",
+ agent_id="impl-1",
+ verdict="fixed",
+ deliverable_root=deliverable,
+ )
    rc = learning_session.main(
-     [
-       "record-round",
-       "--session-id",
-       sid,
-       "--round-id",
-       "R3",
-       "--role",
-       "reviewer",
-       "--verdict",
-       "approved",
-       "--agent-id",
-       "rev-2",
-       "--deliverable-root",
-       deliverable,
-       "--project",
-       str(project),
-     ]
-   )
+ [
+ "record-round",
+ "--session-id",
+ sid,
+ "--round-id",
+ "R3",
+ "--role",
+ "reviewer",
+ "--verdict",
+ "approved",
+ "--agent-id",
+ "rev-2",
+ "--deliverable-root",
+ deliverable,
+ "--project",
+ str(project),
+ ]
+ )
    self.assertEqual(0, rc)
    summary = learning_session.aggregate_pdca_rounds(sid, project)
    self.assertEqual(3, summary["count"])
@@ -189,11 +189,11 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
    try:
     os.chdir(project)
     receipt = learning_session.finalize(
-      sid,
-      disposition="issues-first",
-      extract_heuristics=False,
-      note=None,
-    )
+ sid,
+ disposition="issues-first",
+ extract_heuristics=False,
+ note=None,
+ )
    finally:
     os.chdir(prev_cwd)
    self.assertIn("pdcaRounds", receipt)
@@ -201,20 +201,20 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
    self.assertTrue(receipt["pdcaRounds"]["resolved"])
    sid_open = "pdca-session-840-open"
    session_scratch.record_pdca_round(
-     project, sid_open, round_id="R1", role="reviewer", verdict="changes_requested", findings=["fix A"]
-   )
+ project, sid_open, round_id="R1", role="reviewer", verdict="changes_requested", findings=["fix A"]
+ )
    session_scratch.record_pdca_round(
-     project, sid_open, round_id="R1b", role="reviewer-2", verdict="changes_requested", findings=["fix B"]
-   )
+ project, sid_open, round_id="R1b", role="reviewer-2", verdict="changes_requested", findings=["fix B"]
+ )
    session_scratch.record_pdca_round(
-     project, sid_open, round_id="R2", role="implementer", verdict="fixed"
-   )
+ project, sid_open, round_id="R2", role="implementer", verdict="fixed"
+ )
    unresolved = learning_session.aggregate_pdca_rounds(sid_open, project)
    self.assertFalse(unresolved["resolved"])
    self.assertEqual(["fix A", "fix B"], unresolved["openFindings"])
    session_scratch.record_pdca_round(
-     project, sid_open, round_id="R2b", role="implementer", verdict="approved"
-   )
+ project, sid_open, round_id="R2b", role="implementer", verdict="approved"
+ )
    self_approved = learning_session.aggregate_pdca_rounds(sid_open, project)
    self.assertFalse(self_approved["resolved"])
    self.assertEqual(["fix A", "fix B"], self_approved["openFindings"])
@@ -226,20 +226,20 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
    with self.assertRaises(ValueError):
     session_scratch.record_pdca_round(project, "s1", round_id="R1", role="reviewer", verdict="unknown")
    rc = learning_session.main(
-     [
-       "record-round",
-       "--session-id",
-       "s1",
-       "--round-id",
-       "R1",
-       "--role",
-       "reviewer",
-       "--verdict",
-       "bogus",
-       "--project",
-       str(project),
-     ]
-   )
+ [
+ "record-round",
+ "--session-id",
+ "s1",
+ "--round-id",
+ "R1",
+ "--role",
+ "reviewer",
+ "--verdict",
+ "bogus",
+ "--project",
+ str(project),
+ ]
+ )
    self.assertEqual(2, rc)
  def test_948_subagent_enhancements_captured_and_grouped_by_repo(self) -> None:
   with _TD() as tmp:
@@ -247,107 +247,107 @@ class Issue840CrossRepoAndPdcaTests(unittest.TestCase):
    sid = "pdca-enh-948"
    handoff_md = project / "handoff.md"
    handoff_md.write_text(
-     "## Summary\nDone.\n\n## Enhancements\n"
-     "- Inherit parent paid delegation receipts for :agent: children.\n"
-     "### Details\n"
-     "```sh\n# shell comment should not end section\n```\n"
-     "- Ignore /home/mohab/secret/path/foo.py in _python_sources.\n"
-     "\n## Next\nNone.\n",
-     encoding="utf-8",
-   )
+ "## Summary\nDone.\n\n## Enhancements\n"
+ "- Inherit parent paid delegation receipts for :agent: children.\n"
+ "### Details\n"
+ "```sh\n# shell comment should not end section\n```\n"
+ "- Ignore /home/mohab/secret/path/foo.py in _python_sources.\n"
+ "\n## Next\nNone.\n",
+ encoding="utf-8",
+ )
    extracted = session_scratch.extract_enhancements_from_text(handoff_md.read_text(encoding="utf-8"))
    self.assertEqual(2, len(extracted))
    rc = learning_session.main(
-     [
-       "record-round",
-       "--session-id",
-       sid,
-       "--round-id",
-       "R1",
-       "--role",
-       "implementer",
-       "--verdict",
-       "fixed",
-       "--agent-id",
-       "repo-worker-1",
-       "--target-repo",
-       "AutomatestHQ/chaos-engine",
-       "--enhancements-file",
-       str(handoff_md),
-       "--project",
-       str(project),
-     ]
-   )
+ [
+ "record-round",
+ "--session-id",
+ sid,
+ "--round-id",
+ "R1",
+ "--role",
+ "implementer",
+ "--verdict",
+ "fixed",
+ "--agent-id",
+ "repo-worker-1",
+ "--target-repo",
+ "AutomatestHQ/chaos-engine",
+ "--enhancements-file",
+ str(handoff_md),
+ "--project",
+ str(project),
+ ]
+ )
    self.assertEqual(0, rc)
    rc2 = learning_session.main(
-     [
-       "record-round",
-       "--session-id",
-       sid,
-       "--round-id",
-       "R2",
-       "--role",
-       "reviewer",
-       "--verdict",
-       "approved",
-       "--agent-id",
-       "adv-rev-1",
-       "--target-repo",
-       "AutomatestHQ/shaft",
-       "--enhancement",
-       "- Allow custom.properties preflight artifacts in merged worktree cleanup.",
-       "--project",
-       str(project),
-     ]
-   )
+ [
+ "record-round",
+ "--session-id",
+ sid,
+ "--round-id",
+ "R2",
+ "--role",
+ "reviewer",
+ "--verdict",
+ "approved",
+ "--agent-id",
+ "adv-rev-1",
+ "--target-repo",
+ "AutomatestHQ/shaft",
+ "--enhancement",
+ "- Allow custom.properties preflight artifacts in merged worktree cleanup.",
+ "--project",
+ str(project),
+ ]
+ )
    self.assertEqual(0, rc2)
    plain_file = project / "plain-enh.txt"
    plain_file.write_text("- Line fallback without heading\n- **Bold** item\n", encoding="utf-8")
    rc3 = learning_session.main(
-     [
-       "record-round",
-       "--session-id",
-       sid,
-       "--round-id",
-       "R3",
-       "--role",
-       "reviewer",
-       "--verdict",
-       "approved",
-       "--agent-id",
-       "adv-rev-2",
-       "--target-repo",
-       "AutomatestHQ/shaft",
-       "--enhancements-file",
-       str(plain_file),
-       "--project",
-       str(project),
-     ]
-   )
+ [
+ "record-round",
+ "--session-id",
+ sid,
+ "--round-id",
+ "R3",
+ "--role",
+ "reviewer",
+ "--verdict",
+ "approved",
+ "--agent-id",
+ "adv-rev-2",
+ "--target-repo",
+ "AutomatestHQ/shaft",
+ "--enhancements-file",
+ str(plain_file),
+ "--project",
+ str(project),
+ ]
+ )
    self.assertEqual(0, rc3)
    session_scratch.append_note(
-     project, sid, agent="child-observer", kind="prevention", text="Surface payload drift on SessionStart."
-   )
+ project, sid, agent="child-observer", kind="prevention", text="Surface payload drift on SessionStart."
+ )
    agg = learning_session.aggregate_subagent_enhancements(sid, project)
    self.assertEqual(6, agg["count"])
    self.assertIn("AutomatestHQ/chaos-engine", agg["byRepo"])
    self.assertIn("AutomatestHQ/shaft", agg["byRepo"])
    self.assertEqual(2, len(agg["byRepo"]["AutomatestHQ/chaos-engine"]))
    self.assertEqual(
-     [
-       "Allow custom.properties preflight artifacts in merged worktree cleanup.",
-       "Line fallback without heading",
-       "**Bold** item",
-     ],
-     agg["byRepo"]["AutomatestHQ/shaft"],
-   )
+ [
+ "Allow custom.properties preflight artifacts in merged worktree cleanup.",
+ "Line fallback without heading",
+ "**Bold** item",
+ ],
+ agg["byRepo"]["AutomatestHQ/shaft"],
+ )
    self.assertEqual(["Surface payload drift on SessionStart."], agg["byRepo"]["unscoped"])
    prev_cwd = Path.cwd()
    try:
     os.chdir(project)
     receipt = learning_session.finalize(
-      sid, disposition="issues-first", extract_heuristics=False, note=None
-    )
+ sid, disposition="issues-first", extract_heuristics=False, note=None
+ )
    finally:
     os.chdir(prev_cwd)
    self.assertIn("enhancementsByRepo", receipt)
@@ -376,42 +376,42 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
   self.assertEqual(subprocess.DEVNULL, seen["kwargs"]["stdin"])
   self.assertNotIn("timeout", seen["kwargs"])
   with mock.patch.object(
-    git_sub, "run", side_effect=subprocess.TimeoutExpired(["git"], 120)
-  ):
+ git_sub, "run", side_effect=subprocess.TimeoutExpired(["git"], 120)
+ ):
    with self.assertRaisesRegex(RuntimeError, "timed out after 120s"):
     stores._git(ROOT, "fetch", "origin")
  def test_copy_install_prompt_closes_fds_and_handles_timeout(self) -> None:
   with mock.patch.object(
-    BOOTSTRAP, "_clipboard_argv", return_value=["xclip", "-selection", "clipboard"]
-  ):
+ BOOTSTRAP, "_clipboard_argv", return_value=["xclip", "-selection", "clipboard"]
+ ):
    with mock.patch.object(
-     BOOTSTRAP.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)
-   ) as mock_run:
+ BOOTSTRAP.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)
+ ) as mock_run:
     self.assertTrue(BOOTSTRAP.copy_install_prompt("hello", mode="native", stream=io.StringIO()))
    _, kwargs = mock_run.call_args
    self.assertEqual(subprocess.DEVNULL, kwargs["stdout"])
    self.assertEqual(subprocess.DEVNULL, kwargs["stderr"])
    self.assertEqual(5, kwargs["timeout"])
    with mock.patch.object(
-     BOOTSTRAP.subprocess, "run", side_effect=subprocess.TimeoutExpired(["xclip"], 5)
-   ):
+ BOOTSTRAP.subprocess, "run", side_effect=subprocess.TimeoutExpired(["xclip"], 5)
+ ):
     self.assertFalse(BOOTSTRAP.copy_install_prompt("hello", mode="native", stream=io.StringIO()))
  def test_host_cli_and_ce_ui_pass_devnull_when_using_subprocess_run(self) -> None:
   host_sub = hosts.client_command.__globals__["subprocess"]
   with mock.patch.object(
-    host_sub, "run", return_value=subprocess.CompletedProcess([], 0, stdout="ok", stderr="")
-  ) as mock_host:
+ host_sub, "run", return_value=subprocess.CompletedProcess([], 0, stdout="ok", stderr="")
+ ) as mock_host:
    hosts.client_command("claude", ["plugin", "list"], ROOT, runner=host_sub.run)
    self.assertEqual(subprocess.DEVNULL, mock_host.call_args.kwargs["stdin"])
   grok_sub = hosts.grok_runtime_status.__globals__["subprocess"]
   with mock.patch.object(
-    grok_sub, "run", return_value=subprocess.CompletedProcess([], 0, stdout="{}", stderr="")
-  ) as mock_grok:
+ grok_sub, "run", return_value=subprocess.CompletedProcess([], 0, stdout="{}", stderr="")
+ ) as mock_grok:
    hosts.grok_runtime_status(ROOT, executable="grok", runner=grok_sub.run)
    self.assertEqual(subprocess.DEVNULL, mock_grok.call_args.kwargs["stdin"])
   with mock.patch.object(
-    ce_ui.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout="", stderr="")
-  ) as mock_ce:
+ ce_ui.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout="", stderr="")
+ ) as mock_ce:
    ce_ui.run_captured(["echo", "hi"], runner=ce_ui.subprocess.run)
    self.assertEqual(subprocess.DEVNULL, mock_ce.call_args.kwargs["stdin"])
  def test_wrapped_run_until_stalled_preserves_wall_clock_cap(self) -> None:
@@ -424,11 +424,11 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
     return subprocess.CompletedProcess(args, 0, stdout="ok", stderr="")
   wrapped = WrappedRunner(dependencies.run_until_stalled)
   dependencies._run_account_command(
-    ["python3", "-V"],
-    ROOT,
-    runner=wrapped,
-    which=lambda _cmd, **_kw: sys.executable,
-  )
+ ["python3", "-V"],
+ ROOT,
+ runner=wrapped,
+ which=lambda _cmd, **_kw: sys.executable,
+ )
   self.assertEqual(dependencies.ACCOUNT_COMMAND_TIMEOUT_SECONDS, seen_kwargs.get("wall_clock_seconds"))
  def test_repair_policy_overlay_passes_no_input_flag(self) -> None:
   with _TD() as tmp:
@@ -449,14 +449,14 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
    match_mod.published_commit_ahead_of_checkout.return_value = False
    match_mod.policy_hash_mismatches.side_effect = [["drift"], []]
    with mock.patch.object(INSTALL, "_overlay_match_module", return_value=match_mod), \
-       mock.patch.object(INSTALL, "linked_worktree_refusal", return_value=""), \
-       mock.patch.object(INSTALL, "stage_project_packs", return_value=None), \
-       mock.patch.object(INSTALL, "resolve_rematerialize_distribution", return_value="core"), \
-       mock.patch.object(
-         subprocess,
-         "run",
-         return_value=subprocess.CompletedProcess([], 0, stdout="a" * 40 + "\n", stderr=""),
-       ):
+ mock.patch.object(INSTALL, "linked_worktree_refusal", return_value=""), \
+ mock.patch.object(INSTALL, "stage_project_packs", return_value=None), \
+ mock.patch.object(INSTALL, "resolve_rematerialize_distribution", return_value="core"), \
+ mock.patch.object(
+ subprocess,
+ "run",
+ return_value=subprocess.CompletedProcess([], 0, stdout="a" * 40 + "\n", stderr=""),
+ ):
     INSTALL._repair_policy_overlay(project, runner=fake_runner)
    self.assertIn("--no-input", seen["argv"])
  def test_run_until_stalled_kills_on_wait_timeout(self) -> None:
@@ -464,14 +464,14 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
   fake_proc.pid = 424242
   fake_proc.poll.return_value = None
   fake_proc.wait.side_effect = [
-    subprocess.TimeoutExpired(["cmd"], 10),
-    subprocess.TimeoutExpired(["cmd"], 5),
-  ]
+ subprocess.TimeoutExpired(["cmd"], 10),
+ subprocess.TimeoutExpired(["cmd"], 5),
+ ]
   ns = stores.run_until_stalled.__globals__
   mock_stop = mock.Mock()
   with mock.patch.object(ns["subprocess"], "Popen", return_value=fake_proc), \
-      mock.patch.dict(ns, {"stop_process_tree": mock_stop}), \
-      mock.patch.object(ns["time"], "monotonic", side_effect=[0.0, 10.0]):
+ mock.patch.dict(ns, {"stop_process_tree": mock_stop}), \
+ mock.patch.object(ns["time"], "monotonic", side_effect=[0.0, 10.0]):
    with self.assertRaises(subprocess.TimeoutExpired) as ctx:
     stores.run_until_stalled(["slow"], max_wall_clock_seconds=4.0, capture_output=True)
   self.assertEqual(4.0, ctx.exception.timeout)
@@ -487,9 +487,9 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
    ctl.load_specification.return_value = {}
    ctl.install_account_dependencies.side_effect = RuntimeError("boom")
    with mock.patch.dict(
-     INSTALL._provision.__globals__,
-     {"_dep_spec": lambda *_a: spec, "_dep_ctl": lambda *_a: ctl},
-   ):
+ INSTALL._provision.__globals__,
+ {"_dep_spec": lambda *_a: spec, "_dep_ctl": lambda *_a: ctl},
+ ):
     with self.assertRaisesRegex(RuntimeError, "boom"):
      INSTALL._provision(object(), root, root, root, {}, reporter, lambda _n: ())
    reporter.complete.assert_not_called()
@@ -498,31 +498,31 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
    state_root = Path(tmp) / "very-long-user-state-root-path" / "nested" / "chaos"
    state_root.mkdir(parents=True)
    with mock.patch.object(
-     BOOTSTRAP,
-     "detect_install_hosts",
-     return_value=[("claude", "claude", False), ("codex", "codex", False)],
-   ):
+ BOOTSTRAP,
+ "detect_install_hosts",
+ return_value=[("claude", "claude", False), ("codex", "codex", False)],
+ ):
     user_report = BOOTSTRAP.format_install_report(
-      project=Path(tmp),
-      doctor_status="healthy",
-      healthy=2,
-      total=2,
-      commit="a" * 40,
-      clients={"cursor": {"status": "healthy"}, "opencode": {"status": "healthy"}},
-      repository="ShaftHQ/chaos-engine",
-      source_label="ShaftHQ/chaos-engine@main",
-      elapsed="00:02",
-      extra_blocks=["Overlay handoff", "Core is installed. Owned overlay bytes diverge."],
-      color=True,
-      intensity=True,
-      unicode=True,
-      width=60,
-      hyperlinks=True,
-      show_receipt_lines=False,
-      scope="user",
-      state_root=state_root,
-      coexistence="project-wins",
-    )
+ project=Path(tmp),
+ doctor_status="healthy",
+ healthy=2,
+ total=2,
+ commit="a" * 40,
+ clients={"cursor": {"status": "healthy"}, "opencode": {"status": "healthy"}},
+ repository="ShaftHQ/chaos-engine",
+ source_label="ShaftHQ/chaos-engine@main",
+ elapsed="00:02",
+ extra_blocks=["Overlay handoff", "Core is installed. Owned overlay bytes diverge."],
+ color=True,
+ intensity=True,
+ unicode=True,
+ width=60,
+ hyperlinks=True,
+ show_receipt_lines=False,
+ scope="user",
+ state_root=state_root,
+ coexistence="project-wins",
+ )
   self.assertEqual(1, len(re.findall(r"(?m)^\s*(?:\x1b\[[0-9;]*m)*Next(?:\x1b\[[0-9;]*m)*\s*$", user_report)))
   self.assertNotIn(".chaos-engine/install.py", user_report)
   self.assertIsNone(re.search(r"(?<!\x1b)\[2m", user_report))
@@ -537,22 +537,22 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
    if not BOOTSTRAP.line_may_exceed_width(line):
     self.assertLessEqual(len(visible), 60, line)
   with mock.patch.object(
-    BOOTSTRAP,
-    "detect_install_hosts",
-    return_value=[("claude", "claude", False), ("codex", "codex", False)],
-  ):
+ BOOTSTRAP,
+ "detect_install_hosts",
+ return_value=[("claude", "claude", False), ("codex", "codex", False)],
+ ):
    empty_report = BOOTSTRAP.format_install_report(
-     project=Path(tmp),
-     doctor_status="healthy",
-     healthy=1,
-     total=1,
-     commit="b" * 40,
-     clients={},
-     repository="ShaftHQ/chaos-engine",
-     source_label="ShaftHQ/chaos-engine@main",
-     elapsed="00:01",
-     scope="project",
-   )
+ project=Path(tmp),
+ doctor_status="healthy",
+ healthy=1,
+ total=1,
+ commit="b" * 40,
+ clients={},
+ repository="ShaftHQ/chaos-engine",
+ source_label="ShaftHQ/chaos-engine@main",
+ elapsed="00:01",
+ scope="project",
+ )
   self.assertEqual(1, len(re.findall(r"(?m)^\s*Next\s*$", empty_report)))
  def test_reporter_non_cursor_heartbeat_and_osc94_clear(self) -> None:
   class TtyStream(io.StringIO):
@@ -568,9 +568,9 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
   rep.close()
   self.assertIn("... working (Provision dependencies, +00:20)", pipe.getvalue())
   for env in (
-   {"TERM": "xterm", "COLUMNS": "80", "NO_COLOR": "1"},
-   {"TERM": "xterm", "COLUMNS": "80"},
-  ):
+ {"TERM": "xterm", "COLUMNS": "80", "NO_COLOR": "1"},
+ {"TERM": "xterm", "COLUMNS": "80"},
+ ):
    tty = TtyStream()
    tty_rep = BOOTSTRAP.InstallReporter(stream=tty, clock=lambda: 1.0, environ=env)
    with mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
@@ -593,10 +593,10 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
   self.assertIn("\x1b]9;4;0\x07", cap_out)
   with mock.patch.object(BOOTSTRAP, "load_hidpi_caps", return_value=None):
    for env_fb, want_sync in (
-    ({"TERM": "xterm-256color", "TMUX": "1", "KITTY_WINDOW_ID": "1", "COLUMNS": "80"}, False),
-    ({"TERM": "xterm-sixel", "COLUMNS": "80"}, True),
-    ({"TERM": "xterm-256color", "COLORTERM": "truecolor", "COLUMNS": "80"}, True),
-   ):
+ ({"TERM": "xterm-256color", "TMUX": "1", "KITTY_WINDOW_ID": "1", "COLUMNS": "80"}, False),
+ ({"TERM": "xterm-sixel", "COLUMNS": "80"}, True),
+ ({"TERM": "xterm-256color", "COLORTERM": "truecolor", "COLUMNS": "80"}, True),
+ ):
     t_fb = TtyStream()
     r_fb = BOOTSTRAP.InstallReporter(stream=t_fb, clock=lambda: 1.0, environ=env_fb)
     r_fb.cursor = True
@@ -623,30 +623,30 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
    state_root = Path(tmp) / "very-long-user-state-root-path" / "nested" / "chaos"
    state_root.mkdir(parents=True)
    with mock.patch.object(
-     BOOTSTRAP,
-     "detect_install_hosts",
-     return_value=[("codex", "Codex", True)],
-   ):
+ BOOTSTRAP,
+ "detect_install_hosts",
+ return_value=[("codex", "Codex", True)],
+ ):
     narrow = BOOTSTRAP.format_install_report(
-      project=Path(tmp),
-      doctor_status="healthy",
-      healthy=2,
-      total=2,
-      commit="c" * 40,
-      clients={"codex": {"status": "healthy"}},
-      repository="ShaftHQ/chaos-engine",
-      source_label="ShaftHQ/chaos-engine@main",
-      elapsed="00:02",
-      color=True,
-      intensity=True,
-      unicode=True,
-      width=50,
-      probes={"codex": {"status": "configured"}},
-      hyperlinks=False,
-      show_receipt_lines=False,
-      scope="user",
-      state_root=state_root,
-    )
+ project=Path(tmp),
+ doctor_status="healthy",
+ healthy=2,
+ total=2,
+ commit="c" * 40,
+ clients={"codex": {"status": "healthy"}},
+ repository="ShaftHQ/chaos-engine",
+ source_label="ShaftHQ/chaos-engine@main",
+ elapsed="00:02",
+ color=True,
+ intensity=True,
+ unicode=True,
+ width=50,
+ probes={"codex": {"status": "configured"}},
+ hyperlinks=False,
+ show_receipt_lines=False,
+ scope="user",
+ state_root=state_root,
+ )
   self.assertIn(".codex/hooks.json", " ".join(narrow.split()))
   self.assertIn("active in every folder", " ".join(narrow.split()))
   self.assertNotIn(" \x1b[0m\n", narrow)
@@ -655,21 +655,21 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
    if not BOOTSTRAP.line_may_exceed_width(line):
     self.assertLessEqual(len(visible), 50, line)
   log_narrow = BOOTSTRAP.format_install_report(
-    project=Path("/tmp/some/very/long/project/path/for/receipt"),
-    doctor_status="healthy",
-    healthy=5,
-    total=5,
-    commit="d" * 40,
-    clients={"claude": {"status": "healthy"}},
-    repository="ShaftHQ/chaos-engine",
-    source_label="ShaftHQ/chaos-engine@main",
-    elapsed="00:02",
-    color=True,
-    intensity=True,
-    unicode=True,
-    width=50,
-    show_receipt_lines=True,
-  )
+ project=Path("/tmp/some/very/long/project/path/for/receipt"),
+ doctor_status="healthy",
+ healthy=5,
+ total=5,
+ commit="d" * 40,
+ clients={"claude": {"status": "healthy"}},
+ repository="ShaftHQ/chaos-engine",
+ source_label="ShaftHQ/chaos-engine@main",
+ elapsed="00:02",
+ color=True,
+ intensity=True,
+ unicode=True,
+ width=50,
+ show_receipt_lines=True,
+ )
   plain_log_narrow = BOOTSTRAP.strip_ansi_and_controls(log_narrow)
   self.assertIn("5/5 components healthy", " ".join(plain_log_narrow.split()))
   self.assertIn("install-trace.json", "".join(plain_log_narrow.split()))

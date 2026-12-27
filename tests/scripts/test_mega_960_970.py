@@ -20,10 +20,10 @@ import runtime.retro_distill as rd  # noqa: E402
 import runtime.stores as st  # noqa: E402
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
  return subprocess.run(
-  ["git", "-C", str(cwd), *args],
-  capture_output=True,
-  text=True,
-  check=True,
+ ["git", "-C", str(cwd), *args],
+ capture_output=True,
+ text=True,
+ check=True,
  )
 def _init_repo(path: Path) -> Path:
  _mk(path)
@@ -39,10 +39,10 @@ class TestSpecs960To966(unittest.TestCase):
   index = json.loads(_rt(HARNESS / "manifests" / "harness-index.json"))
   ref_paths = {item["path"] for item in index["references"]}
   for expected in (
-   "skills/pre-done-self-review/references/external-review-triage.md",
-   "skills/owner-consult/references/billing-action-verification.md",
-   "skills/docs-hygiene/references/privacy-safe-authoring.md",
-  ):
+ "skills/pre-done-self-review/references/external-review-triage.md",
+ "skills/owner-consult/references/billing-action-verification.md",
+ "skills/docs-hygiene/references/privacy-safe-authoring.md",
+ ):
    self.assertIn(expected, ref_paths)
    self.assertTrue((HARNESS / expected).is_file())
   self.assertTrue((ROOT / "addons/course-studio/references/speech-clip-content-qa.md").is_file())
@@ -69,18 +69,18 @@ class TestRetroDistill968(unittest.TestCase):
    kdir.mkdir()
    _wt(kdir / "invariants-and-contracts.md", "- Peak VRAM ceiling stays under 4.8 GB on workstation GPU.\n")
    findings = [
-    {"text": "Peak VRAM ceiling stays under 4.8 GB on workstation GPU."},
-    {"text": "Token ghp_secret1234567890 leaked from /home/alice/hrsd-acme owner@example.com for AcmeCorp pricing review"},
-    {"text": "Add onboarding UX captions template for course viewer"},
-    {"text": "New schema migration protocol for relay daemon service"},
-    {"text": "Never commit unverified fixture caches"},
-   ]
+ {"text": "Peak VRAM ceiling stays under 4.8 GB on workstation GPU."},
+ {"text": "Token ghp_secret1234567890 leaked from /home/alice/hrsd-acme owner@example.com for AcmeCorp pricing review"},
+ {"text": "Add onboarding UX captions template for course viewer"},
+ {"text": "New schema migration protocol for relay daemon service"},
+ {"text": "Never commit unverified fixture caches"},
+ ]
    staged = rd.distill_retro_findings(
-    findings,
-    kdir,
-    denylist=("AcmeCorp",),
-    stage_only=True,
-   )
+ findings,
+ kdir,
+ denylist=("AcmeCorp",),
+ stage_only=True,
+ )
    self.assertEqual(len(staged["skippedDuplicates"]), 1)
    self.assertEqual(staged["writtenFiles"], [])
    by_pillar = {item["pillar"]: item["text"] for item in staged["routed"]}
@@ -95,18 +95,18 @@ class TestRetroDistill968(unittest.TestCase):
    self.assertNotIn("owner@example.com", scrubbed)
    self.assertNotIn("AcmeCorp", scrubbed)
    applied = rd.distill_retro_findings(
-    findings,
-    kdir,
-    denylist=("AcmeCorp",),
-    stage_only=False,
-   )
+ findings,
+ kdir,
+ denylist=("AcmeCorp",),
+ stage_only=False,
+ )
    self.assertTrue(applied["writtenFiles"])
    rerun = rd.distill_retro_findings(
-    findings,
-    kdir,
-    denylist=("AcmeCorp",),
-    stage_only=True,
-   )
+ findings,
+ kdir,
+ denylist=("AcmeCorp",),
+ stage_only=True,
+ )
    self.assertEqual(rerun["routed"], [])
  def test_manifest_staleness_detect_and_reconcile(self) -> None:
   with _TD() as tmp:
@@ -116,19 +116,19 @@ class TestRetroDistill968(unittest.TestCase):
    head = _git(repo, "rev-parse", "HEAD").stdout.strip()
    manifest = Path(tmp) / "manifest.json"
    _wt(manifest, json.dumps(
-     {
-      "repos": [
-       {
-        "name": "demo",
-        "path": str(repo),
-        "version": "1.0.0",
-        "head": "0" * 40,
-        "verifyCommand": "TBD",
-        "entrypoints": ["run.py", "missing.py"],
-       }
-      ]
-     }
-    ))
+ {
+ "repos": [
+ {
+ "name": "demo",
+ "path": str(repo),
+ "version": "1.0.0",
+ "head": "0" * 40,
+ "verifyCommand": "TBD",
+ "entrypoints": ["run.py", "missing.py"],
+ }
+ ]
+ }
+ ))
    res = rd.detect_manifest_staleness(manifest, apply=True)
    self.assertEqual(res["status"], "drifted")
    self.assertTrue(res["applied"])
@@ -160,27 +160,27 @@ class TestRetroDistill968(unittest.TestCase):
    self.assertIn(("entrypoints", "invalid-entrypoints"), {(d["field"], d.get("issue")) for d in r4["drift"]})
  def test_scrub_no_false_positives_and_retro_cli_distill(self) -> None:
   self.assertEqual(
-   rd.scrub_distill_text("Check skill_name skip_tests skeleton_key pkill_worker"),
-   "Check skill_name skip_tests skeleton_key pkill_worker",
-  )
+ rd.scrub_distill_text("Check skill_name skip_tests skeleton_key pkill_worker"),
+ "Check skill_name skip_tests skeleton_key pkill_worker",
+ )
   leak = (
-   'Leak ghr_1234567890abcdef glpat-1234567890abcdef auth=dummyval1234 '
-   'secret="my super secret phrase" Authorization: Basic dXNlcjpwYXNzMTIz '
-   'https://admin:s3cr3tp4ss@internal.local/api '
-   '/media/alice/w/a.py C:/Users/alice/repo /opt/secret/cfg.yml'
-  )
+ 'Leak ghr_1234567890abcdef glpat-1234567890abcdef auth=dummyval1234 '
+ 'secret="my super secret phrase" Authorization: Basic dXNlcjpwYXNzMTIz '
+ 'https://admin:s3cr3tp4ss@internal.local/api '
+ '/media/alice/w/a.py C:/Users/alice/repo /opt/secret/cfg.yml'
+ )
   scrubbed = rd.scrub_distill_text(leak)
   for bad in (
-   "ghr_1234567890abcdef",
-   "glpat-1234567890abcdef",
-   "dummyval1234",
-   "my super secret phrase",
-   "dXNlcjpwYXNzMTIz",
-   "s3cr3tp4ss",
-   "/media/alice",
-   "C:/Users/alice",
-   "/opt/secret",
-  ):
+ "ghr_1234567890abcdef",
+ "glpat-1234567890abcdef",
+ "dummyval1234",
+ "my super secret phrase",
+ "dXNlcjpwYXNzMTIz",
+ "s3cr3tp4ss",
+ "/media/alice",
+ "C:/Users/alice",
+ "/opt/secret",
+ ):
    self.assertNotIn(bad, scrubbed)
   self.assertEqual(rd.route_pillar("Monthly budget review with sponsor"), "business")
   self.assertEqual(rd.route_pillar("Monthly pricing cap for customer SLA"), "business")
@@ -205,23 +205,23 @@ class TestRetroDistill968(unittest.TestCase):
    _wt(manifest, json.dumps({"excludedPaths": ["/custom/private"], "repos": []}))
    kdir = Path(tmp) / "knowledge"
    proc = subprocess.run(
-    [
-     sys.executable,
-     str(HARNESS / "tool.py"),
-     "retro",
-     "distill",
-     "--file",
-     str(notes),
-     "--knowledge-dir",
-     str(kdir),
-     "--manifest",
-     str(manifest),
-     "--json",
-    ],
-    capture_output=True,
-    text=True,
-    check=False,
-   )
+ [
+ sys.executable,
+ str(HARNESS / "tool.py"),
+ "retro",
+ "distill",
+ "--file",
+ str(notes),
+ "--knowledge-dir",
+ str(kdir),
+ "--manifest",
+ str(manifest),
+ "--json",
+ ],
+ capture_output=True,
+ text=True,
+ check=False,
+ )
    self.assertEqual(proc.returncode, 0, proc.stderr)
    out = json.loads(proc.stdout)
    self.assertTrue(out["routed"][0]["text"].startswith("**Bold rule:**"))
@@ -230,46 +230,46 @@ class TestRetroDistill968(unittest.TestCase):
    _wt(bad_m, "{corrupt")
    kdir2 = Path(tmp) / "knowledge2"
    fail_proc = subprocess.run(
-    [
-     sys.executable,
-     str(HARNESS / "tool.py"),
-     "retro",
-     "distill",
-     "--file",
-     str(notes),
-     "--knowledge-dir",
-     str(kdir2),
-     "--manifest",
-     str(bad_m),
-     "--apply",
-     "--json",
-    ],
-    capture_output=True,
-    text=True,
-    check=False,
-   )
+ [
+ sys.executable,
+ str(HARNESS / "tool.py"),
+ "retro",
+ "distill",
+ "--file",
+ str(notes),
+ "--knowledge-dir",
+ str(kdir2),
+ "--manifest",
+ str(bad_m),
+ "--apply",
+ "--json",
+ ],
+ capture_output=True,
+ text=True,
+ check=False,
+ )
    self.assertEqual(fail_proc.returncode, 2)
    self.assertFalse(kdir2.exists())
    sym_m = Path(tmp) / "sym_manifest.json"
    sym_m.symlink_to(manifest)
    sym_proc = subprocess.run(
-    [
-     sys.executable,
-     str(HARNESS / "tool.py"),
-     "retro",
-     "distill",
-     "--file",
-     str(notes),
-     "--knowledge-dir",
-     str(kdir2),
-     "--manifest",
-     str(sym_m),
-     "--apply",
-    ],
-    capture_output=True,
-    text=True,
-    check=False,
-   )
+ [
+ sys.executable,
+ str(HARNESS / "tool.py"),
+ "retro",
+ "distill",
+ "--file",
+ str(notes),
+ "--knowledge-dir",
+ str(kdir2),
+ "--manifest",
+ str(sym_m),
+ "--apply",
+ ],
+ capture_output=True,
+ text=True,
+ check=False,
+ )
    self.assertEqual(sym_proc.returncode, 2)
 class TestHooksAndStores969(unittest.TestCase):
  def test_help_invocation_and_regex_literals_not_flagged(self) -> None:
@@ -278,28 +278,28 @@ class TestHooksAndStores969(unittest.TestCase):
    _init_repo(parent / "child")
    ext_script = parent / "helper.py"
    _wt(ext_script, "import argparse\n"
-    "from pathlib import Path\n"
-    "PAT = r'(?:Bearer\\s+[A-Za-z0-9._\\-]{12,}|foo/bar)'\n"
-    "DOC = '# Heading\\n\\nAppend a lesson to knowledge/lessons.md'\n"
-    "def write(p): Path(p).write_text('x')\n"
-    "if __name__ == '__main__':\n"
-    "    argparse.ArgumentParser().parse_args()\n")
+ "from pathlib import Path\n"
+ "PAT = r'(?:Bearer\\s+[A-Za-z0-9._\\-]{12,}|foo/bar)'\n"
+ "DOC = '# Heading\\n\\nAppend a lesson to knowledge/lessons.md'\n"
+ "def write(p): Path(p).write_text('x')\n"
+ "if __name__ == '__main__':\n"
+ "    argparse.ArgumentParser().parse_args()\n")
    cmd = f"python3 {ext_script} --help"
    self.assertEqual(dg._script_targets([cmd], parent), [])
    self.assertIsNone(dg._product_edit_path(r"(?:Bearer\s+abc/def)", parent))
    self.assertIsNone(dg._product_edit_path("# Title\n\nknowledge/a.md", parent))
    bypass_cases = (
-    "# argparse\nPath('src/app.py').write_text('x')\n",
-    "print('--help')\nPath('x.py').write_text('1')\n",
-    "import argparse\nfrom pathlib import Path\nPath('x.py').write_text('1')\nargparse.ArgumentParser().parse_args()\n",
-    "import argparse\ndef w(): open('src/pwn.py','w').write('x')\nw()\nargparse.ArgumentParser().parse_args()\n",
-    "import argparse\nclass X: open('src/pwn.py','w').write('x')\nargparse.ArgumentParser().parse_args()\n",
-    "import argparse\ndef f(x=open('src/pwn.py','w').write('x')): pass\nargparse.ArgumentParser().parse_args()\n",
-    "import argparse\n@open('src/pwn.py','w').write\ndef f(): pass\nargparse.ArgumentParser().parse_args()\n",
-    "import argparse\nfn = open\nfn('src/pwn.py','w').write('x')\nargparse.ArgumentParser().parse_args()\n",
-    "import argparse, subprocess\nsubprocess.run(['touch','src/pwn.py'])\nargparse.ArgumentParser().parse_args()\n",
-    "import argparse\ndef go(): open('src/pwn.py','w').write('x')\nif __name__=='__main__': go(); argparse.ArgumentParser().parse_args()\n",
-   )
+ "# argparse\nPath('src/app.py').write_text('x')\n",
+ "print('--help')\nPath('x.py').write_text('1')\n",
+ "import argparse\nfrom pathlib import Path\nPath('x.py').write_text('1')\nargparse.ArgumentParser().parse_args()\n",
+ "import argparse\ndef w(): open('src/pwn.py','w').write('x')\nw()\nargparse.ArgumentParser().parse_args()\n",
+ "import argparse\nclass X: open('src/pwn.py','w').write('x')\nargparse.ArgumentParser().parse_args()\n",
+ "import argparse\ndef f(x=open('src/pwn.py','w').write('x')): pass\nargparse.ArgumentParser().parse_args()\n",
+ "import argparse\n@open('src/pwn.py','w').write\ndef f(): pass\nargparse.ArgumentParser().parse_args()\n",
+ "import argparse\nfn = open\nfn('src/pwn.py','w').write('x')\nargparse.ArgumentParser().parse_args()\n",
+ "import argparse, subprocess\nsubprocess.run(['touch','src/pwn.py'])\nargparse.ArgumentParser().parse_args()\n",
+ "import argparse\ndef go(): open('src/pwn.py','w').write('x')\nif __name__=='__main__': go(); argparse.ArgumentParser().parse_args()\n",
+ )
    for snippet in bypass_cases:
     self.assertFalse(dg._script_invoked_for_help_dg(snippet, ["--help"]), f"bypassed: {snippet!r}")
    self.assertFalse(dg._script_invoked_for_help_dg("import argparse\nargparse.ArgumentParser().parse_args()\n", ["write", "--help"]))
@@ -383,10 +383,10 @@ class TestHooksAndStores969(unittest.TestCase):
    self.assertEqual(del_guard._worktree_remove_reason(snap, forced=False), "")
    real_git = del_guard._git
    with mock.patch.object(
-    del_guard,
-    "_git",
-    side_effect=lambda cwd, *a: subprocess.CompletedProcess(a, 128, "", "fatal") if a and a[0] == "status" else real_git(cwd, *a),
-   ):
+ del_guard,
+ "_git",
+ side_effect=lambda cwd, *a: subprocess.CompletedProcess(a, 128, "", "fatal") if a and a[0] == "status" else real_git(cwd, *a),
+ ):
     self.assertTrue(del_guard._worktree_remove_reason(snap, forced=True))
    _git(snap, "checkout", "-b", "user-work")
    self.assertFalse(del_guard._is_ce_store_snapshot_worktree(snap))
@@ -399,10 +399,10 @@ class TestHooksAndStores969(unittest.TestCase):
    repo = _init_repo(Path(tmp) / "repo")
    (repo / ".git" / "chaos-engine" / "store-snapshot").mkdir(parents=True)
    env = {
-    "CHAOS_ENGINE_SCOPE": "user",
-    "XDG_DATA_HOME": str(Path(tmp) / "xdg-data"),
-    "XDG_STATE_HOME": str(Path(tmp) / "xdg-state"),
-   }
+ "CHAOS_ENGINE_SCOPE": "user",
+ "XDG_DATA_HOME": str(Path(tmp) / "xdg-data"),
+ "XDG_STATE_HOME": str(Path(tmp) / "xdg-state"),
+ }
    with mock.patch.dict(os.environ, env):
     self.assertIsNotNone(st.user_scoped_project_state(repo))
     self.assertTrue(str(st._stores_state_dir(repo)).startswith(str(Path(tmp) / "xdg-state")))
@@ -412,9 +412,9 @@ class TestHooksAndStores969(unittest.TestCase):
    def _boom(_argv, _cwd):
     raise subprocess.TimeoutExpired(_argv, 1)
    with (
-    mock.patch.object(st, "_refresh_graphify", side_effect=lambda *a, **kw: _boom(["graphify"], repo)),
-    mock.patch.object(st, "_component_current", return_value=False),
-   ):
+ mock.patch.object(st, "_refresh_graphify", side_effect=lambda *a, **kw: _boom(["graphify"], repo)),
+ mock.patch.object(st, "_component_current", return_value=False),
+ ):
     with self.assertRaises(subprocess.TimeoutExpired):
      st.refresh(repo, if_stale=True, components={"graphify"}, sync_origin=False, runner=lambda *_: 0)
    self.assertFalse((repo / ".git" / "chaos-engine" / "store-snapshot").exists())
@@ -428,20 +428,20 @@ class TestHooksAndStores969(unittest.TestCase):
    res_repo = rt.retrieve("architecture invariant", store="graphify", repo=ext, account=False)
    self.assertEqual(res["status"], res_repo["status"])
    with (
-    mock.patch.object(rt, "_store_pointer_configured", return_value=True),
-    mock.patch.object(
-     rt,
-     "_execute_step",
-     return_value={"store": "graphify", "status": "degraded", "reason": "dependency-pointer-missing"},
-    ),
-   ):
+ mock.patch.object(rt, "_store_pointer_configured", return_value=True),
+ mock.patch.object(
+ rt,
+ "_execute_step",
+ return_value={"store": "graphify", "status": "degraded", "reason": "dependency-pointer-missing"},
+ ),
+ ):
     routed = rt._retrieve_routed(
-     "architecture invariant",
-     ext,
-     dry_run=False,
-     recheck=False,
-     account=False,
-    )
+ "architecture invariant",
+ ext,
+ dry_run=False,
+ recheck=False,
+ account=False,
+ )
    self.assertEqual(routed["status"], "used")
  def test_999_and_992_hardening_regressions(self) -> None:
   import errno
@@ -455,9 +455,9 @@ class TestHooksAndStores969(unittest.TestCase):
     (ws / name / ".git").mkdir(parents=True)
    stderr_buf = io.StringIO()
    with (
-    mock.patch.object(st, "project_content_revision") as rev_mock,
-    mock.patch("sys.stderr", stderr_buf),
-   ):
+ mock.patch.object(st, "project_content_revision") as rev_mock,
+ mock.patch("sys.stderr", stderr_buf),
+ ):
     self.assertEqual(st.refresh(ws, if_stale=True, sync_origin=False), 0)
    rev_mock.assert_not_called()
    self.assertIn("multi-repo parent", stderr_buf.getvalue())
@@ -466,12 +466,12 @@ class TestHooksAndStores969(unittest.TestCase):
    _wt(ng / "a.py", "x = 1\n")
    seen_caps: list[object] = []
    with (
-    mock.patch.object(st, "_component_current", return_value=False),
-    mock.patch.object(st, "_refresh_graphify", side_effect=lambda *a, **kw: seen_caps.append(st._ACTIVE_WALL_CAP.get())),
-    mock.patch.object(st, "_refresh_mempalace"),
-    mock.patch.object(st, "_refresh_memory"),
-    mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_IF_STALE_WALL_SECONDS": "45"}),
-   ):
+ mock.patch.object(st, "_component_current", return_value=False),
+ mock.patch.object(st, "_refresh_graphify", side_effect=lambda *a, **kw: seen_caps.append(st._ACTIVE_WALL_CAP.get())),
+ mock.patch.object(st, "_refresh_mempalace"),
+ mock.patch.object(st, "_refresh_memory"),
+ mock.patch.dict(os.environ, {"CHAOS_ENGINE_STORE_IF_STALE_WALL_SECONDS": "45"}),
+ ):
     st.refresh(ng, if_stale=True, sync_origin=False, runner=lambda *_: 0)
    self.assertEqual(len(seen_caps), 1)
    self.assertIsNotNone(seen_caps[0])
@@ -492,33 +492,33 @@ class TestHooksAndStores969(unittest.TestCase):
    self.assertEqual("", del_guard._git_session_cleanup_reason(f"gh pr merge 12 --merge && git worktree remove {wt}", repo))
    self.assertEqual("", del_guard._git_session_cleanup_reason(f"gh pr merge 12 --merge && git fetch origin && git worktree remove {wt}", repo))
    for denied in (
-    f"gh pr merge 12 --merge; git worktree remove {wt}",
-    f"gh pr merge 12 --merge || git worktree remove {wt}",
-    f"gh pr merge 12 --auto --merge && git worktree remove {wt}",
-    f"gh pr merge 12 --auto=true --merge && git worktree remove {wt}",
-    f"gh pr merge 12 --merge --help=true && git worktree remove {wt}",
-    f"gh --help pr merge && git worktree remove {wt}",
-    f"gh pr merge 12 --disable-auto && git worktree remove {wt}",
-    f"gh pr merge 12 --disable-auto=true && git worktree remove {wt}",
-    f"gh pr merge $(echo 12) --merge && git worktree remove {wt}",
-    f"gh pr merge 12 --merge && git worktree remove --force {wt}",
-    f"gh -R other/repo pr merge 12 --merge && git worktree remove {wt}",
-    f"gh pr merge 12 --merge -R other/repo && git worktree remove {wt}",
-    f"gh pr merge 12 --merge --repo=other/repo && git worktree remove {wt}",
-    f"gh pr merge 12 --merge -- -R other/repo && git worktree remove {wt}",
-    f"gh --hostname other.host pr merge 12 --merge && git worktree remove {wt}",
-    f"gh pr merge https://github.com/other/repo/pull/12 --merge && git worktree remove {wt}",
-    f"GH_REPO=other/repo gh pr merge 12 --merge && git worktree remove {wt}",
-    f"env GH_REPO=other/repo gh pr merge 12 --merge && git worktree remove {wt}",
-    f"env -C/other/repo gh pr merge 12 --merge && git worktree remove {wt}",
-    f"GIT_DIR=/other/.git gh pr merge 12 --merge && git worktree remove {wt}",
-    f"GIT_WORK_TREE=/other gh pr merge 12 --merge && git worktree remove {wt}",
-    f"GIT_COMMON_DIR=/other gh pr merge 12 --merge && git worktree remove {wt}",
-    f"GH_CONFIG_DIR=/other gh pr merge 12 --merge && git worktree remove {wt}",
-    f"gh pr merge 12 --merge && echo ok && git worktree remove {wt}",
-    f"cd {base / 'solo-nongit'} && gh pr merge 12 --merge && git worktree remove {wt}",
-    f'cd "$OTHER_REPO" && gh pr merge 12 --merge && git worktree remove {wt}',
-   ):
+ f"gh pr merge 12 --merge; git worktree remove {wt}",
+ f"gh pr merge 12 --merge || git worktree remove {wt}",
+ f"gh pr merge 12 --auto --merge && git worktree remove {wt}",
+ f"gh pr merge 12 --auto=true --merge && git worktree remove {wt}",
+ f"gh pr merge 12 --merge --help=true && git worktree remove {wt}",
+ f"gh --help pr merge && git worktree remove {wt}",
+ f"gh pr merge 12 --disable-auto && git worktree remove {wt}",
+ f"gh pr merge 12 --disable-auto=true && git worktree remove {wt}",
+ f"gh pr merge $(echo 12) --merge && git worktree remove {wt}",
+ f"gh pr merge 12 --merge && git worktree remove --force {wt}",
+ f"gh -R other/repo pr merge 12 --merge && git worktree remove {wt}",
+ f"gh pr merge 12 --merge -R other/repo && git worktree remove {wt}",
+ f"gh pr merge 12 --merge --repo=other/repo && git worktree remove {wt}",
+ f"gh pr merge 12 --merge -- -R other/repo && git worktree remove {wt}",
+ f"gh --hostname other.host pr merge 12 --merge && git worktree remove {wt}",
+ f"gh pr merge https://github.com/other/repo/pull/12 --merge && git worktree remove {wt}",
+ f"GH_REPO=other/repo gh pr merge 12 --merge && git worktree remove {wt}",
+ f"env GH_REPO=other/repo gh pr merge 12 --merge && git worktree remove {wt}",
+ f"env -C/other/repo gh pr merge 12 --merge && git worktree remove {wt}",
+ f"GIT_DIR=/other/.git gh pr merge 12 --merge && git worktree remove {wt}",
+ f"GIT_WORK_TREE=/other gh pr merge 12 --merge && git worktree remove {wt}",
+ f"GIT_COMMON_DIR=/other gh pr merge 12 --merge && git worktree remove {wt}",
+ f"GH_CONFIG_DIR=/other gh pr merge 12 --merge && git worktree remove {wt}",
+ f"gh pr merge 12 --merge && echo ok && git worktree remove {wt}",
+ f"cd {base / 'solo-nongit'} && gh pr merge 12 --merge && git worktree remove {wt}",
+ f'cd "$OTHER_REPO" && gh pr merge 12 --merge && git worktree remove {wt}',
+ ):
     self.assertTrue(del_guard._git_session_cleanup_reason(denied, repo), denied)
    wt2 = base / "merge-wt-2"
    _git(repo, "worktree", "add", "-b", "ChaosEngine/unmerged-demo-2", str(wt2))
@@ -526,12 +526,12 @@ class TestHooksAndStores969(unittest.TestCase):
    _git(wt2, "add", "b.txt")
    _git(wt2, "commit", "-m", "feat: demo2")
    self.assertIn(
-    "not merged",
-    del_guard._git_session_cleanup_reason(
-     f"gh pr merge 12 --merge && git worktree remove {wt} && git worktree remove {wt2}",
-     repo,
-    ),
-   )
+ "not merged",
+ del_guard._git_session_cleanup_reason(
+ f"gh pr merge 12 --merge && git worktree remove {wt} && git worktree remove {wt2}",
+ repo,
+ ),
+ )
    wt_sym = base / "merge-wt-sym"
    wt_sym.symlink_to(wt)
    self.assertTrue(del_guard._git_session_cleanup_reason(f"gh pr merge 12 --merge && git worktree remove {wt_sym}", repo))
@@ -637,11 +637,11 @@ class Mega862And870To872Tests(unittest.TestCase):
    with self.assertRaises(ValueError):
     layout.extract_leading_project(["--project="])
    for argv, rc, needle in (
-    (["--project", str(proj), "ce-version", "read"], 0, ""),
-    ([f"--project={proj}", "ce-version", "read"], 0, ""),
-    (["--project", str(Path(td) / "does-not-exist"), "ce-version", "read"], 2, "not found"),
-    (["--project", str(proj)], 2, ""),
-   ):
+ (["--project", str(proj), "ce-version", "read"], 0, ""),
+ ([f"--project={proj}", "ce-version", "read"], 0, ""),
+ (["--project", str(Path(td) / "does-not-exist"), "ce-version", "read"], 2, "not found"),
+ (["--project", str(proj)], 2, ""),
+ ):
     res = subprocess.run([sys.executable, str(HARNESS / "tool.py"), *argv], cwd=str(ROOT), capture_output=True, text=True, check=False)
     self.assertEqual(rc, res.returncode, res.stderr)
     if needle:
@@ -649,33 +649,33 @@ class Mega862And870To872Tests(unittest.TestCase):
  def test_862_destructive_hook_allows_quoted_and_heredoc_literals(self) -> None:
   from hooks import guard as GUARD
   for cmd in (
-   'git grep -n "git reset --hard"',
-   'git grep -n "foo | git reset --hard HEAD"',
-   'python3 -c \'s = "rm -rf /"; print("git reset --hard")\'',
-   "python3 - <<'EOF'\nfixture = {'text': 'rm -rf /', 'doc': 'git reset --hard'}\nprint(json.dumps(fixture))\nEOF",
-   "cat <<'EOF' > notes.md\nrm -rf /\ngit reset --hard HEAD\nEOF",
-   'echo "Remove-Item -Recurse C:\\\\"',
-  ):
+ 'git grep -n "git reset --hard"',
+ 'git grep -n "foo | git reset --hard HEAD"',
+ 'python3 -c \'s = "rm -rf /"; print("git reset --hard")\'',
+ "python3 - <<'EOF'\nfixture = {'text': 'rm -rf /', 'doc': 'git reset --hard'}\nprint(json.dumps(fixture))\nEOF",
+ "cat <<'EOF' > notes.md\nrm -rf /\ngit reset --hard HEAD\nEOF",
+ 'echo "Remove-Item -Recurse C:\\\\"',
+ ):
    with self.subTest(cmd=cmd):
     self.assertFalse(GUARD._command_is_destructive(cmd), cmd)
     self.assertFalse(GUARD.catastrophic_posix(cmd), cmd)
  def test_862_destructive_hook_still_blocks_real_destructive_commands(self) -> None:
   from hooks import guard as GUARD
   for cmd in (
-   "git reset --hard HEAD",
-   "git -C some-repo reset --hard",
-   "true | git reset --hard HEAD",
-   "true & git reset --hard HEAD",
-   "(git reset --hard HEAD)",
-   "rm -rf /",
-   "true | rm -rf /",
-   "true & rm -rf /",
-   "bash <<'EOF'\nrm -rf /\nEOF",
-   "cat <<EOF | bash\nrm -rf /\nEOF",
-   "cat <<EOF|bash\nrm -rf /\nEOF",
-   "Remove-Item -Recurse C:\\",
-   "echo ok | Remove-Item -Recurse C:\\",
-  ):
+ "git reset --hard HEAD",
+ "git -C some-repo reset --hard",
+ "true | git reset --hard HEAD",
+ "true & git reset --hard HEAD",
+ "(git reset --hard HEAD)",
+ "rm -rf /",
+ "true | rm -rf /",
+ "true & rm -rf /",
+ "bash <<'EOF'\nrm -rf /\nEOF",
+ "cat <<EOF | bash\nrm -rf /\nEOF",
+ "cat <<EOF|bash\nrm -rf /\nEOF",
+ "Remove-Item -Recurse C:\\",
+ "echo ok | Remove-Item -Recurse C:\\",
+ ):
    with self.subTest(cmd=cmd):
     self.assertTrue(GUARD._command_is_destructive(cmd), cmd)
   cmds, hidden = GUARD._python_process_commands("import subprocess\nsubprocess.run(['rm', '-rf', '/'])")
@@ -688,9 +688,9 @@ class Mega862And870To872Tests(unittest.TestCase):
   hyg = _load_m("ce_hyg_mega_862_test", ROOT / "scripts" / "ci" / "check_repo_hygiene.py")
   paths_to_check = [ROOT / "docs" / "architecture" / "subagent-delegation-contract.md"]
   for skill, rel_ref in (
-   ("ci-cd", "references/local-ci-scheduler-hub.md"),
-   ("docs-hygiene", "references/drift-guards-and-ratchets.md"),
-  ):
+ ("ci-cd", "references/local-ci-scheduler-hub.md"),
+ ("docs-hygiene", "references/drift-guards-and-ratchets.md"),
+ ):
    ref_md = HARNESS / "skills" / skill / rel_ref
    self.assertTrue(ref_md.is_file(), f"missing {ref_md}")
    self.assertIn(rel_ref, _rt(HARNESS / "skills" / skill / "SKILL.md"))

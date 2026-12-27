@@ -196,6 +196,32 @@ class UpdateCheckTests(unittest.TestCase):
    with unittest.mock.patch.dict(os.environ, ss_env, clear=False):
     ctx = lc_mod.session_start_context(None, "active", session_id="s-948-ss", project=repo, hook_event="SessionStart")
     self.assertIn("tool.py upgrade --scope user", ctx)
+ def test_installed_ignores_host_release_meta_and_nofollow_bounds(self):
+  from runtime import update_check as uc
+  with unittest.mock.patch.object(uc,"read_release_meta",return_value={"commit":"abcdef1234567"}) as rm:
+   self.assertEqual("update available: v9.9.9",uc.session_start_update_check(fetcher=lambda:{"tag_name":"v9.9.9","target_commitish":"abcdef1234567"},installed="0.1.0"));rm.assert_not_called()
+  with _TD() as td:
+   b=Path(td);sd=b/"st";sd.mkdir();t=b/"r.json";_wt(t,json.dumps({"date":"2026-01-01","commit":"deadbeef"}));d=sd/"update-check-daily.json";f=lambda:"9.9.9"
+   if os.name!="nt" and hasattr(os,"symlink"):
+    d.symlink_to(t)
+    self.assertEqual("update available: 9.9.9",uc.daily_update_check_once(sd,fetcher=f,installed="1.0.0",today="2026-01-01"))
+    d.unlink()
+   _wt(d,json.dumps({"date":"2026-01-01","p":"x"*70000}))
+   self.assertEqual("update available: 9.9.9",uc.daily_update_check_once(sd,fetcher=f,installed="1.0.0",today="2026-01-01"))
+   import hashlib
+   sk=hashlib.sha256(b"s1").hexdigest()[:16];st_t=b/"st_t.json";_wt(st_t,json.dumps({sk:{"ts":1.0,"status":"ok"}}));ss=sd/"update-check-sessions.json"
+   if os.name!="nt" and hasattr(os,"symlink"):
+    ss.symlink_to(st_t)
+    self.assertEqual("update available: 9.9.9",uc.session_update_check_once("s1",sd,fetcher=f,installed="1.0.0"))
+    ss.unlink()
+   _wt(ss,json.dumps({sk:{"ts":1.0,"status":"ok"},"p":"x"*70000}))
+   self.assertEqual("update available: 9.9.9",uc.session_update_check_once("s1",sd,fetcher=f,installed="1.0.0"))
+   (b/".git").mkdir();(b/"harness"/"hooks").mkdir(parents=True)
+   rb=b/"rb.json";_wt(rb,json.dumps({"commit":"deadbeef","p":"x"*70000}))
+   with unittest.mock.patch("subprocess.run") as sr:
+    if os.name!="nt" and hasattr(os,"symlink"):
+     rs=b/"rs.json";rs.symlink_to(t);self.assertIsNone(uc.payload_freshness_notice(b,receipt_path=rs))
+    self.assertIsNone(uc.payload_freshness_notice(b,receipt_path=rb));sr.assert_not_called()
  def _version_file(self, text: str) -> Path:
   directory = Path(tempfile.mkdtemp())
   self.addCleanup(shutil.rmtree, directory, True)

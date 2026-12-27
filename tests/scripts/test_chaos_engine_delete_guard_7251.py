@@ -1451,5 +1451,29 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
    if os.name!="nt" and hasattr(os,"symlink"):
     (sd/"l").symlink_to(repo); self.assertTrue(G._git_reason(repo,repo)); (sd/"l").unlink()
    (repo/"u").write_text("1"); g("add","u"); g("commit","-m","c2"); self.assertIn("ahead",G._git_reason(repo,repo))
+ def test_1384_stale_index_lock_guards(self)->None:
+  import tempfile
+  with tempfile.TemporaryDirectory() as td:
+   repo=Path(td)/"r"; repo.mkdir(); subprocess.run([GIT,"init","-q",str(repo)],check=True)
+   lock=repo/".git"/"index.lock"; lock.write_bytes(b""); old=time.time()-40; os.utime(lock,(old,old))
+   with _PO(G,"_live_git_for_dir",return_value=False): self.assertTrue(G._is_stale_git_index_lock(lock,os.lstat(lock).st_mode))
+   with _PO(G,"_live_git_for_dir",return_value=True): self.assertFalse(G._is_stale_git_index_lock(lock,os.lstat(lock).st_mode))
+   self.assertFalse(G._is_stale_git_index_lock(repo/".git"/".."/".."/"r"/".git"/"index.lock",os.lstat(lock).st_mode))
+   fresh=time.time()-10; os.utime(lock,(fresh,fresh)); self.assertFalse(G._is_stale_git_index_lock(lock,os.lstat(lock).st_mode))
+   os.utime(lock,(old,old))
+   if os.name!="nt" and hasattr(os,"symlink"):
+    lnk=Path(td)/"rl"; lnk.symlink_to(repo)
+    self.assertFalse(G._is_stale_git_index_lock(lnk/".git"/"index.lock",os.lstat(lock).st_mode))
+    d2=Path(td)/"r2"; d2.mkdir(); (d2/".git").symlink_to(repo/".git")
+    self.assertFalse(G._is_stale_git_index_lock(d2/".git"/"index.lock",os.lstat(lock).st_mode))
+   lock.unlink(); wt=Path(td)/"wt"; git(repo,"commit","-qm","init","--allow-empty"); _wt_add(repo,"wt-b",wt,"HEAD")
+   wt_g=repo/".git"/"worktrees"/"wt"
+   real_is_dir=Path.is_dir
+   with _PO(Path,"is_dir",lambda self:False if str(self)=="/proc" else real_is_dir(self)),_PO(G.os,"name","posix"),_PO(G.shutil,"which",return_value=None):
+    self.assertTrue(G._live_git_for_dir(wt_g,repo))
+   with _PO(Path,"is_dir",lambda self:False if str(self)=="/proc" else real_is_dir(self)),_PO(G.os,"name","posix"),_PO(G.shutil,"which",lambda c:f"/usr/bin/{c}" if c=="ps" else None),_PO(G.subprocess,"run",return_value=subprocess.CompletedProcess(["ps"],0,stdout="999 git status\n",stderr="")):
+    self.assertTrue(G._live_git_for_dir(wt_g,repo))
+   with _PO(Path,"is_dir",lambda self:False if str(self)=="/proc" else real_is_dir(self)),_PO(G.os,"name","posix"),_PO(G.shutil,"which",lambda c:f"/usr/bin/{c}" if c in {"ps","lsof"} else None),_PO(G.subprocess,"run",side_effect=lambda cmd,**_k:subprocess.CompletedProcess(cmd,0,stdout="999 git status\n" if cmd[0]=="ps" else f"p999\nn{wt}\n",stderr="")):
+    self.assertTrue(G._live_git_for_dir(wt_g,repo))
 if __name__=="__main__":
  unittest.main()

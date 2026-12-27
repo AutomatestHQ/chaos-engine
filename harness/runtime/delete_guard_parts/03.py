@@ -3,12 +3,7 @@ def _ensure_session_manifest_path(manifest: Path | None) -> Path:
     path = session_manifest_path(manifest)
     if path is not None:
         return Path(path)
-    path = (
-        Path(tempfile.gettempdir())
-        / "chaos-engine-sessions"
-        / str(os.getpid())
-        / SESSION_CREATED_MANIFEST_NAME
-    )
+    path = Path(tempfile.gettempdir()) / "chaos-engine-sessions" / str(os.getpid()) / SESSION_CREATED_MANIFEST_NAME
     os.environ[SESSION_CREATED_MANIFEST_ENV] = str(path)
     return Path(path)
 def _inventory_from_manifest(path: Path, data: dict) -> tuple[object, float, int, list[str], list[str]]:
@@ -26,21 +21,14 @@ def _inventory_from_manifest(path: Path, data: dict) -> tuple[object, float, int
         raise PermissionError("session-manifest refused: missing session-start inventory")
     preexist_paths = [x for x in pre_p if isinstance(x, str) and x.strip()]
     preexist_inodes = [x for x in pre_i if isinstance(x, str) and x.strip()]
-    if not _session_seal_ok(
-        path,
-        started_at=str(started_at),
-        preexist_paths=preexist_paths,
-        preexist_inodes=preexist_inodes,
-    ):
+    if not _session_seal_ok(path, started_at=str(started_at), preexist_paths=preexist_paths, preexist_inodes=preexist_inodes):
         raise PermissionError("session-manifest refused: seal missing or mismatched")
     try:
         started_ns = int(started_f * 1_000_000_000)
     except (OverflowError, ValueError) as exc:
         raise PermissionError("session-manifest refused: bad started_at") from exc
     return started_at, started_f, started_ns, preexist_paths, preexist_inodes
-def _retain_prior_session_entries(
-    path: Path, containment: list[Path]
-) -> tuple[set[str], dict[str, str]]:
+def _retain_prior_session_entries(path: Path, containment: list[Path]) -> tuple[set[str], dict[str, str]]:
     accepted: set[str] = set()
     proof_by_path: dict[str, str] = {}
     for prior in load_session_created_paths(path):
@@ -55,17 +43,7 @@ def _retain_prior_session_entries(
         accepted.add(str(real))
         proof_by_path[str(real)] = token
     return accepted, proof_by_path
-def _persist_session_manifest(
-    path: Path,
-    *,
-    started_at: object,
-    started_f: float,
-    containment: list[Path],
-    accepted: set[str],
-    proof_by_path: dict[str, str],
-    preexist_path_set: set[str],
-    preexist_inode_set: set[str],
-) -> Path:
+def _persist_session_manifest(path: Path, *, started_at: object, started_f: float, containment: list[Path], accepted: set[str], proof_by_path: dict[str, str], preexist_path_set: set[str], preexist_inode_set: set[str]) -> Path:
     root_strs = sorted({str(r) for r in containment})
     path_strs = sorted(accepted)
     proof_strs = sorted(proof_by_path[p] for p in path_strs if p in proof_by_path)
@@ -74,33 +52,16 @@ def _persist_session_manifest(
     pre_paths_sorted = sorted(preexist_path_set)
     pre_inodes_sorted = sorted(preexist_inode_set)
     payload = {
-        "schema": SESSION_MANIFEST_SCHEMA,
-        "started_at": started_store,
-        "roots": root_strs,
-        "paths": path_strs,
-        "preexist_paths": pre_paths_sorted,
-        "preexist_inodes": pre_inodes_sorted,
+        "schema": SESSION_MANIFEST_SCHEMA, "started_at": started_store, "roots": root_strs,
+        "paths": path_strs, "preexist_paths": pre_paths_sorted, "preexist_inodes": pre_inodes_sorted,
         "proofs": proof_strs,
-        "hmac": _sign_manifest(
-            hmac_key,
-            root_strs,
-            path_strs,
-            started_at=str(started_store),
-            preexist_paths=pre_paths_sorted,
-            preexist_inodes=pre_inodes_sorted,
-            proofs=proof_strs,
-        ),
+        "hmac": _sign_manifest(hmac_key, root_strs, path_strs, started_at=str(started_store), preexist_paths=pre_paths_sorted, preexist_inodes=pre_inodes_sorted, proofs=proof_strs),
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + chr(10), encoding="utf-8")
     path.chmod(0o600)
     return path
-def record_session_created_paths(
-    paths: list,
-    *,
-    manifest: Path | None = None,
-    roots: list | None = None,
-) -> Path:
+def record_session_created_paths(paths: list, *, manifest: Path | None = None, roots: list | None = None) -> Path:
     """
     Append contained absolute paths to the HMAC-bound session manifest.
     Tool-only writer. Rejects symlinks, traversal, absolute paths outside
@@ -241,23 +202,59 @@ def ce_managed_revert_allows(path: Path, *, primary: Path | None = None) -> bool
     (git checkout), never deleted through delete-check.
     """
     return False
+def _live_git_for_dir(g: Path, s: Path) -> bool:
+ roots, tgts = [g, s], set()
+ if g.parent.name == "worktrees" and (gd := g / "gitdir").is_file() and not gd.is_symlink():
+  try:
+   if (raw := gd.read_text(encoding="utf-8", errors="replace").strip()):
+    rp = Path(raw); roots.append((rp if rp.is_absolute() else g / rp).parent)
+  except OSError: pass
+ for p in roots:
+  tgts.add(os.path.abspath(p))
+  try: tgts.add(str(p.resolve()))
+  except OSError: pass
+ hit = lambda x: any(x == t or x.startswith(t.rstrip("/\\") + os.sep) for t in tgts)
+ tok_hit = lambda ts: any(hit(v) for t in ts for v in (t, t.split("=", 1)[-1], t[2:] if t.startswith("-C") and len(t) > 2 else ""))
+ me, proc, sr = os.getpid(), Path("/proc"), lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=2, check=False)
+ if proc.is_dir():
+  for e in proc.iterdir():
+   if not e.name.isdigit() or int(e.name) == me: continue
+   try: a = [x.decode("utf-8", "replace") for x in (e / "cmdline").read_bytes().split(b"\0") if x]
+   except OSError: continue
+   if not a or Path(a[0]).name.casefold() not in {"git", "git.exe"}: continue
+   if tok_hit(a): return True
+   try:
+    if hit(os.readlink(e / "cwd")): return True
+   except OSError: pass
+  return False
+ try:
+  if os.name == "nt": return (r := sr(["tasklist", "/FI", "IMAGENAME eq git.exe", "/FO", "CSV", "/NH"])).returncode != 0 or "git.exe" in r.stdout.lower()
+  if not shutil.which("ps") or (r := sr(["ps", "-ax", "-o", "pid=,args="])).returncode != 0: return True
+  pids = []
+  for p in (w.strip().split(None, 1) for w in r.stdout.splitlines()):
+   if len(p) != 2 or not p[0].isdigit() or int(p[0]) == me or not re.search(r"^(?:[^\s]*[/\\])?git(?:\.exe)?(?:\s|$)", p[1], re.I): continue
+   try: ts = shlex.split(p[1])
+   except ValueError: ts = p[1].split()
+   if tok_hit(ts): return True
+   pids.append(p[0])
+  return bool(pids) and (not (lsof := shutil.which("lsof")) or (c := sr([lsof, "-a", "-d", "cwd", "-Fn", "-p", ",".join(pids)])).returncode != 0 or any(hit(ln[1:]) for ln in c.stdout.splitlines() if ln.startswith("n")))
+ except (OSError, subprocess.SubprocessError): return True
 def _is_stale_git_index_lock(path: Path, mode: int) -> bool:
-    """Allow removing a stale 0-byte git index.lock file only (never symlinks, dirs, or fresh/non-empty locks)."""
-    if path.name != "index.lock" or not stat.S_ISREG(mode):
-        return False
-    in_git_dir = path.parent.name == ".git" or (
-        path.parent.parent.name == "worktrees" and path.parent.parent.parent.name == ".git"
-    )
-    if not in_git_dir:
-        return False
-    inside = _git(path.parent, "rev-parse", "--is-inside-git-dir")
-    if inside.returncode != 0 or inside.stdout.strip() != "true":
-        return False
-    try:
-        st = os.lstat(path)
-    except OSError:
-        return False
-    return stat.S_ISREG(st.st_mode) and st.st_size == 0 and (time.time() - st.st_mtime) >= 5.0
+ """Allow removing a stale 0-byte git index.lock file only."""
+ if path.name != "index.lock" or not stat.S_ISREG(mode) or ".." in path.parts: return False
+ p = Path(os.path.abspath(path)); par = p.parent
+ if par.name != ".git" and not (par.parent.name == "worktrees" and par.parent.parent.name == ".git"): return False
+ stop, cur, st = (par.parent if par.name == ".git" else par.parent.parent.parent), p, None
+ while True:
+  try:
+   ls = os.lstat(cur)
+   if stat.S_ISLNK(ls.st_mode) or bool(getattr(cur, "is_junction", lambda: False)()): return False
+  except OSError: return False
+  st = ls if st is None else st
+  if cur == stop or cur.parent == cur: break
+  cur = cur.parent
+ if not st or not stat.S_ISREG(st.st_mode) or st.st_size or time.time() - st.st_mtime < 30.0: return False
+ return (r := _git(par, "rev-parse", "--is-inside-git-dir")).returncode == 0 and r.stdout.strip() == "true" and not _live_git_for_dir(par, stop)
 def path_reason(path: Path, project: Path | None = None, rev: str | None = None) -> str:
     """
     Empty string when deleting ``path`` loses nothing; else the refusal reason.

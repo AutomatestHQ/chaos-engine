@@ -369,6 +369,8 @@ def _signed_module_python(tool_name: str, executable_path: str) -> str | None:
     return str(candidate)
  if tool_name == "graphify":
   return _graphify_tool_python(executable_path)
+ if tool_name == "mempalace":
+  return _mempalace_tool_python(executable_path)
  return None
 def optional_store_cmd_path(executable_path: str) -> Path | None:
  """Sibling ``.cmd`` shim for an optional-store uv ``.exe``."""
@@ -846,7 +848,7 @@ def discover_account_commands(
   if probed.get("healthy") is True and isinstance(fallback, list) and fallback and isinstance(fallback[0], str):
    alt = fallback[0] if len(fallback) == 1 else (write_optional_store_cmd_shim(chosen, fallback[0], overwrite=True) if len(fallback) >= 3 and fallback[1] == "-m" else None)
    if alt:
-    chosen = commands[primary] = sibling_paths[primary] = alt
+    chosen = commands[primary] = sibling_paths[primary] = str(Path(alt).resolve())
   components[name] = {
    "status": "healthy" if probed["healthy"] else "broken",
    **probed,
@@ -1198,7 +1200,7 @@ def preflight_mempalace_palace_path(project: Path) -> Path:
    break
  return palace
 def _store_command_prefix(tool_name: str, executable: str) -> list[str]:
- return [executable, "-m", tool_name] if re.fullmatch(r"python(?:\d+(?:\.\d+)*)?w?", Path(executable.replace("\\", "/")).stem.casefold()) else [executable]
+ return [executable, "-m", tool_name] if re.fullmatch(r"python(?:\d+(?:\.\d+)*)?w?(?:\.exe)?", Path(executable.replace("\\", "/")).name.casefold()) else [executable]
 def mempalace_project_cli(executable: str, action: str, project: Path) -> list[str]:
  """Pin init/mine to sqlite_exact at the exact project palace (#5854).
     ``--palace`` / global ``--backend`` must precede the subcommand (MemPalace
@@ -1218,7 +1220,7 @@ def mempalace_project_setup_action(command: list[str]) -> str | None:
  """Return init/mine when argv is a project-owned palace setup command."""
  if len(command) < 3:
   return None
- index = 3 if command[1:3] == ["-m", "mempalace"] else 1
+ index = 3 if command[1:3] == ["-m", "mempalace"] and re.fullmatch(r"python(?:\d+(?:\.\d+)*)?w?(?:\.exe)?", Path(command[0].replace("\\", "/")).name.casefold()) else 1
  while index < len(command) and command[index].startswith("-"):
   index += 2 if command[index] in {"--palace", "--backend"} else 1
  if index + 1 >= len(command):

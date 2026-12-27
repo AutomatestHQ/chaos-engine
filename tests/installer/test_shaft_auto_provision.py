@@ -38,18 +38,18 @@ def _modules():
  return boot, detect, sync, prov
 def _pom(version: str, artifact: str = "SHAFT_ENGINE", group: str = "io.github.shafthq") -> str:
  return "\n".join(
-   [
-     "<project>",
-     "  <dependencies>",
-     "    <dependency>",
-     f"      <groupId>{group}</groupId>",
-     f"      <artifactId>{artifact}</artifactId>",
-     f"      <version>{version}</version>",
-     "    </dependency>",
-     "  </dependencies>",
-     "</project>",
-     "",
-   ]
+ [
+ "<project>",
+ "  <dependencies>",
+ "    <dependency>",
+ f"      <groupId>{group}</groupId>",
+ f"      <artifactId>{artifact}</artifactId>",
+ f"      <version>{version}</version>",
+ "    </dependency>",
+ "  </dependencies>",
+ "</project>",
+ "",
+ ]
  )
 def _skill_bytes(name: str, version: str = "1") -> bytes:
  return f"---\nname: {name}\ndescription: test skill v{version}\n---\n# {name} v{version}\n".encode("utf-8")
@@ -195,14 +195,14 @@ def _healthy_fake_runner_factory(env: dict[str, str], detect_mod):
    if idx + 1 < len(argv):
     tag = str(argv[idx + 1])
   receipt = {
-    "schemaVersion": 1,
-    "version": tag,
-    "client": client,
-    "components": {
-      "shaft-mcp": {"path": str(mcp_jar), "client": client},
-      "shaft-cli": {"path": str(cli_jar)},
-    },
-  }
+ "schemaVersion": 1,
+ "version": tag,
+ "client": client,
+ "components": {
+ "shaft-mcp": {"path": str(mcp_jar), "client": client},
+ "shaft-cli": {"path": str(cli_jar)},
+ },
+ }
   _wt(data_root / "install-receipt.json", json.dumps(receipt) + "\n")
   return subprocess.CompletedProcess(argv, 0, json.dumps({"status": "ok"}), "")
  return calls, runner
@@ -211,17 +211,17 @@ def test_detection_maven_parent_gradle_subprojects_toml_and_no_false_positives(t
  parent_pom_proj = tmp_path / "mvn-parent"
  parent_pom_proj.mkdir()
  _wt(parent_pom_proj / "pom.xml", "\n".join(
-     [
-       "<project>",
-       "  <parent>",
-       "    <groupId>io.github.shafthq</groupId>",
-       "    <artifactId>shaft-parent</artifactId>",
-       f"    <version>{NEW}</version>",
-       "  </parent>",
-       "</project>",
-       "",
-     ]
-   ))
+ [
+ "<project>",
+ "  <parent>",
+ "    <groupId>io.github.shafthq</groupId>",
+ "    <artifactId>shaft-parent</artifactId>",
+ f"    <version>{NEW}</version>",
+ "  </parent>",
+ "</project>",
+ "",
+ ]
+ ))
  info_mvn = detect.detect(parent_pom_proj)
  assert info_mvn["kind"] == "user"
  assert info_mvn["version"] == NEW
@@ -236,7 +236,7 @@ def test_detection_maven_parent_gradle_subprojects_toml_and_no_false_positives(t
  toml_proj = tmp_path / "gradle-toml"
  (toml_proj / "gradle").mkdir(parents=True)
  _wt(toml_proj / "gradle" / "libs.versions.toml", '[versions]\nshaftVer = "10.4.20261112"\n'
-   '[libraries]\nshaft-engine = { name = "SHAFT_ENGINE", group = "io.github.shafthq", version.ref = "shaftVer" }\n')
+ '[libraries]\nshaft-engine = { name = "SHAFT_ENGINE", group = "io.github.shafthq", version.ref = "shaftVer" }\n')
  info_toml = detect.detect(toml_proj)
  assert info_toml["kind"] == "user"
  assert info_toml["version"] == NEW
@@ -247,7 +247,7 @@ def test_detection_maven_parent_gradle_subprojects_toml_and_no_false_positives(t
  unrelated_toml = tmp_path / "unrelated-toml"
  (unrelated_toml / "gradle").mkdir(parents=True)
  _wt(unrelated_toml / "gradle" / "libs.versions.toml", '[versions]\nu = "1.0.0"\n'
-   '[libraries]\nhelper = { group = "io.github.shafthq", name = "unrelated-helper", version.ref = "u" }\n')
+ '[libraries]\nhelper = { group = "io.github.shafthq", name = "unrelated-helper", version.ref = "u" }\n')
  assert detect.detect(unrelated_toml)["kind"] == "none"
  fp_a = detect.project_fingerprint(toml_proj, info=info_toml, environ={})
  fp_b = detect.project_fingerprint(toml_proj, info=info_toml, environ={"CHAOS_ENGINE_SHAFT_SKILLS_VERSION": OLD})
@@ -260,16 +260,16 @@ def test_trigger_b_user_scope_once_only_o1_skip_and_version_bump(tmp_path):
  script_bytes = b"print('installed shaft')\n"
  shared_skill = _skill_bytes("shaft-developer", "common")
  trees = {
-   commit_old: {
-     "shaft-developer/SKILL.md": shared_skill,
-     "shaft-web-actions/SKILL.md": _skill_bytes("shaft-web-actions", "old"),
-     "scripts/mcp/install_shaft_agentic_tools.py": script_bytes,
-   },
-   commit_new: {
-     "shaft-developer/SKILL.md": shared_skill,
-     "shaft-web-actions/SKILL.md": _skill_bytes("shaft-web-actions", "new"),
-     "scripts/mcp/install_shaft_agentic_tools.py": script_bytes,
-   },
+ commit_old: {
+ "shaft-developer/SKILL.md": shared_skill,
+ "shaft-web-actions/SKILL.md": _skill_bytes("shaft-web-actions", "old"),
+ "scripts/mcp/install_shaft_agentic_tools.py": script_bytes,
+ },
+ commit_new: {
+ "shaft-developer/SKILL.md": shared_skill,
+ "shaft-web-actions/SKILL.md": _skill_bytes("shaft-web-actions", "new"),
+ "scripts/mcp/install_shaft_agentic_tools.py": script_bytes,
+ },
  }
  server = _DeltaFixtureServer(boot, tags_to_commits={OLD: commit_old, NEW: commit_new}, trees=trees)
  origin = server.start()
@@ -282,26 +282,26 @@ def test_trigger_b_user_scope_once_only_o1_skip_and_version_bump(tmp_path):
   proj.mkdir()
   _wt(proj / "pom.xml", _pom(OLD))
   env = {
-    "CHAOS_ENGINE_USER_HOME": str(home),
-    "CHAOS_ENGINE_USER_DIR": str(user_data),
-    "CHAOS_ENGINE_STATE_DIR": str(user_state),
-    "CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN": origin,
-    "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
-    "CHAOS_ENGINE_SKIP_TOOLS": "0",
-    "CHAOS_ENGINE_OFFLINE": "0",
-    "CHAOS_ENGINE_NO_AUTO_ADDONS": "0",
-    "PATH": os.environ.get("PATH", ""),
-  }
+ "CHAOS_ENGINE_USER_HOME": str(home),
+ "CHAOS_ENGINE_USER_DIR": str(user_data),
+ "CHAOS_ENGINE_STATE_DIR": str(user_state),
+ "CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN": origin,
+ "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
+ "CHAOS_ENGINE_SKIP_TOOLS": "0",
+ "CHAOS_ENGINE_OFFLINE": "0",
+ "CHAOS_ENGINE_NO_AUTO_ADDONS": "0",
+ "PATH": os.environ.get("PATH", ""),
+ }
   calls, fake_runner = _healthy_fake_runner_factory(env, detect)
   res1 = prov.ensure_shaft_provisioned(
-    proj,
-    trigger="cli-first-run",
-    scope="user",
-    opener=urllib.request.urlopen,
-    runner=fake_runner,
-    quiet_stdout=True,
-    environ=env,
-  )
+ proj,
+ trigger="cli-first-run",
+ scope="user",
+ opener=urllib.request.urlopen,
+ runner=fake_runner,
+ quiet_stdout=True,
+ environ=env,
+ )
   assert res1["status"] == "provisioned", json.dumps(res1, sort_keys=True)
   assert not (proj / ".chaos-engine").exists()
   assert (user_data / "cache" / "shaft" / "skills" / OLD / "shaft-developer" / "SKILL.md").is_file()
@@ -310,14 +310,14 @@ def test_trigger_b_user_scope_once_only_o1_skip_and_version_bump(tmp_path):
   req_count_after_first = len(server.requests)
   prov._SESSION_PROVISIONED.clear()
   res2 = prov.ensure_shaft_provisioned(
-    proj,
-    trigger="cli-first-run",
-    scope="user",
-    opener=lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("unexpected network call")),
-    runner=lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("unexpected subprocess")),
-    quiet_stdout=True,
-    environ=env,
-  )
+ proj,
+ trigger="cli-first-run",
+ scope="user",
+ opener=lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("unexpected network call")),
+ runner=lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("unexpected subprocess")),
+ quiet_stdout=True,
+ environ=env,
+ )
   assert res2["status"] == "already-provisioned"
   assert res2["cached"] is True
   assert len(server.requests) == req_count_after_first
@@ -326,14 +326,14 @@ def test_trigger_b_user_scope_once_only_o1_skip_and_version_bump(tmp_path):
   (detect.shaft_agentic_data_root(env) / "install-receipt.json").unlink()
   before_bump_reqs = len(server.requests)
   res3 = prov.ensure_shaft_provisioned(
-    proj,
-    trigger="cli-first-run",
-    scope="user",
-    opener=urllib.request.urlopen,
-    runner=fake_runner,
-    quiet_stdout=True,
-    environ=env,
-  )
+ proj,
+ trigger="cli-first-run",
+ scope="user",
+ opener=urllib.request.urlopen,
+ runner=fake_runner,
+ quiet_stdout=True,
+ environ=env,
+ )
   assert res3["status"] == "provisioned"
   bump_reqs = [p for p, _code, _inm in server.requests[before_bump_reqs:]]
   assert any("shaft-web-actions/SKILL.md" in p for p in bump_reqs)
@@ -345,10 +345,10 @@ def test_shared_cache_cross_project_reuse_and_etag_304(tmp_path):
  boot, detect, sync, prov = _modules()
  commit = "3" * 40
  trees = {
-   commit: {
-     "shaft-developer/SKILL.md": _skill_bytes("shaft-developer", "1"),
-     "scripts/mcp/install_shaft_agentic_tools.py": b"print('tools')\n",
-   }
+ commit: {
+ "shaft-developer/SKILL.md": _skill_bytes("shaft-developer", "1"),
+ "scripts/mcp/install_shaft_agentic_tools.py": b"print('tools')\n",
+ }
  }
  server = _DeltaFixtureServer(boot, tags_to_commits={NEW: commit}, trees=trees)
  origin = server.start()
@@ -356,16 +356,16 @@ def test_shared_cache_cross_project_reuse_and_etag_304(tmp_path):
   home = tmp_path / "home"
   (home / ".claude").mkdir(parents=True)
   env = {
-    "CHAOS_ENGINE_USER_HOME": str(home),
-    "CHAOS_ENGINE_USER_DIR": str(home / ".local" / "share" / "chaos-engine"),
-    "CHAOS_ENGINE_STATE_DIR": str(home / ".local" / "state" / "chaos-engine"),
-    "CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN": origin,
-    "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
-    "CHAOS_ENGINE_SKIP_TOOLS": "0",
-    "CHAOS_ENGINE_OFFLINE": "0",
-    "CHAOS_ENGINE_NO_AUTO_ADDONS": "0",
-    "PATH": os.environ.get("PATH", ""),
-  }
+ "CHAOS_ENGINE_USER_HOME": str(home),
+ "CHAOS_ENGINE_USER_DIR": str(home / ".local" / "share" / "chaos-engine"),
+ "CHAOS_ENGINE_STATE_DIR": str(home / ".local" / "state" / "chaos-engine"),
+ "CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN": origin,
+ "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
+ "CHAOS_ENGINE_SKIP_TOOLS": "0",
+ "CHAOS_ENGINE_OFFLINE": "0",
+ "CHAOS_ENGINE_NO_AUTO_ADDONS": "0",
+ "PATH": os.environ.get("PATH", ""),
+ }
   proj_a = tmp_path / "proj-a"
   proj_b = tmp_path / "proj-b"
   proj_a.mkdir()
@@ -374,13 +374,13 @@ def test_shared_cache_cross_project_reuse_and_etag_304(tmp_path):
   _wt(proj_b / "pom.xml", _pom(NEW))
   calls, fake_runner = _healthy_fake_runner_factory(env, detect)
   res_a = prov.ensure_shaft_provisioned(
-    proj_a, trigger="installer", scope="user", opener=urllib.request.urlopen, runner=fake_runner, quiet_stdout=True, environ=env
-  )
+ proj_a, trigger="installer", scope="user", opener=urllib.request.urlopen, runner=fake_runner, quiet_stdout=True, environ=env
+ )
   assert res_a["status"] == "provisioned", json.dumps(res_a, sort_keys=True)
   assert res_a["skills"]["downloads"] >= 1
   res_b = prov.ensure_shaft_provisioned(
-    proj_b, trigger="cli-first-run", scope="user", opener=urllib.request.urlopen, runner=fake_runner, quiet_stdout=True, environ=env
-  )
+ proj_b, trigger="cli-first-run", scope="user", opener=urllib.request.urlopen, runner=fake_runner, quiet_stdout=True, environ=env
+ )
   assert res_b["status"] == "provisioned"
   assert res_b["skills"]["downloads"] == 0
   assert len(calls) == 1
@@ -397,14 +397,14 @@ def test_offline_degradation_and_recovery(tmp_path):
  home = tmp_path / "home"
  (home / ".claude").mkdir(parents=True)
  env = {
-   "CHAOS_ENGINE_USER_HOME": str(home),
-   "CHAOS_ENGINE_USER_DIR": str(home / ".local" / "share" / "chaos-engine"),
-   "CHAOS_ENGINE_STATE_DIR": str(home / ".local" / "state" / "chaos-engine"),
-   "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
-   "CHAOS_ENGINE_SKIP_TOOLS": "0",
-   "CHAOS_ENGINE_OFFLINE": "0",
-   "CHAOS_ENGINE_NO_AUTO_ADDONS": "0",
-   "PATH": os.environ.get("PATH", ""),
+ "CHAOS_ENGINE_USER_HOME": str(home),
+ "CHAOS_ENGINE_USER_DIR": str(home / ".local" / "share" / "chaos-engine"),
+ "CHAOS_ENGINE_STATE_DIR": str(home / ".local" / "state" / "chaos-engine"),
+ "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
+ "CHAOS_ENGINE_SKIP_TOOLS": "0",
+ "CHAOS_ENGINE_OFFLINE": "0",
+ "CHAOS_ENGINE_NO_AUTO_ADDONS": "0",
+ "PATH": os.environ.get("PATH", ""),
  }
  proj = tmp_path / "offline-proj"
  proj.mkdir()
@@ -419,10 +419,10 @@ def test_offline_degradation_and_recovery(tmp_path):
  assert res_cd is not None and res_cd["status"] == "deferred-offline"
  commit = "4" * 40
  trees = {
-   commit: {
-     "shaft-developer/SKILL.md": _skill_bytes("shaft-developer", "online"),
-     "scripts/mcp/install_shaft_agentic_tools.py": b"print('online')\n",
-   }
+ commit: {
+ "shaft-developer/SKILL.md": _skill_bytes("shaft-developer", "online"),
+ "scripts/mcp/install_shaft_agentic_tools.py": b"print('online')\n",
+ }
  }
  server = _DeltaFixtureServer(boot, tags_to_commits={NEW: commit}, trees=trees)
  origin = server.start()
@@ -430,8 +430,8 @@ def test_offline_degradation_and_recovery(tmp_path):
   online_env = {**env, "CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN": origin}
   calls, fake_runner = _healthy_fake_runner_factory(online_env, detect)
   res_ok = prov.ensure_shaft_provisioned(
-    proj, trigger="installer", scope="user", opener=urllib.request.urlopen, runner=fake_runner, quiet_stdout=True, environ=online_env
-  )
+ proj, trigger="installer", scope="user", opener=urllib.request.urlopen, runner=fake_runner, quiet_stdout=True, environ=online_env
+ )
   assert res_ok["status"] == "provisioned", json.dumps(res_ok, sort_keys=True)
   assert len(calls) == 1
  finally:
@@ -440,10 +440,10 @@ def test_concurrency_lock_double_checked_once(tmp_path):
  boot, detect, _sync, prov = _modules()
  commit = "5" * 40
  trees = {
-   commit: {
-     "shaft-developer/SKILL.md": _skill_bytes("shaft-developer", "conc"),
-     "scripts/mcp/install_shaft_agentic_tools.py": b"print('conc')\n",
-   }
+ commit: {
+ "shaft-developer/SKILL.md": _skill_bytes("shaft-developer", "conc"),
+ "scripts/mcp/install_shaft_agentic_tools.py": b"print('conc')\n",
+ }
  }
  server = _DeltaFixtureServer(boot, tags_to_commits={NEW: commit}, trees=trees)
  origin = server.start()
@@ -451,16 +451,16 @@ def test_concurrency_lock_double_checked_once(tmp_path):
   home = tmp_path / "home"
   (home / ".claude").mkdir(parents=True)
   env = {
-    "CHAOS_ENGINE_USER_HOME": str(home),
-    "CHAOS_ENGINE_USER_DIR": str(home / ".local" / "share" / "chaos-engine"),
-    "CHAOS_ENGINE_STATE_DIR": str(home / ".local" / "state" / "chaos-engine"),
-    "CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN": origin,
-    "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
-    "CHAOS_ENGINE_SKIP_TOOLS": "0",
-    "CHAOS_ENGINE_OFFLINE": "0",
-    "CHAOS_ENGINE_NO_AUTO_ADDONS": "0",
-    "PATH": os.environ.get("PATH", ""),
-  }
+ "CHAOS_ENGINE_USER_HOME": str(home),
+ "CHAOS_ENGINE_USER_DIR": str(home / ".local" / "share" / "chaos-engine"),
+ "CHAOS_ENGINE_STATE_DIR": str(home / ".local" / "state" / "chaos-engine"),
+ "CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN": origin,
+ "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
+ "CHAOS_ENGINE_SKIP_TOOLS": "0",
+ "CHAOS_ENGINE_OFFLINE": "0",
+ "CHAOS_ENGINE_NO_AUTO_ADDONS": "0",
+ "PATH": os.environ.get("PATH", ""),
+ }
   proj = tmp_path / "conc-proj"
   proj.mkdir()
   _wt(proj / "pom.xml", _pom(NEW))
@@ -476,16 +476,16 @@ def test_concurrency_lock_double_checked_once(tmp_path):
   def worker(block_in_runner: bool):
    try:
     results.append(
-      prov.ensure_shaft_provisioned(
-        proj,
-        trigger="cli-first-run",
-        scope="user",
-        opener=urllib.request.urlopen,
-        runner=coordinated_runner if block_in_runner else base_runner,
-        quiet_stdout=True,
-        environ=env,
-      )
-    )
+ prov.ensure_shaft_provisioned(
+ proj,
+ trigger="cli-first-run",
+ scope="user",
+ opener=urllib.request.urlopen,
+ runner=coordinated_runner if block_in_runner else base_runner,
+ quiet_stdout=True,
+ environ=env,
+ )
+ )
    except BaseException as exc:  # noqa: BLE001
     errors.append(exc)
   t1 = threading.Thread(target=worker, args=(True,))
@@ -509,9 +509,9 @@ def test_6239_protected_checkouts_and_uninstall_and_mcp_merge(tmp_path):
  _wt(protected / "pom.xml", _pom(NEW))
  user_state = tmp_path / "state"
  env = {
-   "CHAOS_ENGINE_USER_DIR": str(tmp_path / "udata"),
-   "CHAOS_ENGINE_STATE_DIR": str(user_state),
-   "CHAOS_ENGINE_PROTECTED_CHECKOUTS": str(protected),
+ "CHAOS_ENGINE_USER_DIR": str(tmp_path / "udata"),
+ "CHAOS_ENGINE_STATE_DIR": str(user_state),
+ "CHAOS_ENGINE_PROTECTED_CHECKOUTS": str(protected),
  }
  res_ss = prov.ensure_shaft_provisioned(protected, trigger="session-start", scope="user", environ=env)
  res_cli = prov.ensure_shaft_provisioned(protected, trigger="cli-first-run", scope="user", environ=env)
@@ -535,8 +535,8 @@ def test_6239_protected_checkouts_and_uninstall_and_mcp_merge(tmp_path):
   sync._safe_cache_child(tmp_path, "../escape")
  with mock.patch.object(detect.os, "name", "nt"), mock.patch.object(detect, "Path", PureWindowsPath):
   win_root = detect._ce_user_data_root(
-    {"CHAOS_ENGINE_USER_HOME": "C:/Users/dev", "LOCALAPPDATA": "C:/Users/dev/AppData/Local"}
-  )
+ {"CHAOS_ENGINE_USER_HOME": "C:/Users/dev", "LOCALAPPDATA": "C:/Users/dev/AppData/Local"}
+ )
   assert "AppData" in str(win_root) and str(win_root).endswith("chaos-engine")
  with mock.patch.object(detect.os, "name", "posix"), mock.patch.object(detect.sys, "platform", "darwin"), mock.patch.object(detect, "Path", PurePosixPath):
   mac_root = detect._ce_user_data_root({"CHAOS_ENGINE_USER_HOME": "/Users/dev"})
@@ -550,10 +550,10 @@ def test_tool_py_and_lifecycle_session_start_trigger_b_e2e(tmp_path):
  boot, detect, _sync, _prov = _modules()
  commit = "6" * 40
  trees = {
-   commit: {
-     "shaft-developer/SKILL.md": _skill_bytes("shaft-developer", "e2e"),
-     "scripts/mcp/install_shaft_agentic_tools.py": b"print('e2e')\n",
-   }
+ commit: {
+ "shaft-developer/SKILL.md": _skill_bytes("shaft-developer", "e2e"),
+ "scripts/mcp/install_shaft_agentic_tools.py": b"print('e2e')\n",
+ }
  }
  server = _DeltaFixtureServer(boot, tags_to_commits={NEW: commit}, trees=trees)
  origin = server.start()
@@ -572,28 +572,28 @@ def test_tool_py_and_lifecycle_session_start_trigger_b_e2e(tmp_path):
   proj.mkdir()
   _wt(proj / "pom.xml", _pom(NEW))
   env = {
-    "CHAOS_ENGINE_USER_HOME": str(home),
-    "CHAOS_ENGINE_USER_DIR": str(udata),
-    "CHAOS_ENGINE_STATE_DIR": str(ustate),
-    "CHAOS_ENGINE_USER_PAYLOAD": str(payload),
-    "CHAOS_ENGINE_HOOK_LAYER": "user",
-    "CHAOS_ENGINE_PROJECT_DIR": str(proj),
-    "CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN": origin,
-    "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
-    "CHAOS_ENGINE_SKIP_TOOLS": "0",
-    "CHAOS_ENGINE_QUIET": "1",
-  }
+ "CHAOS_ENGINE_USER_HOME": str(home),
+ "CHAOS_ENGINE_USER_DIR": str(udata),
+ "CHAOS_ENGINE_STATE_DIR": str(ustate),
+ "CHAOS_ENGINE_USER_PAYLOAD": str(payload),
+ "CHAOS_ENGINE_HOOK_LAYER": "user",
+ "CHAOS_ENGINE_PROJECT_DIR": str(proj),
+ "CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN": origin,
+ "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
+ "CHAOS_ENGINE_SKIP_TOOLS": "0",
+ "CHAOS_ENGINE_QUIET": "1",
+ }
   sys.modules.pop("bootstrap", None)
   sys.modules.pop("ce_shaft_sync", None)
   lifecycle = _load("ce_lifecycle_e2e", str(payload / "hooks" / "lifecycle.py"))
   prov_in_payload = lifecycle._ce_load_module(
-    "ce_engine_provision_ss", payload / "packs" / "shaft" / "provision.py", cache=True
-  )
+ "ce_engine_provision_ss", payload / "packs" / "shaft" / "provision.py", cache=True
+ )
   prov_in_payload._SESSION_PROVISIONED.clear()
   calls, fake_runner = _healthy_fake_runner_factory(env, detect)
   with mock.patch.dict(os.environ, env, clear=False), mock.patch.object(
-    prov_in_payload, "subprocess", SimpleNamespace(run=fake_runner, DEVNULL=subprocess.DEVNULL, PIPE=subprocess.PIPE)
-  ), mock.patch.object(prov_in_payload, "_SESSION_PROVISIONED", set()):
+ prov_in_payload, "subprocess", SimpleNamespace(run=fake_runner, DEVNULL=subprocess.DEVNULL, PIPE=subprocess.PIPE)
+ ), mock.patch.object(prov_in_payload, "_SESSION_PROVISIONED", set()):
    orig_ensure = prov_in_payload.ensure_shaft_provisioned
    def wrapped_ensure(*args, **kwargs):
     kwargs.setdefault("runner", fake_runner)
@@ -609,8 +609,8 @@ def test_tool_py_and_lifecycle_session_start_trigger_b_e2e(tmp_path):
     out = io.StringIO()
     with redirect_stdout(out):
      brain_cli.maybe_provision_user_engine(
-       payload, "tools", [], lambda r, a: (proj, a), lambda p: p
-     )
+ payload, "tools", [], lambda r, a: (proj, a), lambda p: p
+ )
     assert out.getvalue() == ""
     assert len(calls) == 1
  finally:
@@ -619,10 +619,10 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
  boot, detect, _sync, _prov = _modules()
  commit = "8" * 40
  trees = {
-   commit: {
-     "shaft-developer/SKILL.md": _skill_bytes("shaft-developer", "inst"),
-     "scripts/mcp/install_shaft_agentic_tools.py": b"print('inst')\n",
-   }
+ commit: {
+ "shaft-developer/SKILL.md": _skill_bytes("shaft-developer", "inst"),
+ "scripts/mcp/install_shaft_agentic_tools.py": b"print('inst')\n",
+ }
  }
  server = _DeltaFixtureServer(boot, tags_to_commits={NEW: commit}, trees=trees)
  origin = server.start()
@@ -649,14 +649,14 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
   _wt(proj / "pom.xml", _pom(NEW))
   (proj / ".claude").mkdir()
   env = {
-    "CHAOS_ENGINE_USER_HOME": str(home),
-    "CHAOS_ENGINE_USER_DIR": str(udata),
-    "CHAOS_ENGINE_STATE_DIR": str(ustate),
-    "CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN": origin,
-    "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
-    "CHAOS_ENGINE_SKIP_TOOLS": "0",
-    "CHAOS_ENGINE_QUIET": "1",
-  }
+ "CHAOS_ENGINE_USER_HOME": str(home),
+ "CHAOS_ENGINE_USER_DIR": str(udata),
+ "CHAOS_ENGINE_STATE_DIR": str(ustate),
+ "CHAOS_ENGINE_SHAFT_FIXTURE_ORIGIN": origin,
+ "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
+ "CHAOS_ENGINE_SKIP_TOOLS": "0",
+ "CHAOS_ENGINE_QUIET": "1",
+ }
   calls, fake_runner = _healthy_fake_runner_factory(env, detect)
   real_run = subprocess.run
   def selective_runner(argv, **kwargs):
@@ -664,16 +664,16 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
     return fake_runner(argv, **kwargs)
    return real_run(argv, **kwargs)
   for clear_key in (
-    "CHAOS_ENGINE_JSON",
-    "CHAOS_ENGINE_QUIET",
-    "CHAOS_ENGINE_DRY_RUN",
-    "CHAOS_ENGINE_OFFLINE",
-    "CHAOS_ENGINE_NO_AUTO_ADDONS",
-    "CHAOS_ENGINE_ADDON_PATHS",
-    "CHAOS_ENGINE_OVERWRITE_EDITS",
-    "CHAOS_ENGINE_SHAFT_SKILLS_VERSION",
-    "CHAOS_ENGINE_FIXTURE_ORIGIN",
-  ):
+ "CHAOS_ENGINE_JSON",
+ "CHAOS_ENGINE_QUIET",
+ "CHAOS_ENGINE_DRY_RUN",
+ "CHAOS_ENGINE_OFFLINE",
+ "CHAOS_ENGINE_NO_AUTO_ADDONS",
+ "CHAOS_ENGINE_ADDON_PATHS",
+ "CHAOS_ENGINE_OVERWRITE_EDITS",
+ "CHAOS_ENGINE_SHAFT_SKILLS_VERSION",
+ "CHAOS_ENGINE_FIXTURE_ORIGIN",
+ ):
    env.setdefault(clear_key, "")
   env["CHAOS_ENGINE_JSON"] = "0"
   env["CHAOS_ENGINE_OFFLINE"] = "0"
@@ -683,24 +683,24 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
    assert prov_mod is not None
    prov_mod._SESSION_PROVISIONED.clear()
    with mock.patch.object(subprocess, "run", side_effect=selective_runner), mock.patch.object(
-     urllib.request, "urlopen", side_effect=urllib.request.urlopen
-   ), mock.patch.object(
-     sys,
-     "argv",
-     [
-       "install.py",
-       "install",
-       "--project",
-       str(proj),
-       "--source",
-       str(tracked),
-       "--scope",
-       "user",
-       "--host",
-       "claude",
-       "--yes",
-     ],
-   ):
+ urllib.request, "urlopen", side_effect=urllib.request.urlopen
+ ), mock.patch.object(
+ sys,
+ "argv",
+ [
+ "install.py",
+ "install",
+ "--project",
+ str(proj),
+ "--source",
+ str(tracked),
+ "--scope",
+ "user",
+ "--host",
+ "claude",
+ "--yes",
+ ],
+ ):
     rc = install_mod.main()
   assert rc == 0
   assert not (proj / ".chaos-engine").exists()
@@ -712,16 +712,16 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
   _wt(both_proj / "pom.xml", _pom(NEW))
   (both_proj / ".claude").mkdir()
   for clear_key in (
-    "CHAOS_ENGINE_JSON",
-    "CHAOS_ENGINE_QUIET",
-    "CHAOS_ENGINE_DRY_RUN",
-    "CHAOS_ENGINE_OFFLINE",
-    "CHAOS_ENGINE_NO_AUTO_ADDONS",
-    "CHAOS_ENGINE_ADDON_PATHS",
-    "CHAOS_ENGINE_OVERWRITE_EDITS",
-    "CHAOS_ENGINE_SHAFT_SKILLS_VERSION",
-    "CHAOS_ENGINE_FIXTURE_ORIGIN",
-  ):
+ "CHAOS_ENGINE_JSON",
+ "CHAOS_ENGINE_QUIET",
+ "CHAOS_ENGINE_DRY_RUN",
+ "CHAOS_ENGINE_OFFLINE",
+ "CHAOS_ENGINE_NO_AUTO_ADDONS",
+ "CHAOS_ENGINE_ADDON_PATHS",
+ "CHAOS_ENGINE_OVERWRITE_EDITS",
+ "CHAOS_ENGINE_SHAFT_SKILLS_VERSION",
+ "CHAOS_ENGINE_FIXTURE_ORIGIN",
+ ):
    env.setdefault(clear_key, "")
   env["CHAOS_ENGINE_JSON"] = "0"
   env["CHAOS_ENGINE_OFFLINE"] = "0"
@@ -729,27 +729,27 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
   with mock.patch.dict(os.environ, env, clear=False):
    prov_mod._SESSION_PROVISIONED.clear()
    with mock.patch.object(subprocess, "run", side_effect=selective_runner), mock.patch.object(
-     urllib.request, "urlopen", side_effect=urllib.request.urlopen
-   ), mock.patch.object(
-     sys,
-     "argv",
-     [
-       "install.py",
-       "install",
-       "--project",
-       str(both_proj),
-       "--source",
-       str(tracked),
-       "--commit",
-       "8" * 40,
-       "--scope",
-       "both",
-       "--host",
-       "claude",
-       "--skip-tools",
-       "--yes",
-     ],
-   ):
+ urllib.request, "urlopen", side_effect=urllib.request.urlopen
+ ), mock.patch.object(
+ sys,
+ "argv",
+ [
+ "install.py",
+ "install",
+ "--project",
+ str(both_proj),
+ "--source",
+ str(tracked),
+ "--commit",
+ "8" * 40,
+ "--scope",
+ "both",
+ "--host",
+ "claude",
+ "--skip-tools",
+ "--yes",
+ ],
+ ):
     rc_both = install_mod.main()
   assert rc_both == 0
   assert (both_proj / ".chaos-engine" / "addons" / "shaft-engine-users" / "receipt.json").is_file()
@@ -763,16 +763,16 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
    shutil.rmtree(tracked / "addons" / "shaft-engine-users")
   (tracked / ".git").mkdir()
   for clear_key in (
-    "CHAOS_ENGINE_JSON",
-    "CHAOS_ENGINE_QUIET",
-    "CHAOS_ENGINE_DRY_RUN",
-    "CHAOS_ENGINE_OFFLINE",
-    "CHAOS_ENGINE_NO_AUTO_ADDONS",
-    "CHAOS_ENGINE_ADDON_PATHS",
-    "CHAOS_ENGINE_OVERWRITE_EDITS",
-    "CHAOS_ENGINE_SHAFT_SKILLS_VERSION",
-    "CHAOS_ENGINE_FIXTURE_ORIGIN",
-  ):
+ "CHAOS_ENGINE_JSON",
+ "CHAOS_ENGINE_QUIET",
+ "CHAOS_ENGINE_DRY_RUN",
+ "CHAOS_ENGINE_OFFLINE",
+ "CHAOS_ENGINE_NO_AUTO_ADDONS",
+ "CHAOS_ENGINE_ADDON_PATHS",
+ "CHAOS_ENGINE_OVERWRITE_EDITS",
+ "CHAOS_ENGINE_SHAFT_SKILLS_VERSION",
+ "CHAOS_ENGINE_FIXTURE_ORIGIN",
+ ):
    env.setdefault(clear_key, "")
   env["CHAOS_ENGINE_JSON"] = "0"
   env["CHAOS_ENGINE_OFFLINE"] = "0"
@@ -780,27 +780,27 @@ def test_trigger_a_install_py_user_and_project_scopes(tmp_path):
   with mock.patch.dict(os.environ, env, clear=False):
    prov_mod._SESSION_PROVISIONED.clear()
    with mock.patch.object(subprocess, "run", side_effect=selective_runner), mock.patch.object(
-     urllib.request, "urlopen", side_effect=urllib.request.urlopen
-   ), mock.patch.object(
-     sys,
-     "argv",
-     [
-       "install.py",
-       "install",
-       "--project",
-       str(git_proj),
-       "--source",
-       str(tracked),
-       "--commit",
-       "8" * 40,
-       "--scope",
-       "project",
-       "--host",
-       "claude",
-       "--skip-tools",
-       "--yes",
-     ],
-   ):
+ urllib.request, "urlopen", side_effect=urllib.request.urlopen
+ ), mock.patch.object(
+ sys,
+ "argv",
+ [
+ "install.py",
+ "install",
+ "--project",
+ str(git_proj),
+ "--source",
+ str(tracked),
+ "--commit",
+ "8" * 40,
+ "--scope",
+ "project",
+ "--host",
+ "claude",
+ "--skip-tools",
+ "--yes",
+ ],
+ ):
     rc_git = install_mod.main()
   assert rc_git == 0
   assert not (tracked / "addons" / "shaft-engine-users").exists()
@@ -841,35 +841,35 @@ def test_shaft_dev_git_source_seals_core_addon_and_passes_verify_install(tmp_pat
  home = tmp_path / "home"
  (home / ".claude").mkdir(parents=True)
  env = {
-   "CHAOS_ENGINE_USER_HOME": str(home),
-   "CHAOS_ENGINE_USER_DIR": str(home / ".local" / "share" / "chaos-engine"),
-   "CHAOS_ENGINE_STATE_DIR": str(home / ".local" / "state" / "chaos-engine"),
-   "CHAOS_ENGINE_SKIP_TOOLS": "1",
-   "CHAOS_ENGINE_OFFLINE": "1",
-   "CHAOS_ENGINE_QUIET": "1",
+ "CHAOS_ENGINE_USER_HOME": str(home),
+ "CHAOS_ENGINE_USER_DIR": str(home / ".local" / "share" / "chaos-engine"),
+ "CHAOS_ENGINE_STATE_DIR": str(home / ".local" / "state" / "chaos-engine"),
+ "CHAOS_ENGINE_SKIP_TOOLS": "1",
+ "CHAOS_ENGINE_OFFLINE": "1",
+ "CHAOS_ENGINE_QUIET": "1",
  }
  with mock.patch.dict(os.environ, env, clear=False):
   for _pass in range(2):
    with mock.patch.object(
-     sys,
-     "argv",
-     [
-       "install.py",
-       "install",
-       "--project",
-       str(proj),
-       "--source",
-       str(tracked),
-       "--commit",
-       "8" * 40,
-       "--scope",
-       "project",
-       "--host",
-       "claude",
-       "--skip-tools",
-       "--yes",
-     ],
-   ):
+ sys,
+ "argv",
+ [
+ "install.py",
+ "install",
+ "--project",
+ str(proj),
+ "--source",
+ str(tracked),
+ "--commit",
+ "8" * 40,
+ "--scope",
+ "project",
+ "--host",
+ "claude",
+ "--skip-tools",
+ "--yes",
+ ],
+ ):
     assert install_mod.main() == 0
   install_mod.verify_install(proj / ".chaos-engine")
   assert install_mod.verify_payload_report(proj)["drifted"] == []
@@ -889,9 +889,9 @@ def test_shaft_gradle_three_arg_psmodulepath_scrub_and_prompt_line(tmp_path: Pat
  proj = tmp_path / "gradle-three-arg"
  proj.mkdir()
  _wt(proj / "build.gradle.kts", 'val shaftVersion = "9.1.20260101"\n'
-   'dependencies {\n'
-   '    implementation("io.github.shafthq", "SHAFT_ENGINE", "$shaftVersion")\n'
-   '}\n')
+ 'dependencies {\n'
+ '    implementation("io.github.shafthq", "SHAFT_ENGINE", "$shaftVersion")\n'
+ '}\n')
  info = detect_mod.detect(proj)
  assert info["kind"] == "user"
  assert info["version"] == "9.1.20260101"
@@ -910,10 +910,10 @@ def test_shaft_gradle_three_arg_psmodulepath_scrub_and_prompt_line(tmp_path: Pat
  monkeypatch.setattr(sync_mod, "_detect_host_clients", lambda *_a, **_kw: ["claude"])
  monkeypatch.setattr(detect_mod, "doctor_readiness", lambda *_a, **_kw: {})
  res = sync_mod.provision_agentic_tools(
-   proj,
-   opener=lambda _u, **_kw: b"",
-   runner=fake_runner,
-   environ={"PSModulePath": r"C:\Program Files\PowerShell\7\Modules", "PATH": "C:\\bin"},
+ proj,
+ opener=lambda _u, **_kw: b"",
+ runner=fake_runner,
+ environ={"PSModulePath": r"C:\Program Files\PowerShell\7\Modules", "PATH": "C:\\bin"},
  )
  assert res["status"] == "installed"
  assert seen_envs and all(k.casefold() != "psmodulepath" for k in seen_envs[0])
@@ -930,17 +930,17 @@ def test_shaft_gradle_three_arg_psmodulepath_scrub_and_prompt_line(tmp_path: Pat
   (sentinel_tmp / "scripts" / "mcp").mkdir(parents=True)
   _wt(sentinel_tmp / "scripts" / "mcp" / "install_shaft_agentic_tools.py", "# stub\n")
   def_res = prov_mod.ensure_shaft_provisioned(
-    sentinel_tmp,
-    scope="user",
-    quiet_stdout=True,
-    runner=offline_rc4_runner,
-    force=True,
-    environ={
-      "CHAOS_ENGINE_USER_DIR": str(tmp_path / "u8449"),
-      "CHAOS_ENGINE_STATE_DIR": str(tmp_path / "s8449"),
-      "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
-      "CHAOS_ENGINE_HOST": "claude",
-    },
-  )
+ sentinel_tmp,
+ scope="user",
+ quiet_stdout=True,
+ runner=offline_rc4_runner,
+ force=True,
+ environ={
+ "CHAOS_ENGINE_USER_DIR": str(tmp_path / "u8449"),
+ "CHAOS_ENGINE_STATE_DIR": str(tmp_path / "s8449"),
+ "CHAOS_ENGINE_SHAFT_AUTO_TOOLS": "1",
+ "CHAOS_ENGINE_HOST": "claude",
+ },
+ )
   assert def_res["status"] == "deferred-offline"
   assert quiet_calls and "--quiet" in quiet_calls[0]
