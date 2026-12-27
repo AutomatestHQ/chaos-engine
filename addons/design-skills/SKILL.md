@@ -40,3 +40,4 @@ Pins: [INVENTORY.md](INVENTORY.md), [NOTICE.md](NOTICE.md), [license-cve-firewal
 - `scripts/remocn_scene_registry_governor.py` — Offline Remotion registry, 4-op planner & readability hold gate.
 - `scripts/spatial_3d_suite_governor.py` — Clean-room spatial 3D suite governor.
 - `scripts/youtube_creator_skill_governor.py` — YouTube creator connect/injection firewall, 20-upload median reconciler & 1-var A/B linter.
+- `scripts/visual_ab_studio_governor.py` — Interactive Side-by-Side Visual A/B Picker Studio compiler, WOFF2/OTS verifier, `HB5` gate & ballot parser.
