@@ -2174,6 +2174,13 @@ def _is_gitignored_recreatable_cache(path: Path, top: Path, dirty_lines: list[st
  if _contains_nested_git(path):
   return False
  return True
+def _ignored_state_only(top: Path, dirty: list[str]) -> bool:
+ if not all(ln.startswith("!! ") and (lambda r: (r == STATE_DIR or r.startswith(f"{STATE_DIR}/")) and ".." not in r.split("/"))((lambda s: s[1:-1] if len(s) > 1 and s[0] == s[-1] == '"' else s)(ln[3:].strip()).replace("\\", "/").rstrip("/")) for ln in dirty): return False
+ sd, bad = top / STATE_DIR, [False]
+ if sd.is_symlink() or getattr(sd, "is_junction", lambda: False)() or not sd.is_dir(): return False
+ if _bounded_tree_scan(sd, lambda c, l, _d: (bad.__setitem__(0, True) or True) if l or getattr(c, "is_junction", lambda: False)() else False) or bad[0]: return False
+ tr = _git(top, "ls-files", "--", STATE_DIR)
+ return tr.returncode == 0 and not tr.stdout.strip()
 def _git_reason(path: Path, top: Path, rev: str | None = None) -> str:
  linked_top = _is_linked_worktree(top)
  if path != top and _is_linked_worktree_root(path):
@@ -2198,6 +2205,8 @@ def _git_reason(path: Path, top: Path, rev: str | None = None) -> str:
     dirty = []
    else:
     return f"{len(remaining)} untracked/modified/ignored file(s), e.g. {remaining[0]}"
+  elif _ignored_state_only(top, dirty):
+   dirty = []
   if dirty:
    if all(line.startswith("??") for line in dirty) and _recreatable_untracked(path, top, rev):
     return ""

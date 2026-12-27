@@ -1,6 +1,6 @@
 """ChaosEngine one-liner wrappers derive source from the invocation URL (#5224)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _rt, _wt
 import ast
 import hashlib
 import importlib.util
@@ -72,15 +72,15 @@ class ChaosEngineInstallWrapperTest(unittest.TestCase):
   self.assertEqual("https://raw.githubusercontent.com/Example/chaos-engine/main/bootstrap.py", root["bootstrap_url"], )
   self.assertIsNone(parse_raw_url('irm "https://raw.githubusercontent.com/owner/repository/main/' 'chaos-engine/install.ps1" | iex'))
  def test_wrappers_prefer_invocation_url_over_placeholder_env(self):
-  powershell = POWERSHELL.read_text(encoding="utf-8")
-  shell = SHELL.read_text(encoding="utf-8")
+  powershell = _rt(POWERSHELL)
+  shell = _rt(SHELL)
   self.assertIn("CHAOS_ENGINE_REPOSITORY", powershell)
   self.assertIn("CHAOS_ENGINE_REPOSITORY", shell)
   self.assertRegex(powershell, r"ConvertFrom-ChaosEngineRawUrl")
   self.assertNotRegex(powershell, r"if \(\[string\]::IsNullOrWhiteSpace\(\$repository\)\) \{\s*" r'throw "Set CHAOS_ENGINE_REPOSITORY', )
   self.assertNotIn('fail "Set CHAOS_ENGINE_REPOSITORY to the upstream owner/repository', shell, )
  def test_powershell_parser_matches_the_python_grammar_when_pwsh_exists(self):
-  powershell = POWERSHELL.read_text(encoding="utf-8")
+  powershell = _rt(POWERSHELL)
   self.assertIn("ConvertFrom-ChaosEngineRawUrl", powershell)
   pwsh = shutil.which("pwsh") or shutil.which("powershell")
   if pwsh is None:
@@ -131,7 +131,7 @@ foreach ($sample in $samples) {
    lines,
   )
  def test_powershell_resolver_prefers_invocation_url_over_placeholder_env(self):
-  powershell = POWERSHELL.read_text(encoding="utf-8")
+  powershell = _rt(POWERSHELL)
   self.assertIn("Resolve-ChaosEngineSource", powershell)
   pwsh = shutil.which("pwsh") or shutil.which("powershell")
   if pwsh is None:
@@ -230,11 +230,11 @@ Write-Output (Get-ChaosEngineHeader $message.Headers 'X-Missing')
    self.skipTest("pwsh is not on PATH")
   with _TD() as temporary:
    wrapper = Path(temporary) / "install.ps1"
-   wrapper.write_text(POWERSHELL.read_text(encoding="utf-8"), encoding="utf-8")
-   (Path(temporary) / "bootstrap.py").write_text("marker = 1\n", encoding="utf-8")
+   _wt(wrapper, POWERSHELL.read_text(encoding="utf-8"))
+   _wt(Path(temporary) / "bootstrap.py", "marker = 1\n")
    skill = Path(temporary) / "skills" / "chaos-engine" / "SKILL.md"
    skill.parent.mkdir(parents=True)
-   skill.write_text("# ChaosEngine\n", encoding="utf-8")
+   _wt(skill, "# ChaosEngine\n")
    completed = subprocess.run([pwsh, "-NoProfile", "-File", str(wrapper), ], check=False, capture_output=True, text=True, env={**os.environ, "CHAOS_ENGINE_RESOLVE_ONLY": "1", "CHAOS_ENGINE_REPOSITORY": "Example/Project", }, )
   self.assertEqual(0, completed.returncode, completed.stderr + completed.stdout)
   self.assertIn("Example/Project|main|local|", completed.stdout)
@@ -244,8 +244,8 @@ Write-Output (Get-ChaosEngineHeader $message.Headers 'X-Missing')
    self.skipTest("pwsh is not on PATH")
   with _TD() as temporary:
    wrapper = Path(temporary) / "install.ps1"
-   wrapper.write_text(POWERSHELL.read_text(encoding="utf-8"), encoding="utf-8")
-   (Path(temporary) / "bootstrap.py").write_text("marker = 1\n", encoding="utf-8")
+   _wt(wrapper, POWERSHELL.read_text(encoding="utf-8"))
+   _wt(Path(temporary) / "bootstrap.py", "marker = 1\n")
    completed = subprocess.run([pwsh, "-NoProfile", "-File", str(wrapper), ], check=False, capture_output=True, text=True, env={**os.environ, "CHAOS_ENGINE_RESOLVE_ONLY": "1", "CHAOS_ENGINE_REPOSITORY": "Example/Project", }, )
   self.assertEqual(0, completed.returncode, completed.stderr + completed.stdout)
   self.assertIn("Example/Project|main|remote|", completed.stdout)
@@ -329,7 +329,7 @@ Write-Output (Get-ChaosEngineHeader $message.Headers 'X-Missing')
   self.assertEqual([_expected_resolution(url, ref, prefix) for url, ref, prefix in SLASH_REF_CASES], [line.strip() for line in completed.stdout.splitlines() if line.strip()], )
  def test_remaining_wrapper_strings_use_explicit_concatenation(self):
   """#5233: adjacent literals in POSIX_ONE_LINER or the positional-url test go red."""
-  source = Path(__file__).read_text(encoding="utf-8")
+  source = _rt(Path(__file__))
   self.assertTrue(has_implicit_string_concat("X = (\n    'a'\n    'b'\n)\n"), "detector must catch adjacent literals", )
   self.assertFalse(has_implicit_string_concat("X = (\n    'a'\n    + 'b'\n)\n"))
   self.assertFalse(has_implicit_string_concat("X = 'ab'\n"))
@@ -339,7 +339,7 @@ Write-Output (Get-ChaosEngineHeader $message.Headers 'X-Missing')
   self.assertFalse(has_implicit_string_concat(positional), "test_shell_wrapper_uses_positional_url_over_env must use explicit + or one line", )
  def test_install_md_joins_the_installer_lf_attributes_sentence(self):
   """#5234: do not leave a one-word `The` paragraph."""
-  document = install_doc(ROOT).read_text(encoding="utf-8")
+  document = _rt(install_doc(ROOT))
   self.assertIn("into the adopter payload. The installer also merges receipt-bound LF attributes", document, )
   self.assertNotRegex(document, r"The\s*\n\s*\n\s*installer also merges")
  def test_posix_leftover_bootstrap_is_not_copied_without_source_tree_skill(self):
@@ -457,7 +457,7 @@ Write-Output (Get-ChaosEngineHeader $message.Headers 'X-Missing')
    completed = subprocess.run([shell, "-c", f"PATH='{unix_bin}':\"$PATH\" && cd '{unix_project}' && sh '{script}' '{url}'", ], check=False, capture_output=True, text=True, )
    output = completed.stdout + completed.stderr
    self.assertIn("SIBLING_BOOTSTRAP", output)
-   requested = log.read_text(encoding="utf-8").splitlines()
+   requested = _rt(log).splitlines()
   self.assertTrue(requested, output)
   self.assertTrue(requested[0].endswith("/bootstrap.py"), requested)
   self.assertFalse(requested[0].endswith("/installer/bootstrap.py"), requested)
@@ -613,7 +613,7 @@ class IexBomTest(unittest.TestCase):
   if pwsh is None:
    self.skipTest("pwsh not available on PATH")
   ps1 = ROOT / "install.ps1"
-  clean_content = ps1.read_text(encoding="utf-8")
+  clean_content = _rt(ps1)
   lines = clean_content.splitlines()
   close = next((i for i, line in enumerate(lines) if line.strip() == ")" and i > 0), 51, )
   snippet = "\n".join(lines[: close + 1]) + "\nreturn\n"
@@ -644,7 +644,7 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
   return mod
  def test_install_commands_match_js_and_include_heal(self):
   cli = self._load_cli()
-  js_text = (ROOT / "installer" / "bin" / "chaosengine-harness.js").read_text(encoding="utf-8")
+  js_text = _rt(ROOT / "installer" / "bin" / "chaosengine-harness.js")
   match = re.search(r"const\s+commands\s*=\s*new\s+Set\(\[(.*?)\]\);", js_text, re.S)
   self.assertIsNotNone(match)
   js_cmds = frozenset(re.findall(r'"([^"]+)"', match.group(1)))
@@ -663,9 +663,9 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
    newer = udata / "payload" / "newer"
    newer.mkdir(parents=True)
    for d in (udata / "payload" / "abc123", older, newer):
-    (d / "tool.py").write_text("# tool\n", encoding="utf-8")
+    _wt(d / "tool.py", "# tool\n")
    (base / "evil").mkdir()
-   (base / "evil" / "tool.py").write_text("# evil\n", encoding="utf-8")
+   _wt(base / "evil" / "tool.py", "# evil\n")
    os.utime(older, (1000, 1000))
    os.utime(udata / "payload" / "abc123", (1500, 1500))
    os.utime(newer, (2000, 2000))
@@ -675,10 +675,7 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
     "CHAOS_ENGINE_USER_PAYLOAD": "",
    }
    with mock.patch.dict(os.environ, env, clear=False):
-    (udata / "user-receipt.json").write_text(
-     json.dumps({"nested": {"commit": "wrong"}, "commit": "abc123", "note": "a\"b"}),
-     encoding="utf-8",
-    )
+    _wt(udata / "user-receipt.json", json.dumps({"nested": {"commit": "wrong"}, "commit": "abc123", "note": "a\"b"}))
     self.assertEqual(udata / "payload" / "abc123" / "tool.py", cli.resolve_tool_py(proj))
     bad_receipts = [
      "{bad json",
@@ -695,7 +692,7 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
      '{"commit": "a\\\\b"}',
     ]
     for bad in bad_receipts:
-     (udata / "user-receipt.json").write_text(bad, encoding="utf-8")
+     _wt(udata / "user-receipt.json", bad)
      self.assertEqual(newer / "tool.py", cli.resolve_tool_py(proj), bad)
     sym_commit = udata / "payload" / "symcommit"
     try:
@@ -703,13 +700,13 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
     except OSError:
      sym_commit = None
     if sym_commit is not None:
-     (udata / "user-receipt.json").write_text('{"commit": "symcommit"}', encoding="utf-8")
+     _wt(udata / "user-receipt.json", '{"commit": "symcommit"}')
      self.assertEqual(newer / "tool.py", cli.resolve_tool_py(proj))
    fake_home = base / "fake_home"
    fake_bin = fake_home / ".local" / "share" / "chaos-engine" / "bin"
    fake_bin.mkdir(parents=True)
    fake_py = fake_bin / "python3"
-   fake_py.write_text("", encoding="utf-8")
+   _wt(fake_py, "")
    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_HOME": str(fake_home), "XDG_DATA_HOME": "", "XDG_STATE_HOME": "", "LOCALAPPDATA": "", "UV_PYTHON_INSTALL_DIR": "", "CHAOS_ENGINE_STATE_DIR": ""}, clear=False):
     cands = cli._managed_python_candidates()
     self.assertIn([str(fake_py)], cands)
@@ -723,7 +720,7 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
    uv_dir = base / "uv" / "py314" / "bin"
    uv_dir.mkdir(parents=True)
    uv_py_real = uv_dir / "python3.14"
-   uv_py_real.write_text("", encoding="utf-8")
+   _wt(uv_py_real, "")
    uv_py = uv_dir / "python3"
    try:
     uv_py.symlink_to(uv_py_real)
@@ -739,22 +736,22 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
    ce_bin = local_dir / "ce" / "bin"
    ce_bin.mkdir(parents=True)
    ce_bin_py = ce_bin / "python.exe"
-   ce_bin_py.write_text("", encoding="utf-8")
+   _wt(ce_bin_py, "")
    ce_py = local_dir / "ce" / "py" / "sub"
    ce_py.mkdir(parents=True)
    ce_py_exe = ce_py / "python.exe"
-   ce_py_exe.write_text("", encoding="utf-8")
+   _wt(ce_py_exe, "")
    udata = base / "udata"
    older = udata / "payload" / "older"
    newer = udata / "payload" / "newer"
    older.mkdir(parents=True)
    newer.mkdir(parents=True)
-   (older / "tool.py").write_text("# old\n", encoding="utf-8")
-   (newer / "tool.py").write_text("# new\n", encoding="utf-8")
+   _wt(older / "tool.py", "# old\n")
+   _wt(newer / "tool.py", "# new\n")
    os.utime(older, (1000, 1000))
    os.utime(newer, (2000, 2000))
    (base / "evil").mkdir()
-   (base / "evil" / "tool.py").write_text("# evil\n", encoding="utf-8")
+   _wt(base / "evil" / "tool.py", "# evil\n")
    sym_commit = udata / "payload" / "symcommit"
    has_sym_commit = False
    try:
@@ -821,9 +818,9 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
    proj = base / "proj"
    for d in (older, symtool_dir, evil, proj):
     d.mkdir(parents=True)
-   (older / "tool.py").write_text("# older\n", encoding="utf-8")
+   _wt(older / "tool.py", "# older\n")
    evil_tool = evil / "tool.py"
-   evil_tool.write_text("# evil\n", encoding="utf-8")
+   _wt(evil_tool, "# evil\n")
    try:
     (symtool_dir / "tool.py").symlink_to(evil_tool)
    except OSError:
@@ -837,7 +834,7 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
    }
    with mock.patch.dict(os.environ, env, clear=False):
     receipt = udata / "user-receipt.json"
-    receipt.write_text('{"commit": "symtool"}', encoding="utf-8")
+    _wt(receipt, '{"commit": "symtool"}')
     self.assertEqual(older / "tool.py", cli.resolve_tool_py(proj))
     receipt.unlink()
     self.assertEqual(older / "tool.py", cli.resolve_tool_py(proj))
@@ -855,9 +852,9 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
    proj = base / "proj"
    for d in (older, symtool_dir, evil, proj):
     d.mkdir(parents=True)
-   (older / "tool.py").write_text("# older\n", encoding="utf-8")
+   _wt(older / "tool.py", "# older\n")
    evil_tool = evil / "tool.py"
-   evil_tool.write_text("# evil\n", encoding="utf-8")
+   _wt(evil_tool, "# evil\n")
    try:
     (symtool_dir / "tool.py").symlink_to(evil_tool)
    except OSError:
@@ -899,11 +896,11 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
    proj = base / "proj"
    blocked = proj / ".chaos-engine" / "tool.py"
    blocked.parent.mkdir(parents=True)
-   blocked.write_text("# blocked\n", encoding="utf-8")
+   _wt(blocked, "# blocked\n")
    udata = base / "udata"
    current = udata / "current" / "tool.py"
    current.parent.mkdir(parents=True)
-   current.write_text("# current\n", encoding="utf-8")
+   _wt(current, "# current\n")
    orig_is_file = Path.is_file
    orig_resolve = Path.resolve
    orig_is_dir = Path.is_dir

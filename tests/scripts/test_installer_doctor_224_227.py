@@ -1,6 +1,6 @@
 """Test."""
 from __future__ import annotations
-from tests.support import ROOT, installer_entry, runtime_root
+from tests.support import ROOT, installer_entry, runtime_root, _mk, _rt, _wt
 import io
 import json
 import os
@@ -110,11 +110,11 @@ class GitHuskTests(unittest.TestCase):
  def _husk(self, project: Path, *, remote: bool) -> None:
   git_dir = project / ".git"
   git_dir.mkdir()
-  (git_dir / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+  _wt(git_dir / "HEAD", "ref: refs/heads/main\n")
   config = "[core]\n\trepositoryformatversion = 0\n"
   if remote:
    config += '[remote "origin"]\n\turl = https://example.invalid/repo.git\n'
-  (git_dir / "config").write_text(config, encoding="utf-8")
+  _wt(git_dir / "config", config)
  def test_config_text_keeps_a_remote_when_git_remote_fails(self):
   with _TD() as temporary:
    project = Path(temporary)
@@ -192,7 +192,7 @@ class GitHuskTests(unittest.TestCase):
    project = Path(temporary)
    self._husk(project, remote=True)
    guard = project / "secret_guard.py"
-   guard.write_text("print('ok')\n", encoding="utf-8")
+   _wt(guard, "print('ok')\n")
    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_SECRET_GUARD": "1"}):
     failed = self.hooks.install_secret_guard(project, guard)
   self.assertEqual("failed", failed["status"])
@@ -215,7 +215,7 @@ class GitHuskTests(unittest.TestCase):
    husk = root / "husk"
    husk.mkdir()
    _git(husk, "init", "-q")
-   (husk / ".git" / "HEAD").write_text("b" * 40 + "\n", encoding="utf-8")
+   _wt(husk / ".git" / "HEAD", "b" * 40 + "\n")
    env = os.environ.copy()
    env["CHAOS_ENGINE_GRAPHIFY_OUT"] = str(graph)
    env["CHAOS_ENGINE_STORE_REGISTRY"] = str(registry)
@@ -234,7 +234,7 @@ class GitHuskTests(unittest.TestCase):
   _git(project, "init", "-q", "-b", "main")
   _git(project, "config", "user.email", "husk@example.invalid")
   _git(project, "config", "user.name", "Husk Test")
-  (project / "keep.txt").write_text("keep\n", encoding="utf-8")
+  _wt(project / "keep.txt", "keep\n")
   _git(project, "add", "keep.txt")
   _git(project, "commit", "-qm", "init")
  def test_nested_directory_husk_is_not_hidden_by_parent_walk(self):
@@ -257,7 +257,7 @@ class GitHuskTests(unittest.TestCase):
      nested.mkdir()
      git_dir = nested / ".git"
      git_dir.mkdir()
-     (git_dir / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+     _wt(git_dir / "HEAD", "ref: refs/heads/main\n")
      for name in extra:
       (git_dir / name).mkdir()
      calls: list[list[str]] = []
@@ -288,8 +288,8 @@ class GitHuskTests(unittest.TestCase):
    manual.mkdir()
    worktree_git = parent / ".git" / "worktrees" / "manual"
    worktree_git.mkdir(parents=True)
-   (worktree_git / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
-   (manual / ".git").write_text("gitdir: ../parent/.git/worktrees/manual\n", encoding="utf-8")
+   _wt(worktree_git / "HEAD", "ref: refs/heads/main\n")
+   _wt(manual / ".git", "gitdir: ../parent/.git/worktrees/manual\n")
    self.assertFalse(self.stores._git_metadata_husk(manual))
  def test_submodule_shaped_husk_does_not_climb_to_the_parent_git_dir(self):
   """Test."""
@@ -300,10 +300,10 @@ class GitHuskTests(unittest.TestCase):
    self._commit_repo(parent)
    module = parent / ".git" / "modules" / "child"
    module.mkdir(parents=True)
-   (module / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+   _wt(module / "HEAD", "ref: refs/heads/main\n")
    child = parent / "child"
    child.mkdir()
-   (child / ".git").write_text("gitdir: ../.git/modules/child\n", encoding="utf-8")
+   _wt(child / ".git", "gitdir: ../.git/modules/child\n")
    (child / ".chaos-engine").mkdir()
    self.assertTrue(self.stores._git_metadata_husk(child))
    self.assertTrue(self.install.is_husk_git(child))
@@ -337,18 +337,18 @@ class GitHuskTests(unittest.TestCase):
    linked = root / "linked"
    _git(parent, "worktree", "add", "-q", "-b", "linked", str(linked))
    gitfile = linked / ".git"
-   relative = gitfile.read_text(encoding="utf-8").split(":", 1)[1].strip()
+   relative = _rt(gitfile).split(":", 1)[1].strip()
    absolute = (linked / relative).resolve()
-   gitfile.write_text(f"gitdir: {absolute}\n", encoding="utf-8")
+   _wt(gitfile, f"gitdir: {absolute}\n")
    self.assertFalse(self.install.is_husk_git(linked))
    module = parent / ".git" / "modules" / "ghost"
    module.mkdir(parents=True)
-   (module / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+   _wt(module / "HEAD", "ref: refs/heads/main\n")
    link = parent / ".git" / "worktrees" / "ghost"
    link.symlink_to(module, target_is_directory=True)
    child = root / "ghost-child"
    child.mkdir()
-   (child / ".git").write_text(f"gitdir: {link}\n", encoding="utf-8")
+   _wt(child / ".git", f"gitdir: {link}\n")
    resolved = self.install.resolve_git_common_dir(child)
    self.assertIsNotNone(resolved)
    self.assertEqual(module.resolve(), Path(resolved).resolve())
@@ -371,13 +371,13 @@ class CompletionHookTests(unittest.TestCase):
  def _overlay_scripts(self, target: Path) -> None:
   for relative in CORE_HOOKS:
    path = target / relative
-   path.parent.mkdir(parents=True, exist_ok=True)
-   path.write_text("# hook\n", encoding="utf-8")
+   _mk(path.parent)
+   _wt(path, "# hook\n")
  def _satisfy_required_components(self, project: Path, target: Path) -> None:
   """Keep non-hook rows from escalating so hook status is what the assertion sees."""
   def touch(path: Path, text: str = "{}\n") -> None:
-   path.parent.mkdir(parents=True, exist_ok=True)
-   path.write_text(text, encoding="utf-8")
+   _mk(path.parent)
+   _wt(path, text)
   for relative in ("skills/chaos-engine/SKILL.md", "vendor/caveman/PIN.json", "vendor/ponytail/PIN.json", "vendor/icm-architect/PIN.json", "skills/self-improve/SKILL.md", "references/work-github-playbook.md", "manifest.json"):
    touch(target / relative, "#\n")
   for relative in (
@@ -402,9 +402,9 @@ class CompletionHookTests(unittest.TestCase):
   ):
    touch(project / relative)
   agents = project / ".claude" / "agents"
-  agents.mkdir(parents=True, exist_ok=True)
+  _mk(agents)
   for index in range(13):
-   (agents / f"chaos-engine-{index}.md").write_text("#\n", encoding="utf-8")
+   _wt(agents / f"chaos-engine-{index}.md", "#\n")
  def _doctor(self, project: Path, target: Path) -> dict:
   self._satisfy_required_components(project, target)
   controller = mock.Mock()
@@ -439,11 +439,11 @@ class CompletionHookTests(unittest.TestCase):
    self.install.record_completion_targets(project, ("cursor",))
    missing = self._doctor(project, target)
    cursor = project / SURFACE_PATHS["cursor"]
-   cursor.parent.mkdir(parents=True, exist_ok=True)
-   cursor.write_text("{}\n", encoding="utf-8")
+   _mk(cursor.parent)
+   _wt(cursor, "{}\n")
    codex = project / SURFACE_PATHS["codex"]
-   codex.parent.mkdir(parents=True, exist_ok=True)
-   codex.write_text("{}\n", encoding="utf-8")
+   _mk(codex.parent)
+   _wt(codex, "{}\n")
    present = self._doctor(project, target)
   degraded = missing["components"]["hooks"]
   self.assertEqual("degraded", degraded["status"])
@@ -494,8 +494,8 @@ class CompletionHookTests(unittest.TestCase):
    self.install.record_completion_targets(project, ("cursor", "grok-bot"))
    missing = self._doctor(project, target)
    cursor = project / SURFACE_PATHS["cursor"]
-   cursor.parent.mkdir(parents=True, exist_ok=True)
-   cursor.write_text("{}\n", encoding="utf-8")
+   _mk(cursor.parent)
+   _wt(cursor, "{}\n")
    present = self._doctor(project, target)
   degraded = missing["components"]["hooks"]
   self.assertEqual("degraded", degraded["status"])

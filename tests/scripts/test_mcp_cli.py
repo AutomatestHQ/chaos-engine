@@ -1,5 +1,6 @@
 """Offline MCP CLI: stateless exit, refused proxy shape, lease idle expiry."""
 from __future__ import annotations
+from tests.support import _mk, _rt, _wt
 import json
 import os
 import subprocess
@@ -44,10 +45,10 @@ def _run(project:Path,*args:str)->subprocess.CompletedProcess[str]:
  return subprocess.run([sys.executable,str(TOOL),"mcp","--project",str(project),*args],cwd=project,env=env,text=True,capture_output=True,check=False,)
 def _write_server(project:Path,name:str,*,mode:str,idle:int)->None:
  mock=project/"mock_mcp.py"
- mock.write_text(MOCK,encoding="utf-8")
+ _wt(mock, MOCK)
  config=project/".chaos-engine"/"mcp-cli.json"
- config.parent.mkdir(parents=True,exist_ok=True)
- config.write_text(json.dumps({"mcpServers":{name:{"transport":"stdio","command":sys.executable,"args":[str(mock)],"mode":mode,"idleTimeoutSec":idle,"callTimeoutSec":10,"startupTimeoutSec":20,}}}),encoding="utf-8",)
+ _mk(config.parent)
+ _wt(config, json.dumps({"mcpServers":{name:{"transport":"stdio","command":sys.executable,"args":[str(mock)],"mode":mode,"idleTimeoutSec":idle,"callTimeoutSec":10,"startupTimeoutSec":20,}}}))
 def _alive(pid:int)->bool:
  try:
   os.kill(pid,0)
@@ -163,10 +164,10 @@ def test_mcp_lease_validates_entry_and_read_resource_policy_984(tmp_path:Path)->
  from runtime import mcp_cli_config,mcp_cli_lease,mcp_cli_transport
  cfg=tmp_path/".chaos-engine"/"mcp-cli.json"
  cfg.parent.mkdir(parents=True)
- cfg.write_text(json.dumps({"mcpServers":{"bad":{"transport":"stdio","command":"mcp-proxy","mode":"stateful"},"ov":{"transport":"stdio","command":"/opt/a.jar","mode":"stateful"}}}),encoding="utf-8")
+ _wt(cfg, json.dumps({"mcpServers":{"bad":{"transport":"stdio","command":"mcp-proxy","mode":"stateful"},"ov":{"transport":"stdio","command":"/opt/a.jar","mode":"stateful"}}}))
  ucfg=tmp_path/".chaos-engine-user"/"mcp-cli.json"
  ucfg.parent.mkdir(parents=True)
- ucfg.write_text(json.dumps({"mcpServers":{"ov":{"transport":"stdio","command":"/opt/u.jar","mode":"stateful"}}}),encoding="utf-8")
+ _wt(ucfg, json.dumps({"mcpServers":{"ov":{"transport":"stdio","command":"/opt/u.jar","mode":"stateful"}}}))
  assert mcp_cli_lease.serve_lease(tmp_path,"bad")==1
  assert mcp_cli_config.server_entry_scope(tmp_path,"ov")=="user"
  assert mcp_cli_config.server_entry_scope(tmp_path,"bad")=="project"
@@ -271,7 +272,7 @@ def test_wp17_presets_loopback_bearer_and_transport_lease_hardening(tmp_path:Pat
  assert mcp_cli_lease.stop_lease(tmp_path,"dead")is False
  assert not lp.exists()
  empty_lock=tmp_path/"fresh.spawn.lock"
- empty_lock.write_text("",encoding="utf-8")
+ _wt(empty_lock, "")
  assert mcp_cli_lease._acquire_spawn_lock(empty_lock,stale_sec=10.0)is None
  assert empty_lock.exists()
  alive_lp=mcp_cli_lease.lease_path(tmp_path,"alive")
@@ -321,7 +322,7 @@ def test_user_scoped_workspace_state_isolation_and_legacy_fallback(tmp_path:Path
  monkeypatch.setenv("XDG_STATE_HOME",str(user_state))
  clean_repo=tmp_path/"clean-repo"
  (clean_repo/"harness").mkdir(parents=True)
- (clean_repo/"harness"/"tool.py").write_text("# source checkout\n",encoding="utf-8")
+ _wt(clean_repo/"harness"/"tool.py", "# source checkout\n")
  assert user_paths.is_user_scoped_workspace(clean_repo)is True
  sd=mcp_cli_lease.session_dir(clean_repo)
  assert sd!=clean_repo/".chaos-engine-state"/"mcp-sessions"
@@ -330,14 +331,14 @@ def test_user_scoped_workspace_state_isolation_and_legacy_fallback(tmp_path:Path
  legacy_dir=repo/".chaos-engine-state"/"mcp-sessions"
  legacy_dir.mkdir(parents=True)
  untrusted=legacy_dir/"untrusted.json"
- untrusted.write_text(json.dumps({"pid":os.getpid(),"port":1,"token":"t","idle_timeout_sec":10}),encoding="utf-8")
+ _wt(untrusted, json.dumps({"pid":os.getpid(),"port":1,"token":"t","idle_timeout_sec":10}))
  if os.name!="nt":
   os.chmod(untrusted,0o600)
  assert mcp_cli_lease._trusted_legacy_lease(untrusted)is None
  assert untrusted.exists()
  untrusted.unlink()
  stale=legacy_dir/"old.json"
- stale.write_text(json.dumps({"pid":99999999,"pid_start_token":"proc:1","port":1,"token":"t","idle_timeout_sec":10}),encoding="utf-8")
+ _wt(stale, json.dumps({"pid":99999999,"pid_start_token":"proc:1","port":1,"token":"t","idle_timeout_sec":10}))
  if os.name!="nt":
   os.chmod(stale,0o600)
  assert mcp_cli_lease.lease_status(repo)==[]
@@ -357,8 +358,7 @@ def test_wave1_mcp_1048_1049_1090_1064_1073(tmp_path:Path,monkeypatch)->None:
  sys.path.insert(0,str(ROOT/"harness"))
  from runtime import mcp_cli,mcp_cli_config,mcp_cli_lease,mcp_cli_transport
  mock_py=tmp_path/"m4.py"
- mock_py.write_text(
-"import json, sys\n"
+ _wt(mock_py, "import json, sys\n"
 "tools=[{'name':'ro','description':'d'*350,'annotations':{'readOnlyHint':True},'inputSchema':{'type':'object','properties':{'q':{'type':'string'}}},'outputSchema':{'type':'object'}},"
 "{'name':'del','description':'drop','annotations':{'destructiveHint':True},'inputSchema':{'type':'object'}}]\n"
 "for ln in sys.stdin:\n"
@@ -370,13 +370,11 @@ def test_wave1_mcp_1048_1049_1090_1064_1073(tmp_path:Path,monkeypatch)->None:
 "  a=m['params']['arguments']; n=int(a.get('n',10))\n"
 "  r={'content':[{'type':'text','text':'x'*n}]}\n"
 " else: r={}\n"
-" if 'id' in m: sys.stdout.write(json.dumps({'jsonrpc':'2.0','id':m['id'],'result':r})+'\\n'); sys.stdout.flush()\n",
-encoding="utf-8",
-)
+" if 'id' in m: sys.stdout.write(json.dumps({'jsonrpc':'2.0','id':m['id'],'result':r})+'\\n'); sys.stdout.flush()\n")
  cfg=tmp_path/".chaos-engine"/"mcp-cli.json"
- cfg.parent.mkdir(parents=True,exist_ok=True)
+ _mk(cfg.parent)
  srv={"transport":"stdio","command":sys.executable,"args":[str(mock_py)],"mode":"stateless","idleTimeoutSec":60,"callTimeoutSec":10,"startupTimeoutSec":10}
- cfg.write_text(json.dumps({"mcpServers":{"s4":srv}}),encoding="utf-8")
+ _wt(cfg, json.dumps({"mcpServers":{"s4":srv}}))
  t_res=_run(tmp_path,"tools","s4","--json")
  assert t_res.returncode==0,t_res.stderr
  t_rows=json.loads(t_res.stdout)
@@ -394,15 +392,15 @@ encoding="utf-8",
  sp2=_run(tmp_path,"call","s4","ro","--json",json.dumps({"n":20000}),"--turn-id","t1")
  assert sp2.returncode==0 and json.loads(sp2.stdout)["spilled"]is True
  bad_sel={**srv,"requireApprovalForTools":["ghost_tool"]}
- cfg.write_text(json.dumps({"mcpServers":{"s4":bad_sel}}),encoding="utf-8")
+ _wt(cfg, json.dumps({"mcpServers":{"s4":bad_sel}}))
  r_sel=_run(tmp_path,"tools","s4","--json")
  assert r_sel.returncode!=0 and "ghost_tool" in r_sel.stderr
- cfg.write_text(json.dumps({"mcpServers":{"s4":srv}}),encoding="utf-8")
+ _wt(cfg, json.dumps({"mcpServers":{"s4":srv}}))
  contract_bad=tmp_path/"c_bad.json"
- contract_bad.write_text(json.dumps([{"tool":"del"}]),encoding="utf-8")
+ _wt(contract_bad, json.dumps([{"tool":"del"}]))
  assert _run(tmp_path,"verify","s4","--contract",str(contract_bad)).returncode==1
  contract_ok=tmp_path/"c_ok.json"
- contract_ok.write_text(json.dumps([{"tool":"ro","arguments":{"n":4},"expect_contains":"xxxx"}]),encoding="utf-8")
+ _wt(contract_ok, json.dumps([{"tool":"ro","arguments":{"n":4},"expect_contains":"xxxx"}]))
  assert _run(tmp_path,"verify","s4","--contract",str(contract_ok)).returncode==0
  class H(http.server.BaseHTTPRequestHandler):
   def do_POST(self):
@@ -419,10 +417,10 @@ encoding="utf-8",
  try:
   port=httpd.server_address[1]
   h_entry = {"transport": "http", "url": f"http://127.0.0.1:{port}/mcp", "clientId": "cli-1", "allowedHosts": ["lan.local"], "authRole": "consumption"}
-  cfg.write_text(json.dumps({"mcpServers":{"auth401":h_entry}}),encoding="utf-8")
+  _wt(cfg, json.dumps({"mcpServers":{"auth401":h_entry}}))
   r401=_run(tmp_path,"tools","auth401")
   assert r401.returncode==1
-  blockers=(tmp_path/".chaos-engine-state"/"env-blockers.jsonl").read_text(encoding="utf-8")
+  blockers=_rt(tmp_path/".chaos-engine-state"/"env-blockers.jsonl")
   assert "bad_credential" in blockers and "mcp:auth401" in blockers
   cap=mcp_cli_transport.discover_capabilities(h_entry)
   assert cap["source"]=="/.well-known/mcp.json" and cap["clientBindingHeader"]=="X-Client-Id" and cap["flags"]=={"f":True}
@@ -438,7 +436,7 @@ encoding="utf-8",
   raise AssertionError("admin tool allowed under consumption role")
  except PermissionError:
   pass
- cfg.write_text(json.dumps({"mcpServers":{"brk":{**srv,"authRole":"admin","requireApprovalForTools":["del"]}}}),encoding="utf-8")
+ _wt(cfg, json.dumps({"mcpServers":{"brk":{**srv,"authRole":"admin","requireApprovalForTools":["del"]}}}))
  brk=mcp_cli_lease.McpBroker(tmp_path,ttl=30,dispatch_fn=lambda _e,_s,t,a:{"ok_tool":t,"args":a})
  try:
   cenv=brk.child_env({"PATH":"/bin","CHAOS_MCP_BEARER_TOKEN":"supersecret","MY_API_KEY":"k"})
@@ -461,7 +459,7 @@ encoding="utf-8",
  conn=_run(tmp_path,"--connect-preset","chaos-control-live","--target-home",str(fake_home),"--automation-read-root","/r","--automation-write-root","/w")
  assert conn.returncode==0,conn.stderr
  assert json.loads(conn.stdout)["hosts"]==10
- grok_toml=(fake_home/".grok"/"config.toml").read_text(encoding="utf-8")
+ grok_toml=_rt(fake_home/".grok"/"config.toml")
  assert "automation_read_root" in grok_toml and "automation_write_root" in grok_toml
 def test_r1_mcp_broker_transport_toml_and_guard_regressions(tmp_path:Path,monkeypatch)->None:
  import http.server
@@ -473,20 +471,17 @@ def test_r1_mcp_broker_transport_toml_and_guard_regressions(tmp_path:Path,monkey
  sys.path.insert(0,str(ROOT/"harness"))
  from runtime import mcp_cli,mcp_cli_config,mcp_cli_lease,mcp_cli_transport
  mock_py=tmp_path/"m_r1.py"
- mock_py.write_text(
-"import json, sys\n"
+ _wt(mock_py, "import json, sys\n"
 "tools=[{'name':'ro','annotations':{'readOnlyHint':True}},{'name':'del','annotations':{'destructiveHint':True}}]\n"
 "for ln in sys.stdin:\n"
 " m=json.loads(ln); mt=m.get('method')\n"
 " if mt=='notifications/initialized': continue\n"
 " r={'protocolVersion':'2024-11-05','capabilities':{}} if mt=='initialize' else ({'tools':tools} if mt=='tools/list' else {})\n"
-" if 'id' in m: sys.stdout.write(json.dumps({'jsonrpc':'2.0','id':m['id'],'result':r})+'\\n'); sys.stdout.flush()\n",
-encoding="utf-8",
-)
+" if 'id' in m: sys.stdout.write(json.dumps({'jsonrpc':'2.0','id':m['id'],'result':r})+'\\n'); sys.stdout.flush()\n")
  cfg=tmp_path/".chaos-engine"/"mcp-cli.json"
- cfg.parent.mkdir(parents=True,exist_ok=True)
+ _mk(cfg.parent)
  srv={"transport":"stdio","command":sys.executable,"args":[str(mock_py)],"mode":"stateless","idleTimeoutSec":60,"callTimeoutSec":10,"startupTimeoutSec":10}
- cfg.write_text(json.dumps({"mcpServers":{"ro_srv":srv,"empty_en":{**srv,"enableTools":[]},"empty_macro":{**srv,"enableTools":["@destructive"],"authRole":"consumption"},"dis_srv":{**srv,"disableTools":["ro"]}}}),encoding="utf-8")
+ _wt(cfg, json.dumps({"mcpServers":{"ro_srv":srv,"empty_en":{**srv,"enableTools":[]},"empty_macro":{**srv,"enableTools":["@destructive"],"authRole":"consumption"},"dis_srv":{**srv,"disableTools":["ro"]}}}))
  dispatched:list[str]=[]
  brk=mcp_cli_lease.McpBroker(tmp_path,ttl=30,dispatch_fn=lambda _e,_s,t,_a:(dispatched.append(t),{"t":t})[1])
  try:
@@ -526,7 +521,7 @@ encoding="utf-8",
  assert _run(tmp_path,"call","empty_en","ro","--json","{}").returncode!=0
  assert _run(tmp_path,"call","ro_srv","del","--json","{}").returncode!=0
  c_ro=tmp_path/"c_ro.json"
- c_ro.write_text(json.dumps([{"tool":"ro"}]),encoding="utf-8")
+ _wt(c_ro, json.dumps([{"tool":"ro"}]))
  assert _run(tmp_path,"verify","dis_srv","--contract",str(c_ro)).returncode==1
  assert _run(tmp_path,"verify","empty_en","--contract",str(c_ro)).returncode==1
  cold_lp=mcp_cli_lease.lease_path(tmp_path,"cold401")
@@ -569,17 +564,14 @@ encoding="utf-8",
  with pytest.raises(RuntimeError,match ="exceeds"):
   mcp_cli_transport._read_bounded(io.BytesIO(b"x"*20),limit=10)
  toml_p=tmp_path/"cfg.toml"
- toml_p.write_text(
-'[mcp_servers.demo]\nurl = "http://127.0.0.1:1/old"\n\n'
+ _wt(toml_p, '[mcp_servers.demo]\nurl = "http://127.0.0.1:1/old"\n\n'
 '[mcp_servers.demo.headers]\nAuthorization = "Bearer ${OLD}"\n\n'
 '[mcp_servers.demo.env]\nFOO = "1"\n\n'
-'[mcp_servers.demo.custom]\nnested = true\n',
-encoding="utf-8",
-)
+'[mcp_servers.demo.custom]\nnested = true\n')
  if os.name!="nt":
   os.chmod(toml_p,0o640)
  mcp_cli._upsert_toml_mcp_server(toml_p,"demo",{"transport":"http","url":"http://127.0.0.1:2/new","headers":{"X-Test":"ok"}})
- parsed=tomllib.loads(toml_p.read_text(encoding="utf-8"))
+ parsed=tomllib.loads(_rt(toml_p))
  assert parsed["mcp_servers"]["demo"]["url"]=="http://127.0.0.1:2/new"
  assert parsed["mcp_servers"]["demo"]["headers"]=={"Authorization":"Bearer ${OLD}","X-Test":"ok"}
  assert parsed["mcp_servers"]["demo"]["env"]=={"FOO":"1"}
@@ -587,16 +579,16 @@ encoding="utf-8",
  if os.name!="nt":
   assert stat.S_IMODE(toml_p.stat().st_mode)==0o640
  tpath=mcp_cli._scratch_dir(tmp_path)/".mcp-turn-tokens.json"
- tpath.write_text(json.dumps({"tbool":True,"tok":5}),encoding="utf-8")
+ _wt(tpath, json.dumps({"tbool":True,"tok":5}))
  assert mcp_cli._maybe_spill_result(tmp_path,"s","t",{},{"x":1},turn_id="tbool")is False
- ledger=json.loads(tpath.read_text(encoding="utf-8"))
+ ledger=json.loads(_rt(tpath))
  assert ledger["tbool"]>1 and ledger["tok"]==5
  secret_msg="Authorization: Basic dXNlcjpwYXNz\nBearer sk-ant-secret123456 "+("z"*600)
  formatted=mcp_cli._format_error(tmp_path,"s","t",RuntimeError(secret_msg),verbose=True)
  assert "dXNlcjpwYXNz" not in formatted and "sk-ant-secret123456" not in formatted
  assert "[full: " in formatted
  err_path=Path(formatted.split("[full: ",1)[1].rstrip("]"))
- assert "dXNlcjpwYXNz" not in err_path.read_text(encoding="utf-8")
+ assert "dXNlcjpwYXNz" not in _rt(err_path)
  preset=mcp_cli_config._local_node_tool_preset("fast-anything")
  assert preset["command"]=="fast-anything"
  monkeypatch.setattr(
@@ -608,9 +600,9 @@ lambda *_a,**_k:(401,{},b"denied"),
   mcp_cli_transport.discover_capabilities({"url":"https://127.0.0.1:9443/mcp","spkiPin":"sha256/"+("A"*43)+"="})
  monkeypatch.undo()
  qt=tmp_path/"quoted.toml"
- qt.write_text("[mcp_servers.'demo'] # old\nurl = \"http://127.0.0.1:1/old\"\n\n[mcp_servers . \"demo\" . headers] # h\nX-Old = \"1\"\n",encoding="utf-8")
+ _wt(qt, "[mcp_servers.'demo'] # old\nurl = \"http://127.0.0.1:1/old\"\n\n[mcp_servers . \"demo\" . headers] # h\nX-Old = \"1\"\n")
  mcp_cli._upsert_toml_mcp_server(qt,"demo",{"transport":"http","url":"http://127.0.0.1:2/new"})
- qp=tomllib.loads(qt.read_text(encoding="utf-8"))
+ qp=tomllib.loads(_rt(qt))
  assert qp["mcp_servers"]["demo"]["url"]=="http://127.0.0.1:2/new"
  assert qp["mcp_servers"]["demo"]["headers"]=={"X-Old":"1"}
  import socket

@@ -1,0 +1,60 @@
+"""Fail-closed tests for tool.py spawn-gate (#1363)."""
+import json,sys
+from unittest import mock
+import pytest
+from tests.support import HARNESS,_TDP,load_path_mod
+SG=load_path_mod(HARNESS/"runtime"/"spawn_gate.py","spawn_gate_1363")
+OK={"cpu_c":58.0,"gpu_c":52.0,"gpu_probe_error":False,"loadavg_1m":1.2,"mem_avail_gib":20.0,"disk_free_gib":80.0,"platform_profile":"quiet","custom_fan_curve":True}
+@pytest.mark.parametrize("o,k",[
+ ({"cpu_c":84},"cpu_c"),({"gpu_c":80},"gpu_c"),({"loadavg_1m":7},"loadavg_1m"),
+ ({"mem_avail_gib":5.9},"mem_avail_gib"),({"disk_free_gib":14.9},"disk_free_gib"),
+ ({"cpu_c":None},"sensor_unreadable:cpu_c"),({"loadavg_1m":None},"sensor_unreadable:loadavg_1m"),
+ ({"mem_avail_gib":None},"sensor_unreadable:mem_avail_gib"),({"disk_free_gib":None},"sensor_unreadable:disk_free_gib"),
+ ({"gpu_c":None,"gpu_probe_error":True},"sensor_unreadable:gpu_c"),({"cpu_c":float("nan")},"sensor_unreadable:cpu_c"),({"cpu_c":-5},"sensor_unreadable:cpu_c"),
+])
+def test_pause(o,k):
+ r=SG.evaluate_spawn_gate({**OK,**o})
+ assert r["status"]=="PAUSE" and r["max_concurrent"]==0 and r["stagger_s"]==60
+ assert any(k in x for x in r["reasons"])
+def test_require_gpu():
+ r=SG.evaluate_spawn_gate({**OK,"gpu_c":None},require_gpu=True)
+ assert r["status"]=="PAUSE"
+ assert "sensor_unreadable:gpu_c" in r["reasons"]
+ assert SG.main(["--ok-max","0"])==2
+@pytest.mark.parametrize("o,k",[
+ ({"cpu_c":76},"cpu_c"),({"gpu_c":72},"gpu_c"),({"loadavg_1m":4},"loadavg_1m"),
+ ({"mem_avail_gib":9.9},"mem_avail_gib"),({"disk_free_gib":29.9},"disk_free_gib"),
+ ({"platform_profile":"performance"},"platform_profile=performance"),({"custom_fan_curve":False},"custom_fan_curve=inactive"),
+])
+def test_throttle(o,k):
+ r=SG.evaluate_spawn_gate({**OK,**o})
+ assert r["status"]=="THROTTLE" and r["max_concurrent"]==1 and r["stagger_s"]==60
+ assert any(k in x for x in r["reasons"])
+def test_ok_and_advisory():
+ q=SG.evaluate_spawn_gate(OK,ok_max=3)
+ assert q["status"]=="OK" and q["max_concurrent"]==3 and q["stagger_s"]==30
+ assert q["reasons"]==[]
+ b=SG.evaluate_spawn_gate({**OK,"platform_profile":"balanced"})
+ assert b["status"]=="OK"
+ assert b["reasons"]==["advisory:platform_profile=balanced"]
+def test_non_linux(monkeypatch):
+ monkeypatch.setattr(SG.sys,"platform","win32")
+ monkeypatch.setattr(SG.os,"getloadavg",None,raising=False)
+ monkeypatch.setattr(SG.shutil,"which",lambda _:None)
+ s=SG.probe_sensors()
+ assert s["cpu_c"] is s["gpu_c"] is s["loadavg_1m"] is s["platform_profile"] is None
+ assert SG.evaluate_spawn_gate(s)["status"]=="PAUSE"
+def test_cli_and_mutex(capsys):
+ for o,ec in[({},0),({"cpu_c":77},1),({"cpu_c":None},2)]:
+  with mock.patch.object(SG,"probe_sensors",return_value={**OK,**o}):
+   assert SG.main(["--ok-max","2"])==ec
+  d=json.loads(capsys.readouterr().out)
+  assert set(d)=={"status","max_concurrent","stagger_s","heavy_build_mutex","reasons","sensors"}
+  assert d["heavy_build_mutex"]["max_slots"]==1 and d["heavy_build_mutex"]["nice"]==12
+  assert d["heavy_build_mutex"]["ionice_class"]==3
+ with _TDP() as td:
+  lp=td/"b.lock"
+  with SG.heavy_build_mutex(lp) as g:
+   assert g==lp
+   assert lp.exists()
+  assert SG.main(["--lock-path",str(lp),"--exec","--",sys.executable,"-c","raise SystemExit(7)"])==7

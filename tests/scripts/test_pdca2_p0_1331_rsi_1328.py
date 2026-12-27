@@ -230,6 +230,19 @@ def test_1328_pre_pr_includes_readme_and_skill_doc_checks_and_warns_when_absent(
     _wt(ci / "validate_chaos_engine_readme.py", "import sys; raise SystemExit(0 if '--check' in sys.argv else 2)\n")
     _wt(ci / "overlay_pre_push.py", "import sys; raise SystemExit(1 if '--skill-doc' in sys.argv else 0)\n")
     assert BRAIN_CLI.pre_pr_command(HARNESS, [], lambda _r, _a: (tmp_path, []), lambda p: p) == 1
+    _wt(ci / "overlay_pre_push.py", "raise SystemExit(0)\n")
+    sk, hi = tmp_path / "harness/skills/chaos-engine/SKILL.md", tmp_path / "harness/runtime/harness_index.py"
+    _mk(sk.parent); _mk(hi.parent)
+    _wt(hi, 'X=("chaos-engine","a","b","foo \\"b\\" \\\\z")\n')
+    for d, w in (('"foo \\"b\\" \\\\z"', False), ('"foo \\"x\\""', True), ("'foo \"b\" \\z'", False), ("'it''s'", True)):
+        _wt(sk, f"---\nname: chaos-engine\ndescription: {d}\n---\n"); e2 = io.StringIO()
+        with redirect_stderr(e2):
+            assert BRAIN_CLI.pre_pr_command(HARNESS, [], lambda _r, _a: (tmp_path, []), lambda p: p) == 0
+        assert ("SKILL.md description" in e2.getvalue()) is w, d
+    _wt(hi, 'X=("chaos-engine","a","b","it\'s")\n'); _wt(sk, "---\nname: chaos-engine\ndescription: 'it''s'\n---\n"); e3 = io.StringIO()
+    with redirect_stderr(e3):
+        assert BRAIN_CLI.pre_pr_command(HARNESS, [], lambda _r, _a: (tmp_path, []), lambda p: p) == 0
+    assert "SKILL.md description" not in e3.getvalue()
 
 
 def test_1328_keywords_code_refs_match_live_lifecycle_lines() -> None:

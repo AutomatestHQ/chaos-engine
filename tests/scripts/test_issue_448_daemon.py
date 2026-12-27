@@ -133,7 +133,7 @@ def test_daemon_forwards_lineage_env_and_inherits_parent_receipt(tmp_path: Path,
         "from pathlib import Path; from hooks import hook_daemon; "
         "ready = threading.Event(); "
         f"t = threading.Thread(target=hook_daemon.serve, args=(Path({str(ep)!r}),), kwargs={{'token': 'tok-1031', 'use_tcp': True, 'hooks_dir': Path({str(hooks_dir)!r}), 'ready_event': ready}}, daemon=True); "
-        "t.start(); ready.wait(5.0); print('READY', flush=True); sys.stdin.readline()"
+        "t.start(); assert ready.wait(5.0); print('READY', flush=True); sys.stdin.readline()"
     )
     proc = subprocess.Popen([sys.executable, "-c", srv_code], env=srv_env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     try:
@@ -204,3 +204,12 @@ def test_daemon_forwards_lineage_env_and_inherits_parent_receipt(tmp_path: Path,
     assert code_p == 0, stderr_p
     parent_ok = json.loads(stdout_p)
     assert parent_ok["has_meta"] is False and parent_ok["has_parent"] is True and parent_ok["denial"] is None
+def test_worker_up_probes_safe(tmp_path: Path, monkeypatch) -> None:
+    from hooks import hook_daemon
+    hd, ep, rdy = tmp_path / "h", tmp_path / "p.json", threading.Event()
+    hd.mkdir(); _wt(hd / "guard.py", 'print("{}")\n')
+    threading.Thread(target=hook_daemon.serve, args=(ep,), kwargs={"token": "t", "use_tcp": True, "hooks_dir": hd, "ready_event": rdy}, daemon=True).start()
+    assert rdy.wait(5.0)
+    assert all(hook_daemon.worker_up(ep) for _ in range(10))
+    monkeypatch.setenv("CE_HOOK_DAEMON", "1"); monkeypatch.setenv("CE_HOOK_DAEMON_SOCK", str(ep))
+    assert hook_daemon.dispatch_via_daemon('{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{}}', cwd=tmp_path)[:2] == (0, "{}\n")

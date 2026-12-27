@@ -1,6 +1,6 @@
 """Regression tests for mega PR #970 covering #960-#969."""
 from __future__ import annotations
-from tests.support import HARNESS, ROOT, load_mod
+from tests.support import HARNESS, ROOT, load_mod, _mk, _rt, _wt
 import json
 import os
 import subprocess
@@ -26,17 +26,17 @@ def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
   check=True,
  )
 def _init_repo(path: Path) -> Path:
- path.mkdir(parents=True, exist_ok=True)
+ _mk(path)
  _git(path, "init", "-b", "main")
  _git(path, "config", "user.name", "Test Runner")
  _git(path, "config", "user.email", "test@example.com")
- (path / "README.md").write_text("# test\n", encoding="utf-8")
+ _wt(path / "README.md", "# test\n")
  _git(path, "add", "README.md")
  _git(path, "commit", "-m", "init")
  return path
 class TestSpecs960To966(unittest.TestCase):
  def test_index_and_required_references_exist(self) -> None:
-  index = json.loads((HARNESS / "manifests" / "harness-index.json").read_text(encoding="utf-8"))
+  index = json.loads(_rt(HARNESS / "manifests" / "harness-index.json"))
   ref_paths = {item["path"] for item in index["references"]}
   for expected in (
    "skills/pre-done-self-review/references/external-review-triage.md",
@@ -47,19 +47,19 @@ class TestSpecs960To966(unittest.TestCase):
    self.assertTrue((HARNESS / expected).is_file())
   self.assertTrue((ROOT / "addons/course-studio/references/speech-clip-content-qa.md").is_file())
   self.assertTrue((ROOT / "addons/artcraft-suite/references/ai-asset-provenance.md").is_file())
-  design_text = (HARNESS / "references" / "test-design.md").read_text(encoding="utf-8")
+  design_text = _rt(HARNESS / "references" / "test-design.md")
   self.assertLess(len(design_text.splitlines()), 80)
  def test_spec_key_invariants(self) -> None:
-  ext_rev = (HARNESS / "skills/pre-done-self-review/references/external-review-triage.md").read_text(encoding="utf-8")
+  ext_rev = _rt(HARNESS / "skills/pre-done-self-review/references/external-review-triage.md")
   for tok in ("CONFIRMED", "PARTLY CONFIRMED", "REJECTED", "review_findings_log.md"):
    self.assertIn(tok, ext_rev)
-  billing = (HARNESS / "skills/owner-consult/references/billing-action-verification.md").read_text(encoding="utf-8")
+  billing = _rt(HARNESS / "skills/owner-consult/references/billing-action-verification.md")
   for tok in ("checked", "prefilled", "submitted", "approved / refunded", "declined"):
    self.assertIn(tok, billing)
-  speech = (ROOT / "addons/course-studio/references/speech-clip-content-qa.md").read_text(encoding="utf-8")
+  speech = _rt(ROOT / "addons/course-studio/references/speech-clip-content-qa.md")
   self.assertIn("<= 2 s", speech)
   self.assertIn("<= 10%", speech)
-  prov = (ROOT / "addons/artcraft-suite/references/ai-asset-provenance.md").read_text(encoding="utf-8")
+  prov = _rt(ROOT / "addons/artcraft-suite/references/ai-asset-provenance.md")
   self.assertIn("PROVENANCE.md", prov)
   self.assertIn("image-to-image", prov)
 class TestRetroDistill968(unittest.TestCase):
@@ -67,10 +67,7 @@ class TestRetroDistill968(unittest.TestCase):
   with _TD() as tmp:
    kdir = Path(tmp) / "knowledge"
    kdir.mkdir()
-   (kdir / "invariants-and-contracts.md").write_text(
-    "- Peak VRAM ceiling stays under 4.8 GB on workstation GPU.\n",
-    encoding="utf-8",
-   )
+   _wt(kdir / "invariants-and-contracts.md", "- Peak VRAM ceiling stays under 4.8 GB on workstation GPU.\n")
    findings = [
     {"text": "Peak VRAM ceiling stays under 4.8 GB on workstation GPU."},
     {"text": "Token ghp_secret1234567890 leaked from /home/alice/hrsd-acme owner@example.com for AcmeCorp pricing review"},
@@ -114,12 +111,11 @@ class TestRetroDistill968(unittest.TestCase):
  def test_manifest_staleness_detect_and_reconcile(self) -> None:
   with _TD() as tmp:
    repo = _init_repo(Path(tmp) / "repo")
-   (repo / "VERSION").write_text("2.0.0\n", encoding="utf-8")
-   (repo / "run.py").write_text("print('ok')\n", encoding="utf-8")
+   _wt(repo / "VERSION", "2.0.0\n")
+   _wt(repo / "run.py", "print('ok')\n")
    head = _git(repo, "rev-parse", "HEAD").stdout.strip()
    manifest = Path(tmp) / "manifest.json"
-   manifest.write_text(
-    json.dumps(
+   _wt(manifest, json.dumps(
      {
       "repos": [
        {
@@ -132,9 +128,7 @@ class TestRetroDistill968(unittest.TestCase):
        }
       ]
      }
-    ),
-    encoding="utf-8",
-   )
+    ))
    res = rd.detect_manifest_staleness(manifest, apply=True)
    self.assertEqual(res["status"], "drifted")
    self.assertTrue(res["applied"])
@@ -143,28 +137,25 @@ class TestRetroDistill968(unittest.TestCase):
    self.assertIn(("version", "drift"), fields)
    self.assertIn(("verifyCommand", "placeholder-or-empty"), fields)
    self.assertIn(("entrypoints", "missing-entrypoint"), fields)
-   updated = json.loads(manifest.read_text(encoding="utf-8"))
+   updated = json.loads(_rt(manifest))
    self.assertEqual(updated["repos"][0]["head"], head)
    self.assertEqual(updated["repos"][0]["version"], "2.0.0")
    bad = Path(tmp) / "bad.json"
-   bad.write_text("{not-json", encoding="utf-8")
+   _wt(bad, "{not-json")
    self.assertEqual(rd.detect_manifest_staleness(bad)["status"], "invalid")
    m2 = Path(tmp) / "m2.json"
-   m2.write_text(
-    json.dumps({"repos": [{"name": "d2", "path": str(repo), "entrypoints": ["../escape.py", "/etc/passwd"]}]}),
-    encoding="utf-8",
-   )
+   _wt(m2, json.dumps({"repos": [{"name": "d2", "path": str(repo), "entrypoints": ["../escape.py", "/etc/passwd"]}]}))
    r2 = rd.detect_manifest_staleness(m2, apply=False)
    issues = {(d["field"], d.get("issue")) for d in r2["drift"]}
    self.assertIn(("head", "missing-recorded-head"), issues)
    self.assertIn(("version", "missing-recorded-version"), issues)
    self.assertIn(("entrypoints", "unsafe-entrypoint"), issues)
    m3 = Path(tmp) / "m3.json"
-   m3.write_text(json.dumps({"repos": [{"name": "empty-path", "path": "", "entrypoints": "abc"}]}), encoding="utf-8")
+   _wt(m3, json.dumps({"repos": [{"name": "empty-path", "path": "", "entrypoints": "abc"}]}))
    r3 = rd.detect_manifest_staleness(m3, apply=False)
    self.assertIn(("path", "missing-repo-root"), {(d["field"], d.get("issue")) for d in r3["drift"]})
    m4 = Path(tmp) / "m4.json"
-   m4.write_text(json.dumps({"repos": [{"name": "bad-eps", "path": str(repo), "entrypoints": "abc"}]}), encoding="utf-8")
+   _wt(m4, json.dumps({"repos": [{"name": "bad-eps", "path": str(repo), "entrypoints": "abc"}]}))
    r4 = rd.detect_manifest_staleness(m4, apply=False)
    self.assertIn(("entrypoints", "invalid-entrypoints"), {(d["field"], d.get("issue")) for d in r4["drift"]})
  def test_scrub_no_false_positives_and_retro_cli_distill(self) -> None:
@@ -195,12 +186,12 @@ class TestRetroDistill968(unittest.TestCase):
   self.assertEqual(rd.route_pillar("Monthly pricing cap for customer SLA"), "business")
   with _TD() as tmp:
    victim = Path(tmp) / "victim.txt"
-   victim.write_text("SAFE", encoding="utf-8")
+   _wt(victim, "SAFE")
    link = Path(tmp) / "out.md"
    link.symlink_to(victim)
    with self.assertRaises(ValueError):
     rd._atomic_write_text(link, "OVERWRITTEN")
-   self.assertEqual(victim.read_text(encoding="utf-8"), "SAFE")
+   self.assertEqual(_rt(victim), "SAFE")
    sym_dir = Path(tmp) / "symdir"
    target_dir = Path(tmp) / "realdir"
    target_dir.mkdir()
@@ -209,9 +200,9 @@ class TestRetroDistill968(unittest.TestCase):
     rd._atomic_write_text(sym_dir / "note.md", "X")
   with _TD() as tmp:
    notes = Path(tmp) / "notes.md"
-   notes.write_text("- **Bold rule:** Never leak /custom/private/file.txt\n", encoding="utf-8")
+   _wt(notes, "- **Bold rule:** Never leak /custom/private/file.txt\n")
    manifest = Path(tmp) / "manifest.json"
-   manifest.write_text(json.dumps({"excludedPaths": ["/custom/private"], "repos": []}), encoding="utf-8")
+   _wt(manifest, json.dumps({"excludedPaths": ["/custom/private"], "repos": []}))
    kdir = Path(tmp) / "knowledge"
    proc = subprocess.run(
     [
@@ -236,7 +227,7 @@ class TestRetroDistill968(unittest.TestCase):
    self.assertTrue(out["routed"][0]["text"].startswith("**Bold rule:**"))
    self.assertNotIn("/custom/private", out["routed"][0]["text"])
    bad_m = Path(tmp) / "bad_manifest.json"
-   bad_m.write_text("{corrupt", encoding="utf-8")
+   _wt(bad_m, "{corrupt")
    kdir2 = Path(tmp) / "knowledge2"
    fail_proc = subprocess.run(
     [
@@ -286,16 +277,13 @@ class TestHooksAndStores969(unittest.TestCase):
    parent = Path(tmp)
    _init_repo(parent / "child")
    ext_script = parent / "helper.py"
-   ext_script.write_text(
-    "import argparse\n"
+   _wt(ext_script, "import argparse\n"
     "from pathlib import Path\n"
     "PAT = r'(?:Bearer\\s+[A-Za-z0-9._\\-]{12,}|foo/bar)'\n"
     "DOC = '# Heading\\n\\nAppend a lesson to knowledge/lessons.md'\n"
     "def write(p): Path(p).write_text('x')\n"
     "if __name__ == '__main__':\n"
-    "    argparse.ArgumentParser().parse_args()\n",
-    encoding="utf-8",
-   )
+    "    argparse.ArgumentParser().parse_args()\n")
    cmd = f"python3 {ext_script} --help"
    self.assertEqual(dg._script_targets([cmd], parent), [])
    self.assertIsNone(dg._product_edit_path(r"(?:Bearer\s+abc/def)", parent))
@@ -352,8 +340,8 @@ class TestHooksAndStores969(unittest.TestCase):
   with _TD() as tmp:
    payload = Path(tmp) / "payload" / "deadbeef"
    payload.mkdir(parents=True)
-   (payload / "tool.py").write_text("# stub\n", encoding="utf-8")
-   (payload / "install.py").write_text("# stub\n", encoding="utf-8")
+   _wt(payload / "tool.py", "# stub\n")
+   _wt(payload / "install.py", "# stub\n")
    workspace = Path(tmp) / "ws"
    workspace.mkdir()
    msg = "Run tool.py retrieve --store graphify \"q\""
@@ -361,19 +349,19 @@ class TestHooksAndStores969(unittest.TestCase):
  def test_delete_guard_gitignored_venv_and_store_snapshot(self) -> None:
   with _TD() as tmp:
    repo = _init_repo(Path(tmp) / "repo")
-   (repo / ".gitignore").write_text(".venv/\n", encoding="utf-8")
+   _wt(repo / ".gitignore", ".venv/\n")
    _git(repo, "add", ".gitignore")
    _git(repo, "commit", "-m", "ignore venv")
    venv_file = repo / ".venv" / "bin" / "python"
    venv_file.parent.mkdir(parents=True)
-   venv_file.write_text("#!/bin/sh\n", encoding="utf-8")
+   _wt(venv_file, "#!/bin/sh\n")
    self.assertEqual(del_guard.path_reason(repo / ".venv", repo), "")
    untracked = repo / "notes.txt"
-   untracked.write_text("keep me\n", encoding="utf-8")
+   _wt(untracked, "keep me\n")
    self.assertEqual(del_guard._git_reason(repo / ".venv", repo), "")
    self.assertTrue(del_guard._git_reason(untracked, repo))
    keep_tracked = repo / ".venv" / "KEEP_TRACKED.txt"
-   keep_tracked.write_text("tracked\n", encoding="utf-8")
+   _wt(keep_tracked, "tracked\n")
    _git(repo, "add", "-f", ".venv/KEEP_TRACKED.txt")
    _git(repo, "commit", "-m", "track inside venv")
    self.assertTrue(del_guard._git_reason(repo / ".venv", repo))
@@ -390,7 +378,7 @@ class TestHooksAndStores969(unittest.TestCase):
    self.assertTrue(del_guard._git_reason(repo / ".venv", repo))
    head = _git(repo, "rev-parse", "HEAD").stdout.strip()
    snap = repo / ".git" / "chaos-engine" / "store-snapshot"
-   snap.parent.mkdir(parents=True, exist_ok=True)
+   _mk(snap.parent)
    _git(repo, "worktree", "add", "--detach", str(snap), head)
    self.assertEqual(del_guard._worktree_remove_reason(snap, forced=False), "")
    real_git = del_guard._git
@@ -434,7 +422,7 @@ class TestHooksAndStores969(unittest.TestCase):
   with _TD() as tmp:
    ext = Path(tmp) / "shared-brain"
    ext.mkdir()
-   (ext / "architecture.md").write_text("ChaosBrain shared architecture invariant note\n", encoding="utf-8")
+   _wt(ext / "architecture.md", "ChaosBrain shared architecture invariant note\n")
    res = rt.retrieve("architecture invariant", store="graphify", project=ext, account=False)
    self.assertEqual(res["query"], "architecture invariant")
    res_repo = rt.retrieve("architecture invariant", store="graphify", repo=ext, account=False)
@@ -475,7 +463,7 @@ class TestHooksAndStores969(unittest.TestCase):
    self.assertIn("multi-repo parent", stderr_buf.getvalue())
    ng = base / "solo-nongit"
    ng.mkdir()
-   (ng / "a.py").write_text("x = 1\n", encoding="utf-8")
+   _wt(ng / "a.py", "x = 1\n")
    seen_caps: list[object] = []
    with (
     mock.patch.object(st, "_component_current", return_value=False),
@@ -497,7 +485,7 @@ class TestHooksAndStores969(unittest.TestCase):
    _git(repo, "fetch", "origin")
    wt = base / "merge-wt"
    _git(repo, "worktree", "add", "-b", "ChaosEngine/unmerged-demo", str(wt))
-   (wt / "new.txt").write_text("commit\n", encoding="utf-8")
+   _wt(wt / "new.txt", "commit\n")
    _git(wt, "add", "new.txt")
    _git(wt, "commit", "-m", "feat: demo")
    self.assertIn("not merged", del_guard._git_session_cleanup_reason(f"git worktree remove {wt}", repo))
@@ -534,7 +522,7 @@ class TestHooksAndStores969(unittest.TestCase):
     self.assertTrue(del_guard._git_session_cleanup_reason(denied, repo), denied)
    wt2 = base / "merge-wt-2"
    _git(repo, "worktree", "add", "-b", "ChaosEngine/unmerged-demo-2", str(wt2))
-   (wt2 / "b.txt").write_text("commit\n", encoding="utf-8")
+   _wt(wt2 / "b.txt", "commit\n")
    _git(wt2, "add", "b.txt")
    _git(wt2, "commit", "-m", "feat: demo2")
    self.assertIn(
@@ -549,11 +537,11 @@ class TestHooksAndStores969(unittest.TestCase):
    self.assertTrue(del_guard._git_session_cleanup_reason(f"gh pr merge 12 --merge && git worktree remove {wt_sym}", repo))
    wt_det = base / "merge-wt-det"
    _git(repo, "worktree", "add", "--detach", str(wt_det), "HEAD")
-   (wt_det / "d.txt").write_text("d\n", encoding="utf-8")
+   _wt(wt_det / "d.txt", "d\n")
    _git(wt_det, "add", "d.txt")
    _git(wt_det, "commit", "-m", "feat: detach")
    self.assertIn("detached", del_guard._git_session_cleanup_reason(f"gh pr merge 12 --merge && git worktree remove {wt_det}", repo))
-   (wt / "dirty.tmp").write_text("dirty\n", encoding="utf-8")
+   _wt(wt / "dirty.tmp", "dirty\n")
    self.assertIn("dirty/untracked", del_guard._git_session_cleanup_reason(f"gh pr merge 12 --merge && git worktree remove {wt}", repo))
    (wt / "dirty.tmp").unlink()
    self.assertEqual("", del_guard.check('bash scripts/mvn_retry.sh "$log_file"')[0])
@@ -563,14 +551,14 @@ class TestHooksAndStores969(unittest.TestCase):
    (payload / "scripts" / "ci").mkdir(parents=True)
    for rel in ("tool.py", "install.py", "scripts/ci/env_doctor.py", "hooks/guard.py", "scripts/ci/chaos_engine_harness_eval_suite.py", "scripts/ci/ce_version.py"):
     p = payload / rel
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text("# stub\n", encoding="utf-8")
+    _mk(p.parent)
+    _wt(p, "# stub\n")
    (u_data / "current").mkdir(parents=True)
-   (u_data / "current" / "launch.py").write_text("# launch\n", encoding="utf-8")
+   _wt(u_data / "current" / "launch.py", "# launch\n")
    (u_data / "bin").mkdir(parents=True)
    shim_name = "chaosengine-harness.cmd" if os.name == "nt" else "chaosengine-harness"
-   (u_data / "bin" / shim_name).write_text("# shim\n", encoding="utf-8")
-   (u_data / "user-receipt.json").write_text(json.dumps({"payload": str(payload)}), encoding="utf-8")
+   _wt(u_data / "bin" / shim_name, "# shim\n")
+   _wt(u_data / "user-receipt.json", json.dumps({"payload": str(payload)}))
    adopter = base / "adopter"
    adopter.mkdir()
    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_DIR": str(u_data), "CHAOS_ENGINE_SCOPE": "user", "CHAOS_ENGINE_USER_PAYLOAD": str(payload)}):
@@ -579,7 +567,7 @@ class TestHooksAndStores969(unittest.TestCase):
    src_sym = base / "sym-src"
    (src_sym / "harness").mkdir(parents=True)
    real_f = base / "real.py"
-   real_f.write_text("x = 1\n", encoding="utf-8")
+   _wt(real_f, "x = 1\n")
    (src_sym / "harness" / "tool.py").symlink_to(real_f)
    with self.assertRaisesRegex(ValueError, "refusing symlink"):
     user_layer._copy_payload(src_sym, base / "dst-payload")
@@ -587,7 +575,7 @@ class TestHooksAndStores969(unittest.TestCase):
    (src_parent_sym / "harness" / "scripts").mkdir(parents=True)
    outside_ci = base / "outside-ci"
    outside_ci.mkdir()
-   (outside_ci / "env_doctor.py").write_text("SECRET = 1\n", encoding="utf-8")
+   _wt(outside_ci / "env_doctor.py", "SECRET = 1\n")
    (src_parent_sym / "harness" / "scripts" / "ci").symlink_to(outside_ci)
    with self.assertRaisesRegex(ValueError, "refusing symlink"):
     user_layer._copy_payload(src_parent_sym, base / "dst-parent-payload")
@@ -640,7 +628,7 @@ class Mega862And870To872Tests(unittest.TestCase):
   with _TD() as td:
    proj = Path(td) / "target-proj"
    proj.mkdir()
-   (proj / "VERSION").write_text("9.9.9\n", encoding="utf-8")
+   _wt(proj / "VERSION", "9.9.9\n")
    proj_eq, rem_eq = layout.extract_leading_project([f"--project={proj}", "entry"])
    self.assertEqual(proj.resolve(), proj_eq)
    self.assertEqual(["entry"], rem_eq)
@@ -705,22 +693,22 @@ class Mega862And870To872Tests(unittest.TestCase):
   ):
    ref_md = HARNESS / "skills" / skill / rel_ref
    self.assertTrue(ref_md.is_file(), f"missing {ref_md}")
-   self.assertIn(rel_ref, (HARNESS / "skills" / skill / "SKILL.md").read_text(encoding="utf-8"))
+   self.assertIn(rel_ref, _rt(HARNESS / "skills" / skill / "SKILL.md"))
    paths_to_check.append(ref_md)
   mobile_md = HARNESS / "skills" / "test-engineering" / "references" / "mobile-testing.md"
   appium_md = HARNESS / "skills" / "test-engineering" / "references" / "appium-resilience-and-locators.md"
   self.assertTrue(appium_md.is_file(), f"missing {appium_md}")
-  self.assertIn("appium-resilience-and-locators.md", mobile_md.read_text(encoding="utf-8"))
-  self.assertIn("references/mobile-testing.md", (HARNESS / "skills" / "test-engineering" / "SKILL.md").read_text(encoding="utf-8"))
+  self.assertIn("appium-resilience-and-locators.md", _rt(mobile_md))
+  self.assertIn("references/mobile-testing.md", _rt(HARNESS / "skills" / "test-engineering" / "SKILL.md"))
   paths_to_check.append(appium_md)
   self.assertEqual([], hyg.markdown_fragment_failures(ROOT, paths=tuple(paths_to_check)))
   self.assertEqual([], hyg.gitignore_duplicate_failures(ROOT))
   with _TD() as td:
    fx = Path(td)
-   (fx / ".gitignore").write_text(".venv/\nbuild/\n.venv/\n", encoding="utf-8")
+   _wt(fx / ".gitignore", ".venv/\nbuild/\n.venv/\n")
    self.assertEqual(1, len(hyg.gitignore_duplicate_failures(fx)))
-   (fx / "target.md").write_text("# Real Heading\nline 2\n", encoding="utf-8")
-   (fx / "source.md").write_text("[ok](target.md#real-heading)\n[bad-anchor](target.md#nope)\n[bad-line](target.md#L99)\n", encoding="utf-8")
+   _wt(fx / "target.md", "# Real Heading\nline 2\n")
+   _wt(fx / "source.md", "[ok](target.md#real-heading)\n[bad-anchor](target.md#nope)\n[bad-line](target.md#L99)\n")
    errs = hyg.markdown_fragment_failures(fx, paths=(fx / "source.md",))
    self.assertEqual(2, len(errs), errs)
 if __name__ == "__main__":

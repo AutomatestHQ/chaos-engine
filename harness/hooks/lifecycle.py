@@ -245,8 +245,8 @@ _WORK_GITHUB_RE = re.compile(r"(?<![/\\\w.=?&#:-])work[\s-]+github(?![-/\\\w]|\.
 _WORK_GITHUB_NEG_RE = re.compile(r"(?<!\bwhy\s)(?<!\bif\s)\b(?:do\s+not|don['\u2019]t|dont|never|not(?!\s+only\b)|avoid|without|stop|skip|cannot)\s+(?:(?:use|start|run|do|try\s+to)\s+)?[\"'`\u201c\u2018(]?$", re.IGNORECASE)
 _WORK_GITHUB_DIRECTIVE = (
     "work-github: default=max-parallel 3-PDCA "
-    "(PO refine->kill, disjoint workstreams, bounded build mutex, "
-    "1x/2x seq adv review, --merge/merge_queue, RSI+Learning Session) "
+    "(PO refine->kill, persistent Resource Watcher step-up 2->3->4->max safe via tool.py spawn-gate, "
+    "top-tier Leads + fast-high workers/reviewers, 1x/2x seq review, --merge/merge_queue, RSI+Learning Session) "
     "-> references/work-github-playbook.md")
 def work_github_directive(text: str) -> str:
     """Return compact routing line for work github prompts; else empty."""

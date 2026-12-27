@@ -1,4 +1,4 @@
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _mk, _rt, _wt
 import json
 import os
 import tempfile
@@ -43,7 +43,7 @@ def tearDownModule():
   _WITH_MCP.stop()
 class ManagedRuntimeManifestTest(TestCase):
  def setUp(self):
-  self.specification = json.loads((manifest_path(ROOT, "dependencies.json")).read_text(encoding="utf-8"))
+  self.specification = json.loads(_rt(manifest_path(ROOT, "dependencies.json")))
  def test_manifest_pins_all_supported_runtime_artifacts(self):
   self.assertTrue(DEPENDENCIES.version_at_least(self.specification["schemaVersion"], 3))
   dependencies = self.specification["dependencies"]
@@ -90,14 +90,14 @@ class ManagedRuntimeManifestTest(TestCase):
    package = runtime / "npm/node_modules/@aictx/memory"
    (package / "dist/cli").mkdir(parents=True)
    (package / "dist/mcp").mkdir(parents=True)
-   (package / "dist/cli/main.js").write_text("console.log('memory');\n", encoding="utf-8")
-   (package / "dist/mcp/server.js").write_text("console.log('memory-mcp');\n", encoding="utf-8")
-   (package / "package.json").write_text(json.dumps({"name": "@aictx/memory", "bin": {"memory": "dist/cli/main.js", "memory-mcp": "dist/mcp/server.js", }, }), encoding="utf-8")
+   _wt(package / "dist/cli/main.js", "console.log('memory');\n")
+   _wt(package / "dist/mcp/server.js", "console.log('memory-mcp');\n")
+   _wt(package / "package.json", json.dumps({"name": "@aictx/memory", "bin": {"memory": "dist/cli/main.js", "memory-mcp": "dist/mcp/server.js", }, }))
    bindir = runtime / "npm/node_modules/.bin"
    bindir.mkdir(parents=True)
-   (bindir / "memory-mcp").write_text('#!/bin/sh\nexec node "$basedir/../@aictx/memory/dist/mcp/server.js" "$@"\n', encoding="utf-8")
-   (bindir / "memory-mcp.cmd").write_text("@ECHO off\n", encoding="utf-8")
-   (bindir / "memory-mcp.ps1").write_text("", encoding="utf-8")
+   _wt(bindir / "memory-mcp", '#!/bin/sh\nexec node "$basedir/../@aictx/memory/dist/mcp/server.js" "$@"\n')
+   _wt(bindir / "memory-mcp.cmd", "@ECHO off\n")
+   _wt(bindir / "memory-mcp.ps1", "")
    plan = DEPENDENCIES.probe_plan(runtime)
    for command, suffix in zip(plan["memory"], ("dist/cli/main.js", "dist/mcp/server.js")):
     self.assertEqual(str(node), command[0], command)
@@ -200,9 +200,9 @@ class ManagedRuntimeManifestTest(TestCase):
 class ManagedRuntimeCliTest(TestCase):
  def test_wrappers_bootstrap_uv_and_forward_maven_tools(self):
   import re
-  shell = (ROOT / "install.sh").read_text(encoding="utf-8")
-  powershell = (ROOT / "install.ps1").read_text(encoding="utf-8")
-  specification = json.loads((manifest_path(ROOT, "dependencies.json")).read_text(encoding="utf-8"))
+  shell = _rt(ROOT / "install.sh")
+  powershell = _rt(ROOT / "install.ps1")
+  specification = json.loads(_rt(manifest_path(ROOT, "dependencies.json")))
   minimum = specification["dependencies"]["uv"]["minimumVersion"]
   series = specification["dependencies"]["python"]["maximumSeries"]
   for document in (shell, powershell):
@@ -244,12 +244,12 @@ class ManagedRuntimeCliTest(TestCase):
   self.assertIn(HOSTS.HOOK_LAUNCH_PY, command)
   self.assertLessEqual(len(command), HOSTS.HOOK_COMMAND_MAX_CHARS)
   self.assertNotIn(str(python), command)
-  self.assertIn(HOSTS.HOOK_PYTHON_POINTER, (hooks_root(ROOT) / "launch.py").read_text(encoding="utf-8"))
+  self.assertIn(HOSTS.HOOK_PYTHON_POINTER, _rt(hooks_root(ROOT) / "launch.py"))
   with _TD() as temporary:
    project = Path(temporary)
    HOSTS.write_hook_python_pointer(project, python)
    pointer = project / HOSTS.HOOK_PYTHON_POINTER
-   self.assertEqual(str(python), pointer.read_text(encoding="utf-8").strip())
+   self.assertEqual(str(python), _rt(pointer).strip())
    HOSTS.write_hook_python_pointer(project, None)
    self.assertFalse(pointer.exists())
   copilot = json.loads(HOSTS.copilot_hooks_document(node))
@@ -295,11 +295,11 @@ class ManagedRuntimeCliTest(TestCase):
    def runner(command, **kwargs):
     if "clone" in command:
      source = Path(command[-1])
-     source.mkdir(parents=True, exist_ok=True)
+     _mk(source)
      (source / "mvnw").write_bytes(b"wrapper")
     if Path(command[0]).name == "mvnw":
      output = Path(kwargs["cwd"]) / "target/maven-tools-mcp-3.2.0.jar"
-     output.parent.mkdir(parents=True, exist_ok=True)
+     _mk(output.parent)
      output.write_bytes(b"jar")
     if "rev-parse" in command:
      return SimpleNamespace(returncode=0, stdout=("a" * 40) + "\n", stderr="")
@@ -404,11 +404,11 @@ class ManagedRuntimeCliTest(TestCase):
    def runner(command, **kwargs):
     if "clone" in command:
      source = Path(command[-1])
-     source.mkdir(parents=True, exist_ok=True)
+     _mk(source)
      (source / "mvnw").write_bytes(b"wrapper")
     if Path(command[0]).name == "mvnw":
      output = Path(kwargs["cwd"]) / "target/maven-tools-mcp-3.2.0.jar"
-     output.parent.mkdir(parents=True, exist_ok=True)
+     _mk(output.parent)
      output.write_bytes(b"jar")
     if "rev-parse" in command:
      return SimpleNamespace(returncode=0, stdout=("a" * 40) + "\n", stderr="")
@@ -445,18 +445,18 @@ class ManagedRuntimeCliTest(TestCase):
    dependencies = SimpleNamespace(resolve_stable_version=lambda *_a, **_k: "3.2.0")
    specification = {
     "dependencies": {"maven-tools-mcp": {"stableChannel": "https://example.invalid"}, "java": {"minimumVersion": "25.0.0"}, },
-    "runtimes": json.loads((manifest_path(ROOT, "dependencies.json")).read_text(encoding="utf-8"))["runtimes"],
+    "runtimes": json.loads(_rt(manifest_path(ROOT, "dependencies.json")))["runtimes"],
    }
    def runner(command, **kwargs):
     if "clone" in command:
      source = Path(command[-1])
-     source.mkdir(parents=True, exist_ok=True)
+     _mk(source)
      wrapper = source / "mvnw"
      wrapper.write_bytes(b"#!/bin/sh\n")
     if Path(command[0]).name == "mvnw":
      self.assertEqual(str(managed_java.parent.parent), kwargs["env"]["JAVA_HOME"])
      output = Path(kwargs["cwd"]) / "target/maven-tools-mcp-3.2.0.jar"
-     output.parent.mkdir(parents=True, exist_ok=True)
+     _mk(output.parent)
      output.write_bytes(b"jar")
     if "rev-parse" in command:
      return SimpleNamespace(returncode=0, stdout=("a" * 40) + "\n", stderr="")
@@ -495,11 +495,11 @@ class ManagedRuntimeCliTest(TestCase):
    def runner(command, **kwargs):
     if "clone" in command:
      source = Path(command[-1])
-     source.mkdir(parents=True, exist_ok=True)
+     _mk(source)
      (source / "mvnw").write_bytes(b"wrapper")
     if Path(command[0]).name == "mvnw":
      output = Path(kwargs["cwd"]) / "target/maven-tools-mcp-3.2.0.jar"
-     output.parent.mkdir(parents=True, exist_ok=True)
+     _mk(output.parent)
      output.write_bytes(b"jar")
     if "rev-parse" in command:
      return SimpleNamespace(returncode=0, stdout=("b" * 40) + "\n", stderr="")
@@ -555,7 +555,7 @@ class TemurinPartialTree7115Test(TestCase):
  """#7115: an unverified Temurin tree is quarantined and re-provisioned; a live lock is not."""
  def _specification(self) -> dict:
   platform_name = HOSTS._tools_host_platform()[2]
-  contract = json.loads((manifest_path(ROOT, "dependencies.json")).read_text(encoding="utf-8"))
+  contract = json.loads(_rt(manifest_path(ROOT, "dependencies.json")))
   temurin = contract["runtimes"]["temurin"]
   self.assertIn(platform_name, temurin["artifacts"])
   return {"runtimes": {"temurin": temurin}}
@@ -565,8 +565,8 @@ class TemurinPartialTree7115Test(TestCase):
   def extract(_archive, destination):
    java = destination / "bin" / "java"
    javac = destination / "bin" / "javac"
-   java.parent.mkdir(parents=True, exist_ok=True)
-   java.write_text("#!/bin/sh\nprintf '%s\\n' 'openjdk version \"25.0.4\"' >&2\n", encoding="utf-8")
+   _mk(java.parent)
+   _wt(java, "#!/bin/sh\nprintf '%s\\n' 'openjdk version \"25.0.4\"' >&2\n")
    java.chmod(0o755)
    javac.write_bytes(b"javac")
   return SimpleNamespace(_download_artifact=download, _extract_runtime_archive=extract)
@@ -655,7 +655,7 @@ class MavenToolsCloneTest(TestCase):
    attempts.append(source.exists())
    source.mkdir(parents=True)
    if len(attempts) == 1:
-    (source / "partial").write_text("x", encoding="utf-8")
+    _wt(source / "partial", "x")
     raise JAVA_INSTALLER.subprocess.CalledProcessError(128, command, "", "fatal: unable to access: Recv failure")
    return JAVA_INSTALLER.subprocess.CompletedProcess(command, 0, "", "")
   with _TD() as tmp:
@@ -676,10 +676,10 @@ class ManagedMavenJavaHomeProbeTest(TestCase):
    root = Path(temporary)
    java_home = root / "jdk"
    (java_home / "bin").mkdir(parents=True)
-   (java_home / "bin" / "java").write_text("#!/bin/sh\n", encoding="utf-8")
+   _wt(java_home / "bin" / "java", "#!/bin/sh\n")
    (java_home / "bin" / "java").chmod(0o755)
    mvn = root / "mvn"
-   mvn.write_text("#!/bin/bash\n" "if [ -z \"${JAVA_HOME}\" ]; then echo missing>&2; exit 1; fi\n" "echo \"Apache Maven 3.9.12\"\n", encoding="utf-8")
+   _wt(mvn, "#!/bin/bash\n" "if [ -z \"${JAVA_HOME}\" ]; then echo missing>&2; exit 1; fi\n" "echo \"Apache Maven 3.9.12\"\n")
    mvn.chmod(0o755)
    with mock.patch.dict(os.environ, {"JAVA_HOME": ""}, clear=False), \
      mock.patch.object(HOSTS, "_java_home_for_maven_probe", return_value=str(java_home)):
@@ -690,19 +690,16 @@ class ManagedMavenJavaHomeProbeTest(TestCase):
    root = Path(temporary)
    java_home = root / "jdk"
    (java_home / "bin").mkdir(parents=True)
-   (java_home / "bin" / "java").write_text("#!/bin/sh\n", encoding="utf-8")
+   _wt(java_home / "bin" / "java", "#!/bin/sh\n")
    (java_home / "bin" / "java").chmod(0o755)
    missing_home = root / "missing-jdk"
    mvn = root / "mvn"
-   mvn.write_text(
-    "#!/bin/bash\n"
+   _wt(mvn, "#!/bin/bash\n"
     "case \"${JAVA_HOME}\" in\n"
     "  */missing-jdk) echo unusable>&2; exit 1;;\n"
     "esac\n"
     "if [ -z \"${JAVA_HOME}\" ]; then echo missing>&2; exit 1; fi\n"
-    "echo \"Apache Maven 3.9.12\"\n",
-    encoding="utf-8",
-   )
+    "echo \"Apache Maven 3.9.12\"\n")
    mvn.chmod(0o755)
    with mock.patch.dict(os.environ, {"JAVA_HOME": str(missing_home)}, clear=False), \
      mock.patch.object(HOSTS, "_java_home_for_maven_probe", return_value=str(java_home)):
@@ -710,7 +707,7 @@ class ManagedMavenJavaHomeProbeTest(TestCase):
    dead_home = root / "dead-jdk"
    (dead_home / "bin").mkdir(parents=True)
    dead_java = dead_home / "bin" / "java"
-   dead_java.write_text("#!/bin/sh\n", encoding="utf-8")
+   _wt(dead_java, "#!/bin/sh\n")
    dead_java.chmod(0o644)
    self.assertIsNone(HOSTS._jdk_home_if_usable(dead_home))
    with mock.patch.dict(os.environ, {"JAVA_HOME": str(dead_home)}, clear=False), \
@@ -723,7 +720,7 @@ class ManagedMavenJavaHomeProbeTest(TestCase):
    maven_root = root / "maven" / version / "linux-x64"
    mvn = maven_root / "bin" / "mvn"
    mvn.parent.mkdir(parents=True)
-   mvn.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+   _wt(mvn, "#!/bin/sh\nexit 1\n")
    mvn.chmod(0o755)
    specification = {"runtimes": {"maven": {"version": version, "minimumVersion": "3.9.0", "artifacts": {"linux-x64": {"url": "https://example.test/maven.tgz", "sha256": "a" * 64, }}, }}}
    with mock.patch.object(HOSTS, "_tools_host_platform", return_value=("linux", "x64", "linux-x64")), \

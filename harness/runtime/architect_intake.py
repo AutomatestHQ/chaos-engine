@@ -249,8 +249,24 @@ _READ_ONLY_DIAGNOSTIC_CMD = _LazyPattern(
     r"^\s*(?:git\s+(?:status|diff|log|show|branch|rev-parse|ls-files)\b|(?:ls|pwd|rg|grep|ag|cat|head|tail|wc|which|echo|find|Get-ChildItem|Select-String|Get-Content)\b)",
     re.IGNORECASE,
 )
+_UNSAFE_SHELL_META = _LazyPattern(
+    r"\r|\n|\x00|\$\(|`|\$'|<\(|>\(|[<>]|\$\{|\$env:|@\(|%[^%\s]+%|(?<!&)&(?!&)|&&&",
+    re.IGNORECASE,
+)
+_SAFE_TEARDOWN_CMD = _LazyPattern(
+    r"^\s*(?:(?:kill|pkill|killall|taskkill|Stop-Process)\b"
+    r"|systemctl\s+--user\s+(?:stop|status|is-active)\b"
+    r"|tmux\s+(?:kill-session|kill-window|ls|list-sessions)\b"
+    r"|(?:pgrep|ps|ss|lsof|free|df|uname|date|stat|true)\b)",
+    re.IGNORECASE,
+)
+_GIT_BRANCH_RO = frozenset({"-l", "--list", "-a", "--all", "-r", "--remotes", "-v", "-vv", "--verbose", "--show-current", "--merged", "--no-merged", "--contains", "--no-contains", "--no-color", "--color", "--abbrev", "--no-abbrev"})
+_SAFE_ADB_RAW_CMD = _LazyPattern(
+    r"^\s*adb\s+(?:devices|disconnect(?:\s+[A-Za-z0-9._:-]+)?|emu\s+kill|shell\s+(?:am\s+force-stop\s+[A-Za-z0-9._-]+|wm\s+(?:size|density)\s+reset))\s*$",
+    re.IGNORECASE,
+)
 _SHELL_MUTATION_MARKER = _LazyPattern(
-    r"(?:>>?|\b(?:rm|mv|cp|tee|touch|mkdir|chmod|chown|sed\s+-i|git\s+(?:add|commit|push|merge|rebase|reset|checkout|switch|clean)|apply_patch)\b)",
+    r"(?:>>?|\b(?:rm|mv|cp|tee|touch|mkdir|chmod|chown|sed\s+-i|git\s+(?:add|commit|push|merge|rebase|reset|checkout|switch|clean)|apply_patch)\b|\bgit\s+branch\b.*\s(?:-[dDfMm]|--(?:delete|force|move|copy|set-upstream|unset-upstream))\b|\s--(?:output|pre)(?:=|\s)|\s-(?:delete|exec|execdir|ok|okdir|fprint0?|fprintf|fls)\b)",
     re.IGNORECASE,
 )
 _SUBAGENT_READONLY_ROLE = _LazyPattern(
@@ -588,28 +604,84 @@ def _upgrade_owner_approved(project: Path, session_id: str) -> bool:
         and doc.get("session_id") == sid
         and doc.get("action") == "upgrade"
     )
+def _split_shell_segs(text: str) -> list[str] | None:
+    out, buf, q, i, n = [], [], "", 0, len(text)
+    while i < n:
+        ch = text[i]
+        if q:
+            buf.append(ch)
+            if ch == q:
+                q = ""
+            i += 1
+            continue
+        if ch in ("'", '"'):
+            q = ch
+            buf.append(ch)
+            i += 1
+            continue
+        if text[i : i + 2] in ("&&", "||"):
+            out.append("".join(buf).strip()); buf = []; i += 2; continue
+        if ch in (";", "|"):
+            out.append("".join(buf).strip()); buf = []; i += 1; continue
+        buf.append(ch); i += 1
+    if q:
+        return None
+    out.append("".join(buf).strip())
+    return [s for s in out if s]
 def _architect_diagnostic_command(command: str, *, allow_upgrade: bool = False) -> bool:
+    import shlex
     text = str(command or "").strip()
     if not text:
         return True
-    if any(ch in text for ch in ("\r", "\n", "\x00")):
+    if any(ch in text for ch in ("\r", "\n", "\x00")) or "$'" in text:
         return False
     visible = _strip_safe_double_quotes(text)
-    if visible is None:
-        return False
-    if _SHELL_MUTATION_MARKER.search(visible):
+    if visible is None or _SHELL_MUTATION_MARKER.search(visible) or _UNSAFE_SHELL_META.search(visible):
         return False
     if _REFLECTION_RECEIPT.match(visible):
         return True
-    if _SHELL_COMPOSITION.search(visible):
+    raw_segs = _split_shell_segs(text)
+    if not raw_segs:
         return False
-    if _ARCHITECT_ALLOWED_CMD.match(visible):
-        return True
-    if allow_upgrade and _ARCHITECT_UPGRADE_CMD.match(visible):
-        return True
-    if _READ_ONLY_DIAGNOSTIC_CMD.match(visible):
-        return True
-    return False
+    for raw in raw_segs:
+        vis = _strip_safe_double_quotes(raw)
+        if vis is None or _SHELL_MUTATION_MARKER.search(vis) or _UNSAFE_SHELL_META.search(vis):
+            return False
+        if _ARCHITECT_ALLOWED_CMD.match(vis) or (allow_upgrade and _ARCHITECT_UPGRADE_CMD.match(vis)) or _REFLECTION_RECEIPT.match(vis):
+            continue
+        if vis.lstrip().casefold().startswith("adb"):
+            if _SAFE_ADB_RAW_CMD.match(raw) is None:
+                return False
+            continue
+        try:
+            toks = shlex.split(raw, posix=True)
+        except ValueError:
+            return False
+        if not toks:
+            return False
+        if toks == [":"]:
+            continue
+        head = toks[0].casefold()
+        joined = " ".join(toks)
+        if _SHELL_MUTATION_MARKER.search(joined):
+            return False
+        if head in {"cd", "chdir", "set-location"}:
+            if len(toks) > 3:
+                return False
+            continue
+        if head == "git" and len(toks) > 1:
+            sub = toks[1].casefold()
+            if any(t == "--output" or t.startswith("--output=") for t in toks[2:]):
+                return False
+            if sub == "branch" and not all(t in _GIT_BRANCH_RO or t.startswith(("--format=", "--sort=", "--color=", "--abbrev=")) for t in toks[2:]):
+                return False
+        if head == "find" and any(t.startswith(("-delete", "-exec", "-ok", "-fprint", "-fls")) for t in toks[1:]):
+            return False
+        if head == "rg" and any(t == "--pre" or t.startswith("--pre=") for t in toks[1:]):
+            return False
+        if not (_READ_ONLY_DIAGNOSTIC_CMD.match(joined) or _SAFE_TEARDOWN_CMD.match(joined)):
+            return False
+    return True
 _SUBAGENT_NEGATED_EDIT = _LazyPattern(
     r"\b(?:do not|don't|does not|never)\s+"
     r"(?:implement|edit|fix|change|write|update|add|modify|refactor|create)\b",

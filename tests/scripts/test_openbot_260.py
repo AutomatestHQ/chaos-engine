@@ -1,6 +1,6 @@
 """Regression tests for GitHub issue #260 (D1-D7, FR-1..FR-6, SC-1..SC-5)."""
 from __future__ import annotations
-from tests.support import ROOT
+from tests.support import ROOT, _mk, _rt, _wt
 import json
 import os
 import sqlite3
@@ -30,18 +30,18 @@ class OpenBotIssue260Tests(unittest.TestCase):
     self.assertNotEqual(self.hosts.INSTRUCTION_ONLY_HOSTS["grok-bot"]["gap"], entry["gap"])
     self.assertIn("openbot", self.bootstrap.INSTALL_HOST_IDS)
     self.assertEqual(("openbot",), self.bootstrap.parse_install_hosts("openbot"))
-    parity = json.loads((ROOT / "scripts/ci/agent_harness_parity.json").read_text(encoding="utf-8"))
+    parity = json.loads(_rt(ROOT / "scripts/ci/agent_harness_parity.json"))
     self.assertIn("openbot", parity["hosts"])
     for row in parity["capabilities"]:
       self.assertIn("openbot", row)
-    bug_yml = (ROOT / ".github/ISSUE_TEMPLATE/bug_report.yml").read_text(encoding="utf-8")
+    bug_yml = _rt(ROOT / ".github/ISSUE_TEMPLATE/bug_report.yml")
     self.assertIn("- OpenBot", bug_yml)
     self.assertIn('placeholder: "1.20261126.0"', bug_yml)
     with _TD() as temporary:
       project = Path(temporary)
       skill = project / ".chaos-engine/skills/chaos-engine/SKILL.md"
       skill.parent.mkdir(parents=True)
-      skill.write_text("# ChaosEngine\n", encoding="utf-8")
+      _wt(skill, "# ChaosEngine\n")
       self.assertEqual("openbot", self.hosts.classify_instruction_host(project))
       self.assertEqual("openbot", self.hosts.classify_instruction_host(project, environ={"OPENBOT_SESSION_ID": "ob-1"}))
   def test_d2_grok_runtime_status_unbound_project_and_failed_probe_never_emit_hooks_trust(self):
@@ -68,14 +68,14 @@ class OpenBotIssue260Tests(unittest.TestCase):
       self.assertEqual("sync-advisory", untrusted["status"])
       self.assertIn("/hooks-trust", str(untrusted["detail"]))
   def test_d3_openbot_contract_requires_canonical_router_skill(self):
-    canonical = (skills_root(ROOT) / "chaos-engine/SKILL.md").read_text(encoding="utf-8")
+    canonical = _rt(skills_root(ROOT) / "chaos-engine/SKILL.md")
     with _TD() as temporary:
       project = Path(temporary)
       target = project / ".chaos-engine"
       (target / "hooks").mkdir(parents=True)
       for name in ("guard.py", "kernel.py", "launch.js", "launch.py", "lifecycle.py", "reflection.py"):
-        (target / "hooks" / name).write_text("# hook\n", encoding="utf-8")
-      (project / "AGENTS.md").write_text(self.hosts.instruction_block(), encoding="utf-8")
+        _wt(target / "hooks" / name, "# hook\n")
+      _wt(project / "AGENTS.md", self.hosts.instruction_block())
       self.install.record_completion_targets(project, ("openbot",))
       missing = self.hosts.openbot_skill_contract_status(project)
       self.assertEqual("recovery-required", missing["status"])
@@ -86,10 +86,10 @@ class OpenBotIssue260Tests(unittest.TestCase):
       self.assertEqual("required", components["hooks"]["taskImpact"])
       skill = target / "skills/chaos-engine/SKILL.md"
       skill.parent.mkdir(parents=True)
-      skill.write_text("---\nname: chaos-engine\n---\nFollow pointer only.\n", encoding="utf-8")
+      _wt(skill, "---\nname: chaos-engine\n---\nFollow pointer only.\n")
       pointer_only = self.hosts.openbot_skill_contract_status(project)
       self.assertEqual("recovery-required", pointer_only["status"])
-      skill.write_text(canonical, encoding="utf-8")
+      _wt(skill, canonical)
       valid = self.hosts.openbot_skill_contract_status(project)
       self.assertEqual("healthy", valid["status"])
       self.assertEqual("instruction-only", valid["enforcement"])
@@ -132,31 +132,31 @@ class OpenBotIssue260Tests(unittest.TestCase):
     with _TD() as temporary:
       project = Path(temporary) / "nongit"
       project.mkdir()
-      (project / "app.py").write_text("def hello():\n    return 1\n", encoding="utf-8")
+      _wt(project / "app.py", "def hello():\n    return 1\n")
       def invoke(command, _cwd):
         out = Path(command[command.index("--out") + 1]) / "graphify-out"
-        out.mkdir(parents=True, exist_ok=True)
-        (out / "graph.json").write_text('{"nodes": [], "edges": []}\n', encoding="utf-8")
-        (out / "manifest.json").write_text('{"files": 1}\n', encoding="utf-8")
+        _mk(out)
+        _wt(out / "graph.json", '{"nodes": [], "edges": []}\n')
+        _wt(out / "manifest.json", '{"files": 1}\n')
         return 0
       with mock.patch.object(self.stores, "_store_tool", return_value="graphify"):
         rev1 = self.stores.store_revision(project)
         self.stores._refresh_graphify(project, snapshot=project, scratch=project / ".scratch", revision=rev1, invoke=invoke)
-        marker = json.loads((project / "graphify-out" / ".chaos-engine-source-revision.json").read_text(encoding="utf-8"))
+        marker = json.loads(_rt(project / "graphify-out" / ".chaos-engine-source-revision.json"))
         self.assertEqual(self.stores.project_content_revision(project), marker["indexed_revision"])
         self.assertEqual((True, str((project / "graphify-out").resolve())), self.stores.graph_freshness(project))
         rev2 = self.stores.store_revision(project)
         self.stores._refresh_graphify(project, snapshot=project, scratch=project / ".scratch", revision=rev2, invoke=invoke)
-        marker2 = json.loads((project / "graphify-out" / ".chaos-engine-source-revision.json").read_text(encoding="utf-8"))
+        marker2 = json.loads(_rt(project / "graphify-out" / ".chaos-engine-source-revision.json"))
         self.assertEqual(self.stores.project_content_revision(project), marker2["indexed_revision"])
         self.assertFalse((project / "graphify-out.replacing").exists())
         self.assertFalse((project / ".graphify-out.replacing").exists())
         self.assertTrue(self.stores.graph_freshness(project)[0])
-        (project / "graphify-out" / "sentinel.txt").write_text("keep-me\n", encoding="utf-8")
+        _wt(project / "graphify-out" / "sentinel.txt", "keep-me\n")
         with mock.patch.object(self.stores, "write_marker", side_effect=RuntimeError("boom")):
           with self.assertRaises(RuntimeError):
             self.stores._refresh_graphify(project, snapshot=project, scratch=project / ".scratch", revision=rev2, invoke=invoke)
-        self.assertEqual("keep-me\n", (project / "graphify-out" / "sentinel.txt").read_text(encoding="utf-8"))
+        self.assertEqual("keep-me\n", _rt(project / "graphify-out" / "sentinel.txt"))
   def test_d6_memory_command_resolves_in_clean_shell_with_user_bin_on_path(self):
     if os.name == "nt":
       self.skipTest("POSIX clean-PATH shell check")
@@ -165,7 +165,7 @@ class OpenBotIssue260Tests(unittest.TestCase):
       user_dir = root / "user-data"
       fake_memory = root / "tool" / "memory-bin"
       fake_memory.parent.mkdir(parents=True)
-      fake_memory.write_text("#!/bin/sh\necho memory-ok:$*\n", encoding="utf-8")
+      _wt(fake_memory, "#!/bin/sh\necho memory-ok:$*\n")
       fake_memory.chmod(0o755)
       with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_DIR": str(user_dir), "CHAOS_ENGINE_USER_PATHS": "1"}):
         self.deps.publish_user_tool_paths({"memory": str(fake_memory)})
@@ -179,7 +179,7 @@ class OpenBotIssue260Tests(unittest.TestCase):
       root = Path(temporary)
       real = root / "tool" / "memory-bin"
       real.parent.mkdir(parents=True)
-      real.write_text("#!/bin/sh\necho memory-ok\n", encoding="utf-8")
+      _wt(real, "#!/bin/sh\necho memory-ok\n")
       real.chmod(0o755)
       posix_bin = root / "posix-bin"
       self.deps._write_memory_shim(posix_bin, real)
@@ -191,10 +191,10 @@ class OpenBotIssue260Tests(unittest.TestCase):
       windows_bin = root / "windows-bin"
       with mock.patch.object(self.deps.os, "name", "nt"):
         self.deps._write_memory_shim(windows_bin, real)
-        first = (windows_bin / "memory.cmd").read_text(encoding="utf-8")
+        first = _rt(windows_bin / "memory.cmd")
         self.assertIn(str(real.resolve()), first)
         self.deps._write_memory_shim(windows_bin, windows_bin / "memory.cmd")
-        second = (windows_bin / "memory.cmd").read_text(encoding="utf-8")
+        second = _rt(windows_bin / "memory.cmd")
       self.assertEqual(first, second)
       self.assertNotIn("memory.cmd", second)
       self.assertIn(str(real.resolve()), second)
@@ -203,21 +203,21 @@ class OpenBotIssue260Tests(unittest.TestCase):
       root = Path(temporary)
       script = root / "pkg" / "memory.js"
       script.parent.mkdir(parents=True)
-      script.write_text("console.log('memory-ok')\n", encoding="utf-8")
+      _wt(script, "console.log('memory-ok')\n")
       bin_link = root / "node_modules" / ".bin" / "memory"
       bin_link.parent.mkdir(parents=True)
       bin_link.symlink_to(script)
       node = root / "node"
-      node.write_text("#!/bin/sh\necho node\n", encoding="utf-8")
+      _wt(node, "#!/bin/sh\necho node\n")
       bindir = root / "bin"
       self.deps._write_memory_shim(bindir, bin_link, node=node)
       self.deps._write_memory_shim(bindir, bin_link, node=node)
       shim = bindir / "memory"
       self.assertFalse(shim.is_symlink())
-      body = shim.read_text(encoding="utf-8")
+      body = _rt(shim)
       self.assertIn(f'exec "{node}" "{script.resolve()}"', body)
       self.assertNotIn(str(bin_link), body)
-      cmd = (bindir / "memory.cmd").read_text(encoding="utf-8")
+      cmd = _rt(bindir / "memory.cmd")
       self.assertIn(str(script.resolve()), cmd)
       self.assertNotIn(str(bin_link), cmd)
   def test_f6_openbot_doctor_skips_failed_or_unbound_grok_host_environment(self):
@@ -234,7 +234,7 @@ class OpenBotIssue260Tests(unittest.TestCase):
       project = Path(temporary)
       skill = project / ".chaos-engine/skills/chaos-engine/SKILL.md"
       skill.parent.mkdir(parents=True)
-      skill.write_text("# ChaosEngine\n", encoding="utf-8")
+      _wt(skill, "# ChaosEngine\n")
       for probe in (unbound, failed):
         recorded = record(project, probe, ())
         self.assertEqual(probe["code"], recorded["hosts"]["grok"]["code"])
@@ -306,8 +306,8 @@ class OpenBotIssue260Tests(unittest.TestCase):
       target = project / ".chaos-engine"
       (target / "hooks").mkdir(parents=True)
       for name in ("guard.py", "kernel.py", "launch.js", "launch.py", "lifecycle.py", "reflection.py"):
-        (target / "hooks" / name).write_text("# hook\n", encoding="utf-8")
-      (project / "AGENTS.md").write_text("x" * 32001, encoding="utf-8")
+        _wt(target / "hooks" / name, "# hook\n")
+      _wt(project / "AGENTS.md", "x" * 32001)
       self.install.record_completion_targets(project, ("openbot",))
       components = {"hooks": {"status": "healthy", "taskImpact": "required"}}
       self.install._apply_completion_hook_health(project, target, components, host_controller=self.hosts)
@@ -319,7 +319,7 @@ class OpenBotIssue260Tests(unittest.TestCase):
       self.assertIn("[warning] hooks/openbot —", report)
       self.assertIn("32000", report)
       (project / "AGENTS.md").unlink()
-      (project / "CLAUDE.md").write_text("y" * 32000, encoding="utf-8")
+      _wt(project / "CLAUDE.md", "y" * 32000)
       capped = {"hooks": {"status": "healthy", "taskImpact": "required"}}
       self.install._apply_completion_hook_health(project, target, capped, host_controller=self.hosts)
       self.install._stamp_openbot_instruction_cap(project, capped)

@@ -982,7 +982,7 @@ def _is_gh_pr_merge_no_auto(words: list[str]) -> tuple[bool, bool]:
     """Return ``(is_merge_without_auto, has_repo_override)`` for a direct ``gh ... pr merge``."""
     head, _rw, rest, _wc, _hf, _sd = _head_full(words)
     if _hf:
-        return False, (lambda ts: any(t == "gh" or t.endswith(("/gh", "\\gh")) for t in ts) and "pr" in ts and "merge" in ts)([t.strip("'\"").lstrip("$") for w in words for t in re.split(r"[\s;&|()]+", w) if t.strip("'\"").lstrip("$")])
+        return False, (lambda ts: any((lambda b: b == "gh" or b.endswith(("/gh", "\\gh")))(t.removesuffix(".exe")) for t in ts) and "pr" in ts and "merge" in ts)([t.strip("'\"`{}").lstrip("$").lower() for w in words for t in re.split(r"[\s;&|()`{}]+", w) if t.strip("'\"`{}").lstrip("$")])
     if head != "gh": return False, False
     if _gh_merge_prefix_unsafe(words, rest, _wc, _sd, _GH_PREFIX_OVERRIDES): return False, True
     for tok in rest:

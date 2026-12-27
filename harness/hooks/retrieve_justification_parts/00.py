@@ -914,7 +914,7 @@ def retrieve_blocked(project: Path, session_id: str | None) -> bool:
     sessions = _live_sessions(_load_payload(project))
     row = sessions.get(_session_key(session_id))
     return isinstance(row, dict) and bool(row.get("retrieveBlocked")) and not row.get("retrieved")
-def record_cross_repo(workspace_root: Path, target_repo: Path, session_id: str | None = None) -> None:
+def record_cross_repo(workspace_root: Path, target_repo: Path, session_id: str | None = None, *, mutated: bool = False) -> None:
     """Link a sibling repository touched during this session to *workspace_root*'s ledger (#905)."""
     try:
         ws_resolved = Path(workspace_root).resolve()
@@ -933,6 +933,10 @@ def record_cross_repo(workspace_root: Path, target_repo: Path, session_id: str |
     if target_str not in existing:
         existing.append(target_str)
     row["crossRepos"] = existing[-16:]
+    if mutated:
+        muts = [str(x) for x in (row.get("mutatedCrossRepos") or []) if isinstance(x, str) and x.strip()]
+        if target_str not in muts: muts.append(target_str)
+        row["mutatedCrossRepos"] = muts[-16:]
     row["updated"] = now
     sessions[key] = row
     payload["sessions"] = sessions
@@ -981,6 +985,8 @@ def session_retrieve_gap(project: Path, session_id: str) -> str | None:
                     and (rp / "install.py").is_file()
                 ):
                     continue
+            if raw_repo not in set(row.get("mutatedCrossRepos") or ()) and not _cross_repo_mutated(repo_path):
+                continue
             gap = _single_project_retrieve_gap(repo_path, session_id)
             if gap:
                 return f"{gap} --repo {repo_path}"

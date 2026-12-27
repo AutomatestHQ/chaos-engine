@@ -669,8 +669,11 @@ def _kernel_block(
         target_proj = _target_project_for_event(event, tool_input, commands)
         ws_proj = justification.project_root(Path(str(event.get("cwd") or Path.cwd())))
         if hasattr(justification, "record_cross_repo"):
-            if target_proj.resolve() != ws_proj.resolve():
-                justification.record_cross_repo(ws_proj, target_proj, session_id=session_id)
+            ti_dict = tool_input if isinstance(tool_input, dict) else {}
+            is_mut = bool(normalized.stateful_mutation) or (hasattr(justification, "_impact_edit") and justification._impact_edit(str(normalized.tool_name or tool_name), ti_dict))
+            is_scr = hasattr(justification, "_scratch_edit") and justification._scratch_edit(target_proj, ti_dict)
+            if is_mut and not is_scr and target_proj.resolve() != ws_proj.resolve():
+                justification.record_cross_repo(ws_proj, target_proj, session_id=session_id, mutated=True)
         try:
             read_reason = justification.file_read_block_reason(
                 project=target_proj,
