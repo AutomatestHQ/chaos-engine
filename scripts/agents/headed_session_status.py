@@ -14,7 +14,7 @@ import tempfile
 import time
 from typing import Any
 
-_BLOCKED_RE = re.compile(r"(?m)^\s*BLOCKED:\s*(.+)$")
+_BLOCKED_RE = re.compile(r"(?m)(?:^\s*|^\s*-\s*State:\s*)BLOCKED:\s*(.+)$")
 _SAFE_SHORT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
@@ -94,6 +94,8 @@ def inspect_sessions(
     now: float | None = None,
     load_info: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    if not math.isfinite(stale_minutes) or stale_minutes < 0:
+        raise ValueError(f"stale_minutes must be a finite non-negative number, got {stale_minutes!r}")
     ts = time.time() if now is None else float(now)
     load = host_load_status() if load_info is None else load_info
     prev_state: dict[str, dict[str, Any]] = {}
@@ -117,7 +119,11 @@ def inspect_sessions(
         blocked = extract_blocked_markers(pane)
         report_path = _safe_report_path(reports_dir, short)
         if report_path is not None:
-            for marker in extract_blocked_markers(report_path.read_text(encoding="utf-8", errors="replace")):
+            try:
+                rep_txt = report_path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                rep_txt = ""
+            for marker in extract_blocked_markers(rep_txt):
                 if marker not in blocked:
                     blocked.append(marker)
         possibly_stuck = bool(blocked) or (unchanged_min >= stale_minutes and not load["high_load"])
@@ -141,6 +147,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--stale-minutes", type=float, default=10.0)
     ap.add_argument("--json", action="store_true")
     ns = ap.parse_args(argv)
+    if not math.isfinite(ns.stale_minutes) or ns.stale_minutes < 0:
+        ap.error("--stale-minutes must be a finite non-negative number")
     sessions = list_gs_sessions()
     rep = inspect_sessions(
         sessions=sessions,

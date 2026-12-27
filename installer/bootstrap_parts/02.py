@@ -503,21 +503,32 @@ class InstallReporter:
   self._log_header_sent = True
 
  def note_version_transition(self, old_version: str = "", new_version: str = "") -> None:
-  """Record explicit Upgrade / Already up to date version transition for the cockpit header."""
+  """Record explicit Upgrade / Downgrade / Already up to date version transition for the cockpit header."""
   old_v, new_v = (old_version or "").strip(), (new_version or "").strip()
   if old_v and new_v:
-   self.version_transition = f"Already up to date ({new_v})" if old_v == new_v else f"Upgrade {old_v} -> {new_v}"
+   if old_v == new_v:
+    self.version_transition = f"Already up to date ({new_v})"
+   else:
+    po, pn = old_v.lstrip("vV").split("."), new_v.lstrip("vV").split(".")
+    ko = tuple(int(x) for x in po) if all(x.isascii() and x.isdigit() for x in po) else None
+    kn = tuple(int(x) for x in pn) if all(x.isascii() and x.isdigit() for x in pn) else None
+    verb = "Downgrade" if (ko is not None and kn is not None and kn < ko) else "Upgrade"
+    self.version_transition = f"{verb} {old_v} -> {new_v}"
   elif new_v:
    self.version_transition = f"Install {new_v}"
+  elif old_v:
+   self.version_transition = f"Installed {old_v}"
+  else:
+   self.version_transition = None
 
  def _cockpit_stage(self, operation: str | None) -> tuple[int, str]:
   low = (operation or "").strip().casefold()
-  if any(k in low for k in ("check", "preflight", "python", "backup", "plan")):
-   return 1, "Preflight"
-  if any(k in low for k in ("resolve", "download", "fetch", "source")):
-   return 2, "Source"
   if any(k in low for k in ("verify", "doctor", "clean", "finalize", "roll back")):
    return 4, "Verify"
+  if any(k in low for k in ("resolve", "download", "fetch", "source")):
+   return 2, "Source"
+  if any(k in low for k in ("check", "preflight", "backup", "plan")):
+   return 1, "Preflight"
   return 3, "Install"
 
  def _header_lines(self) -> list[str]:

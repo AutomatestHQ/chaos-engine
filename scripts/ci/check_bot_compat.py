@@ -49,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(f"bot-drift: scanned={len(drifts)} failed={len(bad)}")
             for d in bad[:20]:
-                print(f"  {d['path']}: dups={len(d['duplicates'])} tmp={len(d['tmp_files'])}")
+                print(f"  {d['path']}: dups={len(d['duplicates'])} tmp={len(d['tmp_files'])} symlinks={len(d.get('symlinks', ()))}")
         return 1 if (ns.strict and bad) else 0
     seen_slugs: set[str] = set()
     results = []

@@ -62,7 +62,7 @@ done
 [ $# -eq 3 ] || usage
 name="$1"; workdir="$2"; brief="$3"
 case "$name" in
-  ""|*[!A-Za-z0-9._-]*) echo "INVALID_SESSION_NAME: $name" >&2; exit 2 ;;
+  ""|.|..|*[!A-Za-z0-9._-]*) echo "INVALID_SESSION_NAME: $name" >&2; exit 2 ;;
 esac
 [ -n "$ready_marker" ] || { echo "INVALID_READY_MARKER: must be non-empty" >&2; exit 2; }
 is_uint "$timeout_s" || { echo "INVALID_TIMEOUT: $timeout_s" >&2; exit 2; }
@@ -72,17 +72,28 @@ is_pos_int "$max_sessions" || { echo "INVALID_MAX_SESSIONS: $max_sessions" >&2; 
 [ -d "$workdir" ] || { echo "MISSING_WORKDIR: $workdir" >&2; exit 2; }
 [ -s "$brief" ] || { echo "MISSING_BRIEF: $brief" >&2; exit 2; }
 
-first_line="$(awk '{ sub(/\r$/, ""); if ($0 ~ /[^[:space:]]/) { print substr($0, 1, 40); exit } }' "$brief")"
+first_line="$(awk '{ sub(/\r$/, ""); sub(/[[:space:]]+$/, ""); if ($0 ~ /[^[:space:]]/) { print substr($0, 1, 40); exit } }' < "$brief")"
 [ -n "$first_line" ] || { echo "EMPTY_BRIEF: $brief has no non-whitespace content" >&2; exit 2; }
 
 sess="gs-$name"
 tmux_target="=$sess"
 
+detect_cores() {
+  nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 1
+}
+detect_load1() {
+  if [ -r /proc/loadavg ]; then
+    cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo 0
+  else
+    sysctl -n vm.loadavg 2>/dev/null | awk '{ gsub(/[{}]/, ""); print $1 }' || echo 0
+  fi
+}
+
 preflight_and_create() {
   if [ "$skip_load_check" -eq 0 ]; then
     local cores load1 running
-    cores="${override_cores:-$(nproc 2>/dev/null || echo 1)}"
-    load1="${override_load1:-$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo 0)}"
+    cores="${override_cores:-$(detect_cores)}"
+    load1="${override_load1:-$(detect_load1)}"
     is_pos_int "$cores" || { echo "INVALID_CORES: $cores" >&2; return 2; }
     is_nonneg_num "$load1" || { echo "INVALID_LOAD1: $load1" >&2; return 2; }
     running="$(tmux ls -F '#{session_name}' 2>/dev/null | grep -c '^gs-' || true)"
@@ -115,12 +126,20 @@ with_desktop_lock() {
 
 with_desktop_lock preflight_and_create
 
-# 1. Wait for TUI ready marker before pasting.
+# 1. Wait for TUI ready marker before pasting (fail fast if session dies).
 deadline=$(( $(date +%s) + timeout_s ))
-until tmux capture-pane -p -t "$tmux_target" | grep -qF -- "$ready_marker"; do
+while true; do
+  if ! tmux has-session -t "$tmux_target" 2>/dev/null; then
+    echo "SESSION_EXITED: $sess terminated before showing '$ready_marker'" >&2
+    exit 1
+  fi
+  pane="$(tmux capture-pane -p -t "$tmux_target" 2>/dev/null || true)"
+  if printf '%s\n' "$pane" | grep -F -- "$ready_marker" >/dev/null; then
+    break
+  fi
   if [ "$(date +%s)" -ge "$deadline" ]; then
     echo "LAUNCH_TIMEOUT: $sess never showed '$ready_marker'" >&2
-    tmux capture-pane -p -t "$tmux_target" >&2 || true
+    printf '%s\n' "$pane" >&2
     exit 1
   fi
   sleep "$poll_s"
@@ -137,7 +156,8 @@ with_desktop_lock paste_brief
 
 # 3. Verify the brief landed in the pane.
 sleep "$verify_wait_s"
-if tmux capture-pane -p -J -t "$tmux_target" -S -200 | tr -d '\r' | grep -qF -- "$first_line"; then
+final_pane="$(tmux capture-pane -p -J -t "$tmux_target" -S -200 2>/dev/null | tr -d '\r' || true)"
+if printf '%s\n' "$final_pane" | grep -F -- "$first_line" >/dev/null; then
   echo "BRIEF_DELIVERED: $sess"
 else
   echo "BRIEF_NOT_SEEN: $sess (inspect the pane)" >&2

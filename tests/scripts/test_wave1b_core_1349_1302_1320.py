@@ -16,13 +16,14 @@ def _d(p: Path) -> Path:
   p.mkdir(parents=True, exist_ok=True); return p
 def _w(p: Path, s: str) -> Path:
   p.parent.mkdir(parents=True, exist_ok=True); p.write_text(s, encoding="utf-8"); return p
-def _write_fake_tmux(bin_dir: Path, state_dir: Path, *, ready: bool = True, show_brief: bool = True, existing: str = "") -> Path:
+def _write_fake_tmux(bin_dir: Path, state_dir: Path, *, ready: bool = True, show_brief: bool = True, alive: bool = True, existing: str = "") -> Path:
   p = _w(bin_dir / "tmux", f"""#!/usr/bin/env bash
 set -eu
 s="{state_dir.as_posix()}"
 case "$1" in
   ls) printf '%s\\n' "{existing}" ;;
   new-session) touch "$s/created" ;;
+  has-session) exit {"0" if alive else "1"} ;;
   capture-pane)
     printf '%s\\n' "$*" >> "$s/targets"
     {"echo 'always-approve'" if ready else "echo 'loading...'"}
@@ -46,6 +47,11 @@ class Wave1BCoreTests(unittest.TestCase):
       self.assertEqual(0, r.returncode, r.stderr); self.assertIn("BRIEF_DELIVERED: gs-demo.v1", r.stdout); self.assertTrue((st / "sent").is_file()); self.assertIn("=gs-demo.v1", _rt(st / "targets"))
       r_nan = subprocess.run(["bash", str(LAUNCHER), "--no-terminal", "--load1", "NaN", "--cores", "8", "x", str(wd), str(brief)], capture_output=True, text=True, env=env, check=False)
       self.assertEqual(2, r_nan.returncode)
+      r_dot = subprocess.run(["bash", str(LAUNCHER), "--no-terminal", "--load1", "0.1", "--cores", "8", "..", str(wd), str(brief)], capture_output=True, text=True, env=env, check=False)
+      self.assertEqual(2, r_dot.returncode)
+      _write_fake_tmux(bd, _d(t / "st_dead"), alive=False)
+      r_dead = subprocess.run(["bash", str(LAUNCHER), "--no-terminal", "--load1", "0.1", "--cores", "8", "--timeout", "60", "dead", str(wd), str(brief)], capture_output=True, text=True, env=env, check=False)
+      self.assertEqual(1, r_dead.returncode); self.assertIn("SESSION_EXITED", r_dead.stderr)
       _write_fake_tmux(bd, _d(t / "st2"), ready=False)
       r2 = subprocess.run(["bash", str(LAUNCHER), "--no-terminal", "--load1", "0.1", "--cores", "8", "--poll", "0", "--timeout", "0", "slow", str(wd), str(brief)], capture_output=True, text=True, env=env, check=False)
       self.assertEqual(1, r2.returncode); self.assertIn("LAUNCH_TIMEOUT: gs-slow", r2.stderr)
@@ -73,7 +79,7 @@ class Wave1BCoreTests(unittest.TestCase):
   def test_1349_headed_status_and_playbook_docs(self) -> None:
     with _TD() as td:
       t = Path(td); rdir = _d(t / "reports"); sf = t / "state.json"
-      _w(rdir / "alpha.md", "State: running\nBLOCKED: linkedin 2fa prompt\n")
+      _w(rdir / "alpha.md", "# Session Report: alpha\n- State: BLOCKED: linkedin 2fa prompt\n")
       panes = {"gs-alpha": "working", "gs-beta": "idle"}
       STATUS_MOD.inspect_sessions(sessions=["gs-alpha", "gs-beta"], pane_reader=panes.get, reports_dir=rdir, state_file=sf, now=1000.0, load_info={"load1": 1.0, "cores": 8, "high_load": False})
       rep = STATUS_MOD.inspect_sessions(sessions=["gs-alpha", "gs-beta"], pane_reader=panes.get, reports_dir=rdir, state_file=sf, stale_minutes=10.0, now=1700.0, load_info={"load1": 1.0, "cores": 8, "high_load": False})
@@ -94,11 +100,15 @@ class Wave1BCoreTests(unittest.TestCase):
     with _TD() as td:
       t = Path(td); store = _d(t / "flat-store"); sd = _d(store / "renamed-dir")
       _w(sd / "SKILL.md", '---\nname: job-search\ndescription: "Use when tracking job search applications cleanly. Do NOT use for resumes."\n---\n# Job\nSafe.\n')
-      _w(sd / "qa.yaml", "v: 1\n"); _w(sd / "references/QA.yaml", "v: 2\n"); _w(sd / "SKILL.md.abc.tmp", "x"); _d(sd / ".x.stage.1")
+      _w(sd / "qa.yaml", "v: 1\n"); _w(sd / "references/QA.yaml", "v: 2\n"); _w(sd / "SKILL.md.abc.tmp", "x"); _w(sd / ".x.stage.1/qa.yaml", "staged\n")
       dr = skill_bot_compat.check_store_drift(sd)
-      self.assertFalse(dr["ok"]); self.assertEqual("diverged", dr["duplicates"][0]["status"]); self.assertIn("SKILL.md.abc.tmp", dr["tmp_files"]); self.assertIn(".x.stage.1", dr["tmp_files"])
+      self.assertFalse(dr["ok"]); self.assertEqual(1, len(dr["duplicates"])); self.assertEqual("diverged", dr["duplicates"][0]["status"]); self.assertIn("SKILL.md.abc.tmp", dr["tmp_files"]); self.assertIn(".x.stage.1", dr["tmp_files"])
+      self.assertTrue(skill_bot_compat._link_escapes_skill(sd.resolve(), sd / "SKILL.md", "FILE:///etc/passwd"))
       self.assertEqual([sd.resolve()], bot_cli.discover_skill_dirs(store))
-      (sd / "qa.yaml").unlink(); (sd / "SKILL.md.abc.tmp").unlink(); (sd / ".x.stage.1").rmdir()
+      (sd / "qa.yaml").unlink(); (sd / "SKILL.md.abc.tmp").unlink(); (sd / ".x.stage.1/qa.yaml").unlink(); (sd / ".x.stage.1").rmdir()
+      bad_buf = io.StringIO()
+      with mock.patch("sys.stdout", bad_buf):
+        self.assertNotEqual(0, skill_forge.main(["export-bot", "../bad", "--dest", str(t / "x")]))
       dst = t / "exported"; buf = io.StringIO()
       with mock.patch("sys.stdout", buf):
         rc = skill_forge.main(["export-bot", str(sd), "--dest", str(dst), "--commit", "abc123"])
@@ -128,6 +138,9 @@ class Wave1BCoreTests(unittest.TestCase):
     rep = BOOT_MOD.InstallReporter(stream=io.StringIO(), environ={"TERM": "xterm-256color"})
     rep.note_version_transition("2.20261223.22", "2.20261226.1")
     self.assertEqual("Upgrade 2.20261223.22 -> 2.20261226.1", rep.version_transition)
+    rep.note_version_transition("2.20261226.1", "2.20261223.22")
+    self.assertEqual("Downgrade 2.20261226.1 -> 2.20261223.22", rep.version_transition)
+    self.assertEqual((4, "Verify"), rep._cockpit_stage("Verify backup"))
     self.assertEqual("13.0 MiB", rep._byte_size(13660008, compact=True))
     self.assertTrue(SYNC_UI.HIDPI_SOURCE.is_file()); self.assertTrue(SYNC_UI.matches())
   def test_1354_1298_readme_urls_citations_and_user_payload_doctor(self) -> None:

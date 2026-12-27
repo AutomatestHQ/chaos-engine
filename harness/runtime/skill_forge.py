@@ -409,13 +409,22 @@ def cmd_export_bot(args: argparse.Namespace) -> int:
   from runtime import skill_bot_compat, skill_lint
   proj = _proj(args.root)
   cand = Path(args.slug)
-  sdir = cand.resolve() if cand.is_dir() and (cand / "SKILL.md").is_file() else _find_skill(proj, args.slug)
+  if cand.exists() or cand.is_symlink():
+    if skill_bot_compat._is_link_or_junction(cand) or skill_bot_compat._is_link_or_junction(cand / "SKILL.md"):
+      return _emit({"ok": False, "error": f"refusing symlinked skill path: {args.slug}"}, EXIT_FAIL)
+    sdir = cand if cand.is_dir() and (cand / "SKILL.md").is_file() else None
+  else:
+    if not skill_lint._SLUG.fullmatch(args.slug):
+      return _emit({"ok": False, "error": f"invalid skill slug: {args.slug}"}, EXIT_FAIL)
+    sdir = _find_skill(proj, args.slug)
   if sdir is None:
     return _emit({"ok": False, "error": f"skill not found: {args.slug}"}, EXIT_FAIL)
-  sdir = sdir.resolve()
+  if skill_bot_compat._is_link_or_junction(sdir) or skill_bot_compat._is_link_or_junction(sdir / "SKILL.md"):
+    return _emit({"ok": False, "error": f"refusing symlinked skill path: {sdir}"}, EXIT_FAIL)
+  resolved = sdir.resolve()
   vals, _, _, _ = skill_lint.parse_frontmatter_strict((sdir / "SKILL.md").read_text(encoding="utf-8", errors="replace"))
-  fm_slug = vals.get("name", "").strip() or sdir.name
-  alias = args.alias or skill_bot_compat.DEFAULT_EXPORT_ALIASES.get(fm_slug) or skill_bot_compat.DEFAULT_EXPORT_ALIASES.get(sdir.name)
+  fm_slug = vals.get("name", "").strip() or resolved.name
+  alias = args.alias or skill_bot_compat.DEFAULT_EXPORT_ALIASES.get(fm_slug) or skill_bot_compat.DEFAULT_EXPORT_ALIASES.get(resolved.name)
   reserved = set(skill_bot_compat.DEFAULT_RESERVED_NAMES) | set(args.reserved or ())
   try:
     prov = skill_bot_compat.export_bot_skill(
