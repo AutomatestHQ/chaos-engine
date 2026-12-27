@@ -149,7 +149,7 @@ def record_read(state: Path, session_id: str, path: Path) -> dict:
                         time.sleep(0.01)
                 if not locked_nt:
                     raise OSError("timed out acquiring read-files lock")
-        c=rec["read_at_ms"]-_READ_ROW_TTL_MS;rows=(sorted([r for r in _load_read_rows(state) if not(r.get("session_id")==session_id and r.get("realpath")==rec["realpath"]) and type(ts:=r.get("read_at_ms")) in (int,float) and math.isfinite(ts) and ts>=c],key=lambda r:r["read_at_ms"])+[rec])[-_MAX_READ_ROWS:]
+        c,mx=rec["read_at_ms"]-_READ_ROW_TTL_MS,rec["read_at_ms"]+60_000;rows=(sorted([r for r in _load_read_rows(state) if not(r.get("session_id")==session_id and r.get("realpath")==rec["realpath"]) and ((type(ts:=r.get("read_at_ms")) is int) or (type(ts) is float and math.isfinite(ts))) and c<=ts<=mx],key=lambda r:r["read_at_ms"])+[rec])[-_MAX_READ_ROWS:]
         from runtime import atomic_io
         atomic_io.atomic_write_json(state, rows, indent=None, sort_keys=False, fsync=False)
     finally:

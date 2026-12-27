@@ -206,14 +206,15 @@ def _live_git_for_dir(g: Path, s: Path) -> bool:
  roots, tgts = [g, s], set()
  if g.parent.name == "worktrees" and (gd := g / "gitdir").is_file() and not gd.is_symlink():
   try:
-   if (raw := gd.read_text(encoding="utf-8", errors="replace").strip()): roots.append(((rp := Path(raw)) if rp.is_absolute() else g / rp).parent)
+   if (raw := gd.read_text(encoding="utf-8", errors="replace").strip()):
+    rp = Path(raw); roots.append((rp if rp.is_absolute() else g / rp).parent)
   except OSError: pass
  for p in roots:
   tgts.add(os.path.abspath(p))
   try: tgts.add(str(p.resolve()))
   except OSError: pass
  hit = lambda x: any(x == t or x.startswith(t.rstrip("/\\") + os.sep) for t in tgts)
- tok_hit = lambda ts: any(hit(v) for t in ts for v in (t, t.split("=", 1)[-1]))
+ tok_hit = lambda ts: any(hit(v) for t in ts for v in (t, t.split("=", 1)[-1], t[2:] if t.startswith("-C") and len(t) > 2 else ""))
  me, proc, sr = os.getpid(), Path("/proc"), lambda cmd: subprocess.run(cmd, capture_output=True, text=True, timeout=2, check=False)
  if proc.is_dir():
   for e in proc.iterdir():
@@ -245,9 +246,10 @@ def _is_stale_git_index_lock(path: Path, mode: int) -> bool:
  if par.name != ".git" and not (par.parent.name == "worktrees" and par.parent.parent.name == ".git"): return False
  stop, cur, st = (par.parent if par.name == ".git" else par.parent.parent.parent), p, None
  while True:
-  try: ls = os.lstat(cur)
+  try:
+   ls = os.lstat(cur)
+   if stat.S_ISLNK(ls.st_mode) or bool(getattr(cur, "is_junction", lambda: False)()): return False
   except OSError: return False
-  if stat.S_ISLNK(ls.st_mode) or bool(getattr(cur, "is_junction", lambda: False)()): return False
   st = ls if st is None else st
   if cur == stop or cur.parent == cur: break
   cur = cur.parent

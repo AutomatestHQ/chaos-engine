@@ -208,17 +208,20 @@ class UpdateCheckTests(unittest.TestCase):
     d.unlink()
    _wt(d,json.dumps({"date":"2026-01-01","p":"x"*70000}))
    self.assertEqual("update available: 9.9.9",uc.daily_update_check_once(sd,fetcher=f,installed="1.0.0",today="2026-01-01"))
-   ss=sd/"update-check-session.json"
+   import hashlib
+   sk=hashlib.sha256(b"s1").hexdigest()[:16];st_t=b/"st_t.json";_wt(st_t,json.dumps({sk:{"ts":1.0,"status":"ok"}}));ss=sd/"update-check-sessions.json"
    if os.name!="nt" and hasattr(os,"symlink"):
-    ss.symlink_to(t)
-    self.assertEqual("update available: 9.9.9",uc.session_update_check_once(sd,fetcher=f,installed="1.0.0"))
+    ss.symlink_to(st_t)
+    self.assertEqual("update available: 9.9.9",uc.session_update_check_once("s1",sd,fetcher=f,installed="1.0.0"))
     ss.unlink()
-   _wt(ss,json.dumps({"at":"2026-01-01","p":"x"*70000}))
-   self.assertEqual("update available: 9.9.9",uc.session_update_check_once(sd,fetcher=f,installed="1.0.0"))
+   _wt(ss,json.dumps({sk:{"ts":1.0,"status":"ok"},"p":"x"*70000}))
+   self.assertEqual("update available: 9.9.9",uc.session_update_check_once("s1",sd,fetcher=f,installed="1.0.0"))
+   (b/".git").mkdir();(b/"harness"/"hooks").mkdir(parents=True)
    rb=b/"rb.json";_wt(rb,json.dumps({"commit":"deadbeef","p":"x"*70000}))
-   if os.name!="nt" and hasattr(os,"symlink"):
-    rs=b/"rs.json";rs.symlink_to(t);self.assertIsNone(uc.payload_freshness_notice(b,receipt_path=rs))
-   self.assertIsNone(uc.payload_freshness_notice(b,receipt_path=rb))
+   with unittest.mock.patch("subprocess.run") as sr:
+    if os.name!="nt" and hasattr(os,"symlink"):
+     rs=b/"rs.json";rs.symlink_to(t);self.assertIsNone(uc.payload_freshness_notice(b,receipt_path=rs))
+    self.assertIsNone(uc.payload_freshness_notice(b,receipt_path=rb));sr.assert_not_called()
  def _version_file(self, text: str) -> Path:
   directory = Path(tempfile.mkdtemp())
   self.addCleanup(shutil.rmtree, directory, True)

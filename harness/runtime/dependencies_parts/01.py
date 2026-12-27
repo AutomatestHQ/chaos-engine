@@ -369,6 +369,8 @@ def _signed_module_python(tool_name: str, executable_path: str) -> str | None:
     return str(candidate)
  if tool_name == "graphify":
   return _graphify_tool_python(executable_path)
+ if tool_name == "mempalace":
+  return _mempalace_tool_python(executable_path)
  return None
 def optional_store_cmd_path(executable_path: str) -> Path | None:
  """Sibling ``.cmd`` shim for an optional-store uv ``.exe``."""

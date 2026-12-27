@@ -1466,7 +1466,7 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
     self.assertFalse(G._is_stale_git_index_lock(lnk/".git"/"index.lock",os.lstat(lock).st_mode))
     d2=Path(td)/"r2"; d2.mkdir(); (d2/".git").symlink_to(repo/".git")
     self.assertFalse(G._is_stale_git_index_lock(d2/".git"/"index.lock",os.lstat(lock).st_mode))
-   wt=Path(td)/"wt"; git(repo,"commit","-qm","init","--allow-empty"); _wt_add(repo,"wt-b",wt,"HEAD")
+   lock.unlink(); wt=Path(td)/"wt"; git(repo,"commit","-qm","init","--allow-empty"); _wt_add(repo,"wt-b",wt,"HEAD")
    wt_g=repo/".git"/"worktrees"/"wt"
    real_is_dir=Path.is_dir
    with _PO(Path,"is_dir",lambda self:False if str(self)=="/proc" else real_is_dir(self)),_PO(G.os,"name","posix"),_PO(G.shutil,"which",return_value=None):

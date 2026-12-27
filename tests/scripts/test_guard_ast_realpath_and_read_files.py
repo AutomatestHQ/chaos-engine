@@ -115,8 +115,8 @@ class T(unittest.TestCase):
   import json,time;from runtime import cob_crush as cc
   with tempfile.TemporaryDirectory() as td:
    r=Path(td);s,f=r/"rf.json",r/"a.txt";f.write_text("x","utf-8");now=int(time.time()*1000)
-   s.write_text(json.dumps([{"session_id":"old","realpath":"/o","read_at_ms":now-cc._READ_ROW_TTL_MS-1},{"session_id":"bad","realpath":"/b"},{"session_id":"inf","realpath":"/i","read_at_ms":float("inf")}]+[{"session_id":f"s{i}","realpath":f"/f{i}","read_at_ms":now-i} for i in range(cc._MAX_READ_ROWS+5)]),"utf-8")
+   s.write_text(json.dumps([{"session_id":"old","realpath":"/o","read_at_ms":now-cc._READ_ROW_TTL_MS-1},{"session_id":"bad","realpath":"/b"},{"session_id":"inf","realpath":"/i","read_at_ms":float("inf")},{"session_id":"huge","realpath":"/h","read_at_ms":10**400},{"session_id":"fut","realpath":"/ft","read_at_ms":now+999999}]+[{"session_id":f"s{i}","realpath":f"/f{i}","read_at_ms":now-i} for i in range(cc._MAX_READ_ROWS+5)]),"utf-8")
    cc.record_read(s,"cur",f);rows=json.loads(s.read_text("utf-8"));sids={x["session_id"] for x in rows}
-   self.assertEqual(cc._MAX_READ_ROWS,len(rows));self.assertNotIn("old",sids);self.assertNotIn("bad",sids);self.assertNotIn("inf",sids);self.assertIn("cur",sids);self.assertIn("s0",sids);self.assertNotIn(f"s{cc._MAX_READ_ROWS+4}",sids)
+   self.assertEqual(cc._MAX_READ_ROWS,len(rows));self.assertNotIn("old",sids);self.assertNotIn("bad",sids);self.assertNotIn("inf",sids);self.assertNotIn("huge",sids);self.assertNotIn("fut",sids);self.assertIn("cur",sids);self.assertIn("s0",sids);self.assertNotIn(f"s{cc._MAX_READ_ROWS+4}",sids)
 if __name__ == "__main__":
  unittest.main()

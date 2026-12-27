@@ -297,9 +297,16 @@ def _user_runtime_dir() -> Path:
     base = Path(tempfile.gettempdir()) / (f"ce-uid-{os.getuid()}" if hasattr(os, "getuid") else "ce-user")
     if not os.path.lexists(base): os.makedirs(base, mode=0o700, exist_ok=True)
     if hasattr(os, "getuid"):
-        st = os.lstat(base)
-        if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid(): raise PermissionError(f"unsafe dir: {base}")
-        if stat.S_IMODE(st.st_mode) != 0o700: os.chmod(base, 0o700)
+        flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+        try: fd = os.open(str(base), flags)
+        except OSError as exc: raise PermissionError(f"unsafe dir: {base}") from exc
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid(): raise PermissionError(f"unsafe dir: {base}")
+            if stat.S_IMODE(st.st_mode) != 0o700:
+                if hasattr(os, "fchmod"): os.fchmod(fd, 0o700)
+                else: os.chmod(base, 0o700)
+        finally: os.close(fd)
     return base
 def socket_path(session: str, root: Path | None = None) -> Path:
     if root is not None: base = root
