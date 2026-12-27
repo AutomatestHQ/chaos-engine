@@ -51,6 +51,10 @@ class DeleteGuardTimeout1232Test(unittest.TestCase):
     self.assertEqual(60,run_mock.call_args.kwargs["timeout"])
     G._run_configured_shell_check("true",cwd=cwd,timeout=99999)
     self.assertEqual(3600,run_mock.call_args.kwargs["timeout"])
+    for ml in("echo a\necho b","echo a\recho b"):
+     G._run_configured_shell_check(ml,cwd=cwd)
+     self.assertTrue(run_mock.call_args.kwargs["shell"],ml)
+     self.assertEqual(ml,run_mock.call_args.args[0])
  def test_main_uses_configured_timeout_and_reports_value(self)->None:
   with _TD()as td:
    base=Path(td).resolve()

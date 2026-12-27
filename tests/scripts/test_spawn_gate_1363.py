@@ -58,3 +58,25 @@ def test_cli_and_mutex(capsys):
    assert g==lp
    assert lp.exists()
   assert SG.main(["--lock-path",str(lp),"--exec","--",sys.executable,"-c","raise SystemExit(7)"])==7
+def test_dl_xdg_and_exec_ionice(monkeypatch):
+ with _TDP() as td:
+  xdg=td/"run";xdg.mkdir()
+  monkeypatch.setattr(SG.os,"name","posix")
+  monkeypatch.setenv("XDG_RUNTIME_DIR",str(xdg))
+  expected=str(xdg/"ce-heavy-build.lock")
+  assert SG._dl()==expected
+  ev=SG.evaluate_spawn_gate(OK)
+  assert ev["heavy_build_mutex"]["lock_path"]==expected
+  assert ev["heavy_build_mutex"]["posix_prefix"][2]==expected
+  monkeypatch.setenv("XDG_RUNTIME_DIR",str(td/"missing"))
+  assert SG._dl()=="/tmp/ce-heavy-build.lock"
+  monkeypatch.delenv("XDG_RUNTIME_DIR",raising=False)
+  assert SG._dl()=="/tmp/ce-heavy-build.lock"
+  seen=[]
+  monkeypatch.setattr(SG.sys,"platform","linux")
+  monkeypatch.setattr(SG.shutil,"which",lambda b:"/usr/bin/ionice" if b=="ionice" else None)
+  monkeypatch.setattr(SG.S,"run",lambda c,**_k:(seen.append(c) or mock.Mock(returncode=0)))
+  lp=td/"i.lock"
+  assert SG.main(["--lock-path",str(lp),"--exec","--","echo","ok"])==0
+  assert SG.main(["--lock-path",str(lp),"--exec","--","/usr/bin/ionice","-c","2","echo","ok"])==0
+  assert seen==[["/usr/bin/ionice","-c","3","echo","ok"],["/usr/bin/ionice","-c","2","echo","ok"]]

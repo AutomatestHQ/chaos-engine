@@ -60,5 +60,24 @@ class T(unittest.TestCase):
    with cf.ThreadPoolExecutor(8) as ex:list(ex.map(lambda p:record_read(s,"c",p),fs))
    self.assertEqual(8,len([x for x in json.loads(s.read_text("utf-8")) if x["session_id"]=="c"]))
    self.assertEqual("",file_access_guard("EditFile",{"path":str(fs[0])},r,"c"))
+ def test_unread_file_overwrite_guard_1378(self):
+  with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as out_td:
+   root = Path(td); (root / ".git").mkdir()
+   fresh = root / "new.txt"
+   empty = root / "empty.txt"; empty.write_bytes(b"")
+   existing = root / "data.txt"; existing.write_text("keep", encoding="utf-8")
+   outside = Path(out_td) / "scratch.txt"; outside.write_text("ext", encoding="utf-8")
+   self.assertEqual("", file_access_guard("Write", {"file_path": str(fresh)}, root, "s"))
+   self.assertEqual("", file_access_guard("Write", {"file_path": str(empty)}, root, "s"))
+   self.assertIn("CE_UNREAD_FILE_OVERWRITE", file_access_guard("Write", {"file_path": str(existing)}, root, "s"))
+   self.assertIn("CE_UNREAD_FILE_OVERWRITE", file_access_guard("write_file", {"Path": str(existing), "Overwrite": True}, root, "s"))
+   self.assertEqual("", file_access_guard("write_file", {"Path": str(existing), "Append": True}, root, "s"))
+   self.assertEqual("", file_access_guard("Edit", {"file_path": str(existing)}, root, "s"))
+   self.assertEqual("", file_access_guard("edit_file", {"Path": str(existing)}, root, "s"))
+   self.assertEqual("", file_access_guard("Write", {"file_path": str(outside)}, root, "s"))
+   self.assertEqual("", file_access_guard("Read", {"path": str(existing)}, root, "s"))
+   self.assertEqual("", file_access_guard("write_file", {"Path": str(existing), "Overwrite": True}, root, "s"))
+   existing.write_text("changed", encoding="utf-8")
+   self.assertIn("CE_STALE_FILE_WRITE", file_access_guard("Write", {"file_path": str(existing)}, root, "s"))
 if __name__ == "__main__":
  unittest.main()

@@ -364,6 +364,7 @@ def worker_up(path: Path) -> bool:
     return True
 def ask(path: Path, payload: str, *, tcp_port: int | None = None) -> str | None:
     """Send one payload. None when the worker is absent, so the caller cold-starts."""
+    client = None
     try:
         if tcp_port is not None:
             client = socket.create_connection(("127.0.0.1", int(tcp_port)), timeout=0.5)
@@ -381,15 +382,22 @@ def ask(path: Path, payload: str, *, tcp_port: int | None = None) -> str | None:
         client.settimeout(5.0); client.sendall(payload.encode("utf-8"))
         client.shutdown(socket.SHUT_WR)
         chunks = []
+        total = 0
         while True:
             piece = client.recv(65536)
             if not piece:
                 break
+            total += len(piece)
+            if total > 2_097_152:
+                return None
             chunks.append(piece)
-        client.close()
-    except OSError:
+        return b"".join(chunks).decode("utf-8")
+    except (OSError, UnicodeDecodeError):
         return None
-    return b"".join(chunks).decode("utf-8")
+    finally:
+        if client is not None:
+            with contextlib.suppress(OSError):
+                client.close()
 def serve(
     path: Path,
     clock: Callable[[], float] | None = None,
@@ -416,7 +424,14 @@ def serve(
         worker = Worker(clock, token=auth_token, hooks_dir=hooks_dir)
     else:
         server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        server.bind(str(path))
+        if hasattr(os, "umask"):
+            old_umask = os.umask(0o177)
+            try:
+                server.bind(str(path))
+            finally:
+                os.umask(old_umask)
+        else:
+            server.bind(str(path))
         with contextlib.suppress(OSError):
             os.chmod(path, 0o600)
         server.listen(64)

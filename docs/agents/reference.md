@@ -105,8 +105,8 @@ Full text: [settings](../reference/settings.md).
 |`CE_EVAL_SAFE_MODE`|opt-in|`unset`|Set to 1 to…|[owner](../../evals/eval_loader.py#L8)|
 |`CE_HOOKS_DISABLED`|opt-out|`unset`|Disable Cha…|[owner](../../harness/hooks/launch.py#L866)|
 |`CE_HOOK_DAEMON`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/hooks/hook_daemon.py#L1)|
-|`CE_HOOK_DAEMON_SOCK`|value|`unset`|Unix socket…|[owner](../../harness/hooks/hook_daemon.py#L469)|
-|`CE_HOOK_SESSION`|value|`unset`|Session id…|[owner](../../harness/hooks/hook_daemon.py#L468)|
+|`CE_HOOK_DAEMON_SOCK`|value|`unset`|Unix socket…|[owner](../../harness/hooks/hook_daemon.py#L484)|
+|`CE_HOOK_SESSION`|value|`unset`|Session id…|[owner](../../harness/hooks/hook_daemon.py#L483)|
 |`CE_HOOK_TRACE`|value|`unset`|Write hook…|[owner](../../harness/hooks/launch.py#L906)|
 |`CE_MAX_HEADED_SESSIONS`|value|`3`|Maximum con…|[owner](../../scripts/agents/launch_headed_session.sh#L35)|
 |`CE_OPENCODE_GUARD_TIMEOUT_MS`|value|`unset`|Timeout in…|[owner](../../harness/runtime/hook_surfaces.py#L177)|
@@ -145,7 +145,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_FORCE_PATH_DIRS`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/hooks/launch.js#L246)|
 |`CHAOS_ENGINE_FORCE_REPROVISION`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/runtime/dependencies_parts/04.py#L1378)|
 |`CHAOS_ENGINE_FORCE_TTY`|opt-in|`unset`|When 1, tre…|[owner](../../harness/runtime/ce_ui.py#L642)|
-|`CHAOS_ENGINE_GRAPHIFY_NO_CLUSTER`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/runtime/stores_parts/01.py#L517)|
+|`CHAOS_ENGINE_GRAPHIFY_NO_CLUSTER`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/runtime/stores_parts/01.py#L520)|
 |`CHAOS_ENGINE_HOOKS`|opt-out|`unset`|Set to off…|[owner](../../harness/hooks/launch.js#L398)|
 |`CHAOS_ENGINE_HOOKS_DISABLE_OWNER_CODE`|opt-in|`0`|Require own…|[owner](../../harness/runtime/hooks_cli.py#L79)|
 |`CHAOS_ENGINE_HYPERLINKS`|value|`unset`|Set 0 or 1…|[owner](../../installer/bootstrap_parts/00.py#L1049)|
@@ -160,8 +160,8 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_MEMORY`|opt-out|`unset`|Override or…|[owner](../../harness/runtime/retrieve_parts/00.py#L775)|
 |`CHAOS_ENGINE_MEMPALACE_BACKEND`|value|`unset`|Palace back…|[owner](../../harness/runtime/stores_parts/00.py#L255)|
 |`CHAOS_ENGINE_MEMPALACE_MINE_CODE`|opt-in|`unset`|Set to 0 to…|[owner](../../harness/runtime/corpus_split.py#L27)|
-|`CHAOS_ENGINE_MODEL_SLOTS`|value|`unset`|Defers stor…|[owner](../../harness/runtime/stores_parts/01.py#L1413)|
-|`CHAOS_ENGINE_NO_INPUT`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/02.py#L1830)|
+|`CHAOS_ENGINE_MODEL_SLOTS`|value|`unset`|Defers stor…|[owner](../../harness/runtime/stores_parts/01.py#L1416)|
+|`CHAOS_ENGINE_NO_INPUT`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/02.py#L1840)|
 |`CHAOS_ENGINE_NO_OPTIMIZE`|opt-in|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/05.py#L223)|
 |`CHAOS_ENGINE_OPENCODE_WINDOWS_MIRROR`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/runtime/user_layer.py#L1444)|
 |`CHAOS_ENGINE_ORG_HUB`|opt-out|`unset`|Set to off…|[owner](../../harness/runtime/org_lessons_parts/constants.py#L44)|
@@ -296,7 +296,7 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_SCOPE_USER_WROTE_PROJECT`|User scope touched proj…|[owner](../../installer/install_parts/07.py#L1724)|
 |`CE_SESSION_MISSING_STOP`|Stop missing session id.|[owner](../../harness/hooks/kernel_parts/00.py#L1570)|
 |`CE_SESSION_REQUIRED`|Verified session requir…|[owner](../../harness/hooks/kernel_parts/00.py#L1560)|
-|`CE_SESSION_REQUIRED_FOR_GATE`|Operation requires a ve…|[owner](../../harness/hooks/guard_parts/03.py#L1923)|
+|`CE_SESSION_REQUIRED_FOR_GATE`|Operation requires a ve…|[owner](../../harness/hooks/guard_parts/03.py#L1927)|
 |`CE_STOP_COMPLETE`|Stop passed all gates.|[owner](../../harness/hooks/kernel_parts/00.py#L1579)|
 |`CE_STOP_INCOMPLETE`|Stop gate incomplete.|[owner](../../harness/hooks/kernel_parts/01.py#L454)|
 |`CE_TERMINAL_REPLAY`|Replayed terminal event.|[owner](../../harness/hooks/kernel_parts/01.py#L373)|

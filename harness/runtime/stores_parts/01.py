@@ -297,9 +297,12 @@ def _recorded_tool(name: str) -> str | None:
  except ImportError:
   return None
  try:
-  return resolve_greenlit_command(name)
+  recorded = resolve_greenlit_command(name)
  except (OSError, ValueError):
   return None
+ if recorded and name in {"graphify", "mempalace"} and re.fullmatch(r"python(?:\d+(?:\.\d+)*)?w?", Path(recorded.replace("\\", "/")).stem.casefold()):
+  return None
+ return recorded
 _RECEIPT_UNSAFE = frozenset("&|<>^%!\r\n\x00")
 _WIN_SHIM_EXTS = (".exe", ".cmd", ".bat")
 def _is_windows_platform() -> bool:

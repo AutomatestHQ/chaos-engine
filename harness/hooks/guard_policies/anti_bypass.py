@@ -163,7 +163,7 @@ def strip_data_heredocs_for_anti_bypass(command: str) -> str:
                 out.append(body_line)
             index += 1
     return "\n".join(out)
-def anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands: tuple[str, ...], cwd: Path) -> str:
+def anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands: tuple[str, ...], cwd: Path, session_id: str = "") -> str:
     if _G["_is_exempt_shell"](tool_name, tool_input):
         return ""
     data_dir = str(_G["_harness_user_data_dir"]().resolve()).replace("\\", "/").rstrip("/").casefold()
@@ -177,7 +177,7 @@ def anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands: 
         return sr
     try:
         from runtime.cob_crush import file_access_guard
-        access = file_access_guard(tool_name, tool_input, cwd)
+        access = file_access_guard(tool_name, tool_input, cwd, session_id=session_id)
         if access:
             return access
     except Exception:

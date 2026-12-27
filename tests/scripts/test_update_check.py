@@ -182,6 +182,9 @@ class UpdateCheckTests(unittest.TestCase):
    bad_rcpt = base / "bad-receipt.json"
    _wt(bad_rcpt, json.dumps({"commit": "--upload-pack=evil", "source": str(repo)}))
    self.assertIsNone(payload_freshness_notice(repo, receipt_path=bad_rcpt))
+   for bad_rev in ("main..HEAD", "a..b..c"):
+    _wt(bad_rcpt, json.dumps({"commit": bad_rev, "source": str(repo)}))
+    self.assertIsNone(payload_freshness_notice(repo, receipt_path=bad_rcpt))
    from hooks import lifecycle as lc_mod
    ss_env = {
     **os.environ,

@@ -20,16 +20,18 @@ _POSIX_SHEBANGS = frozenset({"#!/bin/sh", "#!/usr/bin/env sh", "#!/usr/bin/env b
 _PM = r"(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)"
 _CW = r"(?:curl|wget)"
 _HTML_RE = re.compile(r"<!doctype|<html\b|<head\b|<body\b|<\?xml", re.I)
-_URL_RE = re.compile(r"""'(https?://(?:''|[^'\r\n])+)'|"(https?://(?:\\.|`.|""|[^"\\`\r\n])+)"|(https?://[^\s"'|)`]+)""", re.I)
+_URL_RE = re.compile(r"""'(https?://(?:''|[^'\r\n])+)'|"(https?://(?:\\.|`.|""(?!")|[^"\\`\r\n])+)"|(https?://[^\s"'|)`]+)""", re.I)
+_POSIX_URL_RE = re.compile(r"""'(https?://[^'\r\n]+)'|"(https?://(?:\\.|[^"\\\r\n])+)"|(https?://[^\s"'|)`]+)""", re.I)
 
 
-def _find_urls(s: str) -> list[str]:
-    return [next(g for g in m.groups() if g) for m in _URL_RE.finditer(s)]
+def _find_urls(s: str, *, ps: bool = False) -> list[str]:
+    pat = _URL_RE if ps else _POSIX_URL_RE
+    return [next(g for g in m.groups() if g) for m in pat.finditer(s)]
 _CURL_RE = re.compile(rf"(?:^|[\s;&(<\"'])(?:/usr/bin/|/bin/)?{_CW}\b", re.I)
 _SH_RE = re.compile(r"^\s*(?:sudo\s+)?(?:(?:/usr/bin/|/bin/)?env\s+)?(?:/usr/bin/|/bin/)?(?:ba)?sh\b", re.I)
 _PS_RE = re.compile(rf"(?:^|[\s;&(]){_PM}\b", re.I)
 _IEX_RE = re.compile(r"^\s*(?:iex|Invoke-Expression)\b", re.I)
-_SB_HEAD_RE = re.compile(rf"scriptblock\]::Create\(\(\s*{_PM}\b", re.I)
+_SB_HEAD_RE = re.compile(rf"scriptblock\]::Create\(\s*\(\s*{_PM}\b", re.I)
 _WRAP_RE = re.compile(rf"(?:(?:iex|Invoke-Expression)\s*\(\s*{_PM}\b[^)]*\)|(?:ba)?sh\s+<\(\s*{_CW}\b[^)]*\)|(?:ba)?sh\s+-c\s+[\"']?\$\(\s*{_CW}\b[^)]*\))", re.I)
 _MAX_B = 2_097_152
 
@@ -72,21 +74,25 @@ def _sb_urls(line: str) -> list[str]:
     for m in _SB_HEAD_RE.finditer(line):
         if m.start() < pos:
             continue
-        end = mp.get(line.find("((", m.start()) + 1)
+        first = line.find("(", m.start())
+        second = line.find("(", first + 1) if first != -1 else -1
+        end = mp.get(second)
         if end is not None and re.match(r"^\s*(?:\.content\s*)?\)", line[end + 1 :], re.I):
-            out.extend(_find_urls(line[m.start() : end + 1]))
+            out.extend(_find_urls(line[m.start() : end + 1], ps=True))
             pos = end + 1
     return out
 
 
 def _line_urls(line: str) -> list[str]:
-    out = _sb_urls(line) + [u for m in _WRAP_RE.finditer(line) for u in _find_urls(m.group(0))]
+    out = _sb_urls(line) + [u for m in _WRAP_RE.finditer(line) for u in _find_urls(m.group(0), ps=bool(_IEX_RE.match(m.group(0))))]
     for grp in _qsplit(line):
         segs = _qsplit(grp, True)
         for i, s in enumerate(segs):
             tl = segs[i + 1 :]
-            if (_CURL_RE.search(s) and any(_SH_RE.match(t) for t in tl)) or (_PS_RE.search(s) and any(_IEX_RE.match(t) for t in tl)):
+            if _CURL_RE.search(s) and any(_SH_RE.match(t) for t in tl):
                 out.extend(_find_urls(s))
+            elif _PS_RE.search(s) and any(_IEX_RE.match(t) for t in tl):
+                out.extend(_find_urls(s, ps=True))
     return out
 
 

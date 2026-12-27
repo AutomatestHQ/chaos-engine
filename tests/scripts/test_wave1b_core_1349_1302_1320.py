@@ -129,6 +129,12 @@ class Wave1BCoreTests(unittest.TestCase):
     self.assertEqual("Already up to date (2.20261226.1)", ce_ui_ignition.format_version_transition("2.20261226.1", "2.20261226.1"))
     self.assertEqual("Upgrade 2.20261223.22 -> 2.20261226.1", ce_ui_ignition.format_version_transition("2.20261223.22", "2.20261226.1"))
     self.assertEqual("Downgrade 2.20261226.1 -> 2.20261223.22", ce_ui_ignition.format_version_transition("2.20261226.1", "2.20261223.22"))
+    self.assertEqual("Downgrade v2.1.0 -> 2.0.0", ce_ui_ignition.format_version_transition("v2.1.0", "2.0.0"))
+    self.assertEqual("Upgrade v2.0.0 -> 2.1.0", ce_ui_ignition.format_version_transition("v2.0.0", "2.1.0"))
+    self.assertEqual("Already up to date (2.1.0)", ce_ui_ignition.format_version_transition("v2.1.0", "2.1.0"))
+    self.assertEqual("Downgrade V2.1.0 -> V2.0.0", ce_ui_ignition.format_version_transition("V2.1.0", "V2.0.0"))
+    sanitized = ce_ui_ignition.clamp_notice_lines("ok \x1b[31mred\x1b[0m \x1b]0;ttl\x07\x1b]52;c;ab\x1b\\\x07\x9bclean", cols=80)
+    self.assertEqual(["ok red clean"], sanitized)
     self.assertTrue(all(len(ln) <= 19 for ln in ce_ui_ignition.clamp_notice_lines("one two three four five six", cols=20)))
     wrapped = ce_ui_ignition.clamp_notice_lines("Chaos Engine install notice https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install now", cols=52)
     self.assertTrue(any(ln.startswith("https://") for ln in wrapped))
@@ -149,6 +155,17 @@ class Wave1BCoreTests(unittest.TestCase):
     self.assertTrue(rep["ok"], rep["findings"])
     _, subs = CIT_MOD.load_cli_registries(ROOT)
     self.assertIn("prune-missing", subs["stores"]); self.assertIn("record", subs["delegation"]); self.assertIn("export-bot", subs["skill"])
+    with _TD() as td:
+      cit_root = Path(td)
+      _w(cit_root / "harness" / "tool.py", "")
+      _w(cit_root / "harness" / "skills" / "demo" / "SKILL.md", "````markdown\n```\n`tool.py bogus-nested`\n```\n~~~\n`tool.py bogus-tilde`\n~~~\n````\n`tool.py real-bad`\n")
+      with mock.patch.object(CIT_MOD, "load_cli_registries", return_value=({"ok"}, {})):
+        res = CIT_MOD.citation_findings(cit_root)
+      self.assertEqual(1, len(res), res); self.assertIn("real-bad", res[0])
+      _w(cit_root / "harness" / "skills" / "demo" / "SKILL.md", "```inline``` `tool.py after-inline`\n")
+      with mock.patch.object(CIT_MOD, "load_cli_registries", return_value=({"ok"}, {})):
+        res2 = CIT_MOD.citation_findings(cit_root)
+      self.assertEqual(1, len(res2), res2); self.assertIn("after-inline", res2[0])
     with _TD() as td:
       pay = Path(td)
       for rel in token_economy.CORE_CARDS.values(): _w(pay / rel, _rt(HARNESS / rel))

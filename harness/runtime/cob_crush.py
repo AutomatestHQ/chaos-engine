@@ -139,12 +139,22 @@ def record_read(state: Path, session_id: str, path: Path) -> dict:
             try: fcntl.flock(lk.fileno(), fcntl.LOCK_UN)
             finally: lk.close()
     return rec
-def stale_write(state: Path, session_id: str, path: Path) -> str:
+def stale_write(state: Path, session_id: str, path: Path, *, require_read: bool = False, root: Path | None = None) -> str:
     path, state = Path(path), Path(state)
-    if not path.is_file() or not state.is_file(): return ""
+    if not path.is_file(): return ""
     real = str(path.resolve())
-    prev = next((r for r in _load_read_rows(state) if r.get("session_id") == session_id and r.get("realpath") == real), None)
-    if not prev: return ""
+    prev = next((r for r in _load_read_rows(state) if r.get("session_id") == session_id and r.get("realpath") == real), None) if state.is_file() else None
+    if not prev:
+        if require_read:
+            try:
+                if path.stat().st_size <= 0: return ""
+            except OSError:
+                return ""
+            if root is not None:
+                try: confine(root, path)
+                except (ValueError, OSError): return ""
+            return f"CE_UNREAD_FILE_OVERWRITE: {path} already exists and was not read in this session; read it first or use edit_file to avoid clobbering existing content"
+        return ""
     if path.stat().st_mtime_ns != prev.get("mtime_ns") or hashlib.sha256(path.read_bytes()).hexdigest() != prev.get("sha256"):
         return f"CE_STALE_FILE_WRITE: {path} modified since last read"
     return ""
@@ -277,21 +287,23 @@ def file_access_guard(tool_name: str, tool_input: object, cwd: Path, session_id:
     root = project_root(cwd)
     kind = str(tool_name or "").casefold().replace("_", "")
     paths = []
-    for key in ("file_path", "path", "Path", "AbsolutePath", "target"):
+    for key in ("file_path", "path", "Path", "AbsolutePath", "target", "target_file", "TargetFile"):
         val = tool_input.get(key)
         if isinstance(val, str) and val.strip():
             paths.append(val.strip())
     sid = session_id or "hook"
     state = read_state_path(root)
     reads = kind in {"read", "readfile", "viewfile", "view", "grep", "grepsearch"}
-    writes = kind in {"write", "edit", "editfile", "multiedit", "applypatch", "patch", "writefile", "strreplace"}
+    full_writes = kind in {"write", "writefile", "writetofile", "createfile"}
+    writes = full_writes or kind in {"edit", "editfile", "multiedit", "applypatch", "patch", "strreplace"}
+    require_read = full_writes and not bool(tool_input.get("Append") or tool_input.get("append"))
     for raw in paths:
         try:
             resolved = confine_claimed(root, Path(raw).expanduser())
         except (ValueError, OSError):
             return "Blocked path escape outside the project root."
         if writes:
-            stale = stale_write(state, sid, resolved)
+            stale = stale_write(state, sid, resolved, require_read=require_read, root=root)
             if stale:
                 return stale
         if reads and resolved.is_file():

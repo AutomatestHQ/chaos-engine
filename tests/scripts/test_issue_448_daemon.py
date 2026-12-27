@@ -213,3 +213,35 @@ def test_worker_up_probes_safe(tmp_path: Path, monkeypatch) -> None:
  assert all(hook_daemon.worker_up(ep) for _ in range(10))
  monkeypatch.setenv("CE_HOOK_DAEMON", "1"); monkeypatch.setenv("CE_HOOK_DAEMON_SOCK", str(ep))
  assert hook_daemon.dispatch_via_daemon('{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{}}', cwd=tmp_path)[:2] == (0, "{}\n")
+def test_ask_bounds_decode_and_serve_umask(tmp_path: Path, monkeypatch) -> None:
+ import contextlib, socket, stat
+ from hooks import hook_daemon
+ for payload in (b"x" * (2_097_152 + 1), b"\xff\xfe"):
+  srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+  srv.bind(("127.0.0.1", 0)); srv.listen(1)
+  port = int(srv.getsockname()[1])
+  def _send(s=srv, body=payload):
+   try:
+    conn, _ = s.accept()
+    with conn:
+     conn.recv(4096)
+     with contextlib.suppress(OSError):
+      conn.sendall(body)
+   finally: s.close()
+  t = threading.Thread(target=_send, daemon=True); t.start()
+  assert hook_daemon.ask(tmp_path / "unused.json", "hi", tcp_port=port) is None
+  t.join(timeout=2.0)
+ if hasattr(socket, "AF_UNIX") and hasattr(os, "umask"):
+  sock = tmp_path / "u.sock"; rdy = threading.Event(); seen_umask = []
+  real_umask = os.umask
+  orig_umask = real_umask(0o022); real_umask(orig_umask)
+  def _spy_umask(val: int) -> int:
+   seen_umask.append(val)
+   return real_umask(val)
+  monkeypatch.setattr(os, "umask", _spy_umask)
+  stop_flag = [0.0]
+  t = threading.Thread(target=hook_daemon.serve, args=(sock,), kwargs={"clock": lambda: stop_flag[0], "ready_event": rdy}, daemon=True)
+  t.start(); assert rdy.wait(2.0)
+  assert stat.S_IMODE(sock.stat().st_mode) == 0o600
+  assert seen_umask == [0o177, orig_umask]
+  stop_flag[0] = 400.0; t.join(timeout=2.0)

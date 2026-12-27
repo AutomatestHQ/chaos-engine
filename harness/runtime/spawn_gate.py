@@ -1,7 +1,10 @@
 import contextlib as C,errno,glob,json,math,os,re,shutil,subprocess as S,sys,tempfile as T,time
 from pathlib import Path as P
 _H="/sys/class/hwmon/hwmon*/";_G=1<<30;_E=(OSError,S.SubprocessError,ValueError)
-def _dl():return str(P(T.gettempdir())/"ce-heavy-build.lock")if os.name=="nt"else"/tmp/ce-heavy-build.lock"
+def _dl():
+ if os.name=="nt":return str(P(T.gettempdir())/"ce-heavy-build.lock")
+ x=os.environ.get("XDG_RUNTIME_DIR","").strip()
+ return str(P(x)/"ce-heavy-build.lock")if x and P(x).is_dir()else"/tmp/ce-heavy-build.lock"
 def _n(v):return float(v)if type(v)in(int,float)and math.isfinite(v)and v>=0 else None
 def _t(f,e=OSError):
  try:return f()
@@ -88,8 +91,10 @@ def main(argv=None):
  if(om:=_t(lambda:int(o["--ok-max"]),ValueError))is None or om<1:print("bad --ok-max",file=sys.stderr);return 2
  if ex:
   if not cmd:print("missing -- <cmd>",file=sys.stderr);return 2
+  io=shutil.which("ionice")if sys.platform.startswith("linux")and P(cmd[0]).name!="ionice"else None
+  run_cmd=[io,"-c","3",*cmd]if io else cmd
   with heavy_build_mutex(o["--lock-path"]):
-   try:return S.run(cmd,check=False,preexec_fn=(lambda:os.nice(12))if hasattr(os,"nice")else None).returncode
+   try:return S.run(run_cmd,check=False,preexec_fn=(lambda:os.nice(12))if hasattr(os,"nice")else None).returncode
    except OSError as e:print(f"exec failed: {e}",file=sys.stderr);return 127 if isinstance(e,FileNotFoundError)else 126
  r=evaluate_spawn_gate(probe_sensors(o["--path"]),ok_max=om,require_gpu=rg,lock_path=o["--lock-path"])
  print(json.dumps(r,sort_keys=True));return{"OK":0,"THROTTLE":1,"PAUSE":2}[r["status"]]

@@ -1574,7 +1574,7 @@ def _run_configured_shell_check(command: str, *, cwd: Path, timeout: int | None 
         effective_timeout = _DEFAULT_SHELL_CHECK_TIMEOUT_S
     else:
         effective_timeout = min(_MAX_SHELL_CHECK_TIMEOUT_S, timeout)
-    needs_shell = any(token in command for token in ("|", "&&", ";", ">", "<", "`"))
+    needs_shell = any(token in command for token in ("|", "&&", ";", ">", "<", "`", "\n", "\r"))
     if needs_shell:
         return subprocess.run(command, shell=True, cwd=cwd, check=False, timeout=effective_timeout)  # nosec B602
     argv = shlex.split(command, posix=(os.name != "nt"))

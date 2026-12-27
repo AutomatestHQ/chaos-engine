@@ -136,14 +136,21 @@ def citation_findings(root: Path = _REPO) -> list[str]:
     for path in files:
         raw_text = _read(path)
         lines = raw_text.splitlines()
-        in_fence = False
+        fence_char: str | None = None
+        fence_len = 0
         rel = path.relative_to(root).as_posix()
         for lineno, line in enumerate(lines, 1):
             stripped = line.lstrip()
-            if stripped.startswith(("```", "~~~")):
-                in_fence = not in_fence
-                continue
-            if in_fence:
+            if fence_char is None:
+                fm = re.match(r"^(`{3,}|~{3,})(.*)$", stripped)
+                if fm and (fm.group(1)[0] == "~" or "`" not in fm.group(2)):
+                    fence_char = fm.group(1)[0]
+                    fence_len = len(fm.group(1))
+                    continue
+            else:
+                if re.match(rf"^{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", stripped):
+                    fence_char = None
+                    fence_len = 0
                 continue
             for match in _INLINE_CODE_RE.finditer(line):
                 expr = match.group(2)
