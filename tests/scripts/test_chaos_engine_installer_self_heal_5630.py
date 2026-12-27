@@ -1,13 +1,11 @@
 """Installer self-heal coverage for #5630 and Windows provision diagnostics #5629."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_path_mod as load
 import json
 import sys
-import tempfile
-_TD=tempfile.TemporaryDirectory
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2]
 if str(ROOT)not in sys.path:
  sys.path.insert(0,str(ROOT))
 from runtime.repo_layout import installer_entry,runtime_root,tool_entry # noqa: E402
@@ -15,8 +13,6 @@ HOSTS=runtime_root(ROOT)/"hosts.py"
 INSTALL=installer_entry(ROOT,"install.py")
 DEPENDENCIES=runtime_root(ROOT)/"dependencies.py"
 TOOL=tool_entry(ROOT)
-from harness.hooks._part_loader import load_module as _lm
-load=lambda p,n:_lm(n,p)
 _WITH_MCP=None
 def setUpModule():
  global _WITH_MCP

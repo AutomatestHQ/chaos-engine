@@ -1,4 +1,5 @@
 """Shared MemPalace and Graphify resolution for every ChaosEngine checkout."""
+from tests.support import ROOT, _TD, _mk, _rt, _wt, load_mod# noqa: E402
 _K0='CHAOS_ENGINE_STORE_REFRESH'
 _K1='sqlite_exact.sqlite3'
 _K2='documentation-pages.json'
@@ -20,14 +21,7 @@ import subprocess # nosec B404 - tests run fixed local Git commands.
 import sys, tempfile, time, unittest
 import unittest.mock as mock
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2]
-_HARNESS=ROOT/"harness"
-if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
- sys.path.insert(0,str(_HARNESS))
-if str(ROOT) not in sys.path:
- sys.path.insert(0,str(ROOT))
 from runtime.repo_layout import runtime_root,tool_entry # noqa: E402
-from tests.support.io_helpers import _mk,_rt,_wt, load_mod# noqa: E402
 STORES=runtime_root(ROOT)/"stores.py"
 TOOL=tool_entry(ROOT)
 def load_stores(): return load_mod('chaos_engine_stores', STORES, register=False)
@@ -1254,7 +1248,7 @@ class StoreHardeningTest(unittest.TestCase):
   self.assertEqual("",wake.session_start_locator(self.tmp))
   self.assertEqual(0,len(wake.session_start_locator(self.tmp).encode("utf-8")))
  def test_refresh_pulls_origin_main_and_runs_memory_sync_488(self):
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    sandbox=Path(tmp)
    origin=sandbox/"origin.git"
    primary=sandbox/"primary"
@@ -1431,7 +1425,7 @@ class BrainNodeTest(unittest.TestCase):
    stopped.assert_called_once()
  def test_per_component_wall_deadline_and_timeout_isolation(self):
   seen=[]
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    proj=Path(td)
    _wt(proj/"a.py","x=1\n")
    clock=iter([100.0,220.0,250.0])
@@ -1451,7 +1445,7 @@ class BrainNodeTest(unittest.TestCase):
    calls.append(root.name)
    if root.name=="slow":
     raise subprocess.TimeoutExpired(["mempalace"],300.0)
-  with tempfile.TemporaryDirectory() as reg_td:
+  with _TD() as reg_td:
    slow_d=Path(reg_td)/"slow";fast_d=Path(reg_td)/"fast";missing_d=Path(reg_td)/"gone"
    slow_d.mkdir();fast_d.mkdir()
    with (
@@ -1466,7 +1460,7 @@ class BrainNodeTest(unittest.TestCase):
    self.assertEqual(300.0,self.stores.store_if_stale_wall_seconds())
  def test_issue_736_non_git_fingerprint_ignores_managed_instruction_inventory_and_replace_restore(self):
   import runtime.instruction_mode as instruction_mode
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    proj=Path(td)
    (proj/"src").mkdir()
    _wt(proj/"src"/"app.py","print('v1')\n")
@@ -1496,7 +1490,7 @@ class BrainNodeTest(unittest.TestCase):
    self.assertNotEqual(baseline,self.stores.project_content_revision(proj))
  def test_sqlite_quick_check_stamp_cache_timeout_fallback_and_corruption_detection(self):
   import sqlite3
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    db_path=Path(td)/_K1
    conn=sqlite3.connect(db_path)
    conn.execute("CREATE TABLE drawers (id INTEGER PRIMARY KEY, body TEXT)")
@@ -1533,7 +1527,7 @@ class BrainNodeTest(unittest.TestCase):
  def test_set_aside_and_ensure_exact_target_allow_quick_check_stamp(self):
   import importlib.util
   deps = load_mod('ce_deps_stamp_ci', runtime_root(ROOT) / 'dependencies.py', register=False)
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    proj=Path(td)
    palace=proj/".chaos-engine-state"/"mempalace"
    palace.mkdir(parents=True)
@@ -1752,7 +1746,7 @@ class ChaosBrainRuntimeFixesTest(unittest.TestCase):
   p=d/".chaos-engine-dependencies.json";_wt(p,json.dumps({"schemaVersion":2,"scope":"user","components":{},"commands":{"memory":str(exe)}}));return p
  def test_active_dispatch_user_scope_receipt_fallback(self):
   deps=self._deps("ce_deps_cb")
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    b=Path(td);p,u,u2=b/"w",b/"u",b/"u2";_mk(p);_mk(u);_mk(u2);exe=b/"m";_wt(exe,"#!/bin/sh\n");exe.chmod(0o755);r=self._rec(u,exe)
    with mock.patch.dict(os.environ,{"CHAOS_ENGINE_USER_DIR":str(u)}):
     self.assertEqual([str(exe.resolve()),"query","hi"],deps.active_dispatch(p,"memory",["query","hi"]))
@@ -1761,7 +1755,7 @@ class ChaosBrainRuntimeFixesTest(unittest.TestCase):
     with self.assertRaises(ValueError):deps.active_dispatch(p,"memory",["query","hi"])
  def test_resolve_command_and_dispatch_strip_trailing_project(self):
   tool=load_tool()
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    b=Path(td);p=b/"p";_mk(p);exe=b/"m";_wt(exe,"#!/bin/sh\n");exe.chmod(0o755);self._rec(p,exe)
    self.assertEqual([str(exe.resolve()),"query","x"],tool.resolve_command(ROOT/"harness","memory",["query","x","--project",str(p)]))
    self.assertEqual([str(exe.resolve()),"query","y"],tool.resolve_command(ROOT/"harness","memory",[f"--project={p}","query","y"]))
@@ -1771,7 +1765,7 @@ class ChaosBrainRuntimeFixesTest(unittest.TestCase):
    self.assertEqual(0,rc);self.assertEqual([str(exe.resolve()),"query","z"],seen["a"]);self.assertEqual(p.resolve(),seen["c"])
  def test_brain_cli_status_flags(self):
   from runtime import brain_cli
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    b=Path(td);p,h=b/"p",b/"h";_mk(p);_mk(h);b1,b2,b3=io.StringIO(),io.StringIO(),io.StringIO()
    with contextlib.redirect_stdout(b1):rc=brain_cli.main(["status","--json","--project",str(p)],home=h)
    self.assertEqual(0,rc);d=json.loads(b1.getvalue());self.assertEqual("off",d["status"]);self.assertEqual(str(p.resolve()),d["project"])
@@ -1781,7 +1775,7 @@ class ChaosBrainRuntimeFixesTest(unittest.TestCase):
    self.assertEqual(0,rc3);self.assertIn("usage:",b3.getvalue())
  def test_run_account_mempalace_setup_excludes_user_data_runtime_dirs(self):
   deps=self._deps("ce_deps_cb4")
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    u=Path(td)/"u";_mk(u);_wt(u/"mempalace.yaml","wing: u\nrooms: []\n")
    pl=[[str(u/"mp"),"--palace",str(u/"p"),"--backend","sqlite_exact","mine","."]];ran=[]
    with mock.patch.dict(os.environ,{"CHAOS_ENGINE_USER_DIR":str(u)}),mock.patch.object(deps,"project_setup_plan",return_value=pl),mock.patch.object(deps,"_run_transient_mempalace_mine",side_effect=lambda c,p,**k:ran.append(c)),mock.patch.object(deps,"mark_mempalace_project_setup"):
@@ -1790,7 +1784,7 @@ class ChaosBrainRuntimeFixesTest(unittest.TestCase):
    for d in ("node/**","java/**","cache/**","payload/**","projects/**","store-registry/**"):self.assertIn(f"'{d}'",yml)
  def test_sync_untracked_overlay_skips_nongit_project_walk_and_graphify(self):
   from runtime import domain_dsl,stores as st
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    b=Path(td);h,ov,pal=b/"h",b/"o",b/"p";_mk(h);_mk(ov/"wiki"/"decisions")
    _wt(h/"x.md","# X\n");_wt(ov/"wiki"/"decisions"/"d1.md","---\ntitle: D1\ntype: decision\ntags: []\nsources: []\nupdated_at: 2026-12-24\ntrust: verified\n---\n# D1\n")
    cs=[];orig=st.index_documentation
@@ -1800,7 +1794,7 @@ class ChaosBrainRuntimeFixesTest(unittest.TestCase):
    self.assertNotIn(h.resolve(),cs);self.assertFalse((h/"graphify-out").exists())
  def test_write_brain_map_bounds_god_and_rooms_preserving_kg_line(self):
   st=load_stores()
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    b=Path(td);p,g,pal=b/"p",b/"g",b/"k";_mk(p);_mk(g);_mk(pal)
    ids=[f"m_{i}/{'x'*120}::s_{i}" for i in range(6)]
    _wt(g/"graph.json",json.dumps({"nodes":[{"id":n,"community":f"c_{i}_{'y'*120}"} for i,n in enumerate(ids)],"edges":[{"source":ids[i],"target":ids[(i+1)%6]} for i in range(6)]}))
@@ -1812,7 +1806,7 @@ class ChaosBrainRuntimeFixesTest(unittest.TestCase):
    self.assertTrue(any(l.startswith("rooms: ") and len(l.encode())<=230 for l in txt.splitlines()))
  def test_active_dispatch_refuses_user_fallback_with_project_markers(self):
   deps=self._deps("ce_deps_cb_m")
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    b=Path(td);u=b/"u";_mk(u);exe=b/"m";_wt(exe,"#!/bin/sh\n");exe.chmod(0o755);rec=self._rec(u,exe)
    def mk(n): p=b/n;_mk(p);return p
    cases=[(mk("h"),lambda p:_wt(p/".chaos-engine-hosts.json","{}")),(mk("d"),lambda p:(p/".chaos-engine-dependencies.json").symlink_to(rec)),(mk("c"),lambda p:(p/".chaos-engine").symlink_to(b/"missing"))]
@@ -1825,7 +1819,7 @@ class ChaosBrainRuntimeFixesTest(unittest.TestCase):
  def test_resolve_invocation_project_rejects_bad_and_respects_double_dash(self):
   from runtime.repo_layout import resolve_invocation_project,run_with_leading_project
   tool=load_tool()
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    b=Path(td);p=b/"p";_mk(p);exe=b/"m";_wt(exe,"#!/bin/sh\n");exe.chmod(0o755);self._rec(p,exe)
    for bad in (["query","--project"],["query","--project="],["query","--project","--json"],["query","--project=--json"]):
     with self.subTest(bad=bad):
@@ -1847,7 +1841,7 @@ class ChaosBrainRuntimeFixesTest(unittest.TestCase):
    "comment":"wing: u\nexclude_patterns: # user excludes\n  - 'custom/**'\nrooms: []\n",
    "other_key":"rooms:\n  - 'node/**'\nexclude_patterns:\n  - 'custom/**'\n",
   }
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    u=Path(td)/"u";_mk(u)
    with mock.patch.dict(os.environ,{"CHAOS_ENGINE_USER_DIR":str(u)}):
     for name,src in cases.items():
@@ -1861,7 +1855,7 @@ class ChaosBrainRuntimeFixesTest(unittest.TestCase):
       self.assertFalse(deps._apply_user_data_dir_mempalace_excludes(u))
  def test_brain_cli_status_rejects_bad_project_flags(self):
   from runtime import brain_cli
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    h=Path(td)/"h";_mk(h)
    for argv in (["status","--project="],["status","--project","--json"],["status","--project"]):
     err=io.StringIO()
@@ -1869,7 +1863,7 @@ class ChaosBrainRuntimeFixesTest(unittest.TestCase):
     self.assertEqual(2,rc);self.assertIn("usage:",err.getvalue())
  def test_write_brain_map_multibyte_and_git_overlay_sync_regression(self):
   from runtime import domain_dsl,stores as st
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    b=Path(td);p,g,pal=b/"p",b/"g",b/"k";_mk(p);_mk(g);_mk(pal)
    ids=[f"日本語_{i}_{'é'*45}" for i in range(6)]
    _wt(g/"graph.json",json.dumps({"nodes":[{"id":n,"community":f"عربي_{i}_{'🚀'*25}"} for i,n in enumerate(ids)],"edges":[{"source":ids[i],"target":ids[(i+1)%6]} for i in range(6)]}))

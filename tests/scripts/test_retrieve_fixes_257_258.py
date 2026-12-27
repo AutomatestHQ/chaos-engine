@@ -1,15 +1,11 @@
 """Focused regressions for #257 retrieval receipts and #258 worktree/doctor fallbacks."""
 from __future__ import annotations
+from tests.support import HARNESS as _HARNESS, ROOT, _TD, load_mod
 import subprocess
 import sys
-import tempfile
-from tests.support.io_helpers import load_mod
-_TD=tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT=Path(__file__).resolve().parents[2]
-_HARNESS=ROOT/"harness"
 if _HARNESS.is_dir()and str(_HARNESS)not in sys.path:
  sys.path.insert(0,str(_HARNESS))
 from runtime.repo_layout import installer_entry,runtime_root,tool_entry # noqa: E402

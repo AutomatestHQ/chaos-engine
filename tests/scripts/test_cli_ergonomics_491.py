@@ -1,17 +1,14 @@
 """CLI ergonomics regressions for #491: conversation/flag rejection and help."""
 from __future__ import annotations
+from tests.support import HARNESS as _HARNESS, ROOT, load_mod, runtime_root
 import importlib.util
 import re
 import sys
 import unittest
 from pathlib import Path
 from unittest import mock
-from tests.support.io_helpers import load_mod
-ROOT=Path(__file__).resolve().parents[2]
-_HARNESS=ROOT/"harness"
 if _HARNESS.is_dir()and str(_HARNESS)not in sys.path:
  sys.path.insert(0,str(_HARNESS))
-from runtime.repo_layout import runtime_root # noqa: E402
 def _repo_path(relative:str)->Path:
  if relative.startswith("runtime/"):
   return runtime_root(ROOT)/relative.removeprefix("runtime/")

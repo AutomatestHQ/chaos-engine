@@ -1,8 +1,8 @@
 """Unit tests for #1229 ([SKF-CE-E1])."""
 from __future__ import annotations
+from tests.support import ROOT, _TD
 import hashlib, json, stat, sys, tempfile, unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 for _p in (str(ROOT / "harness"), str(ROOT)):
   if _p not in sys.path:
     sys.path.insert(0, _p)
@@ -24,7 +24,7 @@ class TestSkillForge1229(unittest.TestCase):
     self.assertIn("automatest-docs", {r["id"] for r in skill_overlay.skill_repo_registry()})
   def test_unshadow_and_chaos_uri(self) -> None:
     from tests.overlay_support import isolate_overlay_env, restore_overlay_env
-    with tempfile.TemporaryDirectory() as tmp:
+    with _TD() as tmp:
       ws = Path(tmp); ce = ws / "chaos-engine"
       (ce / "addons/chaos-control-playbooks").mkdir(parents=True)
       (ce / "addons/chaos-control-playbooks/SKILL.md").write_text('---\nname: chaos-control-playbooks\ndescription: "Playbooks."\n---\n', encoding="utf-8")
@@ -57,7 +57,7 @@ class TestSkillForge1229(unittest.TestCase):
       ):
         self.assertEqual(skill_overlay.resolve_chaos_uri(bad_uri, repo_root=ce)["status"], "BROKEN", bad_uri)
   def test_skill_lint_checks(self) -> None:
-    with tempfile.TemporaryDirectory() as tmp:
+    with _TD() as tmp:
       base = Path(tmp); sk = base / "my-gate"; (sk / "scripts").mkdir(parents=True)
       (sk / "SKILL.md").write_text('---\nname: my-gate\ndescription: "Use when validating gate checks. Do NOT use for general chat."\n---\n<!-- invariant: check -->\n[x](references/missing.md)\n', encoding="utf-8")
       (sk / "scripts/bad.py").write_text("import pickle, subprocess\neval('1')\nsubprocess.run('ls', shell=True)\n", encoding="utf-8")
@@ -69,7 +69,7 @@ class TestSkillForge1229(unittest.TestCase):
       (okd / "SKILL.md").write_text('---\nname: clean\ndescription: "Use when running clean checks. Do NOT use for unrelated work."\n---\n<!-- invariant: clean -->\n', encoding="utf-8")
       self.assertTrue(skill_lint.lint_skill(okd, root=base, strict_v2=True, enforce_placement=True, peers={})["ok"])
   def test_skill_forge_lifecycle(self) -> None:
-    with tempfile.TemporaryDirectory() as tmp:
+    with _TD() as tmp:
       proj = Path(tmp) / "proj"; (proj / "harness/skills/core-one").mkdir(parents=True)
       (proj / "harness/skills/core-one/SKILL.md").write_text('---\nname: core-one\ndescription: "Core."\n---\n', encoding="utf-8")
       self.assertEqual(skill_forge.main(["--root", str(proj), "init", "core-one"]), 2)

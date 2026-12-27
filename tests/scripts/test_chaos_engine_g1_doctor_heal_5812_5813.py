@@ -1,11 +1,9 @@
 """G1: doctor overall soft statuses + #5812/#5813 official heal follow-ons."""
 from __future__ import annotations
+from tests.support import HARNESS as _HARNESS, ROOT, _TD, load_path_mod as load
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2]
-_HARNESS=ROOT/"harness"
 if _HARNESS.is_dir()and str(_HARNESS)not in sys.path:
  sys.path.insert(0,str(_HARNESS))
 if str(ROOT)not in sys.path:
@@ -14,8 +12,6 @@ from runtime.repo_layout import ensure_import_path,installer_entry,runtime_root 
 ensure_import_path(ROOT)
 INSTALL=installer_entry(ROOT,"install.py")
 HEAL=runtime_root(ROOT)/"official_self_heal.py"
-from harness.hooks._part_loader import load_module as _lm
-load=lambda p,n:_lm(n,p)
 class DoctorOverallSoftStatusG1Test(unittest.TestCase):
  def test_compatible_legacy_does_not_escalate_overall(self):
   module=load(INSTALL,"ce_g1_install_soft")
@@ -60,7 +56,7 @@ class DoctorOverallSoftStatusG1Test(unittest.TestCase):
 class OfficialHealFollowOn5812_5813Test(unittest.TestCase):
  def test_doctor_heals_mcps_skills_via_repair(self):
   module=load(HEAL,"ce_g1_heal_mcps")
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    project=Path(temporary)
    (project/".chaos-engine-state").mkdir(parents=True)
    result={"status":"recovery-required","components":{"mcps":{"status":"absent","taskImpact":"required"},"skills":{"status":"absent","taskImpact":"required"},},}
@@ -83,7 +79,7 @@ class OfficialHealFollowOn5812_5813Test(unittest.TestCase):
    self.assertEqual("healthy",result["components"]["skills"]["status"])
  def test_doctor_heals_context7_when_dependency_unhealthy(self):
   module=load(HEAL,"ce_g1_heal_ctx7")
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    project=Path(temporary)
    (project/".chaos-engine-state").mkdir(parents=True)
    result={"status":"healthy","components":{},"dependencies":{"components":{"context7":{"status":"absent","healthy":False},}},}
@@ -97,7 +93,7 @@ class OfficialHealFollowOn5812_5813Test(unittest.TestCase):
    self.assertEqual("healthy",result["components"]["context7"]["status"])
  def test_doctor_heals_managed_runtimes_when_node_unhealthy(self):
   module=load(HEAL,"ce_g1_heal_runtime")
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    project=Path(temporary)
    (project/".chaos-engine-state").mkdir(parents=True)
    result={"status":"healthy","components":{},"dependencies":{"components":{"node":{"status":"absent","healthy":False},"java":{"status":"healthy","healthy":True},}},}
@@ -110,7 +106,7 @@ class OfficialHealFollowOn5812_5813Test(unittest.TestCase):
    self.assertIn("node",summary["healed"])
  def test_doctor_skips_managed_tools_heal_when_dependencies_healthy(self):
   module=load(HEAL,"ce_g1_heal_skip_tools")
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    project=Path(temporary)
    (project/".chaos-engine-state").mkdir(parents=True)
    result={
@@ -133,7 +129,7 @@ class OfficialHealFollowOn5812_5813Test(unittest.TestCase):
    self.assertNotIn("tools",summary.get("failed",[]))
  def test_doctor_skips_context7_tools_repair_when_dependencies_healthy(self):
   module=load(HEAL,"ce_g1_heal_skip_ctx7")
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    project=Path(temporary)
    (project/".chaos-engine-state").mkdir(parents=True)
    result={"status":"healthy","components":{},"dependencies":{"status":"healthy","components":{"context7":{"status":"healthy","healthy":True},},},}

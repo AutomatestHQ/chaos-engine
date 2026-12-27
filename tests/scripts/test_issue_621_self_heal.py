@@ -1,17 +1,12 @@
 """Issue 621: activate before verify, conditional self-heal, named blockers."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, installer_entry, load_mod
 import inspect
 import io
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import installer_entry  # noqa: E402
 def _load(): return load_mod('ce_boot_621', installer_entry(ROOT, 'bootstrap.py'), register=False)
 BOOT = _load()
 def _doctor(status, name=None, reason="drift"):
@@ -128,7 +123,7 @@ class Issue621SelfHealTests(unittest.TestCase):
   self.assertTrue(BOOT._required_install_unhealthy(degraded_graphify))
   stream = io.StringIO()
   reporter = BOOT.InstallReporter(stream=stream)
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    project = Path(tmp)
    with mock.patch.object(
     BOOT,
@@ -152,7 +147,7 @@ class Issue621SelfHealTests(unittest.TestCase):
   installer.repair_component.assert_called_with(project, "graphify")
   stream2 = io.StringIO()
   reporter2 = BOOT.InstallReporter(stream=stream2)
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    project2 = Path(tmp)
    with mock.patch.object(BOOT, "final_install_doctor", return_value=degraded_graphify):
     with self.assertRaises(BOOT.InstallHealthError):

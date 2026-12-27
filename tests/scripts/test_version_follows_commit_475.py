@@ -1,6 +1,6 @@
 """#475: the version names the installed commit (#253 scheme), never a stale pin."""
 from __future__ import annotations
-import sys
+from tests.support import ROOT, installer_entry
 import os
 import shutil
 import subprocess
@@ -8,13 +8,6 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
-_HARNESS = ROOT / "harness"
-if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
-    sys.path.insert(0, str(_HARNESS))
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import installer_entry  # noqa: E402
 from harness.hooks._part_loader import load_module as _load
 @unittest.skipIf(shutil.which("git") is None, "git is required")
 class VersionFollowsCommit475Test(unittest.TestCase):

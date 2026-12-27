@@ -9,7 +9,7 @@ import http.server
 import importlib
 import json
 import tempfile
-from tests.support.io_helpers import load_mod
+from tests.support import load_mod
 _TD = tempfile.TemporaryDirectory
 import socketserver
 import threading

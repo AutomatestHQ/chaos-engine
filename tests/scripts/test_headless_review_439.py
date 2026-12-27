@@ -1,12 +1,9 @@
 """Headless review is a blocking wait. Interactive review stays background."""
 from __future__ import annotations
+from tests.support import ROOT, load_nr as _load
 import unittest
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, references_root, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
-from tests.support.io_helpers import load_mod as _lm__load
-_load = lambda a, b: _lm__load(a, b, register=False)
 HEADLESS = _load("ce_headless_review_439", runtime_root(ROOT) / "headless_review.py")
 PRE_DONE = _load("ce_pre_done_439", runtime_root(ROOT) / "pre_done_review.py")
 class HeadlessReviewTest(unittest.TestCase):

@@ -1,22 +1,12 @@
 """Tests for identity.md and implementation companion enforcement (#5806/#5807)."""
 from __future__ import annotations
-import sys
-import tempfile
+from tests.support import ROOT, _TD, hooks_root, installer_entry, load_path_mod as load, references_root, runtime_root, skills_root
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-_HARNESS = ROOT / "harness"
-if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
- sys.path.insert(0, str(_HARNESS))
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import hooks_root, installer_entry, references_root, runtime_root, skills_root  # noqa: E402
-from harness.hooks._part_loader import load_module as _lm
-load=lambda p,n:_lm(n,p)
 class IdentityMdTests(unittest.TestCase):
  def test_seed_and_truth_protection(self):
   mod = load(runtime_root(ROOT) / "identity_md.py", "identity_md_5803")
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    project = Path(tmp)
    overlay = project / ".chaos-engine"
    overlay.mkdir()
@@ -40,7 +30,7 @@ class IdentityMdTests(unittest.TestCase):
   self.assertIn("CHAOSENGINE:START", block)
  def test_session_start_mentions_identity(self):
   life = load(hooks_root(ROOT) / "lifecycle.py", "life_identity_5803")
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    text = life.session_start_context(None, "active")
    self.assertIn("identity.md", text.casefold())
 class CompanionPolicyTests(unittest.TestCase):
@@ -68,7 +58,7 @@ class CompanionPolicyTests(unittest.TestCase):
    self.assertEqual("", lif.work_github_directive(m), m)
   guard = load(hooks_root(ROOT) / "guard.py", "gr_wg_5803")
   # TMPDIR isolates pre & post path.
-  with tempfile.TemporaryDirectory() as t, mock.patch.dict(os.environ, {"TMPDIR": t, "TEMP": t}):
+  with _TD() as t, mock.patch.dict(os.environ, {"TMPDIR": t, "TEMP": t}):
    for host, en in (("claude", "UserPromptSubmit"), ("antigravity", "PreInvocation"), ("grok", "UserPromptSubmit")):
     sid = f"wg-{host}-{uuid.uuid4().hex[:8]}"
     ev = {"hook_event_name": "UserPromptSubmit", "native_hook_event_name": en, "session_id": sid, "cwd": t, "prompt": "work github"}
@@ -95,7 +85,7 @@ class CompanionPolicyTests(unittest.TestCase):
 class CompanionHealTests(unittest.TestCase):
  def test_rematerialize_companions_from_vendor(self):
   hosts = load(runtime_root(ROOT) / "hosts.py", "hosts_heal_5806")
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    project = Path(tmp)
    result = hosts.rematerialize_companions(project)
    self.assertEqual(result["status"], "healthy")
@@ -104,7 +94,7 @@ class CompanionHealTests(unittest.TestCase):
    self.assertTrue((project / "plugins/icm-architect/skills/icm-architect/SKILL.md").is_file())
  def test_doctor_self_heals_missing_companion(self):
   install = load(installer_entry(ROOT, "install.py"), "install_heal_5806")
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    project = Path(tmp)
    state = project / ".chaos-engine-state"
    state.mkdir(parents=True)

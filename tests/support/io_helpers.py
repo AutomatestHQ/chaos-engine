@@ -1,9 +1,15 @@
-"""Shared test I/O and temp-directory helpers."""
+"""Shared test I/O, repo roots, module loader, and temp-directory helpers."""
 from __future__ import annotations
 import importlib.util
 import sys
 import tempfile
 from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+HARNESS = ROOT / "harness"
+for _p in (str(HARNESS), str(ROOT)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+from runtime.repo_layout import hooks_root, installer_entry, references_root, runtime_root, skills_root  # noqa: E402,F401
 _TD = tempfile.TemporaryDirectory
 class _TDP:
     """Context manager yielding a temporary directory as a ``Path``."""
@@ -40,3 +46,7 @@ def load_mod(name: str, path: Path | str, *, register: bool = True):
     return mod
 def load_path_mod(path: Path | str, name: str, *, register: bool = True):
     return load_mod(name, path, register=register)
+def load_nr(name: str, path: Path | str):
+    return load_mod(name, path, register=False)
+def load_path_nr(path: Path | str, name: str):
+    return load_mod(name, path, register=False)

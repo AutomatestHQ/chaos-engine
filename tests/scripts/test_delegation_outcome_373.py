@@ -1,5 +1,6 @@
 """Outcome ledger for a delegation receipt. The ledger records; it does not gate."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod as load
 import hashlib
 import io
 import json
@@ -7,9 +8,7 @@ import sys
 import time
 from pathlib import Path
 import pytest
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import execution_workflows_corpus, hooks_root, references_root  # noqa: E402
-from tests.support.io_helpers import load_mod as load
 GATE = load("ce_delegation_outcome_373", hooks_root(ROOT) / "delegation_gate.py")
 BRIEF = "\n".join(
     [

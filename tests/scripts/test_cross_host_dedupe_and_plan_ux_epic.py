@@ -1,5 +1,6 @@
 """Epic #650 verification matrix: cross-host dedupe, 8-host schemas, plan reset & TUI UX."""
 from __future__ import annotations
+from tests.support import HARNESS, ROOT
 import io
 import json
 import os
@@ -9,8 +10,6 @@ import subprocess
 import sys
 from pathlib import Path
 import pytest
-ROOT=Path(__file__).resolve().parents[2]
-HARNESS=ROOT/"harness"
 if str(HARNESS)not in sys.path:
  sys.path.insert(0,str(HARNESS))
 from runtime import ( # noqa: E402

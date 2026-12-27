@@ -1,10 +1,8 @@
 """Opt-in raise-the-bar (#8064). The shipped function does not emit a replacement."""
 from __future__ import annotations
+from tests.support import ROOT, runtime_root
 import json
 import sys
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
 import raise_the_bar  # noqa: E402
 def test_typo_request_does_not_take_the_path():

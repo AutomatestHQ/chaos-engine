@@ -1,15 +1,12 @@
 """Tests for #1235: parallel user-layer hook probes, --fast doctor check, and stale plan watch retirement."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import argparse, io, json, os, subprocess, sys, tempfile, threading, time, unittest
 from contextlib import redirect_stderr
 from pathlib import Path
 from unittest import mock
-from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 def _wt(p: Path, s: str) -> None: p.write_text(s, encoding="utf-8")
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-  sys.path.insert(0, str(ROOT))
 from harness.runtime import user_layer  # noqa: E402
 from harness.runtime.repo_layout import installer_entry  # noqa: E402
 def _load_install():

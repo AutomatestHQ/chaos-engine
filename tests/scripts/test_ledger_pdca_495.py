@@ -1,15 +1,12 @@
 """#495 REQ-2 & REQ-3: Decompose-First Gate, Single Ledger PDCA & Working-Tree Freshness."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import json
 import os
 import subprocess
 import sys
-import tempfile
-from tests.support.io_helpers import load_mod
-_TD=tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root,tool_entry # noqa: E402
 TOOL=tool_entry(ROOT)
 GUARD=hooks_root(ROOT)/"guard.py"

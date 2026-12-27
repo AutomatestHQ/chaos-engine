@@ -1,5 +1,6 @@
 """Argv surface for brain, pr watch, and delegation report."""
 from __future__ import annotations
+from tests.support import ROOT
 import importlib
 import json
 import socket
@@ -8,7 +9,6 @@ import urllib.request
 from pathlib import Path
 import pytest
 import tool
-ROOT = Path(__file__).resolve().parents[2]
 def test_brain_and_status_print_off_without_a_socket(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
  calls: list[str] = []
  def refuse(*_args: object, **_kwargs: object) -> None:

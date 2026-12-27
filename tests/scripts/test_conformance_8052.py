@@ -1,15 +1,11 @@
 """#8052 R1-R2: offline layout conformance and docs drift. No network. No model API."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_path_nr as load
 import json
 import shutil
-import tempfile
-_TD=tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import harness_root,references_root,runtime_root # noqa: E402
-from tests.support.io_helpers import load_path_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 class ConformanceTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):

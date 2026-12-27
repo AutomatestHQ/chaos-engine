@@ -1,4 +1,5 @@
 """#6377: retrieve-first and companions are concrete; Grok Bot loads the core card."""
+from tests.support import _TD, load_mod
 import contextlib
 import io
 import json
@@ -12,7 +13,6 @@ import unittest
 import unittest.mock as mock
 from contextlib import redirect_stdout
 from pathlib import Path
-from tests.support.io_helpers import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -114,7 +114,7 @@ class GrokBotTest(unittest.TestCase):
   self.assertNotIn("<!-- companions/ponytail-ultra.md -->", printed)
  def test_entry_reprints_one_line_while_unchanged(self):
   tool = _load("tool")
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    installed = Path(tmp) / ".chaos-engine"
    shutil.copytree(skills_root(SOURCE), installed / "skills")
    shutil.copytree(harness_root(SOURCE) / "companions", installed / "companions")

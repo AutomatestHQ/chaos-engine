@@ -1,8 +1,7 @@
 """Offline gates for remaining open-issue slices."""
+from tests.support import ROOT, _TD, load_mod
 import json,os,socket,sys,tempfile,unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT=Path(__file__).resolve().parents[2]
 sys.path[:0]=[str(ROOT),str(ROOT/"harness"),str(ROOT/"scripts"/"ci")]
 from runtime.lease_peer import authorize_peer,guard_task_writes,landlock_status,restrict_writes,route_ok,scrub_journal,scrub_secret
 from runtime.learning import owner_repo,reject_duplicate,stale_skill_anchors
@@ -21,7 +20,7 @@ from module_layers import layer_failures
 from skill_security import scan_mcp,scan_text
 class OpenIssueGateTests(unittest.TestCase):
  def test_noca_peer_discipline_federation_elf_layers(self):
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    art=Path(tmp)/"a.txt"
    art.write_text("ok",encoding="utf-8")
    bad=assess({"requirements":[{"status":"satisfied"}],"citations":[{"step_id":"s","observation_id":"o"}],"handoff_sha256":"00"},receipts={("s","o"):{}},artifacts={"a":art})
@@ -140,7 +139,7 @@ verify_hub_pack(mod_pack,root),
   ctl_path=ROOT/"addons/artcraft-suite/scripts/artcraft_ctl.py"
   import importlib.util
   ctl = load_mod('artcraft_ctl_gate', ctl_path, register=False)
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    os.environ["CRAFT_AI_DIR"]=tmp
    self.assertEqual(2,ctl.models_folder(require_mount="/media/ce-missing-volume")[0])
    inside=Path(tmp)/"p.fcproj"
@@ -173,7 +172,7 @@ verify_hub_pack(mod_pack,root),
   from runtime import brain_cli,client_name_scrub,codegraph_wal,dirty_graph_overlay,edit_session_ledger,heal_ci,lease_peer,mcp_cli_lease,mesh_onboard,noca_assessor,pre_done_review,proc_utils,scip_ingestor,skill_eval_5d,skill_federation,skill_sync,wal_journal
   from runtime.envelope_contracts import NoAnswerError,require_answer
   from skill_security import partition_findings,scan_mcp,scan_text
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    td=Path(tmp)
    art=td/"a.txt";art.write_text("ok",encoding="utf-8")
    dig=hashlib.sha256(f"a:{len(b'ok')}:".encode()+b"ok").hexdigest()

@@ -24,7 +24,7 @@ from tests.scripts.ce_installed_fixture import (  # noqa: E402
   parity_hosts,
 )
 from runtime.repo_layout import harness_root, manifest_path, references_root, runtime_root, skills_root, vendor_root  # noqa: E402
-from tests.support.io_helpers import _TD  # noqa: E402
+from tests.support import _TD  # noqa: E402
 INDEX = manifest_path(SOURCE, "harness-index.json")
 BUDGET = ROOT / "scripts/ci/agent_guidance_budget.json"
 MECHANISM = re.compile(r"^(plugin|adapter|catalog|gap:GAP-[A-Z0-9-]+)$")

@@ -1,9 +1,8 @@
 """Docs drift fails a new CHAOS_ENGINE_* read and passes the committed tree."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 def load(name: str, relative: str): return load_mod(name, ROOT / relative, register=False)
 class DocsDriftTest(unittest.TestCase):
  @classmethod
@@ -14,7 +13,7 @@ class DocsDriftTest(unittest.TestCase):
   self.assertEqual([], self.drift.gate_findings(ROOT, None))
  def test_new_env_read_fails_with_one_line_fix_next(self):
   import tempfile
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    runtime = root / "runtime"
    runtime.mkdir()
@@ -26,7 +25,7 @@ class DocsDriftTest(unittest.TestCase):
   self.assertEqual([], self.drift.gate_findings(ROOT, ["README.md"]))
  def test_new_catalog_row_names_the_key(self):
   import tempfile
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    runtime = root / "runtime"
    runtime.mkdir()
@@ -35,7 +34,7 @@ class DocsDriftTest(unittest.TestCase):
   self.assertEqual(["new.key is missing optin or effect; set both on the InstallOption in runtime/install_options.py"], [item for item in found if item.startswith("new.key")], )
  def test_new_addon_id_names_the_flag(self):
   import tempfile
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    runtime = root / "runtime"
    runtime.mkdir()
@@ -45,7 +44,7 @@ class DocsDriftTest(unittest.TestCase):
   self.assertEqual(["addon id brand-new has no --with-brand-new flag row in " "runtime/env_registry.json; add it and run scripts/docs/gen_reference.py"], found, )
  def test_new_stop_phrase_names_the_phrase(self):
   import tempfile
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    hooks = root / "hooks"
    hooks.mkdir()
@@ -58,7 +57,7 @@ class DocsDriftTest(unittest.TestCase):
   self.assertEqual([], self.gen.check(ROOT))
  def test_generator_check_fails_on_out_of_range_line_ref(self):
   import tempfile
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    (root / "docs" / "reference").mkdir(parents=True)
    target = root / "sample.py"
@@ -75,7 +74,7 @@ class DocsDriftTest(unittest.TestCase):
   import tempfile
   self.assertEqual([], self.drift.host_parity_doc_findings(ROOT))
   parity = json.loads((ROOT / "scripts" / "ci" / "agent_harness_parity.json").read_text(encoding="utf-8"))
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    (root / "scripts" / "ci").mkdir(parents=True)
    (root / "docs" / "guides").mkdir(parents=True)
@@ -106,7 +105,7 @@ class DocsDriftTest(unittest.TestCase):
   import tempfile
   parity = json.loads((ROOT / "scripts" / "ci" / "agent_harness_parity.json").read_text(encoding="utf-8"))
   budget = json.loads((ROOT / "scripts" / "ci" / "agent_guidance_budget.json").read_text(encoding="utf-8"))
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    self.assertEqual(["scripts/ci/agent_harness_parity.json missing"], self.drift.host_parity_doc_findings(root))
    (root / "scripts" / "ci").mkdir(parents=True)
@@ -177,7 +176,7 @@ class DocsDriftTest(unittest.TestCase):
  def test_ghost_findings_scans_inline_and_fenced_blocks(self):
   import tempfile
   guidance = load("validate_agent_guidance_under_test", "scripts/ci/validate_agent_guidance.py")
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    (root / "skills" / "demo").mkdir(parents=True)
    (root / "scripts" / "ci").mkdir(parents=True)
@@ -224,7 +223,7 @@ class DocsDriftTest(unittest.TestCase):
  def test_scan_env_reads_skips_venv_and_external_symlinks(self):
   import os
   import tempfile
-  with tempfile.TemporaryDirectory() as temporary, tempfile.TemporaryDirectory() as ext:
+  with _TD() as temporary, tempfile.TemporaryDirectory() as ext:
    root = Path(temporary)
    (root / ".venv" / "bin").mkdir(parents=True)
    ext_py = Path(ext) / "ext.py"
@@ -250,7 +249,7 @@ class DocsDriftTest(unittest.TestCase):
   self.assertEqual((False, None), hygiene._step_fence("Use ~~~code~~~ inline.", None))
   self.assertEqual((True, ("`", 3)), hygiene._step_fence("```python", None))
   self.assertEqual((True, None), hygiene._step_fence("```", ("`", 3)))
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    r = Path(td)
    (r / "mod.py").write_text("# SYM comment\nSYM = 1\n", encoding="utf-8")
    self.assertEqual(("mod.py", 2), self.gen._resolve_split_site("mod.py", None, "SYM", root=r))

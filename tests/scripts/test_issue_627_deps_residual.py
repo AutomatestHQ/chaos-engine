@@ -1,17 +1,11 @@
 """Issue #627 residuals: SAC shims, policy degrade, uv sentinel, macOS, Linux."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod, runtime_root
 import os
 import subprocess
-import sys
-import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import runtime_root  # noqa: E402
 CONTROLLER = runtime_root(ROOT) / "dependencies.py"
 def load_controller(): return load_mod('ce_issue_627_dependencies', CONTROLLER, register=False)
 class ResidualDepsTest(unittest.TestCase):
@@ -19,7 +13,7 @@ class ResidualDepsTest(unittest.TestCase):
         self.module = load_controller()
     def test_existing_cmd_shim_wins_under_sac(self):
         module = self.module
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             scripts = Path(temporary)
             launcher = scripts / "graphify.exe"
             cmd = scripts / "graphify.cmd"
@@ -36,7 +30,7 @@ class ResidualDepsTest(unittest.TestCase):
         self.assertEqual([str(cmd)], probed["launcherFallback"])
     def test_cmd_shim_written_for_optional_store(self):
         module = self.module
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             launcher = Path(temporary) / "mempalace.exe"
             launcher.write_bytes(b"")
             python = Path(temporary) / "python.exe"
@@ -63,7 +57,7 @@ class ResidualDepsTest(unittest.TestCase):
             self.assertEqual(r"C:\Python314\python.exe", chosen[0])
     def test_darwin_search_path_prefers_homebrew(self):
         module = self.module
-        with tempfile.TemporaryDirectory() as temporary, \
+        with _TD() as temporary, \
                 mock.patch.object(module.sys, "platform", "darwin"), \
                 mock.patch.object(module.Path, "home", return_value=Path(temporary)), \
                 mock.patch.dict(os.environ, {"PATH": "/usr/bin"}, clear=False):
@@ -84,7 +78,7 @@ class ResidualDepsTest(unittest.TestCase):
         self.assertEqual("real", module.executable_probe_kind("/usr/local/bin/python3"))
     def test_quarantine_clear_is_best_effort(self):
         module = self.module
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             target = Path(temporary) / "uv"
             target.write_bytes(b"")
             with mock.patch.object(module.sys, "platform", "darwin"), \
@@ -106,7 +100,7 @@ class ResidualDepsTest(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0, stdout="/usr/local\n", stderr="")
             seen["env"] = kwargs.get("env")
             return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
-        with tempfile.TemporaryDirectory() as raw, \
+        with _TD() as raw, \
                 mock.patch.object(module.Path, "home", return_value=Path(raw)), \
                 mock.patch.object(module.os, "access", return_value=False), \
                 mock.patch.dict(os.environ, {}, clear=False):

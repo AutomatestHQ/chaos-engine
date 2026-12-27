@@ -1,17 +1,14 @@
 """#6986: gh pr create/edit bodies are checked for the riskiest-assumption section."""
 from __future__ import annotations
-import tempfile
+from tests.support import ROOT, _TD, hooks_root, load_mod
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root  # noqa: E402
 def _load_guard(): return load_mod('ce_guard_6986', hooks_root(ROOT) / 'guard.py', register=False)
 class PrBodyPreflightTest(unittest.TestCase):
     def setUp(self) -> None:
         self.guard = _load_guard()
     def test_body_file_without_targeted_test_is_blocked(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             body = Path(temporary, "body.md")
             body.write_text("Fixes things\n\n## Riskiest assumption\nThat it works.\n", encoding="utf-8")
             reason = self.guard._pr_body_block((f"gh pr create --title t --body-file {body}",))
@@ -21,13 +18,13 @@ class PrBodyPreflightTest(unittest.TestCase):
         reason = self.guard._pr_body_block(("gh pr edit 5 --body 'just text'",))
         self.assertIn("missing the Riskiest assumption", reason)
     def test_valid_bodies_and_other_commands_pass(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             body = Path(temporary, "good.md")
             body.write_text("<!-- chaos-engine:agentic -->\nx\n\n## Plan\nspec-x.md\n\n## Scope\n- harness/\n\nretrieve: mempalace used\nretrieve: graphify skipped index is stale\n\n" "## Riskiest assumption\nThat y. Targeted test: `test_y`.\n", encoding="utf-8")
             self.assertEqual("", self.guard._pr_body_block((f"gh pr create --head ChaosEngine/example --body-file {body}",)))
         self.assertEqual("", self.guard._pr_body_block(("gh pr create --head ChaosEngine/example --body " "'<!-- chaos-engine:agentic -->\n## Plan\nsteps\n## Scope\n- harness/\nretrieve: mempalace used\n\n## Riskiest assumption\nN/A'", )))
     def test_agentic_create_rejects_foreign_head(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             body = Path(temporary, "good.md")
             body.write_text(
                 "<!-- chaos-engine:agentic -->\nx\n\n## Plan\nspec-x.md\n\n## Scope\n- harness/\n\nretrieve: mempalace used\n"
@@ -87,7 +84,7 @@ class PrBodyPreflightTest(unittest.TestCase):
         self.assertEqual("", self.guard._pr_body_block(("gh pr create --body-file /no/such/file",)))
     def test_comment_body_does_not_replace_the_pull_request_body(self) -> None:
         valid = ("<!-- chaos-engine:agentic -->\n\n## Plan\nsteps\n\n" "retrieve: mempalace used\n\n## Riskiest assumption\nN/A\n")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             body = Path(temporary, "body.md")
             body.write_text(valid, encoding="utf-8")
             for separator in ("&&", "||", ";"):
@@ -113,7 +110,7 @@ class PrBodyPreflightTest(unittest.TestCase):
         self.assertEqual("", comment_scope)
     def test_936_configurable_branch_prefix_and_promotion_branches(self) -> None:
         from runtime import harness_mindset
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             proj = Path(temporary)
             (proj / ".chaos-engine.toml").write_text(
                 '[git]\nbranch_prefixes = ["feat/", "fix/", "ChaosEngine/"]\npromotion_branches = ["staging"]\n',

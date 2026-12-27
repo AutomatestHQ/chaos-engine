@@ -1,9 +1,9 @@
 """Issue 448: production loaders do not compile and exec numbered part files."""
 from __future__ import annotations
+from tests.support import ROOT
 import importlib
 import re
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, hooks_root, installer_entry, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 LOADERS = ("install.py", "runtime/stores.py", "runtime/dependencies.py", "runtime/retrieve.py", "runtime/delete_guard.py", "runtime/hosts.py", "hooks/kernel.py", "hooks/guard.py", "hooks/retrieve_justification.py", )

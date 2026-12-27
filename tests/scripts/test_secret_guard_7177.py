@@ -1,5 +1,6 @@
 """#7177: secret guard hooks block generated reports and secrets before commit and push."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_path_nr as load, runtime_root
 import base64
 import os
 import shutil
@@ -8,15 +9,11 @@ import subprocess  # nosec B404 - runs git and the guard under test only
 import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 GUARD = runtime_root(ROOT) / "secret_guard.py"
 HOOKS = runtime_root(ROOT) / "git_hooks.py"
 TEMPLATE = ROOT / "shaft-engine/src/main/resources/examples/tools/git-hooks"
 LEAK_VALUE = "Sup3rSecretAccessKey99"  # nosec B105 - synthetic test value
 GIT = shutil.which("git") or "git"
-from tests.support.io_helpers import load_path_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 def run(cwd: Path, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess:
   env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e", GIT_COMMITTER_NAME="t",
                GIT_COMMITTER_EMAIL="t@e", CHAOS_ENGINE_SECRET_GUARD="1")  # nosec B106 - a switch, not a secret
@@ -490,7 +487,7 @@ class HookInstallTest(SecretGuardTestCase):
     low = b'auth_token = "aaaaabbbbbcccccddddd12"\n'
     self.assertEqual(["high-entropy generic API key"], self.guard.findings("src/cfg.py", high, set(), []))
     self.assertEqual([], self.guard.findings("src/cfg.py", low, set(), []))
-    with tempfile.TemporaryDirectory() as td:
+    with _TD() as td:
       root = Path(td)
       (root / ".gitleaks.toml").write_text(
         '[allowlist]\npaths = ["tests/fixtures/.*"]\nregexes = ["^x9KmP2qR7vL4nW8zB3cF6yT1$"]\n',

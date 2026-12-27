@@ -1,11 +1,8 @@
 """Regression tests for Wave 2 Lane 2C (#881, #880, #879)."""
 from __future__ import annotations
-import sys
+from tests.support import ROOT, load_mod as _load
 import unittest
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 SKILLS = ROOT / "harness" / "skills"
-from tests.support.io_helpers import load_mod as _load
 HYG = _load("ce_hyg_wave2c", ROOT / "scripts" / "ci" / "check_repo_hygiene.py")
 OS_PORT = _load("ce_os_port_wave2c", ROOT / "scripts" / "ci" / "validate_skill_os_portability.py")
 class Wave2C881880879Tests(unittest.TestCase):

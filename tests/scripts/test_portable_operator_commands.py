@@ -1,15 +1,12 @@
 """Windows launcher spelling and two-line git text. No shell=True."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_path_nr as load
 import os
 import subprocess
-import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root, tool_entry  # noqa: E402
-from tests.support.io_helpers import load_path_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 def _executable(path: Path) -> None:
  path.parent.mkdir(parents=True, exist_ok=True)
  path.write_text("", encoding="utf-8")
@@ -32,7 +29,7 @@ class PortableOperatorCommandTest(unittest.TestCase):
   with mock.patch.object(self.hosts.os, "name", "nt"):
    self.assertEqual("py -3", self.hosts._operator_python())
   with mock.patch.object(self.hosts, "_operator_python", return_value="py -3"):
-   with tempfile.TemporaryDirectory() as temporary:
+   with _TD() as temporary:
     root = Path(temporary)
     (root / "tests").mkdir()
     (root / "runtime").mkdir()
@@ -68,7 +65,7 @@ class PortableOperatorCommandTest(unittest.TestCase):
   self.assertEqual("git fetch origin dev\ngit merge --ff-only origin/dev", kept)
   self.assertNotIn("&&", self.hosts.DESYNC_FIX_NEXT_FALLBACK)
   self.assertNotIn("@{", self.hosts.DESYNC_FIX_NEXT_FALLBACK)
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    named = self.hosts._desync_fix_next("no fix-next here", "", Path(temporary))
   self.assertEqual("git fetch origin main\ngit merge --ff-only origin/main", named, )
   self.assertNotIn("&&", named)
@@ -93,7 +90,7 @@ class PortableOperatorCommandTest(unittest.TestCase):
    if xdg is not None:
     env["XDG_DATA_HOME"] = str(xdg)
    return subprocess.run(["sh", "-c", script], capture_output=True, text=True, env=env, check=False, )
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    home = Path(temporary) / "home"
    linux = home / ".local/share/chaos-engine/java/25/bin"
    _executable(linux / "java")
@@ -106,7 +103,7 @@ class PortableOperatorCommandTest(unittest.TestCase):
    _executable(mac / "javac")
    both = lookup(home, "Darwin")
    self.assertEqual(str(linux.parent), both.stdout.strip())
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    home = Path(temporary) / "home"
    mac = home / "Library/Application Support/chaos-engine/java/25/Contents/Home/bin"
    _executable(mac / "java")
@@ -114,7 +111,7 @@ class PortableOperatorCommandTest(unittest.TestCase):
    found = lookup(home, "Darwin")
    self.assertEqual(0, found.returncode, found.stderr)
    self.assertEqual(str(mac.parent), found.stdout.strip())
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    home = Path(temporary) / "home"
    xdg = Path(temporary) / "xdg"
    data = xdg / "chaos-engine/java/21/bin"

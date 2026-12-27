@@ -1,20 +1,13 @@
 """Regression tests for #1231: remove 2.0.0 launch-pin short-circuits."""
 from __future__ import annotations
+from tests.support import ROOT, _TD
 import json
 import os
 import shutil
 import subprocess
-import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
-HARNESS = ROOT / "harness"
-if str(HARNESS) not in sys.path:
-  sys.path.insert(0, str(HARNESS))
-if str(ROOT) not in sys.path:
-  sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import (  # noqa: E402
   harness_root, hooks_root, installer_entry, installer_root, manifest_path, runtime_root, skills_root,)
 from runtime.version_resolver import (  # noqa: E402
@@ -83,7 +76,7 @@ class VersionUnpin1231Test(unittest.TestCase):
   def setUpClass(cls) -> None:
     cls.install = _load("ce_install_1231", installer_entry(ROOT, "install.py"))
   def test_version_resolver_ignores_launch_pin_and_defaults_to_major_2(self) -> None:
-    with tempfile.TemporaryDirectory() as tmp:
+    with _TD() as tmp:
       root = Path(tmp)
       repo = root / "repo"
       _init_pinned_repo(repo, "2.0.0")
@@ -119,7 +112,7 @@ class VersionUnpin1231Test(unittest.TestCase):
       _commit(no_ver, "2026-12-23T01:00:00Z", "only")
       self.assertEqual("2.20261223.0", derive_commit_version(no_ver))
   def test_bootstrap_parts_product_version_info_ignores_launch_pin(self) -> None:
-    with tempfile.TemporaryDirectory() as tmp:
+    with _TD() as tmp:
       root = Path(tmp)
       bootstrap = _load_bootstrap_from_parts(root)
       self.assertEqual(2, bootstrap._MAJOR_VERSION)
@@ -147,7 +140,7 @@ class VersionUnpin1231Test(unittest.TestCase):
         self.assertEqual(("0.4.20261115.5", False), bootstrap.product_version_info(legacy))
       self.assertEqual("2.20261223.0", bootstrap.derive_remote_commit_version("AutomatestHQ/chaos-engine", "a" * 40, fetcher=_remote_fetcher("a" * 40, "2026-12-23T01:00:00Z")),)
   def test_install_stamps_derived_v2_and_doctor_prints_it(self) -> None:
-    with tempfile.TemporaryDirectory() as tmp:
+    with _TD() as tmp:
       root = Path(tmp)
       source, head = _minimal_source(root / "source", "2.0.0")
       project = root / "consumer"

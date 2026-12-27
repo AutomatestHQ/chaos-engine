@@ -1,12 +1,11 @@
 """Verify #506: `tool.py issues` prints upstream harness issue URL and safe gh command."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root,tool_entry # noqa: E402
 def _load_tool():
  path = tool_entry(ROOT); return load_mod('ce_tool_506', path)

@@ -1,11 +1,10 @@
 """Lane A Memory Brain tests: Graphify explain, KG hardening, FTS5 BM25, RRF, and refresh."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import json, sqlite3, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 from runtime.repo_layout import ensure_import_path, runtime_root
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 ensure_import_path(ROOT)
 def _load(name: str, rel: str):
  path = ROOT / 'harness' / rel if rel.startswith('hooks/') else runtime_root(ROOT) / rel; return load_mod(name, path)
@@ -17,7 +16,7 @@ class BrainLaneATest(unittest.TestCase):
   cls.corpus = _load("ce_la_corpus", "corpus_split.py")
   cls.retrieve = _load("ce_la_retrieve", "retrieve.py")
  def test_graphify_explain_and_compaction_packet(self) -> None:
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    project = Path(tmp)
    gdir = project / "graphify-out"
    gdir.mkdir()
@@ -50,7 +49,7 @@ class BrainLaneATest(unittest.TestCase):
    self.assertEqual(".chaos-engine-state/wake-pack.md", pkt["wake_pack_pointer"])
    self.assertIn("wake_pack=", pkt["summary"])
  def test_kg_wal_indexes_limit_tunnels_and_envelope_preservation(self) -> None:
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    project = Path(tmp)
    db = self.stores.ensure_knowledge_graph(project / "palace")
    conn = sqlite3.connect(db)
@@ -84,7 +83,7 @@ class BrainLaneATest(unittest.TestCase):
    self.assertIn("god: n2", bmap)
    self.assertIn("rooms: core", bmap)
  def test_fts_312_fallback_sanitized_bm25_and_backend_rrf_fallback(self) -> None:
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    project = Path(tmp)
    db = project / "sqlite_exact.sqlite3"
    conn = sqlite3.connect(db)
@@ -141,7 +140,7 @@ class BrainLaneATest(unittest.TestCase):
    with mock.patch.object(self.retrieve, "_load_stores", return_value=fs), mock.patch.object(self.retrieve.runpy, "run_path", side_effect=AssertionError("no runpy")):
     self.assertEqual("fresh", self.retrieve.graph_freshness_field(project)["status"])
  def test_duplicate_basenames_refresh_log_and_worktree_delta(self) -> None:
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    project = Path(tmp)
    subprocess.run(["git", "init", "-q"], cwd=project, check=True)
    for rel in ("docs/README.md", "pkg/README.md", "harness/runtime/stores_parts/00.py", "harness/runtime/retrieve_parts/00.py"):
@@ -175,7 +174,7 @@ class AdversarialBrainReviewTests(unittest.TestCase):
    mod = load_mod(name, str(Path(path).resolve()), register=False)
    return mod
   bb = _load_mod("ce_adv_bb", Path("harness/runtime/brain_bridge.py"))
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    root = Path(td)
    gdir = root / "graphify-out"
    sdir = root / ".chaos-engine-state"

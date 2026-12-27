@@ -1,12 +1,9 @@
 """Test."""
 from __future__ import annotations
+from tests.support import ROOT, load_path_nr as load
 import unittest
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import harness_root, runtime_root, skills_root, tool_entry  # noqa: E402
 HOSTS = runtime_root(ROOT) / "hosts.py"
-from tests.support.io_helpers import load_path_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 def outside_block(text: str, start: str, end: str) -> list[str]:
     if start in text:
         text = text[: text.index(start)] + text[text.index(end) + len(end):]

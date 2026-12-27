@@ -1,10 +1,9 @@
 """Standalone self-improve skill — activation + learning.py wrap (#5613)."""
 from __future__ import annotations
-import sys
+from tests.support import ROOT, _TD, load_mod, load_path_mod as load
 import tempfile
 import unittest
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ( # noqa: E402
 execution_workflows_corpus,
 hooks_root,
@@ -37,7 +36,6 @@ UPSTREAM=skills_root(ROOT)/"self-improve/UPSTREAM.md"
 LICENSE=skills_root(ROOT)/"self-improve/LICENSE"
 NOTICES=ROOT/"THIRD_PARTY_NOTICES.md"
 LEARNING=runtime_root(ROOT)/"learning.py"
-from tests.support.io_helpers import load_path_mod as load, load_mod
 class SelfImproveSkillTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):
@@ -92,7 +90,7 @@ class SelfImproveSkillTests(unittest.TestCase):
 "benefit":"Fewer false support tickets",
 "estimatedTokens":80,
 }
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    state=Path(temporary)
    with self.assertRaisesRegex(ValueError,"GitHub issues only"):
     self.learning.queue_learning(state,harness,"Owner/ExampleRepo",track="harness")

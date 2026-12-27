@@ -1,18 +1,10 @@
 """The one-liner upgrade re-wires the git secret guard, as ``install.py install`` does."""
 from __future__ import annotations
-import sys
+from tests.support import ROOT, installer_entry, load_mod
 import types
 import unittest
 from pathlib import Path
 from unittest import mock
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-_HARNESS = ROOT / "harness"
-if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
-    sys.path.insert(0, str(_HARNESS))
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import installer_entry  # noqa: E402
 def load(): return load_mod('ce_bootstrap_secret_guard', installer_entry(ROOT, 'bootstrap.py'), register=False)
 class BootstrapSecretGuardUpgradeTest(unittest.TestCase):
     def test_upgrade_calls_the_installer_post_install_wiring(self):

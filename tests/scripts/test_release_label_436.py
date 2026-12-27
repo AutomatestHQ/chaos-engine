@@ -1,19 +1,11 @@
 """Doctor, receipt, banner, and payload VERSION share one release string (#436)."""
 from __future__ import annotations
-import sys
+from tests.support import ROOT, _TD, installer_entry
 import json
 import os
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
-_HARNESS = ROOT / "harness"
-if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
- sys.path.insert(0, str(_HARNESS))
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import installer_entry  # noqa: E402
 from harness.hooks._part_loader import load_module as _load
 class ReleaseLabel436Test(unittest.TestCase):
  @classmethod
@@ -34,7 +26,7 @@ class ReleaseLabel436Test(unittest.TestCase):
    self.assertIn(f"release: {derived}", report)
   stale = "1.20261129.26"
   remote = "1.20261201.1"
-  with tempfile.TemporaryDirectory() as temporary, mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": remote}):
+  with _TD() as temporary, mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": remote}):
    overlay = Path(temporary) / ".chaos-engine"
    overlay.mkdir()
    (overlay / "VERSION").write_text(stale + "\n", encoding="utf-8")
@@ -58,7 +50,7 @@ class ReleaseLabel436Test(unittest.TestCase):
  def test_stale_untracked_pin_still_derives(self) -> None:
   """A VERSION that history did not write still loses to derive(HEAD)."""
   import subprocess
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    repo = Path(temporary) / "harness"
    repo.mkdir()
    subprocess.run(["git", "-C", str(repo), "init", "-q", "-b", "main"], check=True)
@@ -82,7 +74,7 @@ class ReleaseLabel436Test(unittest.TestCase):
  def test_stale_committed_pin_loses_on_the_release_line(self) -> None:
   """A committed commit-date pin that does not match its writer loses to derive."""
   import subprocess
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    repo = Path(temporary) / "harness"
    repo.mkdir()
    subprocess.run(["git", "-C", str(repo), "init", "-q", "-b", "main"], check=True)

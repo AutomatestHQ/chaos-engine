@@ -1,9 +1,8 @@
 """Offline tests for AG-UI 1.0/1.1 (#1050), TurnCoordinator (#1051) & preset_probe (#1091)."""
 from __future__ import annotations
+from tests.support import ROOT
 import json, pytest, sys, tracemalloc
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "harness"))
 from runtime import agui_stream as ag, preset_probe
 def test_agui_1050_wire_compactor_on_reader_and_fences() -> None:
  with pytest.raises(ValueError, match="proto"):

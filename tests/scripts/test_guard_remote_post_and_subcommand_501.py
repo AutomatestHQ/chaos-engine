@@ -1,19 +1,17 @@
 """Tests for issue #501 / #508 — gh remote-post polish and subcommand scoping."""
+from tests.support import _TD, hooks_root, load_mod
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
-from tests.support.io_helpers import load_mod
 _ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = _ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
     sys.path.insert(0, str(_HARNESS))
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
-from runtime.repo_layout import hooks_root  # noqa: E402
 _GUARD_PATH = hooks_root(_ROOT) / "guard.py"
 _guard_mod = load_mod('guard', _GUARD_PATH)
 guard = _guard_mod
@@ -21,12 +19,12 @@ class TestGhRemotePostPolish(unittest.TestCase):
     """#501 / #508: gh issue create with --body should pass when no subshell."""
     def test_gh_issue_create_remote_post_not_blocked_by_body_verbs(self):
         cmd = ('gh issue create --repo ShaftHQ/chaos-engine ' '--title "force push" ' '--body "tool.py force-push-approve records rm -rf and git reset --hard"')
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             self.assertFalse(guard.mutation_command(cmd))
             self.assertFalse(guard._command_is_destructive(cmd))
             self.assertEqual(guard.delete_guard_reason((cmd,), Path(td)), "")
     def test_gh_issue_create_with_command_sub_still_refused(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             repo = Path(td) / "work"
             repo.mkdir()
             subprocess.run(["git", "-C", str(repo), "init", "-q", "-b", "main"], check=True)
@@ -51,7 +49,7 @@ class TestBashSubcommandScoping(unittest.TestCase):
         return p
     def test_bash_script_show_subcommand_ignores_mutating_sibling_function(self):
         script_content = ('# Azure DevOps PR helper\n' 'show() {\n' '    echo "$1"\n' '}\n' 'cleanup_old() {\n' '    python3 -c "import sys, shutil; shutil.rmtree(sys.argv[1])"\n' '    rm -rf "$UNRESOLVED"\n' '}\n')
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             tmppath = Path(tmp)
             script = self._write_script(tmppath, "pr-evidence.sh", script_content)
             inspected_show = list(guard._inspected_commands((f"bash {script} show 543",), tmppath))

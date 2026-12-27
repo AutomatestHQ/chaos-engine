@@ -1,4 +1,5 @@
 from __future__ import annotations
+from tests.support import _TD
 
 import contextlib
 import io
@@ -6,7 +7,6 @@ import json
 import os
 from pathlib import Path
 import sys
-import tempfile
 import unittest
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "addons" / "code-review" / "scripts"
@@ -247,7 +247,7 @@ class OcrHybridReviewGovernorTests(unittest.TestCase):
     def test_cli_check_rules_and_spdx_guards(self) -> None:
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
-            with tempfile.TemporaryDirectory() as td:
+            with _TD() as td:
                 good = Path(td) / "rules.json"
                 good.write_text(json.dumps([{"layer": "core-security", "id": "S1", "glob": "*", "guidance": "Stay safe."}]), encoding="utf-8")
                 self.assertEqual(main(["--check-rules", str(good)]), 0)

@@ -1,9 +1,9 @@
+from tests.support import _TD
 import io
 import json
 import os
 import stat
 import tarfile
-import tempfile
 import unittest
 from pathlib import Path
 from harness.runtime import skill_forge, skills_lock_v2
@@ -59,7 +59,7 @@ class SkillsLockV2Tests(unittest.TestCase):
   )
   self.assertTrue(mature["ok"])
  def test_lock_reconcile_wellknown_and_exec_bit_preservation(self) -> None:
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp)
    sdir = root / ".agents/skills/demo-skill"
    sdir.mkdir(parents=True)
@@ -94,7 +94,7 @@ class SkillsLockV2Tests(unittest.TestCase):
    with self.assertRaises(ValueError):
     skills_lock_v2.extract_wellknown_archive_safe(bad.getvalue(), out_dir)
  def test_reconcile_rejects_traversal_slug_and_case_normalized_source_type(self) -> None:
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp)
    sdir = root / ".agents/skills/demo-skill"
    sdir.mkdir(parents=True)

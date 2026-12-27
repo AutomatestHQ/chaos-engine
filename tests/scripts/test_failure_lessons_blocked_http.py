@@ -1,10 +1,10 @@
 """Blocked HTTP URL, one-request retry, and sqlite close (#failure lessons)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, installer_entry, load_mod, runtime_root
 import sys
 import io
 import json
 import sqlite3
-import tempfile
 import time
 import unittest
 import unittest.mock as mock
@@ -12,14 +12,6 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-_HARNESS = ROOT / "harness"
-if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
-    sys.path.insert(0, str(_HARNESS))
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import installer_entry, runtime_root  # noqa: E402
 DEPENDENCIES = runtime_root(ROOT) / "dependencies.py"
 INSTALLER = installer_entry(ROOT, "install.py")
 def load_dependencies(): return load_mod('ce_failure_lesson_dependencies', DEPENDENCIES, register=False)
@@ -118,7 +110,7 @@ class SqliteCloseLessonTest(unittest.TestCase):
         def connect(database, *args, **kwargs):
             Path(database).touch()
             return connection
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             with mock.patch.object(module.sqlite3, "connect", side_effect=connect):
                 module.ensure_mempalace_exact_target(Path(temporary))
         connection.execute.assert_any_call("PRAGMA wal_checkpoint(TRUNCATE)")

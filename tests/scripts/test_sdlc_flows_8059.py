@@ -1,10 +1,8 @@
 """Role SDLC gates (#8059) and cited capability caps (#8053)."""
 from __future__ import annotations
+from tests.support import ROOT, references_root, runtime_root
 import sys
 import unittest
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import references_root, runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
 import capability_profile  # noqa: E402
 import sdlc_flows  # noqa: E402

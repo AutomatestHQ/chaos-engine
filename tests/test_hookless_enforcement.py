@@ -1,5 +1,6 @@
 """Tests for deterministic hookless bot enforcement (Phases 1-7)."""
 from __future__ import annotations
+from tests.support import _TD
 import hashlib, hmac, json, os, sqlite3, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
@@ -11,7 +12,7 @@ from runtime import aider_host, cob_openbot, git_hooks, grok_bot_host, hook_surf
 import tool as ce_tool
 class TestHooklessEnforcement(unittest.TestCase):
  def test_phase1_receipt_and_nonce(self) -> None:
-  with tempfile.TemporaryDirectory() as t:
+  with _TD() as t:
    r = Path(t)
    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_HOST": "openbot"}, clear=False):
     self.assertIsNotNone(entry_gate.check_pretool("Write", {"path": "a"}, session_id="", root=r))
@@ -28,7 +29,7 @@ class TestHooklessEnforcement(unittest.TestCase):
    self.assertEqual((cst, cinfo["code"]), ("compacted", "NONCE_EVICTED_BY_COMPACTION"))
    self.assertNotEqual(cstate["epochNonce"], info["epochNonce"])
  def test_phase2_mcp_gate(self) -> None:
-  with tempfile.TemporaryDirectory() as t:
+  with _TD() as t:
    r = Path(t)
    self.assertIn("SESSION_UNINITIALIZED", mcp_entry_gate_server.handle_tool_call("chaos_status", {"session_id": "s1"}, root=r)["content"][0]["text"])
    n = json.loads(mcp_entry_gate_server.handle_tool_call("chaos_bootstrap", {"session_id": "s1"}, root=r)["content"][0]["text"])["epochNonce"]
@@ -37,7 +38,7 @@ class TestHooklessEnforcement(unittest.TestCase):
    self.assertEqual(ev["code"], "NONCE_EVICTED_BY_COMPACTION")
    self.assertLessEqual(len(ev["capsule"]), 400)
  def test_phase3_openbot(self) -> None:
-  with tempfile.TemporaryDirectory() as t:
+  with _TD() as t:
    r = Path(t)
    self.assertIn(".openbot/bin/chaos-acp-shim", openbot_host.emit_openbot_bundle(r))
    con = sqlite3.connect(r / "openbot.sqlite")
@@ -49,7 +50,7 @@ class TestHooklessEnforcement(unittest.TestCase):
    self.assertEqual(cob_openbot.export_tenant(r / "ten", [{"id": "s1", "skill_tools": ["read"]}])["cedar_policy"], "chaos-entry-gate.cedar")
    self.assertEqual(cob_openbot.evict_aged([{"kind": "skill"}, {"kind": "t"}, {"kind": "t"}, {"kind": "t"}], cob_openbot.AGED_TOOL_TOKENS + 1)[0]["kind"], "skill")
  def test_phase4_5_6_7(self) -> None:
-  with tempfile.TemporaryDirectory() as t:
+  with _TD() as t:
    r = Path(t)
    aider_host.emit_aider_bundle(r)
    self.assertIn("git-commit-verify: true", (r / ".aider.conf.yml").read_text())
@@ -68,7 +69,7 @@ class TestHooklessEnforcement(unittest.TestCase):
     self.assertFalse(git_hooks.check_hookless_entry_receipt(r)[0])
     entry_gate.mark_entrypoint_acked("g1", root=r, host_id="aider")
     self.assertTrue(git_hooks.check_hookless_entry_receipt(r)[0])
-  with tempfile.TemporaryDirectory() as zed_tmp:
+  with _TD() as zed_tmp:
    zed = Path(zed_tmp)
    (zed / ".rules").write_text("@AGENTS.md\nRead `.chaos-engine/references/bot-entry.md`\n", encoding="utf-8")
    cleared = {k: v for k, v in os.environ.items() if k != "CHAOS_ENGINE_HOST"}
@@ -86,7 +87,7 @@ class TestHooklessEnforcement(unittest.TestCase):
   self.assertEqual(json.loads((REPO / "harness/manifests/always-loaded-budget.json").read_text())["bytes"], 7083)
   self.assertEqual(hosts.competing_policy_errors(REPO), [])
  def test_live_entrypoints_enforce_hookless_receipt(self) -> None:
-  with tempfile.TemporaryDirectory() as t:
+  with _TD() as t:
    r = Path(t)
    blank = {"hook_event_name": "PreToolUse", "cwd": str(r), "tool_name": "Write", "tool_input": {"path": "a.py"}}
    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_HOST": "crush"}, clear=False):
@@ -126,7 +127,7 @@ class TestHooklessEnforcement(unittest.TestCase):
    missing.mkdir()
    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_HOST": "openbot"}, clear=False):
     self.assertEqual(ce_tool.require_entry_receipt(missing, "pre-done", []), 2)
-  with tempfile.TemporaryDirectory() as copied_tmp:
+  with _TD() as copied_tmp:
    copied_root = Path(copied_tmp)
    (copied_root / "harness").symlink_to(REPO / "harness", target_is_directory=True)
    copied = copied_root / "chaos-engine-hooks"
@@ -165,7 +166,7 @@ class TestHooklessEnforcement(unittest.TestCase):
    check=False,
   )
  def test_live_guard_and_launch_deny_without_receipt(self) -> None:
-  with tempfile.TemporaryDirectory() as t:
+  with _TD() as t:
    root = self._hookless_project(Path(t))
    blank = {"hook_event_name": "PreToolUse", "cwd": str(root), "tool_name": "Write", "tool_input": {"path": "a.py", "content": "x"}}
    first = self._launch(root, "crush", blank)
@@ -230,7 +231,7 @@ class TestHooklessEnforcement(unittest.TestCase):
    if name == "runtime" or name.startswith("runtime."):
     raise ImportError(name)
    return real_import(name, globals, locals, fromlist, level)
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp)
    (root / "harness").symlink_to(REPO / "harness", target_is_directory=True)
    copied = root / "chaos-engine-hooks"
@@ -249,7 +250,7 @@ class TestHooklessEnforcement(unittest.TestCase):
    if name == "runtime" or name.startswith("runtime."):
     raise ImportError(name)
    return real_import(name, globals, locals, fromlist, level)
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp)
    user = root / "user"
    payload = user / "payload" / "abc" / "runtime"

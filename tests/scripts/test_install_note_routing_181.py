@@ -1,17 +1,15 @@
 """Issue 181: internal notes stay off the TTY header and in the console log."""
 from __future__ import annotations
+from tests.support import _TD, load_nr as load, runtime_root
 import io
 import os
 import sqlite3
 import subprocess
 import sys
-import tempfile
-_TD=tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
 ROOT=Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root # noqa: E402
 NOTE="chaos-engine: merged missing MemPalace owned exclude_patterns into mempalace.yaml"
 LACKS="mempalace.yaml still lacks owned exclude_patterns after merge"
 GRAPHIFY="stores: graphify full extract"
@@ -22,8 +20,6 @@ INDEX_SKIPS="chaos-engine: MemPalace skips 1 nested repositories: nested-repo"
 MINE="stores: mempalace mine (full tree) at "+("a"*12)
 GRAPHIFY_CONTINUED="chaos-engine: graphify setup continued: graph is empty"
 INDEX_NOTES=(INDEX_MODE,PRUNE_SKIPPED,PRUNED,INDEX_SKIPS,MINE)
-from tests.support.io_helpers import load_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 def _populate_palace(palace:Path,drawers:int=1)->None:
  palace.mkdir(parents=True,exist_ok=True)
  database=palace/"sqlite_exact.sqlite3"

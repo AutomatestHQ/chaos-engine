@@ -4,13 +4,12 @@ A delete command still imports urllib.request. Delete-group patterns stay uncomp
 on a harmless Read and on a command that is not a delete.
 """
 from __future__ import annotations
+from tests.support import ROOT
 import json
 import os
 import subprocess
 import sys
 import unittest
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 BANNED = ("urllib.request", "ssl", "http.client", "email", "inspect", "shutil", )
 _CHILD = r"""
 import io, json, os, re, sys

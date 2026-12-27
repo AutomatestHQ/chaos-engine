@@ -1,14 +1,13 @@
 """Wave C (#5623/#5624/#5625): phase ledger, retrieve, wake pack, portable learning."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_path_mod as load
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root, runtime_root, tool_entry, references_root  # noqa: E402
 PHASE = runtime_root(ROOT) / "phase_ledger.py"
 WAKE = runtime_root(ROOT) / "wake_pack.py"
@@ -19,7 +18,6 @@ LIFECYCLE = hooks_root(ROOT) / "lifecycle.py"
 TOOL = tool_entry(ROOT)
 GATES = references_root(ROOT) / "work-github-playbook.md"
 RETRIEVE_DOC = references_root(ROOT) / "retrieve-first.md"
-from tests.support.io_helpers import load_path_mod as load
 class WaveCLedgerRetrieveLearningTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):
@@ -36,7 +34,7 @@ class WaveCLedgerRetrieveLearningTests(unittest.TestCase):
   self.assertFalse(self.phase.research_required_for_triage("one-module"))
   self.assertFalse(self.phase.research_required_for_triage(None))
  def test_phase_ledger_round_trip(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    (project / "chaos-engine").mkdir()
    (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")
@@ -47,7 +45,7 @@ class WaveCLedgerRetrieveLearningTests(unittest.TestCase):
    self.assertEqual("healthy", summary["status"])
    self.assertGreaterEqual(summary["sessions"], 1)
  def test_guard_hard_soft_research_gate(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    (project / "chaos-engine").mkdir()
    (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")
@@ -64,7 +62,7 @@ class WaveCLedgerRetrieveLearningTests(unittest.TestCase):
      soft = self.guard._research_before_mutation_reason("PreToolUse", True, "soft-sess")
      self.assertIsNone(soft)
  def test_wake_pack_owner_only_and_locator(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    (project / "chaos-engine").mkdir()
    (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")
@@ -145,7 +143,7 @@ class WaveCLedgerRetrieveLearningTests(unittest.TestCase):
   self.assertIn("memory query", guidance)
   self.assertNotIn("memory search", guidance)
  def test_portable_learning_finalize_no_draft_prs(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    cwd = Path.cwd()
    try:
     os.chdir(temporary)

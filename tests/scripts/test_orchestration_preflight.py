@@ -1,15 +1,13 @@
 """Unit and CLI tests for harness/scripts/orchestration_preflight.py (#860)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod as _load
 import json
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "harness" / "scripts" / "orchestration_preflight.py"
-from tests.support.io_helpers import load_mod as _load
 MOD = _load("ce_orchestration_preflight_test", SCRIPT)
 class OrchestrationPreflightTests(unittest.TestCase):
  def test_taint_lattice_steering_rules_and_boundaries(self) -> None:
@@ -28,7 +26,7 @@ class OrchestrationPreflightTests(unittest.TestCase):
   rc_ok = MOD.main(["--check-steering-taint", "--parent-taint", "0", "--worker-taint", "1"])
   self.assertEqual(0, rc_ok)
  def test_workspace_headroom_circuit_breaker(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    root = Path(td)
    shm_ok = root / "shm"
    shm_ok.mkdir()
@@ -45,7 +43,7 @@ class OrchestrationPreflightTests(unittest.TestCase):
    self.assertFalse(ok["reject_binary_file_references"])
    self.assertEqual("", ok["scratch_dir"])
  def test_hermetic_handoff_tokens_assets_pull_and_provides(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    pack = Path(td) / "pack"
    (pack / "assets").mkdir(parents=True)
    (pack / "assets" / "logo.svg").write_text("<svg viewBox='0 0 10 10'/>\n", encoding="utf-8")
@@ -68,7 +66,7 @@ class OrchestrationPreflightTests(unittest.TestCase):
   rc_live = MOD.main(["--verify-hermetic-handoff", str(ROOT / "docs" / "brand"), "--check-positive-manifests", str(ROOT / "docs" / "brand")])
   self.assertEqual(0, rc_live)
  def test_positive_manifests_and_structured_scan(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    d = Path(td)
    (d / "good.json").write_text(json.dumps({"brand": "alpha", "surface_plate": "#FFFFFF"}), encoding="utf-8")
    self.assertEqual([], MOD.check_positive_manifests(d))

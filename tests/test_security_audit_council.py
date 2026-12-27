@@ -1,10 +1,10 @@
+from tests.support import _TD
 import importlib.util
 import io
 import json
 import os
 import sys
 import tarfile
-import tempfile
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
@@ -87,7 +87,7 @@ class SecurityAuditCouncilTests(unittest.TestCase):
   self.assertEqual(VERIFY.judge_council(**{**base, "skeptic_severity": "high"})["status"], "unconfirmed")
   self.assertEqual(VERIFY.judge_council(**{**base, "evidence_in_snapshot": False})["status"], "unconfirmed")
  def test_toctou_safe_read_and_priority_batching(self) -> None:
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp)
    ok_file = root / "guard.py"
    ok_file.write_text("def ok():\n    return 1\n", encoding="utf-8")
@@ -128,7 +128,7 @@ class SecurityAuditCouncilTests(unittest.TestCase):
   gaps = supply_chain.verify_installer_updater_signature_parity(True, False, True, True, image_digests={})
   self.assertIn("installer_missing_signature_parity_with_updater", gaps)
   self.assertIn("empty_image_digests_map", gaps)
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp)
    good_tar = root / "ok.tar.gz"
    with tarfile.open(good_tar, "w:gz") as tf:

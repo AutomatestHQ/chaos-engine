@@ -1,14 +1,12 @@
 """Issue 196: MemPalace macOS x86_64 pin, and npm beside the managed Node."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import json
 import os
-import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
 from types import SimpleNamespace
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import manifest_path, runtime_root  # noqa: E402
 CONTROLLER = runtime_root(ROOT) / "dependencies.py"
 SPECIFICATION = manifest_path(ROOT, "dependencies.json")
@@ -66,7 +64,7 @@ class ManagedNodeNpmTest(unittest.TestCase):
   self.module = load_controller()
  def test_discovery_records_npm_beside_the_managed_node(self):
   module = self.module
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    user = root / "user"
    managed_node, managed_npm, managed_npx = _version_tree(user / "node" / "22.21.0")
@@ -90,7 +88,7 @@ class ManagedNodeNpmTest(unittest.TestCase):
   self.assertNotIn(str(node13_npx.resolve()), text)
  def test_missing_managed_npm_does_not_record_the_path_npm(self):
   module = self.module
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    user = root / "user"
    managed_node, managed_npm, _managed_npx = _version_tree(user / "node" / "22.21.0")
@@ -114,7 +112,7 @@ class ManagedNodeNpmTest(unittest.TestCase):
   self.assertNotIn("npm=", text)
  def test_unmanaged_node_keeps_the_path_npm(self):
   module = self.module
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    user = root / "user"
    node, npm, npx = _version_tree(root / "opt" / "node13")
@@ -127,7 +125,7 @@ class ManagedNodeNpmTest(unittest.TestCase):
   self.assertEqual(str(npx.resolve()), commands["npx"])
  def test_fresh_install_overwrite_publishes_managed_siblings(self):
   module = self.module
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    user = root / "user"
    managed_node, managed_npm, managed_npx = _version_tree(user / "node" / "22.21.0")

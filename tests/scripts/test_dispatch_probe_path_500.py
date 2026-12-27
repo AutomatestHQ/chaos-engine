@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Test dispatch probe paths: import cleanliness + llamacpp loopback server."""
+from tests.support import ROOT, load_mod
 import http.server
 import importlib.util
 import json
@@ -8,9 +9,6 @@ import threading
 import unittest
 from types import ModuleType
 from unittest.mock import patch
-from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, skills_root  # noqa: E402
 ensure_import_path(ROOT)
 _SKILLS_ROOT = skills_root(ROOT)

@@ -1,15 +1,12 @@
 """#7278: shared stores resolve inside the worktree when the git dir is separate."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod, runtime_root
 import os
 import shutil
 import subprocess
-import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 GIT = shutil.which("git") or "git"
 def load(): return load_mod('ce_stores_7278', runtime_root(ROOT) / 'stores.py', register=False)
 def git(cwd: Path, *args: str) -> None:
@@ -17,7 +14,7 @@ def git(cwd: Path, *args: str) -> None:
 class SeparateGitDir7278Test(unittest.TestCase):
     def test_separate_git_dir_resolves_to_the_worktree(self):
         stores = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             base = Path(temporary).resolve()
             git(base, "init", "-q", "--separate-git-dir", str(base / "ws.git"), "work")
             work = base / "work"
@@ -25,14 +22,14 @@ class SeparateGitDir7278Test(unittest.TestCase):
             self.assertEqual(work / "graphify-out", stores.resolve_graph_out(work))
     def test_plain_repo_is_unchanged(self):
         stores = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             work = Path(temporary).resolve()
             git(work, "init", "-q")
             self.assertEqual(work, stores.resolve_primary_root(work))
             self.assertEqual(work / "graphify-out", stores.resolve_graph_out(work))
     def test_explicit_user_scope_keys_the_worktree(self):
         stores = load()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             base = Path(temporary).resolve()
             git(base, "init", "-q", "--separate-git-dir", str(base / "ws.git"), "work")
             work = base / "work"

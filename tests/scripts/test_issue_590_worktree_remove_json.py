@@ -1,5 +1,6 @@
 """A worktree-remove loop must name the delete-guard failure (#590)."""
 from __future__ import annotations
+from tests.support import ROOT, hooks_root
 import io
 import json
 import subprocess
@@ -8,9 +9,6 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import hooks_root  # noqa: E402
 HOOK = hooks_root(ROOT) / "guard.py"
 LIFECYCLE = hooks_root(ROOT) / "lifecycle.py"
 GENERIC = "Lifecycle hook produced invalid JSON output."

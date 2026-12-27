@@ -1,15 +1,13 @@
 """#787: Cross-session retro carry-over, pending-approval queue, BUG-01..11 & 8-state TUI."""
 from __future__ import annotations
+from tests.support import ROOT, _TD
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "harness"))
 from runtime.repo_layout import hooks_root, runtime_root, tool_entry  # noqa: E402
 from hooks._part_loader import load_module as _load
 class Retro787Test(unittest.TestCase):
@@ -42,7 +40,7 @@ class Retro787Test(unittest.TestCase):
     self.assertNotIn("ghp_1234567890abcdef", stop_canon)
     self.assertIn("[redacted]", stop_canon)
   def test_carry_over_pending_queue_conflicts_quarantine_and_cli(self):
-    with tempfile.TemporaryDirectory() as td:
+    with _TD() as td:
       base = Path(td)
       proj = base / "proj"
       (proj / ".chaos-engine").mkdir(parents=True)
@@ -118,7 +116,7 @@ class Retro787Test(unittest.TestCase):
     self.assertIn("999", reason)
     self.assertNotIn("--auto", reason)
   def test_markdown_inline_headings_pending_scope_and_user_sync(self):
-    with tempfile.TemporaryDirectory() as td:
+    with _TD() as td:
       base = Path(td)
       state = base / "state"
       ws_a = base / "projA"
@@ -149,7 +147,7 @@ class Retro787Test(unittest.TestCase):
   def test_triage_cli_sanitize_dedupe_and_approve_execute(self):
     triage = _load("ce_retro_triage_787", runtime_root(ROOT) / "retro_triage.py")
     cli = _load("ce_retro_cli_787", runtime_root(ROOT) / "retro_cli.py")
-    with tempfile.TemporaryDirectory() as td:
+    with _TD() as td:
       base = Path(td)
       proj = base / "proj"
       (proj / ".chaos-engine").mkdir(parents=True)

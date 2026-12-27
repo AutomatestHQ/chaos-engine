@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Unit tests for course-studio Dual-State Red/Green IEC lab probing and pure-OOXML EMU slide gates."""
 from __future__ import annotations
+from tests.support import _TD, load_mod
 import sys, tempfile, unittest, zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
-from tests.support.io_helpers import load_mod
 
 def _load_mod(name: str, rel_path: str):
  fp = Path(__file__).resolve().parents[2] / rel_path; return load_mod(name, fp)
@@ -46,14 +46,14 @@ class CourseStudioIecAndEmuTests(unittest.TestCase):
 
  def test_iec_red_green_passes_clean_lesson(self) -> None:
   spec = {"title": "Demo", "lessons": [{"slug": "add", "starter_files": {"calc.py": "def add(a, b):\n    return 0  # starter TODO\n"}, "solution_files": {"calc.py": "def add(a, b):\n    return a + b\n"}, "test_files": {"test_calc.py": "import unittest\nfrom calc import add\nclass T(unittest.TestCase):\n    def test_add(self): self.assertEqual(add(2, 3), 5)\n"}, "oracle_tokens": ["SECRET_ORACLE_42"]}]}
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    t = Path(tmp)
    res = self.builder.build_course_repo(spec, out_repo=t / "repo", extracts_dir=t / "ext", verify_labs=True)
    self.assertEqual((res["status"], res["branches"]), ("ok", ["lesson-01-add"]))
 
  def test_iec_rejects_false_positive_starter_and_rolls_back(self) -> None:
   spec = {"title": "Demo", "lessons": [{"slug": "good", "starter_files": {"a.py": "X = 0\n"}, "solution_files": {"a.py": "X = 1\n"}, "test_files": {"test_a.py": "import unittest, a\nclass T(unittest.TestCase):\n def test_x(self): self.assertEqual(a.X, 1)\n"}}, {"slug": "preloaded-pass", "starter_files": {"a.py": "X = 1  # starter TODO\n"}, "solution_files": {"a.py": "X = 1\n"}, "test_files": {"test_a.py": "import unittest, a\nclass T(unittest.TestCase):\n def test_x(self): self.assertEqual(a.X, 1)\n"}}]}
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    t = Path(tmp)
    res = self.builder.build_course_repo(spec, out_repo=t / "repo", extracts_dir=t / "ext", verify_labs=True)
    self.assertEqual((res["status"], res["rolled_back"], res["quarantined_lessons"][0]["issues"][0]["code"]), ("FAIL", True, "starter_unexpected_pass"))
@@ -65,7 +65,7 @@ class CourseStudioIecAndEmuTests(unittest.TestCase):
 
  def test_ooxml_emu_overlap_motion_and_spdx_firewall(self) -> None:
   e = 9525
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    t = Path(tmp)
    cp, bp = t / "clean.pptx", t / "bad.pptx"
    _write_minimal_pptx(cp, [(1, "Background", 0, 0, 1920 * e, 1080 * e), (2, "Title", 100 * e, 100 * e, 600 * e, 120 * e), (3, "CodeCard", 100 * e, 300 * e, 800 * e, 400 * e)])

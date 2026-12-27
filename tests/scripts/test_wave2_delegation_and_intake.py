@@ -1,11 +1,7 @@
 """Delegation receipt validation: a free writer needs a brief."""
 from __future__ import annotations
-import sys
+from tests.support import ROOT, hooks_root, load_mod
 import unittest
-from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root  # noqa: E402
 def _load():
  path = hooks_root(ROOT) / 'delegation_gate.py'; name = 'ce_delegation_gate_wave2'; return load_mod(name, path)
 def _free(**overrides: object) -> dict:

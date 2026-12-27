@@ -1,5 +1,6 @@
 """Portable ChaosEngine lifecycle hook tests."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, _TDP, _mk, _rt, _wt # noqa: E402
 _K0='.chaos-engine-state'
 _K1='CHAOS_ENGINE_GUARD_WAIT_MS'
 _K2='portable-reflection'
@@ -19,14 +20,10 @@ import sys, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
 import sys as _sys;from pathlib import Path as _Path;_sys.path.insert(0,str(_Path(__file__).resolve().parents[2])) # noqa: E402,E702 - self-locating under python3 -I (#7197)
-ROOT=Path(__file__).resolve().parents[2]
 if (ROOT/"harness").is_dir() and str(ROOT/"harness") not in sys.path:
  sys.path.insert(0,str(ROOT/"harness"))
-if str(ROOT) not in sys.path:
- sys.path.insert(0,str(ROOT))
 from runtime.repo_layout import vendor_root,hooks_root,installer_entry,references_root,runtime_root,tool_entry # noqa: E402
 from tests.scripts.ce_installed_fixture import (READ_EVENTS,SOURCE,build_installed_project,load_module,load_unregistered,parity_hosts)
-from tests.support.io_helpers import _TD,_TDP,_mk,_rt,_wt # noqa: E402
 reflection=load_unregistered("ce_hook_reflection",hooks_root(ROOT)/"reflection.py")
 HOOK=hooks_root(ROOT)/"guard.py"
 SOURCE_HOOK=hooks_root(ROOT)/"guard.py"

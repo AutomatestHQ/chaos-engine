@@ -1,13 +1,11 @@
 """Consolidation & conformance gate regression tests for Wave 3 (#917)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import json
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 def _load(name: str, rel: str): return load_mod(name, ROOT / rel)
 class TestWave3Consolidation917(unittest.TestCase):
  def test_req1_thin_copilot_pointer_single_testing_rule_and_legacy_strip(self) -> None:
@@ -40,7 +38,7 @@ class TestWave3Consolidation917(unittest.TestCase):
   self.assertEqual(copilot, merged_copilot)
   self.assertEqual([], rules_source.policy_drift())
   vag = _load("ce_917_vag_req1", "scripts/ci/validate_agent_guidance.py")
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    proj = Path(td)
    (proj / ".github").mkdir(parents=True)
    (proj / "AGENTS.md").write_text(agents, encoding="utf-8")
@@ -66,7 +64,7 @@ class TestWave3Consolidation917(unittest.TestCase):
    self.assertIn("docs/install.md", text, rel)
   gen_ref = _load("ce_917_gen_ref", "scripts/docs/gen_reference.py")
   self.assertEqual([], gen_ref.validate_llms_txt(ROOT))
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    fx = Path(td)
    (fx / "VERSION").write_text((ROOT / "VERSION").read_text(encoding="utf-8"), encoding="utf-8")
    (fx / "llms.txt").write_text("# stale\n", encoding="utf-8")
@@ -118,7 +116,7 @@ class TestWave3Consolidation917(unittest.TestCase):
   self.assertEqual(cat.stdout, alias.stdout)
  def test_req6_path_agnostic_cli_forwarding_and_state_path(self) -> None:
   cli_mod = _load("ce_917_installer_cli", "installer/cli.py")
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    proj = Path(td) / "proj"
    (proj / ".chaos-engine").mkdir(parents=True)
    local_tool = proj / ".chaos-engine" / "tool.py"
@@ -148,7 +146,7 @@ class TestWave3Consolidation917(unittest.TestCase):
   self.assertEqual([], vag.cross_host_duplication_findings(ROOT))
   self.assertEqual([], vs.check_agentskills_frontmatter_and_body(ROOT))
   self.assertEqual([], vs.check_portable_skill_path_hygiene(ROOT))
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    fx = Path(td)
    (fx / "harness/skills/bad-skill").mkdir(parents=True)
    (fx / "harness/identity.md").write_text("# id\n", encoding="utf-8")

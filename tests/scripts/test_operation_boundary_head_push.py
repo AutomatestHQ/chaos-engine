@@ -3,14 +3,13 @@ Issue #73: a linked worktree was denied ``git push origin HEAD:<its-branch>``
 because rev-parse ran in the hook root, which was still on ``main``.
 """
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import os
 import shlex
 import subprocess # nosec B404 - git init and worktree add on a temp fixture.
 import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import rules_root # noqa: E402
 BRANCH="ChaosEngine/installer-scenarios"
 def load_boundary():
@@ -113,7 +112,7 @@ cwd=self.hook,check=True,capture_output=True,text=True,
 class OutputSecretProjectRootTest(unittest.TestCase):
  def test_literal_secret_is_read_from_the_consumer_project(self):
   boundary=load_boundary()
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    project=Path(temporary)
    (project/"browserstack.yml").write_text("user: projectonlysecret\n",encoding="utf-8")
    blocked=boundary.output_secret_block({"stdout":"saw projectonlysecret in the log\n","exit_code":0},project,)

@@ -2,9 +2,7 @@
 VERIFY: python3 -m pytest -q tests/scripts/test_issue_620_schedule_tz.py
 """
 from __future__ import annotations
-from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
+from tests.support import ROOT, load_mod
 PREFLIGHT = ROOT / "addons" / "owned-channel-comms" / "scripts" / "preflight.py"
 SKILL = ROOT / "addons" / "owned-channel-comms" / "SKILL.md"
 def _load(): return load_mod('ce_issue_620_preflight', PREFLIGHT, register=False)

@@ -1,21 +1,12 @@
 """Installer legacy-path migration and consumer payload lean-out."""
 from __future__ import annotations
-import sys
+from tests.support import ROOT, _TD, installer_entry, load_mod
 import json
 import os
-import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
 from types import SimpleNamespace
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-_HARNESS = ROOT / "harness"
-if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
- sys.path.insert(0, str(_HARNESS))
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import installer_entry  # noqa: E402
 def load_installer(): return load_mod('chaos_engine_installer_path_migration', installer_entry(ROOT, 'install.py'), register=False)
 INSTALL = load_installer()
 EXCLUDED_CI = (
@@ -47,7 +38,7 @@ def _healthy_overlay(project: Path) -> None:
  (target / INSTALL.MANIFEST_NAME).write_text(json.dumps(manifest), encoding="utf-8")
 class LegacyPathMigrationTest(unittest.TestCase):
  def test_upgrade_cleans_pointers_orphans_and_a_verified_backup(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    _healthy_overlay(project)
    before = b"USER-BEFORE chaos-engine/tool.py stays\n"
@@ -124,7 +115,7 @@ class LegacyPathMigrationTest(unittest.TestCase):
    self.assertIn("AGENTS.md", summary["pointersRewritten"])
    self.assertEqual(4, len(summary["orphans"]["receiptsRemoved"]))
  def test_unverified_install_keeps_the_backup(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    backup = project / ".chaos-engine.backup.old"
    backup.mkdir()
@@ -133,7 +124,7 @@ class LegacyPathMigrationTest(unittest.TestCase):
    self.assertEqual([], summary["backupsRemoved"])
    self.assertEqual("mine\n", (backup / "mine.txt").read_text(encoding="utf-8"))
  def test_guided_upgrade_requests_graphify_extra_repair(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    args = SimpleNamespace(
     project=project,
@@ -165,7 +156,7 @@ class LegacyPathMigrationTest(unittest.TestCase):
   repair.assert_called_once()
   migrate.assert_called()
  def test_pytest_skips_the_live_graphify_reinstall(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    overlay = project / ".chaos-engine"
    overlay.mkdir()

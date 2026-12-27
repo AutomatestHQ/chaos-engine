@@ -1,9 +1,7 @@
 """Design-round labels (#358). Four labels, no round-cap change."""
 from __future__ import annotations
+from tests.support import ROOT, references_root, runtime_root
 import sys
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root, references_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
 sys.path.insert(0, str(ROOT / "addons" / "design-qc" / "scripts"))
 import design_round  # noqa: E402

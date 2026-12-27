@@ -1,11 +1,10 @@
 """Issue 619: job-search stop conditions, posting check, route-aware tracker lint."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import json
 import subprocess
 import sys
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 ADDON = ROOT / "addons" / "job-search"
 CHECK = ADDON / "scripts" / "check_posting.py"
 LINT = ADDON / "scripts" / "tracker_lint.py"

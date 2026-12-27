@@ -1,13 +1,8 @@
 """Wave 1B (#893 W1, #879 portability, PR #896 supersession) regression tests."""
 from __future__ import annotations
+from tests.support import HARNESS, ROOT
 import json
-import sys
 import unittest
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-HARNESS = ROOT / "harness"
-if str(HARNESS) not in sys.path:
- sys.path.insert(0, str(HARNESS))
 from hooks._part_loader import load_module as _load
 class Wave1BSkillsConflictsTests(unittest.TestCase):
  def test_independent_companion_toggles_in_tool_and_lifecycle(self) -> None:

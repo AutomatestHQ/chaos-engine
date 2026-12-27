@@ -1,16 +1,13 @@
 """GitHub CLI account install: official release asset, no package manager."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod, runtime_root
 import io
 import stat
 import tarfile
-import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 CONTROLLER = runtime_root(ROOT) / "dependencies.py"
 PIN = "2.106.0"
 def load_controller(): return load_mod('chaos_engine_dependencies_gh', CONTROLLER, register=False)
@@ -45,7 +42,7 @@ class GitHubCliAccountInstallTest(unittest.TestCase):
    ("darwin", "x86_64", f"gh_{PIN}_macOS_amd64.zip", "gh"),
    ("win32", "amd64", f"gh_{PIN}_windows_amd64.zip", "gh.exe"),
   )
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    bin_dir = Path(temporary) / "bin"
    for system, machine, asset, binary in cases:
     with self.subTest(system=system, machine=machine):
@@ -91,7 +88,7 @@ class GitHubCliAccountInstallTest(unittest.TestCase):
    self.assertTrue(str(url).endswith(f"gh_{PIN}_checksums.txt"))
    text = f"{digest}  gh_{PIN}_linux_amd64.tar.gz\n".encode()
    return Body(text)
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    bin_dir = Path(temporary) / "bin"
    seen = {}
    def fake_download(url, destination, expected, opener=None, reporter=None):

@@ -1,18 +1,14 @@
 """Issue 181: install leaves a harness tree doctor-clean without a later repair."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 from unittest import mock
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, manifest_path  # noqa: E402
 COMMIT = "1" * 40
 def load_install(): return load_mod('ce_install_converge_181', installer_entry(ROOT, 'install.py'), register=False)
@@ -38,7 +34,7 @@ class InstallConverges181Tests(unittest.TestCase):
     mock.patch.object(INSTALL, "load_installed_controller", side_effect=_load_ctrl):
    INSTALL.install_with_dependencies(project, ROOT, COMMIT, with_maven_tools=False, reporter=reporter)
  def test_selected_completion_keeps_receipt_owned_hooks(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary) / "checkout"
    project.mkdir()
    specification = json.loads((manifest_path(ROOT, "dependencies.json")).read_text(encoding="utf-8"))
@@ -61,7 +57,7 @@ class InstallConverges181Tests(unittest.TestCase):
   json_windows = json.dumps(windows_launch)[1:-1]
   self.assertNotEqual(launch, windows_launch)
   self.assertIn("\\", json_windows)
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary) / "checkout"
    project.mkdir()
    specification = json.loads((manifest_path(ROOT, "dependencies.json")).read_text(encoding="utf-8"))
@@ -105,7 +101,7 @@ class InstallConverges181Tests(unittest.TestCase):
    self.assertNotEqual("CE_HOST_ADAPTER_DRIFT", ((status.get("components") or {}).get("hosts") or {}).get("code"))
    self.assertEqual("keep-me", json.loads(mcp_path.read_text(encoding="utf-8"))["mcpServers"]["user-foreign-192"]["command"])
  def test_user_visible_commands_use_doctor_python_cli(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    overlay = project / ".chaos-engine"
    overlay.mkdir()
@@ -151,7 +147,7 @@ class InstallConverges181Tests(unittest.TestCase):
     handoff = (project / ".chaos-engine-state" / "companion-handoff.md").read_text(encoding="utf-8")
     self.assertIn(needle, handoff)
  def test_harness_checkout_doctor_passes_without_repair(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary) / "harness"
    project.mkdir()
    archive = subprocess.run(["git", "-C", str(ROOT), "archive", "--format=tar", "HEAD"], check=True, capture_output=True, )

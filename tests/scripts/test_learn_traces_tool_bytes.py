@@ -1,12 +1,9 @@
 """Per-tool-result byte counts and the code-mode step 0 share."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import json
-import sys
-import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, evals_experiments_root, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 def _load():
@@ -21,7 +18,7 @@ class LearnTracesToolBytesTest(unittest.TestCase):
         self.assertEqual([6], sizes)
         self.assertEqual(6, rows[0]["message"]["content"][0]["resultBytes"])
     def test_collect_keeps_the_byte_counts(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             home = Path(temporary)
             session = home / ".claude" / "projects" / "demo"
             session.mkdir(parents=True)
@@ -76,7 +73,7 @@ class LearnTracesToolBytesTest(unittest.TestCase):
         self.assertEqual(alpha / (alpha + beta), scored["intermediate_tool_result_share"])
         self.assertEqual(0, scored["llm_calls"])
     def test_harness_ab_step0_is_zero_llm_over_fifteen_transcripts(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             raw = Path(temporary)
             transcript = ("## Assistant\n\nlook\n\n## Tools\n\n- Read: alpha\n\n" "## Assistant\n\nnext\n\n## Tools\n\n- Read: beta\n")
             for index in range(15):

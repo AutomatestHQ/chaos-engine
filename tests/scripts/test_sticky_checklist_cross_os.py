@@ -1,13 +1,9 @@
 """Default-on sticky checklist: session plan, tool names, live projection, pane."""
 from __future__ import annotations
+from tests.support import ROOT, hooks_root, load_mod, runtime_root
 import json
 import sys
-from pathlib import Path
 from unittest import mock
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import hooks_root, runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
 import install_options  # noqa: E402
 import plan_model  # noqa: E402

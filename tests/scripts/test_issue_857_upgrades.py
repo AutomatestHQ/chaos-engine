@@ -1,14 +1,12 @@
 """Tests for #857: U1-U11 upgrade safety, manifest/report, idempotent merges, and UX."""
 from __future__ import annotations
+from tests.support import HARNESS, ROOT, load_mod
 import json
 import os
 import sys
 from pathlib import Path
 from unittest import mock
 import pytest
-from tests.support.io_helpers import load_mod
-ROOT=Path(__file__).resolve().parents[2]
-HARNESS=ROOT/"harness"
 if str(HARNESS)not in sys.path:
  sys.path.insert(0,str(HARNESS))
 if str(ROOT)not in sys.path:

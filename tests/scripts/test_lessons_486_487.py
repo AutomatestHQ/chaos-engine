@@ -1,18 +1,12 @@
 """Regression coverage for #486 (contract-test grep) and #487 (component opt-out trace)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_path_mod as _load
 import json
-import sys
-import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import ensure_import_path, installer_entry, manifest_path, runtime_root, skills_root  # noqa: E402
 ensure_import_path(ROOT)
-from harness.hooks._part_loader import load_module as _lm
-_load=lambda p,n:_lm(n,p)
 class ContractTestGrep486Tests(unittest.TestCase):
     def test_contract_test_grep_targets_finds_always_loaded_and_removed_ref_tests(self):
         tip = _load(skills_root(ROOT) / "local-agency/scripts/tip_preflight.py", "ce_tip_486")
@@ -34,7 +28,7 @@ class ComponentOptOut487Tests(unittest.TestCase):
         hosts = _load(runtime_root(ROOT) / "hosts.py", "ce_hosts_487")
         inst = _load(installer_entry(ROOT, "install.py"), "ce_inst_487")
         spec = json.loads((manifest_path(ROOT, "dependencies.json")).read_text(encoding="utf-8"))
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = Path(tmp) / "proj"
             project.mkdir()
             (project / ".chaos-engine-state").mkdir()

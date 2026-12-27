@@ -1,9 +1,7 @@
 """Reviewer model label on each review record (#344)."""
 from __future__ import annotations
+from tests.support import ROOT, runtime_root
 import sys
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
 import pre_done_review  # noqa: E402
 import review_packet  # noqa: E402

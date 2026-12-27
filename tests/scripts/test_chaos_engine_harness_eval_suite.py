@@ -1,5 +1,6 @@
 """Harness eval suite: schema, pass@k report, and PR-gate wiring (#6519)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, references_root
 import io
 import json
 import sys
@@ -10,8 +11,6 @@ from contextlib import redirect_stdout
 from pathlib import Path
 import sys as _sys;from pathlib import Path as _Path;_sys.path.insert(0,str(_Path(__file__).resolve().parents[2])) # noqa: E402,E702 - self-locating under python3 -I (#7197)
 from scripts.ci.chaos_engine_harness_eval_suite import (evaluate_suite,evaluate_task,flakiness,load_manifest,pass_at_k,pass_pow_k,summarize_usage,validate_manifest,_run_command,_run_pytest,main,)
-ROOT=Path(__file__).resolve().parents[2]
-from runtime.repo_layout import references_root # noqa: E402
 DOC=references_root(ROOT)/"harness-learn.md"
 MANIFEST=ROOT/"evals/harness-suite/manifest.json"
 CATALOG=references_root(ROOT)/"zero-llm-catalog.md"
@@ -100,7 +99,7 @@ class HarnessEvalSuiteTests(unittest.TestCase):
 }
   def hang(module,*,root,timeout):
    return _run_command([sys.executable,"-c","import time; time.sleep(30)"],root=root,timeout=1,)
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    manifest=Path(tmp)/"manifest.json"
    manifest.write_text(json.dumps(document),encoding="utf-8")
    stdout=io.StringIO()
@@ -252,7 +251,7 @@ class HarnessEvalSuiteTests(unittest.TestCase):
   from tests.support.fast_harness import fast_temp_base,isolated_worker_env,select_fast_temp_and_pycache
   noexec_flag=getattr(os,"ST_NOEXEC",8)
   fake_stat=types.SimpleNamespace(f_flag=noexec_flag)
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    temp_root=Path(td)
    dirty_parent={
 "PATH":os.environ.get("PATH","/usr/bin"),
@@ -324,7 +323,7 @@ f"keys = {list(keys)!r}; "
    self.assertNotEqual(d1[key],d2[key])
    self.assertFalse(Path(d1[key]).exists(), f"leaked worker dir for {key}: {d1[key]}")
    self.assertFalse(Path(d2[key]).exists(), f"leaked worker dir for {key}: {d2[key]}")
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    tr=Path(td)
    stdlib_env=_stdlib_isolated_worker_env(dirty,temp_root=tr,grok_home=tr/"gh")
    for key in keys:

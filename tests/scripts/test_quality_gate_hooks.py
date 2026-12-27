@@ -1,5 +1,6 @@
 """Test quality gate, 8-host guard deny, and pre-done parity (#219)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_path_mod as load
 import io
 import json
 import os
@@ -7,13 +8,11 @@ import re
 import subprocess
 import sys
 import tempfile
-_TD=tempfile.TemporaryDirectory
 import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
-ROOT=Path(__file__).resolve().parents[2]
 from runtime.repo_layout import hooks_root,rules_root,runtime_root,skills_root # noqa: E402
 def _module_text(path:Path)->str:
  parts = path.parent / f"{path.stem}_parts"
@@ -24,7 +23,6 @@ def _module_text(path:Path)->str:
 SKILL=skills_root(ROOT)/"test-engineering"
 FORBIDDEN=("ShaftHQ","SHAFT_ENGINE")
 GAP_HOSTS=frozenset({"copilot","cursor","opencode"})
-from tests.support.io_helpers import load_path_mod as load
 def cat(*parts:str)->str:
  return "".join(parts)
 def sleep_call(prefix:str="time.")->str:

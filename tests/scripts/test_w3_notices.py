@@ -1,8 +1,6 @@
 """Wave 3 notices gate (#1108)."""
+from tests.support import ROOT
 import sys, unittest
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 from scripts.ci.check_notices import main  # noqa: E402
 class W3NoticesTest(unittest.TestCase):
     def test_tree_and_required_rows(self):

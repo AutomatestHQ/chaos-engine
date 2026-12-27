@@ -1,10 +1,8 @@
 """Review floor (#8055, #8048 R2, #8063). Packet lint calls the shipped function."""
 from __future__ import annotations
+from tests.support import ROOT, references_root, runtime_root, skills_root
 import os
 import sys
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import references_root, runtime_root, skills_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
 import review_packet  # noqa: E402
 CLEAN = """## Artifact

@@ -1,15 +1,12 @@
 """Canonical docs/brand/brand-manifest.json and self-review integrity tests (#860)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod as _load
 import json
 import shutil
-import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "docs" / "brand" / "brand-manifest.json"
 SELF_REVIEW = ROOT / "scripts" / "maint" / "harness_self_review.py"
-from tests.support.io_helpers import load_mod as _load
 SR = _load("ce_self_review_brand_test", SELF_REVIEW)
 class BrandManifestTests(unittest.TestCase):
  def test_brand_manifest_schema_clients_and_self_review_pass(self) -> None:
@@ -33,7 +30,7 @@ class BrandManifestTests(unittest.TestCase):
   self.assertEqual(expected_clients, set(data["clients"].keys()))
   self.assertEqual([], SR.audit_brand_manifest(ROOT))
  def test_audit_brand_manifest_rejects_tampered_digest(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    fake = Path(td)
    shutil.copytree(ROOT / "docs" / "brand", fake / "docs" / "brand")
    svg = fake / "docs" / "brand" / "clients" / "grok.svg"
@@ -43,7 +40,7 @@ class BrandManifestTests(unittest.TestCase):
  def test_check_caliber_brand_enforces_32_hex_and_obsidian_dark_surfaces(self) -> None:
   cb = _load("ce_caliber_brand_test", ROOT / "scripts" / "ci" / "check_caliber_brand.py")
   self.assertEqual([], cb.audit_caliber_brand(ROOT))
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    fake = Path(td)
    shutil.copytree(ROOT / "docs", fake / "docs")
    shutil.copytree(ROOT / "addons" / "design-qc" / "brand", fake / "addons" / "design-qc" / "brand")

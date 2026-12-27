@@ -1,5 +1,6 @@
 """Test."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, installer_entry, load_mod, runtime_root
 import hashlib
 import io
 import json
@@ -9,17 +10,11 @@ import re
 import select
 import shutil
 import sys
-import tempfile
 import termios
 import threading
 import unittest.mock
 from pathlib import Path
 import pytest
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import installer_entry, runtime_root  # noqa: E402
 GOLDEN = ROOT / "tests" / "scripts" / "golden" / "installer-output"
 PROJECT_ROOT = Path("/tmp/ce-golden-project")
 EMPTY_PATH = Path("/tmp/ce-golden-empty")
@@ -314,7 +309,7 @@ def test_no_color_tty_redraws_in_place(tmp_path):
 def test_plan_prints_bare_tool_names_on_stderr():
  """Test."""
  module = load_mod('ce_prerequisites_snapshots', runtime_root(ROOT) / 'prerequisites.py', register=False)
- with tempfile.TemporaryDirectory() as tmp:
+ with _TD() as tmp:
   project = Path(tmp)
   git_dir = project / ".git"
   git_dir.mkdir()

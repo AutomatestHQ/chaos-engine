@@ -1,4 +1,5 @@
 """Weighted LPT shard runner: exact partition, deterministic, balanced."""
+from tests.support import ROOT, _TD, load_mod
 import importlib.util
 import subprocess
 import sys
@@ -6,8 +7,6 @@ import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 RUNNER = ROOT / "scripts/ci/run_test_shard.py"
 def load_runner(): return load_mod('ce_run_test_shard', RUNNER, register=False)
 class CiShardRunnerTest(unittest.TestCase):
@@ -44,14 +43,14 @@ class CiShardRunnerTest(unittest.TestCase):
   done = subprocess.run([sys.executable, str(RUNNER), "--verify-no-stranded-tests", "--total", "6"], cwd=ROOT, capture_output=True, text=True, check=False, )
   self.assertEqual(0, done.returncode, done.stdout + done.stderr)
   self.assertIn("zero stranded tests:", done.stdout)
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp)
    (root / "tests").mkdir()
    (root / "tests" / "test_alpha.py").write_text("def test_a(): pass\n", encoding="utf-8")
    self.assertEqual([], self.runner.verify_no_stranded_tests(root, 6))
  def test_synthetic_root_discovery_and_weights(self):
   runner = self.runner
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp)
    heavy = root / "tests/sub/test_heavy.py"
    heavy.parent.mkdir(parents=True)
@@ -65,7 +64,7 @@ class CiShardRunnerTest(unittest.TestCase):
    shards = runner.partition(files, 2)
    self.assertIn(heavy, shards[0])  # heaviest first onto shard 1
  def test_affected_shards_maps_hook_and_test_paths(self):
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp)
    hook_test = root / "tests/test_entry_gate.py"
    other_test = root / "tests/test_alpha.py"
@@ -100,7 +99,7 @@ class CiShardRunnerTest(unittest.TestCase):
    return 0
   rc, out, err = invoke_cli_inproc(fake_main, ["a", "b"])
   self.assertEqual((0, "ok:a,b\n", ""), (rc, out, err))
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    xml = Path(tmp) / "junit.xml"
    xml.write_text(
     '<testsuite><testcase classname="tests.scripts.test_alpha" file="tests/scripts/test_alpha.py" time="1.25"/></testsuite>\n',
@@ -149,7 +148,7 @@ class CiShardRunnerTest(unittest.TestCase):
  def test_concurrent_two_worktree_isolation(self):
   import os,shutil,site;py=sys.executable if importlib.util.find_spec("pytest") else shutil.which("python3");self.assertIsNotNone(py)
   ks=("CHAOS_ENGINE_STATE_DIR","XDG_STATE_HOME","HOME","TMPDIR");ub=site.getuserbase()
-  with tempfile.TemporaryDirectory() as t:
+  with _TD() as t:
    top,ps=Path(t).resolve(),[];src=top/"s";src.mkdir();(src/"k").write_text("0")
    for a,b in("ab","ba"):
     ds=[top/a/str(i)for i in range(5)];(ds[0]/"tests").mkdir(parents=True)

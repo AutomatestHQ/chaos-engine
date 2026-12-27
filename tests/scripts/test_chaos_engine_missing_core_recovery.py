@@ -5,7 +5,7 @@ import os
 import shutil
 import sys
 import tempfile
-from tests.support.io_helpers import load_mod
+from tests.support import load_mod
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path

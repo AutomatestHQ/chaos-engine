@@ -1,12 +1,12 @@
 """Pure-stdlib unit tests for creative_divergence_qc.py ([AAL-CE-E1])."""
 from __future__ import annotations
+from tests.support import _TD
 
 from contextlib import redirect_stdout
 import io
 import os
 import stat
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -59,7 +59,7 @@ class TestContrastiveBrief(unittest.TestCase):
 
 class TestCreativeSeedAndLedger(unittest.TestCase):
     def test_seed_permissions_corrupt_cap_and_max_history_zero(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             sd = Path(td) / "state"
             sd.mkdir()
             hist = sd / "history.jsonl"
@@ -77,12 +77,12 @@ class TestCreativeSeedAndLedger(unittest.TestCase):
                 cdq.roll_creative_seed("visual", sd)
 
     def test_tourist_cliche_blocked(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             with self.assertRaises(ValueError):
                 cdq.roll_creative_seed("visual", Path(td), keep={"local_detail": "eiffel tower view"})
 
     def test_move_novelty_jaccard_gate(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             sd = Path(td)
             r1 = cdq.record_creative_move(sd, {"summary": "cropped wrench on cobalt band"})
             self.assertTrue(r1["ok"])

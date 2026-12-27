@@ -1,5 +1,6 @@
 """Unit tests for the opt-in reel-style-task add-on ([HFW-CE-E1])."""
 from __future__ import annotations
+from tests.support import _TD
 
 from contextlib import redirect_stdout
 import io
@@ -7,7 +8,6 @@ import json
 from pathlib import Path
 import re
 import sys
-import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -166,7 +166,7 @@ class ReelStyleTaskAddonTests(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertEqual(json.loads(buf.getvalue())["error_code"], "LICENSE_FIREWALL_BLOCKED")
 
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             inp = Path(td) / "brief.json"
             inp.write_text(
                 json.dumps(

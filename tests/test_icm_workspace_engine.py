@@ -1,5 +1,6 @@
 """Tests for clean-room hardened icm_workspace_engine."""
 from __future__ import annotations
+from tests.support import _TD
 
 import importlib.util
 import os
@@ -24,7 +25,7 @@ M = _load()
 
 class IcmWorkspaceEngineTests(unittest.TestCase):
     def test_stage_contract_and_cold_walk(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             r = Path(td)
             (r / "AGENTS.md").write_text("# Router\n[stage](stages/01/CONTEXT.md)\n", encoding="utf-8")
             s = r / "stages/01"
@@ -55,7 +56,7 @@ class IcmWorkspaceEngineTests(unittest.TestCase):
             self.assertTrue(any("missing required section: check" in e for e in bad["errors"]))
 
     def test_symlink_escape_ancestor_and_fail_closed_cli(self):
-        with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as ext:
+        with _TD() as td, tempfile.TemporaryDirectory() as ext:
             r, e = Path(td), Path(ext)
             secret = e / "outside.md"
             secret.write_text("SECRET", encoding="utf-8")
@@ -74,7 +75,7 @@ class IcmWorkspaceEngineTests(unittest.TestCase):
             self.assertEqual(M.main(["--help"]), 0)
 
     def test_offline_html_escapes_xss_and_no_cdn(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             out = Path(td) / "viz.html"
             M.export_offline_graph_html({"nodes": ["<script>alert(1)</script>"], "edges": []}, out)
             body = out.read_text(encoding="utf-8")
@@ -85,7 +86,7 @@ class IcmWorkspaceEngineTests(unittest.TestCase):
             os.symlink(out, link)
             with self.assertRaises(PermissionError):
                 M.export_offline_graph_html({"nodes": ["a"], "edges": []}, link)
-            with tempfile.TemporaryDirectory() as ext:
+            with _TD() as ext:
                 sub = Path(ext) / "sub"
                 sub.mkdir()
                 sym_parent = Path(td) / "sym_parent"
@@ -94,7 +95,7 @@ class IcmWorkspaceEngineTests(unittest.TestCase):
                     M.export_offline_graph_html({"nodes": ["a"], "edges": []}, sym_parent / "sub" / "viz.html")
 
     def test_paged_index_and_gitignore(self):
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             r = Path(td)
             (r / ".gitignore").write_text("ignored.md\ndocs/drafts/\n/top.md\n!docs/drafts/keep.md\n", encoding="utf-8")
             (r / "ignored.md").write_text("[dead](nope.md)\n", encoding="utf-8")
@@ -133,7 +134,7 @@ class IcmWorkspaceEngineTests(unittest.TestCase):
         self.assertEqual(smap["leftover"], ["b"])
         self.assertEqual(smap["ghost"], ["c"])
         self.assertEqual(smap["cross_repo_referrers"], {"repo2": ["a"]})
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             r = Path(td)
             self.assertEqual(M.plan_restructure(r, backup_confirmed=False)["status"], "backup_required")
             (r / "a").mkdir()

@@ -8,6 +8,7 @@ Verifies:
     is absent or >40 min old, and stops injecting once fresh.
 """
 from __future__ import annotations
+from tests.support import ROOT, _TD, hooks_root
 import json
 import os
 import shutil
@@ -17,8 +18,6 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root  # noqa: E402
 def _run_user_prompt(project: Path, session_id: str) -> subprocess.CompletedProcess[str]:
     payload = json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "hello", "session_id": session_id, "cwd": str(project), })
     return subprocess.run(
@@ -58,7 +57,7 @@ class InstalledOverlayStampTests(unittest.TestCase):
     def setUpClass(cls):
         cls.overlay = _materialize_overlay()
     def test_resume_blocked_without_stamp(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = Path(tmp)
             ce_dir = project / ".chaos-engine"
             shutil.copytree(self.overlay, ce_dir, dirs_exist_ok=True)
@@ -69,7 +68,7 @@ class InstalledOverlayStampTests(unittest.TestCase):
             self.assertIn("run entry --full", combined)
             self.assertIn("Order:", combined)
     def test_resume_unblocked_after_entry_full(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = Path(tmp)
             ce_dir = project / ".chaos-engine"
             shutil.copytree(self.overlay, ce_dir, dirs_exist_ok=True)

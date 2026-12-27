@@ -1,14 +1,11 @@
 """Token-max / no-proxy harness: MCP uniqueness, origin-sync retrieve, overlay hash."""
 from __future__ import annotations
+from tests.support import ROOT, load_path_mod as load
 import json
-import sys
 import tempfile
 _TD = tempfile.TemporaryDirectory
 from pathlib import Path
 from unittest import TestCase, mock
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import ensure_import_path, installer_entry, runtime_root, references_root  # noqa: E402
 ensure_import_path(ROOT)
 def _module_text(path: Path) -> str:
@@ -26,8 +23,6 @@ DISTRIBUTIONS = {
   "repository": {"profile": "shaft", "forbiddenTokens": [], "runtimeFiles": list(RUNTIME_FILES), "components": {"core": {"owner": "installer", "scope": "project", "lifecycle": "receipt-owned", "taskImpact": "required", }}, },
  },
 }
-from harness.hooks._part_loader import load_module as _lm
-load=lambda p,n:_lm(n,p)
 def _write(path: Path, text: str) -> None:
  path.parent.mkdir(parents=True, exist_ok=True)
  path.write_text(text, encoding="utf-8")

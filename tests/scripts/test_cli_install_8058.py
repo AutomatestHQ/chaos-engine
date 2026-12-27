@@ -1,14 +1,13 @@
 """Test."""
 from __future__ import annotations
+from tests.support import ROOT, _TD
 import json
 import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 MARKER_START = "<!-- CHAOSENGINE:START -->"
 MARKER_END = "<!-- CHAOSENGINE:END -->"
 PAIRS = (("tester", "grok"), ("frontend", "claude"), ("backend", "codex"), ("product-owner", "gemini"), ("scrum-master", "cursor"), )
@@ -33,7 +32,7 @@ class CliInstall8058Tests(unittest.TestCase):
  def test_help_text_matches_across_two_sandboxes(self) -> None:
   texts: list[str] = []
   for _ in range(2):
-   with tempfile.TemporaryDirectory() as temporary:
+   with _TD() as temporary:
     home = Path(temporary) / "home"
     completed = _run(home, ["init", "--help"])
    self.assertEqual(0, completed.returncode, completed.stderr)
@@ -46,7 +45,7 @@ class CliInstall8058Tests(unittest.TestCase):
  def test_init_upgrade_uninstall_in_two_sandboxes(self) -> None:
   helps: list[str] = []
   for role, tool in (("product-owner", "grok"), ("tester", "cursor")):
-   with tempfile.TemporaryDirectory() as temporary:
+   with _TD() as temporary:
     root = Path(temporary)
     home = root / "home"
     project = root / "project"
@@ -61,7 +60,7 @@ class CliInstall8058Tests(unittest.TestCase):
   seen_roles: set[str] = set()
   seen_tools: set[str] = set()
   for role, tool in PAIRS:
-   with tempfile.TemporaryDirectory() as temporary:
+   with _TD() as temporary:
     root = Path(temporary)
     home = root / "home"
     project = root / "project"
@@ -82,7 +81,7 @@ class CliInstall8058Tests(unittest.TestCase):
   self.assertEqual({"tester", "frontend", "backend", "product-owner", "scrum-master"}, seen_roles, )
   self.assertEqual({"grok", "claude", "codex", "gemini", "cursor"}, seen_tools)
  def test_unknown_role_is_a_named_failure(self) -> None:
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    home = Path(temporary) / "home"
    project = Path(temporary) / "project"
    project.mkdir()
@@ -94,7 +93,7 @@ class CliInstall8058Tests(unittest.TestCase):
   node = shutil.which("node")
   if node is None:
    self.skipTest("node is not installed")
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    home = Path(temporary) / "home"
    python_help = _run(home, ["init", "--help"])
    grok_home = home / ".grok"

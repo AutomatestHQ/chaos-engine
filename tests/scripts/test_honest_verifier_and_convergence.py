@@ -1,9 +1,7 @@
 """Tests for #1019 Slice 3: verification-gate tamper protection & round 2+ convergence."""
 from __future__ import annotations
+from tests.support import ROOT
 import sys
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "harness"))
 sys.path.insert(0, str(ROOT / "harness" / "hooks"))
 import _causal_integrity as ci  # noqa: E402
 from runtime import pre_done_review as pdr, review_packet as rp  # noqa: E402

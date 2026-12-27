@@ -1,10 +1,10 @@
 """The technical-presentations skill is one on-demand source every host page reaches."""
 from __future__ import annotations
+from tests.support import ROOT
 import json
 import sys
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, references_root, skills_root  # noqa: E402
 ensure_import_path(ROOT)
 sys.path.insert(0, str(ROOT / "scripts" / "ci"))

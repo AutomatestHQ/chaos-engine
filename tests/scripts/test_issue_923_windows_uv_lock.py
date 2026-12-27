@@ -1,13 +1,11 @@
 """Issue #923: recover cleanly when Windows uv.exe is locked in use during upgrade."""
 from __future__ import annotations
+from tests.support import _TD, load_mod, runtime_root
 import contextlib
 import io
 import json
 import subprocess
 import sys
-import tempfile
-from tests.support.io_helpers import load_mod
-_TD=tempfile.TemporaryDirectory
 import unittest
 import unittest.mock as mock
 from pathlib import Path
@@ -15,7 +13,6 @@ from types import SimpleNamespace
 ROOT=Path(__file__).resolve().parents[2]
 if str(ROOT)not in sys.path:
  sys.path.insert(0,str(ROOT))
-from runtime.repo_layout import runtime_root # noqa: E402
 CONTROLLER=runtime_root(ROOT)/"dependencies.py"
 SPECIFICATION=ROOT/"harness"/"manifests"/"dependencies.json"
 def load_controller(): return load_mod('ce_issue_923_dependencies', CONTROLLER, register=False)

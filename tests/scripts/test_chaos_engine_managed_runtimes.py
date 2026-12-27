@@ -1,7 +1,7 @@
+from tests.support import ROOT, load_mod
 import json
 import os
 import tempfile
-from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import io
 import zipfile
@@ -9,7 +9,6 @@ import tarfile
 from unittest import TestCase, main, mock
 from types import SimpleNamespace
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import packs_root,  hooks_root, manifest_path, runtime_root  # noqa: E402
 from harness.hooks._part_loader import load_module as _load_mod
 load = lambda name: _load_mod(f"chaos_engine_{name}_managed", p if (p := ROOT / f"{name}.py").is_file() else runtime_root(ROOT) / f"{name}.py")

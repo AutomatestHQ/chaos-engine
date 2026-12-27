@@ -1,16 +1,15 @@
 """Scope router: Graphify exit 3/4, miss fallback, cap, and reciprocal rank fusion."""
 from __future__ import annotations
+from tests.support import ROOT
 from harness.hooks._part_loader import load_module as _load_mod
 import json
 import os
-import sys
 import tempfile
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest import mock
 from runtime.repo_layout import evals_experiments_root, harness_root, references_root, runtime_root  # noqa: E402
-ROOT = Path(__file__).resolve().parents[2]
 EXPERIMENTS_ROOT = evals_experiments_root(ROOT)
 QUESTIONS = EXPERIMENTS_ROOT / "retrieve-router" / "questions.json"
 _load = lambda name, rel: _load_mod(name, runtime_root(ROOT) / rel.split("/", 1)[1] if rel.startswith("runtime/") else ROOT / rel)

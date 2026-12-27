@@ -3,22 +3,17 @@ The older hook module is quarantined because it imports SHAFT-only
 ``scripts.agents``. These checks load the portable hooks directly.
 """
 from __future__ import annotations
+from tests.support import ROOT, _TD, hooks_root, load_nr as _load
 import json
 import os
 import subprocess
 import sys
-import tempfile
-_TD=tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root # noqa: E402
 HOOK=hooks_root(ROOT)/"guard.py"
 REFLECTION=hooks_root(ROOT)/"reflection.py"
 JUSTIFICATION=hooks_root(ROOT)/"retrieve_justification.py"
 HIDDEN="import subprocess\ncmd = ['echo', 'hi']\nsubprocess.run(cmd)\nnote = 'rm -rf /'\n"
-from tests.support.io_helpers import load_mod as _lm__load
-_load = lambda a, b: _lm__load(a, b, register=False)
 def _env(temporary:str)->dict[str,str]:
  return{
 **os.environ,

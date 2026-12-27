@@ -1,9 +1,7 @@
 """Tip-hygiene contract sync for #613: markers, budget, registry, publish pattern."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import unittest
-from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 def _overlay():
  path = ROOT / "scripts" / "ci" / "overlay_pre_push.py"
  module = load_mod('overlay_pre_push_613', path, register=False)

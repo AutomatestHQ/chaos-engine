@@ -1,7 +1,7 @@
 """Offline review backtest, stagger, and registered eval ids (#1057, #1061, #1071)."""
+from tests.support import ROOT, _TD
 import json, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "harness"), str(ROOT / "harness" / "hooks")]
 from runtime.review_backtest import dispatch_staggered_wave, main, review_backtest  # noqa: E402
 from scripts.ci.chaos_engine_harness_eval_suite import load_manifest, validate_manifest  # noqa: E402
@@ -48,7 +48,7 @@ class ReviewBacktestTests(unittest.TestCase):
         zero = dispatch_staggered_wave([lambda _s: "a", lambda _s: "b"], stagger_ms=0)
         self.assertEqual("disabled", zero["telemetry"][1]["trigger"])
     def test_backtest_dry_run_is_readonly(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             repo = Path(tmp)
             subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
             subprocess.run(["git", "config", "user.email", "ce@example.test"], cwd=repo, check=True)

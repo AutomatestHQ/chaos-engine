@@ -1,18 +1,15 @@
 """Regression tests for GitHub issue #260 (D1-D7, FR-1..FR-6, SC-1..SC-5)."""
 from __future__ import annotations
+from tests.support import ROOT
 import json
 import os
 import sqlite3
 import subprocess  # nosec B404 - tests invoke fixed local Python/sh scripts.
-import sys
 import tempfile
 _TD = tempfile.TemporaryDirectory
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-  sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import ensure_import_path, installer_entry, runtime_root, skills_root  # noqa: E402
 ensure_import_path(ROOT)
 from harness.hooks._part_loader import load_module as _load

@@ -1,5 +1,6 @@
 """#448: host-adapter manifest, parity proofs, git backstop, and bot turn gates."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import json
 import math
 import re
@@ -7,10 +8,6 @@ import sqlite3
 import subprocess
 import sys
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import harness_root, hooks_root, installer_root, runtime_root, tool_entry  # noqa: E402
 MANIFEST_PATH = harness_root(ROOT) / "schemas" / "host-adapter.v1.json"
 PARITY_PATH = ROOT / "scripts" / "ci" / "agent_harness_parity.json"

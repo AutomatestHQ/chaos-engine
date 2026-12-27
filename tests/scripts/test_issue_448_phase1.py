@@ -1,5 +1,6 @@
 """Issue 448 phase 1: prompt bytes, style card, delegate entry, architect intake."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import json
 import os
 import re
@@ -7,10 +8,6 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import ensure_import_path, harness_root, hooks_root, manifest_path, references_root, runtime_root, skills_root, tool_entry  # noqa: E402
 ensure_import_path(ROOT)
 HOOK = hooks_root(ROOT) / "guard.py"

@@ -1,7 +1,7 @@
 from __future__ import annotations
 import json
 from harness.runtime import plan_autoseed, plan_model
-from tests.support.io_helpers import load_mod
+from tests.support import load_mod
 def _iso_env(tmp_path, monkeypatch):
  root = tmp_path / "tasks"
  monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(root))

@@ -1,12 +1,10 @@
 """Issue 448: operation_boundary.py stays a facade over a real package."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import importlib.util
 import sys
-import tempfile
 import shutil
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import rules_root  # noqa: E402
 RULES = rules_root(ROOT)
 FACADE = RULES / "operation_boundary.py"
@@ -51,7 +49,7 @@ def test_operation_boundary_is_split_across_package_modules() -> None:
  for name in PUBLIC:
   assert callable(getattr(module, name)), name
 def test_operation_boundary_isolates_package_and_sibling_modules_across_checkouts() -> None:
- with tempfile.TemporaryDirectory() as temporary:
+ with _TD() as temporary:
   tmp = Path(temporary)
   repos: list[Path] = []
   mods = []
@@ -118,7 +116,7 @@ def test_overlay_one_push_cleans_up_hashed_operation_boundary_pkg_from_sys_modul
  guard_mod = importlib.util.module_from_spec(guard_spec)
  try:
   guard_spec.loader.exec_module(guard_mod)
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    proj = Path(temporary) / "proj"
    (proj / "scripts" / "ci").mkdir(parents=True)
    shutil.copytree(PACKAGE, proj / ".chaos-engine" / "rules" / "operation_boundary_pkg")

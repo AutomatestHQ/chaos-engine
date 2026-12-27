@@ -1,8 +1,6 @@
 """Issue 448: the omniroute runner body is an importable package."""
 from __future__ import annotations
-from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
+from tests.support import ROOT, load_mod
 from runtime.repo_layout import ensure_import_path, skills_root  # noqa: E402
 ensure_import_path(ROOT)
 RUNNER = skills_root(ROOT) / "local-runtimes" / "scripts" / "omniroute" / "runner.py"

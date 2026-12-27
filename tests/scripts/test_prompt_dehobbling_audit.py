@@ -1,10 +1,8 @@
 """Tests for #1019 Slice 1: static prompt & skill de-hobbling audit."""
 from __future__ import annotations
+from tests.support import ROOT
 import json
-import sys
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "harness"))
 from runtime import brain_cli, context_rot  # noqa: E402
 def test_audit_prompt_hobbles_detects_rules_and_skips_fences(tmp_path: Path) -> None:
     bad = tmp_path / "SKILL.md"

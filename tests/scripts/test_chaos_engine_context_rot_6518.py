@@ -1,15 +1,12 @@
 """#6518: context over the module budget is rot; compaction must shrink it."""
 from __future__ import annotations
+from tests.support import _TD, load_path_nr as load, references_root, runtime_root
 import contextlib
 import io
 import json
 import pathlib
-import tempfile
 import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-from runtime.repo_layout import references_root, runtime_root  # noqa: E402
-from tests.support.io_helpers import load_path_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 class ContextRotTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -33,7 +30,7 @@ class ContextRotTest(unittest.TestCase):
         permanent = (refs / "permanent-rules.md").read_text(encoding="utf-8")
         self.assertIn("harness-learn.md#context-rot-budget-and-compaction", permanent)
     def test_check_and_compact_use_the_shipped_budget(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = self._project(tmp)
             base = ["--project", str(project)]
             manifest = str(ROOT / "evals/harness-suite/manifest.json")
@@ -61,7 +58,7 @@ class ContextRotTest(unittest.TestCase):
             self.assertEqual(after["status"], "within")
             self.assertFalse(after["compactionNeeded"])
     def test_private_text_and_noop_compaction_are_refused(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = self._project(tmp)
             with self.assertRaises(ValueError):
                 self.mod.record_segment("api_key=abcdefghijklmnop", project=project)

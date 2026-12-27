@@ -1,15 +1,10 @@
 """Regression tests for PDCA-3 RSI fixes (#1309, #1310, guard FP/R1/R2, #1298/#1302 P3)."""
 from __future__ import annotations
+from tests.support import HARNESS, ROOT, load_mod
 import json, os, sys
 from pathlib import Path
 from unittest import mock
 import pytest
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-HARNESS = ROOT / "harness"
-for _p in (str(ROOT), str(HARNESS)):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
 from runtime import liveness, proc_utils  # noqa: E402
 GUARD = load_mod("ce_guard_pdca3", HARNESS / "hooks" / "guard.py")
 GATE = load_mod("ce_gate_pdca3", HARNESS / "hooks" / "delegation_gate.py")

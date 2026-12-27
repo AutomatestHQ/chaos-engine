@@ -1,5 +1,6 @@
 """Issue #471: Windows Smart App Control installer contract (R1-R8)."""
 from __future__ import annotations
+from tests.support import ROOT, load_path_mod as _load
 import json
 import os
 import subprocess
@@ -10,15 +11,10 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 from types import SimpleNamespace
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import installer_entry, manifest_path, runtime_root  # noqa: E402
 CONTROLLER = runtime_root(ROOT) / "dependencies.py"
 BOOTSTRAP = installer_entry(ROOT, "bootstrap.py")
 SPECIFICATION = manifest_path(ROOT, "dependencies.json")
-from harness.hooks._part_loader import load_module as _lm
-_load=lambda p,n:_lm(n,p)
 def load_controller():
  return _load(CONTROLLER, "ce_issue_471_dependencies")
 def load_bootstrap():

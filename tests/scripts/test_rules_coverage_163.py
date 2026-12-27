@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
-from tests.support.io_helpers import load_mod
+from tests.support import load_mod
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import evals_experiments_root, rules_root, runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
@@ -145,3 +145,37 @@ def test_large_read_deny_binary_images(tmp_path: Path):
         u=wf("unreadable.png",b"not an image ",sz)
         try:u.chmod(0);assert bd(dn(u)),u.name
         finally:u.chmod(0o644)
+def test_web_qa_1356_design_qc_rules(tmp_path: Path):
+    cms = _load_design("cms_block_identity")
+    base_cms = {"current_block_text": "hi", "expected_pre_text": "hi", "block_id": "b1", "paste": True, "readback_before_paste": True}
+    assert cms.evaluate({**base_cms, "fluid_engine": True, "viewport_width_px": 1512, "container_width_px": 223})["hits"] == ["fluid-engine-desktop-crush"]
+    assert cms.evaluate({**base_cms, "fluid_engine": True, "viewport_width_px": 1512, "container_width_px": 0})["hits"] == ["fluid-engine-desktop-crush"]
+    assert cms.evaluate({**base_cms, "fluid_engine": True, "viewport_width_px": 1512, "container_width_px": float("nan")})["hits"] == ["bad-fe-width-metrics"]
+    assert cms.evaluate({**base_cms, "fluid_engine": True, "viewport_width_px": 1512, "container_width_px": 1400})["ok"] is True
+    prev = _load_design("preview_at_real_width")
+    assert "vacuous-narrow-desktop-container" in prev.evaluate({"orchestrator_pass": True, "preview_width_px": 223, "real_container_width_px": 223, "viewport_width_px": 1512})["hits"]
+    assert "bad-viewport-width" in prev.evaluate({"orchestrator_pass": True, "preview_width_px": 1200, "real_container_width_px": 1200, "viewport_width_px": -1})["hits"]
+    assert prev.evaluate({"orchestrator_pass": True, "preview_width_px": 1200, "real_container_width_px": 1200, "viewport_width_px": 1512})["ok"] is True
+    import hashlib
+    p390 = tmp_path / "390.png"; p390.write_bytes(b"a"); h390 = hashlib.sha256(b"a").hexdigest()
+    p1440 = tmp_path / "1440.png"; p1440.write_bytes(b"b"); h1440 = hashlib.sha256(b"b").hexdigest()
+    wug = _load_design("web_ui_gate")
+    base_wug = {
+        "bidi_ok": True, "no_raw_urls_in_copy": True, "min_contrast_ratio": 5.0,
+        "alignment_ok": True, "render_widths_px": [390, 1440], "independent_visual_review": True,
+        "render_artifacts": [{"path": str(p390), "sha256": h390, "width_px": 390}, {"path": str(p1440), "sha256": h1440, "width_px": 1440}],
+        "layout": {"viewport": {"x": 0, "y": 0, "w": 1512, "h": 900}, "elements": [
+            {"x": 0, "y": 0, "w": 1600, "h": 40, "scrollWidth": 1600, "clientWidth": 1512},
+            {"x": 0, "y": 0, "w": 223, "h": 100, "engine": "fluid", "brand_wrap_lines": 2},
+            {"x": 10, "y": 10, "w": 100, "h": 40, "role": "nav"},
+            {"x": 90, "y": 20, "w": 100, "h": 40, "nav_item": True},
+        ]},
+        "og_title": "مرحبا SHAFT \u2014 Test",
+        "page_text": "legacy AUTOMA-TEST token",
+    }
+    hits = wug.evaluate(base_wug)["hits"]
+    for exp in ("elements[1]:fluid-engine-narrow-column-crush", "elements[1]:mid-word-brand-wrap", "nav-overlap:2:3", "og-title-banned-em-dash", "og-title-unisolated-bidi", "tombstoned-or-stale-token"):
+        assert exp in hits, (exp, hits)
+    assert "elements[1]:fluid-engine-off-centre-clip" not in hits
+    ok_wug = {**base_wug, "og_title": "\u2066مرحبا SHAFT\u2069", "page_text": "Automatest", "layout": {"viewport": {"x": 0, "y": 0, "w": 1512, "h": 900}, "elements": [{"x": 0, "y": 0, "w": 1400, "h": 100, "engine": "fluid"}]}}
+    assert wug.evaluate(ok_wug)["ok"] is True

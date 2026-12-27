@@ -1,5 +1,6 @@
 """Repository pins compared with the latest stable upstream."""
 from __future__ import annotations
+from tests.support import ROOT, _TD
 import io
 import json
 import re
@@ -25,7 +26,6 @@ from scripts.ci.watch_upstream_pins import (
   unlinked_pin_error,
   uv_release_from_github_payload,
 )
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import manifest_path  # noqa: E402
 GRAPHIFY_URL = "https://pypi.org/pypi/graphifyy/json"
 MEMPALACE_URL = "https://pypi.org/pypi/mempalace/json"
@@ -487,7 +487,7 @@ class FullCoverage7738Test(unittest.TestCase):
  def test_workflow_pom_composite_and_lts_series_coverage(self):
   from unittest import mock
   import scripts.ci.watch_upstream_pins as wup
-  with tempfile.TemporaryDirectory() as raw:
+  with _TD() as raw:
    root = Path(raw)
    wf = root / ".github" / "workflows"
    wf.mkdir(parents=True)
@@ -495,7 +495,7 @@ class FullCoverage7738Test(unittest.TestCase):
    (root / "pom.xml").write_text("<jdk.version>25</jdk.version>", encoding="utf-8")
    pins = sorted(p.name for p in wup.repository_runtime_pins(root))
   self.assertEqual(["ci-java@17 (.github/workflows/a.yml)", "ci-java@25 (pom.xml)", "ci-maven@3.9.12 (.github/workflows/a.yml)", "ci-node@20 (.github/workflows/a.yml)", "ci-python@3.12 (.github/workflows/a.yml)"], pins)
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    wf = Path(tmp, ".github", "workflows")
    wf.mkdir(parents=True)
    (wf / "a.yml").write_text("    runs-on: ubuntu-22.04\n      - uses: actions/cache@v4\n      maven-version: 3.9.12\n", encoding="utf-8")
@@ -536,7 +536,7 @@ class FullCoverage7738Test(unittest.TestCase):
   self.assertRegex(pin.current, r"^[0-9a-f]{40}$")
   self.assertTrue(compare_pin(pin, Stable(head_commit="f" * 40)).behind)
   self.assertFalse(compare_pin(pin, Stable(head_commit=pin.current)).behind)
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp)
    ctl = root / "addons" / "artcraft-suite" / "scripts" / "artcraft_ctl.py"
    ctl.parent.mkdir(parents=True)

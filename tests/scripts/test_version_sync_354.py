@@ -1,10 +1,9 @@
 """VERSION and bootstrap _EMBEDDED_VERSION match derive_commit_version at HEAD."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod
 import subprocess
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 MOD = ROOT / "scripts/ci/ce_version.py"
 def _load(): return load_mod('ce_version', MOD, register=False)
 class VersionSync354Test(unittest.TestCase):

@@ -1,5 +1,6 @@
 """Tests for cross-repo skill overlay linking and knowledge-audit safeguards (#1207)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import hashlib
 import importlib.util
 import json
@@ -8,8 +9,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT=Path(__file__).resolve().parents[2]
 if str(ROOT/"harness")not in sys.path:
  sys.path.insert(0,str(ROOT/"harness"))
 from runtime import skill_overlay # noqa: E402
@@ -42,7 +41,7 @@ class SkillOverlayAuditTests(unittest.TestCase):
   p=skill_overlay.resolve_skill_path("chaos-engine",ROOT,include_siblings=False)
   self.assertTrue(p is not None and p.is_file())
  def _check_env_resolve(self,env_key:str,sub:str,sname:str,multi:bool=False)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    base=Path(tmp)/"b" if multi else Path(tmp)
    sf=base/sub/sname/"SKILL.md" if sub else base/sname/"SKILL.md"
    sf.parent.mkdir(parents=True)
@@ -71,7 +70,7 @@ class SkillOverlayAuditTests(unittest.TestCase):
   self.assertIn("from-chaos-cut/skills",reg["brand-overlay"]["skill_dirs"])
   for skip_name in(".chaos-engine-state",".chaos-engine-user","graphify-out","knowledge",".memory"):
    self.assertIn(skip_name,skill_overlay._SKIP_NAMES)
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    base=Path(tmp)
    ext=base/"ext";ext.mkdir()
    (ext/"SKILL.md").write_text("---\nname: sym\n---\n",encoding="utf-8")
@@ -92,7 +91,7 @@ class SkillOverlayAuditTests(unittest.TestCase):
    self.assertIsNone(skill_overlay.resolve_skill_path("s",sym_repo,include_siblings=False))
    self.assertEqual([],skill_overlay._expand_nested_skill_dirs(ov,("../ext",)))
  def test_sibling_discovery(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    ce=Path(tmp)/"chaos-engine"
    ce.mkdir()
    sf=Path(tmp)/"shaft/shaft-skills/shaft-developer/SKILL.md"
@@ -107,21 +106,21 @@ class SkillOverlayAuditTests(unittest.TestCase):
   self.assertIsNone(skill_overlay.resolve_skill_path("missing-xyz",ROOT,include_siblings=False))
   self.assertIsNone(skill_overlay.resolve_skill_path("../bad",ROOT,include_siblings=False))
  def test_verify_backup_pass(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    s,b=Path(tmp)/"s.txt",Path(tmp)/"ov/sub/s.txt"
    b.parent.mkdir(parents=True)
    s.write_text("ok",encoding="utf-8")
    b.write_text("ok",encoding="utf-8")
    self.assertTrue(skill_overlay.verify_backup_before_delete([s],[Path(tmp)/"ov"])["ok"])
  def test_verify_backup_fail_closed(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    s,b=Path(tmp)/"s.txt",Path(tmp)/"ov/s.txt"
    b.parent.mkdir()
    s.write_text("v1",encoding="utf-8")
    b.write_text("v2",encoding="utf-8")
    self.assertFalse(skill_overlay.verify_backup_before_delete([s],[Path(tmp)/"ov"])["ok"])
  def test_import_manifest_valid(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    dp=Path(tmp)/"skills/d/SKILL.md"
    dp.parent.mkdir(parents=True)
    raw=b"---\nname: d\n---\n"
@@ -151,7 +150,7 @@ class SkillOverlayAuditTests(unittest.TestCase):
    raise unittest.SkipTest("CHAOSCUT_BRAND_OVERLAY unset")
   self.assertTrue(any(r["source_id"]=="brand-overlay" for r in skill_overlay.configured_overlay_roots(ROOT,include_siblings=False)))
  def test_nested_brand_skills_and_from_chaos_cut_discovery(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    ws=Path(tmp)
    brain=ws/"sample-brain"
    s_top=brain/"skills"/"01-formula"/"SKILL.md"
@@ -176,7 +175,7 @@ class SkillOverlayAuditTests(unittest.TestCase):
     else:
      os.environ["CHAOSCUT_BRAND_OVERLAY_PATH"]=old
  def test_sibling_generic_brain_and_root_skill_discovery(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    ws=Path(tmp)
    ce_dir=ws/"chaos-engine"
    ce_dir.mkdir()
@@ -195,7 +194,7 @@ class SkillOverlayAuditTests(unittest.TestCase):
    finally:
     restore_overlay_env(prev)
  def test_private_brain_sibling_requires_env(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    ws=Path(tmp)
    ce_dir=ws/"chaos-engine"
    ce_dir.mkdir()
@@ -216,7 +215,7 @@ class SkillOverlayAuditTests(unittest.TestCase):
    finally:
     restore_overlay_env(prev)
  def test_cache_dir_resolves_public_clone(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    cache=Path(tmp)/"cache"
    skill=cache/"chaos-cut"/"skills"/"brand-overlay-loader"/"SKILL.md"
    skill.parent.mkdir(parents=True)
@@ -228,7 +227,7 @@ class SkillOverlayAuditTests(unittest.TestCase):
    finally:
     restore_overlay_env(prev)
  def test_fetch_public_skill_repos_uses_git_and_skips_private(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    cache=Path(tmp)/"cache"
    calls=[]
    def fake_run(cmd,**kwargs):
@@ -271,7 +270,7 @@ class SkillOverlayAuditTests(unittest.TestCase):
 ]
   kept=skill_overlay.filter_active_source_repos(repos)
   self.assertEqual([r["full_name"]for r in kept],["Org/active-repo"])
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    base=Path(tmp)
    sk=base/"my-skill"
    (sk/"scripts").mkdir(parents=True)

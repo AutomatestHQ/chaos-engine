@@ -1,8 +1,6 @@
 """Issue 645: a failing test flags investigation and does not rewrite agreed behavior."""
 from __future__ import annotations
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import references_root  # noqa: E402
+from tests.support import ROOT, references_root
 INVESTIGATION = (
     "A failing test flags an area for investigation. It does not change desired, "
     "agreed product behavior. If the failure is the desirable behavior showing up, "

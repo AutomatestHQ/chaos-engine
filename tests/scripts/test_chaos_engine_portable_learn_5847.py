@@ -1,16 +1,12 @@
 """#5847: portable /learn UX — map-reduce-verify file contract, no host TUI."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_path_mod as load, references_root, runtime_root
 import contextlib
 import json
 import os
-import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import references_root, runtime_root  # noqa: E402
 _CLEAR_ENV = ("CLAUDE_CONFIG", "CODEX_HOME", "GROK_HOME", "GEMINI_HOME", "COPILOT_HOME", "XDG_CONFIG_HOME", )
-from tests.support.io_helpers import load_path_mod as load
 @contextlib.contextmanager
 def _cleared_host_homes():
  saved = {key: os.environ.pop(key) for key in _CLEAR_ENV if key in os.environ}
@@ -26,7 +22,7 @@ class PortableLearn5847Tests(unittest.TestCase):
  def setUpClass(cls):
   cls.learn = load(runtime_root(ROOT) / "learn_traces.py", "ce_learn_traces_5847")
  def test_learn_offline_writes_report_and_git_tracked_actions(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    home = Path(temporary)
    out = home / "run"
    claude = home / ".claude" / "projects" / "-demo"
@@ -61,7 +57,7 @@ class PortableLearn5847Tests(unittest.TestCase):
     self.assertFalse(self.learn.is_forbidden_target(target))
     self.assertTrue(item.get("evidenceSessions"))
  def test_finalize_rejects_home_skill_targets(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    run = Path(temporary) / "run"
    run.mkdir()
    (run / "manifest.json").write_text(json.dumps({"schemaVersion": 1, "sessions_kept": 1, "sessions": [{"id": "s1", "path": "sessions/s1.json"}], "dropped": {}, }) + "\n", encoding="utf-8", )
@@ -90,7 +86,7 @@ class PortableLearn5847Tests(unittest.TestCase):
    self.assertEqual(1, len(actions["rejected"]))
    self.assertIn("non_git_tracked_or_home", actions["rejected"][0]["rejectReason"])
  def test_host_agents_mode_awaits_without_grok_bundled_skill(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    home = Path(temporary)
    out = home / "run"
    _write_human_session(home / ".claude" / "projects" / "-x" / "s.jsonl", "hello portable learn", )
@@ -103,7 +99,7 @@ class PortableLearn5847Tests(unittest.TestCase):
    self.assertNotIn("learn-traces.rhai", prompts)
    self.assertNotIn("~/.grok/bundled/skills/learn", prompts)
  def test_collect_contract_still_works(self):
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    home = Path(temporary)
    out = home / "run"
    with _cleared_host_homes():

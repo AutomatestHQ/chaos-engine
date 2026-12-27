@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regression tests for Epic #732: Web UI (#727) & 10-point video QC, 8-skill pack, and self-review engine."""
 from __future__ import annotations
+from tests.support import ROOT
 import json
 import os
 import subprocess
@@ -9,8 +10,6 @@ import tempfile
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "harness"))
 sys.path.insert(0, str(ROOT / "installer"))
 from hooks._part_loader import load_module as _lm
 _load=lambda p,n:_lm(n,p)

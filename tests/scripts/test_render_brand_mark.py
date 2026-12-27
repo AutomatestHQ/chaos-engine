@@ -1,8 +1,7 @@
 """Scan of the Caliber v2.0 (caliber-v1) ChaosEngine symbol, 5-tier HiDPI engine, and CI validator (#1270)."""
 from __future__ import annotations
+from tests.support import ROOT, load_nr as load
 import re
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import brand_root, runtime_root  # noqa: E402
 SVG = brand_root(ROOT) / "symbol-primary.svg"
 _BITS = (0x1, 0x2)
@@ -19,8 +18,6 @@ _GAPS = {
   "right aperture": (740.0, 512.0),
  },
 }
-from tests.support.io_helpers import load_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 MARK = load("ce_render_brand_mark", ROOT / "scripts" / "ci" / "render_brand_mark.py")
 CALIBER_CHECK = load("ce_check_caliber_brand", ROOT / "scripts" / "ci" / "check_caliber_brand.py")
 def _rect(x0: float, y0: float, x1: float, y1: float) -> list[list[tuple[float, float]]]:

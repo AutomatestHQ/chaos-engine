@@ -1,18 +1,14 @@
 """Hooks and store refresh use the installer-recorded tool, not PATH."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_nr as _load, runtime_root
 import os
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
-from tests.support.io_helpers import load_mod as _lm__load
-_load = lambda a, b: _lm__load(a, b, register=False)
 class GreenlitStoreToolTest(unittest.TestCase):
     def test_store_tool_uses_the_recorded_path_when_path_is_older(self):
         stores = _load("stores_greenlit", runtime_root(ROOT) / "stores.py")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             recorded = root / "recorded" / "mempalace"
             older = root / "path" / "mempalace"

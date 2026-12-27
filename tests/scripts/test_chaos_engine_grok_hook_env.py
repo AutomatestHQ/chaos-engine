@@ -1,17 +1,14 @@
 """Test."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, hooks_root, load_mod, runtime_root
 import json
 import os
 import shutil
 import subprocess # nosec B404 - fixed repository hook entry.
-import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
 def _load_hosts():
  path = runtime_root(ROOT) / 'hosts.py'; return load_mod('chaos_engine_hosts_grok_hook_env', path, register=False)
-ROOT=Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root,runtime_root # noqa: E402
 HOSTS=_load_hosts()
 def _py_launcher_rejected(returncode:int,words:list[str])->bool:
  """A Windows py launcher exits 0 and does not echo the -3 selector."""
@@ -83,7 +80,7 @@ check=False,
    self.skipTest("py is not the Windows launcher")
  def _assert_guard(self,command:str,*,posix:bool=True,windows:bool=False,executable:str|None=None):
   payload={"hook_event_name":"PreToolUse","cwd":str(ROOT),"tool_name":"Read","tool_input":{"file_path":str(ROOT/"AGENTS.md")},}
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    launch_dir=Path(temporary)/".chaos-engine/hooks"
    launch_dir.mkdir(parents=True)
    shutil.copy2(hooks_root(ROOT)/"launch.py",launch_dir/"launch.py")

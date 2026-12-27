@@ -1,17 +1,15 @@
 """Regression tests for mega backlog delivery (#859, #863, #864, #865, #867, #868)."""
 from __future__ import annotations
+from tests.support import HARNESS, ROOT, _TD
 import contextlib
 import io
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT=Path(__file__).resolve().parents[2]
-HARNESS=ROOT/"harness"
 if str(HARNESS)not in sys.path:
  sys.path.insert(0,str(HARNESS))
 from hooks._part_loader import load_module as _load
@@ -46,7 +44,7 @@ class MegaBacklogHooksAndCITests(unittest.TestCase):
 "Prompt":"Conduct adversarial review and inspect reproduction/fix details for update-check.",
 }
   self.assertEqual("review",DG.classify("invoke_subagent",adv_research,()))
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    root=Path(td)
    brief=root/".chaos-engine-state"/"brief.md"
    brief.parent.mkdir(parents=True)
@@ -63,7 +61,7 @@ check=False,
    self.assertEqual(0,proc.returncode,proc.stderr)
    self.assertTrue((root/".chaos-engine-state"/"delegation-receipt.json").is_file())
  def test_863_pr_body_block_follows_cd_into_worktree(self)->None:
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    wt=self._git_repo(Path(td)/"wt",branch="ChaosEngine/feature-worktree")
    main_repo=self._git_repo(Path(td)/"main-repo",branch="main")
    valid_body=(
@@ -85,7 +83,7 @@ check=False,
    finally:
     os.chdir(prev)
  def test_864_stale_head_stop_bypass_and_checkpoint_dismiss(self)->None:
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    root=Path(td)
    repo=self._git_repo(root/"repo",branch="main")
    old_head=subprocess.check_output(["git","-C",str(repo),"rev-parse","HEAD"],text=True).strip()
@@ -110,7 +108,7 @@ check=False,
   self.assertEqual([],THIN.check_skill_router_pins(ROOT))
   self.assertEqual([],HYG.direct_session_env_reads(ROOT))
   self.assertEqual([],HYG.install_ps1_bom_failures(ROOT))
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    fx=Path(td)
    (fx/"harness"/"skills"/"chaos-engine").mkdir(parents=True)
    (fx/"harness"/"skills"/"chaos-engine"/"SKILL.md").write_text("# empty\n",encoding="utf-8")
@@ -142,7 +140,7 @@ check=False,
 }
 ],
 }
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    manifest_path=Path(td)/"manifest.json"
    manifest_path.write_text(json.dumps(manifest),encoding="utf-8")
    stdout,stderr=io.StringIO(),io.StringIO()
@@ -165,7 +163,7 @@ k:v
 for k,v in os.environ.items()
 if k not in("PYTEST_CURRENT_TEST","CHAOS_ENGINE_RELEASE_VERSION","CHAOS_ENGINE_RELEASE_FEED","CHAOS_ENGINE_SKIP_UPDATE_CHECK")
 }
-  with tempfile.TemporaryDirectory()as td,mock.patch.dict(os.environ,clean,clear=True):
+  with _TD()as td,mock.patch.dict(os.environ,clean,clear=True):
    proj=Path(td)
    self.assertEqual("",lifecycle._note_session_start_update(session_id="s-unittest",hook_event="SessionStart",project=proj))
    with mock.patch.dict(os.environ,{"CHAOS_ENGINE_SKIP_UPDATE_CHECK":"1"},clear=False):

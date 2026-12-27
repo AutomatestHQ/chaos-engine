@@ -1,5 +1,6 @@
 """Offline unit tests for scripts/intel_watch.py (#1271)."""
 from __future__ import annotations
+from tests.support import _TD
 import io, json, os, socket, stat, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
@@ -41,7 +42,7 @@ class TestIntelWatch(unittest.TestCase):
    host, port = iw.validate_safe_https_url(s["url"])
    self.assertTrue(host and port == 443)
  def test_init_clean_flake_and_confirmed_drift(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    d = Path(td)
    reg, st, rep = self._reg(d), d / "state.json", d / "report.md"
    v1 = (_el("html", _el("title", "S1 | Doc") + _el("p", "v1")).encode(), "text/html", "https://example.org/spec")
@@ -110,7 +111,7 @@ class TestIntelWatch(unittest.TestCase):
   with mock.patch.object(socket, "getaddrinfo", return_value=pub_dns), mock.patch.object(iw, "_open_pinned", return_value=_FakeConn(r_stream)):
    with self.assertRaises(iw.FetchError): iw.fetch_url("https://example.org/huge")
  def test_registry_bounds_paths_state_and_report_hygiene(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    d = Path(td)
    reg_link = d / "reg_link.json"
    os.symlink(self._reg(d), reg_link)
@@ -145,7 +146,7 @@ class TestIntelWatch(unittest.TestCase):
    self.assertNotIn("<x>", md)
    self.assertNotIn("<y>", md)
  def test_symlink_refusal(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    d = Path(td)
    real = d / "real.json"
    real.write_text("{}", encoding="utf-8")

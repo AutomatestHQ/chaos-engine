@@ -1,13 +1,11 @@
 """#234: harness env does not leak, and the ce_ui sync check is fast."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import os
 import shutil
-import tempfile
 import time
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 def test_01_set_secret_guard():
  os.environ["CHAOS_ENGINE_SECRET_GUARD"] = "0"
  assert os.environ["CHAOS_ENGINE_SECRET_GUARD"] == "0"
@@ -53,7 +51,7 @@ class CeUiSyncSpeedTest(unittest.TestCase):
  def test_fast_validator_detects_inline_drift(self):
   import importlib.util
   module = load_mod('ce_overlay_234', ROOT / 'scripts' / 'ci' / 'overlay_pre_push.py', register=False)
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    root = Path(temporary)
    (root / "runtime").mkdir()
    (root / "scripts" / "ci").mkdir(parents=True)

@@ -1,5 +1,6 @@
 """Deterministic unittest suite for nvme_kv_tiering."""
 from __future__ import annotations
+from tests.support import _TD
 
 from contextlib import redirect_stdout
 import importlib.util
@@ -9,7 +10,6 @@ import math
 import os
 from pathlib import Path
 import sys
-import tempfile
 import unittest
 
 MOD_PATH = (
@@ -151,7 +151,7 @@ class NvmeKvTieringTests(unittest.TestCase):
         with redirect_stdout(buf):
             self.assertEqual(nkt.main(["--plan-json", json.dumps({"runtime": "llama.cpp"})]), 0)
         self.assertTrue(json.loads(buf.getvalue())["ok"])
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             hdr_file = Path(td) / "hdr.bin"
             hdr_file.write_bytes(
                 nkt.pack_3fsk_header(

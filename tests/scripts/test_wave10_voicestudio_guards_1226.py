@@ -1,14 +1,11 @@
 """Wave 10 VoiceStudio clean-room guards (#1226)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD
 
 import json
-import sys
-import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "harness"))
 from runtime import ml_loader_lint as mll  # noqa: E402
 
 
@@ -89,7 +86,7 @@ class Wave10VoiceStudioGuardsTest(unittest.TestCase):
             self.assertEqual(mll.validate_safe_basename(good), [], good)
 
     def test_cli_nonzero_and_parse_error(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             bad_py = Path(tmp) / "unsafe.py"
             bad_py.write_text('import torch\ntorch.load("x")\n', encoding="utf-8")
             self.assertEqual(mll.main([str(bad_py)]), 1)

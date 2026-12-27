@@ -2,7 +2,7 @@
 from __future__ import annotations
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
+from tests.support import load_mod
 HERE = Path(__file__).resolve().parent
 def _fixtures():
     path = HERE / "stop_close_fixtures.py"

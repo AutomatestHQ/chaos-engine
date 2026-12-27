@@ -1,10 +1,10 @@
 """Plugin CHANGELOG and COMPATIBILITY must name the harness VERSION."""
 from __future__ import annotations
+from tests.support import ROOT
 import tempfile
 import unittest
 from pathlib import Path
 from scripts.ci.check_plugin_changelog_version import defects, engine_version, main
-ROOT = Path(__file__).resolve().parents[2]
 class PluginChangelogVersionTest(unittest.TestCase):
  def fixture(self, version: str, changelog: str, compatibility: str) -> Path:
   root = Path(self.enterContext(tempfile.TemporaryDirectory()))

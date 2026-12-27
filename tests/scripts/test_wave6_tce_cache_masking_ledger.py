@@ -1,9 +1,9 @@
 """#1205 Wave-6C TCE tests: prefix linter, cache breakpoints, model switch theorem, M=10 spill, knapsack & ledger."""
 from __future__ import annotations
+from tests.support import ROOT, _TD
 import sys, tempfile, unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "harness")]
 from runtime import context_rot as cr, handoff_receipt as hr
 from scripts.context import compaction_call_sanitizer as ccs, read_dedupe_projector as rdp
@@ -22,7 +22,7 @@ class Wave6TceTests(unittest.TestCase):
 
  def test_mark_sweep_m10_and_dtoc_rehydrate(self) -> None:
   long = "\n".join(f"line-{i}-" + "x" * 80 for i in range(40))
-  with tempfile.TemporaryDirectory() as t:
+  with _TD() as t:
    r = tos.mark_and_sweep_turns([{"turn": 1, "output": long, "exit_code": 1}, {"turn": 20, "output": "ok"}], Path(t), current_turn=20)
    self.assertTrue(r["swept"])
    dig = r["turns"][0]["sha256"]

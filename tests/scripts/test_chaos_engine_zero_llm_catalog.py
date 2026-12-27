@@ -1,12 +1,7 @@
 """Zero-LLM catalog + doctor --fix-next-only (#5582)."""
 from __future__ import annotations
-import sys
+from tests.support import ROOT, load_mod
 import unittest
-from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import ensure_import_path, installer_entry, references_root  # noqa: E402
 ensure_import_path(ROOT)
 CATALOG = references_root(ROOT) / "zero-llm-catalog.md"

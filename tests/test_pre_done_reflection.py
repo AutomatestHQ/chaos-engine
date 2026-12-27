@@ -1,5 +1,5 @@
+from tests.support import _TD
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -45,7 +45,7 @@ class PreDoneReflectionAndWorktreeOpsTests(unittest.TestCase):
         self.assertEqual(pre_done.route_review_tier("diff"), "default")
 
     def test_worktree_ops_scoped_disposal_and_acp_quota(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             root = Path(tmp)
             reg = root / "workers.json"
             wt1, wt2 = root / "wt1", root / "wt2"

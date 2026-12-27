@@ -1,9 +1,9 @@
 """ce-plan/v1 validation, ledger projection, and host fold."""
 from __future__ import annotations
+from tests.support import ROOT
 import json
 import sys
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import harness_root, runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
 import plan_model  # noqa: E402

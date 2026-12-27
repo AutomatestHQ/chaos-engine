@@ -1,12 +1,10 @@
 """Regression tests for #1232: configurable delete-check timeout, bounded NTFS walks, same-FS mv -n, runner config.sh."""
 from __future__ import annotations
+from tests.support import ROOT, _TD
 import io,os,shutil,subprocess,sys,tempfile,time,unittest
 from contextlib import redirect_stderr,redirect_stdout
 from pathlib import Path
 from unittest import mock
-_TD=tempfile.TemporaryDirectory
-ROOT=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(ROOT/"harness"))
 from runtime import delete_guard as G # noqa: E402
 def _git(cwd:Path,*args:str)->None:
  subprocess.run(["git","-C",str(cwd),"-c","user.name=test","-c","user.email=test@example.com",*args],check=True,capture_output=True,text=True)
@@ -38,7 +36,7 @@ class DeleteGuardTimeout1232Test(unittest.TestCase):
   self.assertEqual(3600,v)
   self.assertIn("clamping",e)
  def test_run_configured_shell_check_bounds(self)->None:
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    cwd=Path(td)
    done=subprocess.CompletedProcess(["true"],0)
    with mock.patch.object(G.subprocess,"run",return_value=done)as run_mock:
@@ -54,7 +52,7 @@ class DeleteGuardTimeout1232Test(unittest.TestCase):
     G._run_configured_shell_check("true",cwd=cwd,timeout=99999)
     self.assertEqual(3600,run_mock.call_args.kwargs["timeout"])
  def test_main_uses_configured_timeout_and_reports_value(self)->None:
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    base=Path(td).resolve()
    target=_write(base/"victim.txt","data")
    prev=os.getcwd()

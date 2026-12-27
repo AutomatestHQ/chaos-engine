@@ -1,10 +1,8 @@
 """source_bundle skips install trees, including .chaos-engine."""
 from __future__ import annotations
-import tempfile
+from tests.support import ROOT, _TD, load_mod
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, evals_experiments_root  # noqa: E402
 ensure_import_path(ROOT)
 SCORE = evals_experiments_root(ROOT) / "harness-ab" / "score.py"
@@ -14,7 +12,7 @@ def _score():
 class SourceBundleSkipTest(unittest.TestCase):
     def test_bundle_skips_install_trees_and_existing_strip_dirs(self):
         score = _score()
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             (project / ".chaos-engine").mkdir()
             (project / ".agents").mkdir()

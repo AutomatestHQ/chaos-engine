@@ -1,14 +1,12 @@
 """Regression contracts for issue #596 owned-file remediation."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_nr as _load
 import ast
 import json
 import sys
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 OWNED_HOOKS = (ROOT / "harness/hooks/delegation_gate.py", ROOT / "harness/hooks/read_dedupe.py", ROOT / "harness/hooks/continuation_gate.py", )
-from tests.support.io_helpers import load_mod as _lm__load
-_load = lambda a, b: _lm__load(a, b, register=False)
 class AuditRemediationTests(unittest.TestCase):
     def test_undefined_name_gate_is_clean(self) -> None:
         module = _load("check_undefined_names", ROOT / "scripts/ci/check_undefined_names.py")
@@ -17,7 +15,7 @@ class AuditRemediationTests(unittest.TestCase):
         """Python 3.14 rejects mid-file future imports in concatenated *_parts."""
         import tempfile
         module = _load("check_undefined_names", ROOT / "scripts/ci/check_undefined_names.py")
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             directory = Path(tmp)
             (directory / "a.py").write_text('"""a"""\n\nfrom __future__ import annotations\n\nX = 1\n', encoding="utf-8", )
             (directory / "b.py").write_text('"""b"""\n\nfrom __future__ import annotations\n\nY = X + 1\n', encoding="utf-8", )

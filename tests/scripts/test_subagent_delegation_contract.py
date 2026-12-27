@@ -1,4 +1,4 @@
-from tests.support.io_helpers import load_mod
+from tests.support import load_mod
 def _load_preflight_for_subagent_contract():
  import importlib.util
  from pathlib import Path

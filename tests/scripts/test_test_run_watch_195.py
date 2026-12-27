@@ -1,9 +1,8 @@
 """Test-run checkpoint next line and Surefire classified skips (issue 195)."""
 from __future__ import annotations
+from tests.support import ROOT, runtime_root
 import sys
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
 import task_ledger  # noqa: E402
 _SUMMARY = "Tests run: 2, Failures: 0, Errors: 0, Skipped: 1"

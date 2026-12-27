@@ -1,21 +1,16 @@
 """#7242 chunk 3: the lazy harness map is complete, fresh, and costs one entry line."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_path_mod as load
 import contextlib
 import io
 import json
 import re
 import subprocess  # nosec B404 - runs the repository's own tool.py
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import harness_root, manifest_path, references_root, runtime_root, tool_entry  # noqa: E402
 CE = harness_root(ROOT)
-from harness.hooks._part_loader import load_module as _lm
-load=lambda p,n:_lm(n,p)
 class HarnessMapTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -59,12 +54,12 @@ class HarnessMapTests(unittest.TestCase):
             self.assertLessEqual(len(rendered.encode("utf-8")), cap)
         self.assertEqual(0, self.map.main(["--check"]))
     def test_check_passes_a_fixture_cap_above_the_rendered_map(self):
-        with tempfile.TemporaryDirectory() as directory:
+        with _TD() as directory:
             repo = Path(directory)
             _write_map_budget(repo, 10**9)
             self.assertEqual(0, self.map.main(["--check"], repo=repo))
     def test_check_fails_when_rendered_map_exceeds_the_reference_cap(self):
-        with tempfile.TemporaryDirectory() as directory:
+        with _TD() as directory:
             repo = Path(directory)
             budget_path = _write_map_budget(repo, 10)
             rendered = self.map.render(CE)

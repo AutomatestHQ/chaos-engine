@@ -1,12 +1,11 @@
 """Unit tests for MIT corporate Hub client & local fail-closed verifiers (#1301)."""
 from __future__ import annotations
+from tests.support import ROOT
 import base64, json, sys
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 import pytest
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "harness"))
 from runtime import corp_client as cc  # noqa: E402
 def _b64u(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")

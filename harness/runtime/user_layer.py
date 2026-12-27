@@ -1525,7 +1525,7 @@ def install_user_layer(
     }
 def uninstall_user_layer(home: Path | None = None) -> dict[str, object]:
     """Restore every recorded home file without clobbering later user edits on merged files."""
-    del home
+    target_home = Path(home) if home is not None else user_home()
     _stop_user_hook_daemon(state_dir())
     data = data_dir()
     receipt_path = data / "user-receipt.json"
@@ -1553,7 +1553,7 @@ def uninstall_user_layer(home: Path | None = None) -> dict[str, object]:
     manifest_p = user_manifest_path(data)
     if manifest_p.is_file():
         manifest_p.unlink()
-    remove_user_bin_path(user_home(), data_root=data)
+    remove_user_bin_path(target_home, data_root=data)
     try:
         from runtime import identity_audit as _id_audit
         _id_audit.append_health_event(

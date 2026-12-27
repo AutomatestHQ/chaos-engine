@@ -1,16 +1,14 @@
 """Regression tests for #1267: user-scope .chaos-engine-state lockout, user-receipt store tool lookup, and Stop hook absent-cache degrade."""
 from __future__ import annotations
+from tests.support import HARNESS, ROOT, _TD
 import io
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-ROOT=Path(__file__).resolve().parents[2]
-HARNESS=ROOT/"harness"
 if str(HARNESS)not in sys.path:
  sys.path.insert(0,str(HARNESS))
 from hooks._part_loader import load_module as _load
@@ -39,7 +37,7 @@ class Issue1267UserScopeTests(unittest.TestCase):
   """First retrieve creates .chaos-engine-state; second retrieve still uses user receipt."""
   retrieve=_load("ce_1267_retrieve",HARNESS/"runtime"/"retrieve.py")
   stores=_load("ce_1267_stores",HARNESS/"runtime"/"stores.py")
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    base=Path(td)
    repo=base/"repo"
    user_dir=base/"user-data"
@@ -93,7 +91,7 @@ encoding="utf-8",
  def test_stores_tool_reads_user_receipt_binary_when_off_path(self)->None:
   """stores refresh / _store_tool consults user receipt before PATH (including .exe)."""
   stores=_load("ce_1267_stores_tool",HARNESS/"runtime"/"stores.py")
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    base=Path(td)
    proj=base/"proj"
    (proj/".chaos-engine-state").mkdir(parents=True)
@@ -119,7 +117,7 @@ encoding="utf-8",
   """Stop hook degrades to skipped(graphify-cache-absent) when unbuilt; uses dynamic tool.py when built."""
   guard=HARNESS/"hooks"/"guard.py"
   rj=_load("ce_1267_rj",HARNESS/"hooks"/"retrieve_justification.py")
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    base=Path(td)
    user_dir=base/"user-data"
    state_dir=base/"user-state"
@@ -230,7 +228,7 @@ timeout=30,
   guard=HARNESS/"hooks"/"guard.py"
   rj=_load("ce_1267_rj_wt",HARNESS/"hooks"/"retrieve_justification.py")
   import hashlib
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    base=Path(td)
    user_dir=base/"user-data"
    state_dir=base/"user-state"
@@ -292,7 +290,7 @@ text=True,capture_output=True,env=env_c,check=False,timeout=30,
   """_receipt_tool rejects stem mismatch, symlinks, UNC, metachars; checks shared receipt & prefers .exe on nt."""
   stores=_load("ce_1267_stores_sec",HARNESS/"runtime"/"stores.py")
   from runtime import dependencies as deps
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    base=Path(td)
    proj=base/"proj"
    proj.mkdir()

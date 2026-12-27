@@ -1,16 +1,11 @@
 """The architect skill is one source every host page reaches (no per-host copies)."""
 from __future__ import annotations
+from tests.support import ROOT, references_root
 import json
 import sys
 import unittest
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-_HARNESS = ROOT / "harness"
-if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
-    sys.path.insert(0, str(_HARNESS))
 sys.path.insert(0, str(ROOT / "scripts" / "ci"))
 import harness_reachability as reach  # noqa: E402
-from runtime.repo_layout import references_root  # noqa: E402
 SKILL = "skills/architect/SKILL.md"
 def _tracked(relative: str) -> str:
     if (ROOT / "harness" / relative).is_file():

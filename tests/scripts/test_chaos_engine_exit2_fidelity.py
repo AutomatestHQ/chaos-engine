@@ -1,16 +1,14 @@
 """Hook exit-2 / hard-block fidelity across five hosts (#5579)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import io
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, hooks_root, installer_entry, references_root  # noqa: E402
 ensure_import_path(ROOT)
 MATRIX = references_root(ROOT) / "host-parity-matrix.md"
@@ -265,13 +263,13 @@ class Exit2FidelityTests(unittest.TestCase):
     deny = launch.split("def deny(", 1)[1].split("\ndef ", 1)[0]
     self.assertIn("file=sys.stderr", deny)
     self.assertLess(deny.index("file=sys.stderr"), deny.index("SystemExit(2)"))
-    with tempfile.TemporaryDirectory() as temporary:
+    with _TD() as temporary:
       completed = self._launch("codex", "PreToolUse", "{}", temporary, find_guard=False)
     self.assertEqual(2, completed.returncode)
     self.assertTrue(completed.stderr.strip())
     self.assertEqual("block", json.loads(completed.stdout)["decision"])
   def test_launch_pretool_deny_blocks_every_contract_host(self):
-    with tempfile.TemporaryDirectory() as temporary:
+    with _TD() as temporary:
       payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "git reset --hard"}, "cwd": temporary, "session_id": "exit2-contract", "tool_use_id": "call-exit2", })
       for host in CONTRACT_HOSTS:
         with self.subTest(host=host):
@@ -286,7 +284,7 @@ class Exit2FidelityTests(unittest.TestCase):
           if host == "claude":
             self.assertEqual("block", json.loads(completed.stderr)["decision"])
   def test_post_tool_use_warns_when_that_call_was_denied(self):
-    with tempfile.TemporaryDirectory() as temporary:
+    with _TD() as temporary:
       denied = self._launch(
         "codex",
         "PreToolUse",

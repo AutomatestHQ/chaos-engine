@@ -1,17 +1,14 @@
 """#831: Antigravity PLANNER_RESPONSE Stop close, non-filing finalizer, adopter pre-push."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, hooks_root, load_path_mod as _load, runtime_root
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 from datetime import UTC,datetime,timedelta
 from pathlib import Path
 from unittest import mock
-ROOT=Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root,runtime_root # noqa: E402
-from tests.support.io_helpers import load_path_mod as _load
 CLOSE=(
 "What happened: shipped PR.\n"
 "Why it happened: AfterAgent omitted text.\n"
@@ -42,7 +39,7 @@ class Issue831Test(unittest.TestCase):
   cls.git_hooks=_load(runtime_root(ROOT)/"git_hooks.py","ce_gh_831")
   cls.tool_mod=_load(ROOT/"harness"/"tool.py","ce_tool_831")
  def test_transcript_planner_response_prefers_full_and_skips_generic(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    d=Path(tmp)
    short=d/"TRANSCRIPT.JSONL"
    full=d/"transcript_full.jsonl"
@@ -82,7 +79,7 @@ encoding="utf-8",
   self.assertIn("gemini Stop --layer user",cmds)
   self.assertNotIn("gemini SubagentStop --layer user",cmds)
  def test_agy_over_1h_compliant_close_allows_without_stop_loop(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    tp=Path(tmp)/"transcript.jsonl"
    tp.write_text(
 json.dumps({"type":"PLANNER_RESPONSE","source":"MODEL","content":CLOSE})+"\n",
@@ -138,7 +135,7 @@ check=False,
 "surface: hook\n"
 "## Enhancements\nnothing actionable\n"
 )
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    p,prev=Path(tmp),Path.cwd()
    calls:list[list[str]]=[]
    def fake_gh(argv,**_kwargs):
@@ -157,7 +154,7 @@ check=False,
   self.assertEqual("learning_session.py",self.tool_mod.SCRIPT_TOOLS["learning-session"])
   self.assertIn("learning-session",self.tool_mod.tool_help_text())
  def test_adopter_pre_push_coverage_and_closing_keywords(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    p=Path(tmp)
    subprocess.run(["git","init","-b","main",str(p)],check=True,capture_output=True)
    self.assertFalse(self.git_hooks.evaluate_adopter_pre_push(p)["configured"])
@@ -204,7 +201,7 @@ check=False,
    self.assertEqual(0,self.git_hooks.main(["--adopter-pre-push",str(p)]))
    self.assertEqual("",self.guard._overlay_push_block(("git push origin feat",),p))
  def test_adopter_pre_push_fails_closed_on_malformed_list_and_dict_schemas(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    p=Path(tmp)
    (p/".chaos-engine").mkdir()
    (p/"pr.md").write_text("Closes #1\n",encoding="utf-8")

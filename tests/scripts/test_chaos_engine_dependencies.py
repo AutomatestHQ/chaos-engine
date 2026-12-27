@@ -30,7 +30,7 @@ if str(ROOT) not in sys.path:
  sys.path.insert(0,str(ROOT))
 from runtime.repo_layout import installer_entry,manifest_path,runtime_root,tool_entry # noqa: E402
 from tests.scripts.ce_installed_fixture import load_unregistered # noqa: E402
-from tests.support.io_helpers import _TD,_TDP,_mk,_wt # noqa: E402
+from tests.support import _TD,_TDP,_mk,_wt # noqa: E402
 CONTROLLER=runtime_root(ROOT)/"dependencies.py"
 SPECIFICATION=manifest_path(ROOT,"dependencies.json")
 TOOL=tool_entry(ROOT)

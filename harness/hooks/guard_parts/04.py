@@ -276,7 +276,7 @@ def _liveness_hook(event: dict, host: str, ev_n: str, is_sub_start: bool, result
         h = str(host or "").casefold()
         emit_ok = a_cf in {"userpromptsubmit", "preinvocation", "postinvocation", "sessionstart"} if h == "antigravity" else ev_cf in {"pretooluse", "posttooluse", "userpromptsubmit"}
         if emit_ok:
-            return lv.stall_alerts(proj, exclude_session=sid, viewer_session=sid, cooldown_s=60.0)[:3]
+            return lv.stall_alerts(proj, orphan_ttl_s=600.0, exclude_session=sid, viewer_session=sid, cooldown_s=60.0)[:3]
     except Exception:
         return []
     return []

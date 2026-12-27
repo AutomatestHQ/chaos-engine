@@ -1,10 +1,7 @@
 """Test."""
 from __future__ import annotations
-import sys
+from tests.support import ROOT
 import unittest
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 class VersionBumpGateTest(unittest.TestCase):
     def test_requires_version_when_harness_changes(self) -> None:
         from scripts.ci.overlay_pre_push import ce_version_bump_failures

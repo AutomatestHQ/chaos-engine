@@ -2,22 +2,18 @@
 retro_cli quiet mode, session_scratch pending persistence, and reflection->retro bridge.
 """
 from __future__ import annotations
+from tests.support import ROOT, hooks_root, load_mod, runtime_root
 import contextlib
 import io
 import json
 import os
-import sys
 import tempfile
-from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import threading
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "harness"))
-from runtime.repo_layout import hooks_root, runtime_root  # noqa: E402
 from hooks._part_loader import load_module as _load
 SAMPLE_RETRO = (
   "What happened: hook loop retried a failing command.\n"

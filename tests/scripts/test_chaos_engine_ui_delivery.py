@@ -1,5 +1,6 @@
 """Test."""
 from __future__ import annotations
+from tests.support import ROOT, _TD
 import json
 import re
 import shutil
@@ -10,9 +11,6 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-  sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import execution_workflows_corpus, ensure_import_path, manifest_path, harness_root, references_root, skills_root  # noqa: E402
 ensure_import_path(ROOT)
 SOURCE = ROOT
@@ -219,7 +217,7 @@ class GuideVideoFlowTests(unittest.TestCase):
     thread.start()
     try:
       port = server.server_address[1]
-      with tempfile.TemporaryDirectory() as td:
+      with _TD() as td:
         root = Path(td)
         flow_file = root / "login-walkthrough.yaml"
         flow_file.write_text(

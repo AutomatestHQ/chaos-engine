@@ -1,5 +1,6 @@
 """ChaosEngine one-liner wrappers derive source from the invocation URL (#5224)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import ast
 import hashlib
 import importlib.util
@@ -16,9 +17,6 @@ import unittest.mock as mock
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 import sys
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import install_doc, installer_entry  # noqa: E402
 POWERSHELL = ROOT / "install.ps1"
 SHELL = ROOT / "install.sh"
@@ -198,7 +196,7 @@ Write-Output ($parsed.Repository + '|' + $parsed.Ref + '|' + $parsed.Prefix)
   pwsh = shutil.which("pwsh") or shutil.which("powershell")
   if pwsh is None:
    self.skipTest("pwsh is not on PATH")
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    script_path = str(POWERSHELL).replace("'", "''")
    completed = subprocess.run([pwsh, "-NoProfile", "-Command", f"$env:CHAOS_ENGINE_PYTHON_PROBE_ONLY='1'; Get-Content -Raw -LiteralPath '{script_path}' | iex"], check=False, capture_output=True, text=True, cwd=td, )
    self.assertEqual(0, completed.returncode, completed.stderr + completed.stdout)
@@ -230,7 +228,7 @@ Write-Output (Get-ChaosEngineHeader $message.Headers 'X-Missing')
   pwsh = shutil.which("pwsh") or shutil.which("powershell")
   if pwsh is None:
    self.skipTest("pwsh is not on PATH")
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    wrapper = Path(temporary) / "install.ps1"
    wrapper.write_text(POWERSHELL.read_text(encoding="utf-8"), encoding="utf-8")
    (Path(temporary) / "bootstrap.py").write_text("marker = 1\n", encoding="utf-8")
@@ -244,7 +242,7 @@ Write-Output (Get-ChaosEngineHeader $message.Headers 'X-Missing')
   pwsh = shutil.which("pwsh") or shutil.which("powershell")
   if pwsh is None:
    self.skipTest("pwsh is not on PATH")
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    wrapper = Path(temporary) / "install.ps1"
    wrapper.write_text(POWERSHELL.read_text(encoding="utf-8"), encoding="utf-8")
    (Path(temporary) / "bootstrap.py").write_text("marker = 1\n", encoding="utf-8")
@@ -567,7 +565,7 @@ class EmptyDirectoryResolveTest(unittest.TestCase):
   clear_fixture_caches()
  def test_empty_chaos_engine_dir_raises_on_resolve_failure(self):
   module = _load_bootstrap()
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary) / "project"
    project.mkdir()
    ce_dir = project / ".chaos-engine"
@@ -577,7 +575,7 @@ class EmptyDirectoryResolveTest(unittest.TestCase):
     module.install_latest(project, repository="ShaftHQ/SHAFT_ENGINE", branch="main", skip_tools=True, opener=open_offline, )
  def test_existing_install_py_defers_on_resolve_failure(self):
   module = _load_bootstrap()
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary) / "project"
    project.mkdir()
    ce_dir = project / ".chaos-engine"
@@ -591,7 +589,7 @@ class EmptyDirectoryResolveTest(unittest.TestCase):
    self.assertEqual("upgrade-skipped", deferred["status"])
  def test_backup_dir_defers_on_resolve_failure(self):
   module = _load_bootstrap()
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary) / "project"
    project.mkdir()
    backup_dir = project / ".chaos-engine.backup"
@@ -654,7 +652,7 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
   self.assertEqual(cli.INSTALL_COMMANDS, js_cmds)
  def test_cli_json_receipt_traversal_guard_and_user_home_isolation(self):
   cli = self._load_cli()
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    base = Path(td)
    udata = base / "udata"
    proj = base / "proj"
@@ -720,7 +718,7 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
   if node is None:
    self.skipTest("node is not installed")
   js_path = ROOT / "installer" / "bin" / "chaosengine-harness.js"
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    base = Path(td)
    uv_dir = base / "uv" / "py314" / "bin"
    uv_dir.mkdir(parents=True)
@@ -814,7 +812,7 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
     self.assertEqual(str(newer / "tool.py"), got, raw)
  def test_cli_symlinked_tool_py_rejected_in_receipt_and_mtime_fallback(self):
   cli = self._load_cli()
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    base = Path(td)
    udata = base / "udata"
    older = udata / "payload" / "older"
@@ -848,7 +846,7 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
   if node is None:
    self.skipTest("node is not installed")
   js_path = ROOT / "installer" / "bin" / "chaosengine-harness.js"
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    base = Path(td)
    udata = base / "udata"
    older = udata / "payload" / "older"
@@ -896,7 +894,7 @@ class CliAndNodeParity1012Tests(unittest.TestCase):
    self.assertEqual(str(older / "tool.py"), data["viaMtime"])
  def test_cli_resolve_tool_py_permission_error_fallback(self):
   cli = self._load_cli()
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    base = Path(td)
    proj = base / "proj"
    blocked = proj / ".chaos-engine" / "tool.py"

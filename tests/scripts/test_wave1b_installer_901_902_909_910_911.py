@@ -1,5 +1,6 @@
 """Wave 1B (#901, #902, #909 consumer/install, #910, #911) regression tests."""
 from __future__ import annotations
+from tests.support import HARNESS, ROOT, _TD, installer_entry, load_mod as _load, runtime_root
 import contextlib
 import io
 import json
@@ -7,20 +8,14 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
-_TD=tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
-ROOT=Path(__file__).resolve().parents[2]
-HARNESS=ROOT/"harness"
 INSTALLER=ROOT/"installer"
 for p in(str(HARNESS),str(ROOT)):
  if p not in sys.path:
   sys.path.insert(0,p)
-from runtime.repo_layout import installer_entry,runtime_root # noqa: E402
-from tests.support.io_helpers import load_mod as _load
 def _git(cwd:Path,*args:str)->subprocess.CompletedProcess[str]:
  return subprocess.run(
 ["git",*args],

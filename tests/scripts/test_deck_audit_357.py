@@ -1,12 +1,12 @@
 """Issue 357: PPTX deck audit from zip and XML."""
 from __future__ import annotations
+from tests.support import ROOT
 import hashlib
 import json
 import subprocess
 import sys
 import zipfile
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "addons/design-qc/scripts/deck_audit.py"
 ALLOW = ROOT / "tests/fixtures/design-413/deck/allow-ab.json"
 SLIDE_CX, SLIDE_CY = 9144000, 6858000

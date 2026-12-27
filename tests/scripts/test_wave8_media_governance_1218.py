@@ -1,7 +1,7 @@
 """Wave-8 media & governance tests (#1218)."""
 import importlib.util as iu,unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
+from tests.support import load_mod
 V = load_mod('v1218', Path(__file__).resolve().parents[2] / 'harness/skills/security-audit/verify.py', register=False)
 class T(unittest.TestCase):
  def test_sc(self):

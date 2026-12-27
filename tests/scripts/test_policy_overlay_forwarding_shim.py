@@ -1,10 +1,8 @@
 """A forwarding shim named chaos-engine/ is not policy SOURCE."""
 from __future__ import annotations
-from harness.hooks._part_loader import load_module as _load_mod
+from tests.support import ROOT, _TD, load_mod as _load_mod, runtime_root
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 load = lambda name: _load_mod(name.replace(".", "_"), p if (p := ROOT / name).is_file() else runtime_root(ROOT) / name)
 def plant_overlay(project: Path, skill: str) -> None:
     overlay = project / ".chaos-engine"
@@ -28,7 +26,7 @@ class PolicyOverlayForwardingShimTest(unittest.TestCase):
         cls.install = load("install.py")
     def test_shim_policy_files_do_not_fail_doctor(self):
         import tempfile
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             plant_shim(project)
             plant_overlay(project, "portable router\n")
@@ -42,7 +40,7 @@ class PolicyOverlayForwardingShimTest(unittest.TestCase):
             self.assertEqual("not-a-repository-checkout", row["reason"])
     def test_repository_checkout_still_reports_policy_drift(self):
         import tempfile
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             plant_shim(project)
             plant_overlay(project, "portable router\n")
@@ -56,7 +54,7 @@ class PolicyOverlayForwardingShimTest(unittest.TestCase):
             self.assertEqual("policy hash drift", result["components"]["policy-overlay"]["reason"])
     def test_shim_repair_does_not_ask_for_the_one_liner(self):
         import tempfile
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             plant_shim(project)
             plant_overlay(project, "portable router\n")
@@ -65,7 +63,7 @@ class PolicyOverlayForwardingShimTest(unittest.TestCase):
             self.assertEqual("not-a-repository-checkout", repaired["action"])
     def test_shim_nested_overlay_still_repairs(self):
         import tempfile
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             plant_shim(project)
             plant_overlay(project, "portable router\n")

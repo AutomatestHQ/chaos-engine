@@ -1,14 +1,11 @@
 """Test."""
 from __future__ import annotations
+from tests.support import ROOT
 import subprocess
-import sys
 import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import ensure_import_path, installer_entry, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 INSTALLER = installer_entry(ROOT, "install.py")

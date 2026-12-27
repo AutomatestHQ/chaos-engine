@@ -1,5 +1,6 @@
 """Deterministic unittest suite for voicestudio_runtime_governor ([VST-CE-E1])."""
 from __future__ import annotations
+from tests.support import _TD
 
 from contextlib import redirect_stdout
 import hashlib
@@ -29,7 +30,7 @@ _SPEC.loader.exec_module(vrg)
 
 class VoiceStudioRuntimeGovernorTests(unittest.TestCase):
     def test_skills_lock_manifest_enforces_40hex_sha256_and_no_implicit_merge(self) -> None:
-        with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as ext:
+        with _TD() as td, tempfile.TemporaryDirectory() as ext:
             root = Path(td)
             sdir = root / "fastapi-python"
             sdir.mkdir()
@@ -139,7 +140,7 @@ class VoiceStudioRuntimeGovernorTests(unittest.TestCase):
         self.assertIn("NO_INSTALLED_QUANTS", os_pin.reasons)
 
     def test_native_runtime_bundle_placeholder_and_checksum_gate(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             bdir = Path(td)
             (bdir / "omnivoice-tts-linux").write_bytes(b"ELF_BINARY")
             (bdir / "placeholder.so").write_bytes(b"")
@@ -162,7 +163,7 @@ class VoiceStudioRuntimeGovernorTests(unittest.TestCase):
             self.assertEqual(env["HF_HOME"], env["HF_HUB_CACHE"])
 
     def test_mcp_voice_gateway_security_ipv6_and_cli(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             ws = Path(td)
             real_dir = ws / "real"
             real_sub = real_dir / "sub"

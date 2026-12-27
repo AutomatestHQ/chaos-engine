@@ -1,5 +1,6 @@
 """Required-check merge gate, consumer Stop receipt, and zsh-safe hook commands."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, hooks_root, load_mod, references_root, skills_root
 import json
 import os
 import shutil
@@ -8,10 +9,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-from runtime.repo_layout import hooks_root, references_root, skills_root  # noqa: E402
 import runtime.hosts as hosts  # noqa: E402
 def load_guard(): return load_mod('ce_required_merge_gate', hooks_root(ROOT) / 'guard.py')
 def ready(**overrides):
@@ -161,7 +158,7 @@ class ConsumerStopTests(unittest.TestCase):
   def test_consumer_stop_exits_0_and_pretool_still_exits_2(self):
     stop = json.loads(hosts.lifecycle_hooks_document("grok"))["hooks"]["Stop"][0]["hooks"][0]["command"]
     pre = json.loads(hosts.lifecycle_hooks_document("grok"))["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
-    with tempfile.TemporaryDirectory() as temporary:
+    with _TD() as temporary:
       repo = Path(temporary)
       _git(repo, "init", "-q")
       _git(repo, "commit", "-q", "--allow-empty", "-m", "init")
@@ -177,7 +174,7 @@ class ConsumerStopTests(unittest.TestCase):
     self.assertNotIn("no-harness-runtime", blocked.stderr)
   def test_broken_harness_stop_still_exits_2(self):
     stop = hosts.chaos_guard_locator_command(windows=False, host="grok", event="Stop")
-    with tempfile.TemporaryDirectory() as temporary:
+    with _TD() as temporary:
       repo = Path(temporary)
       _git(repo, "init", "-q")
       _git(repo, "commit", "-q", "--allow-empty", "-m", "init")

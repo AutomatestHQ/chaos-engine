@@ -1,5 +1,6 @@
 """Lane D regression tests: host parity, backstop git hooks, env registry, and installer."""
 from __future__ import annotations
+from tests.support import HARNESS, ROOT, load_mod
 import ast
 import json
 import os
@@ -7,9 +8,6 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-HARNESS = ROOT / "harness"
 RUNTIME = HARNESS / "runtime"
 HOOKS = HARNESS / "hooks"
 def _load(name: str, path: Path):

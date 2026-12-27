@@ -583,15 +583,69 @@ def _escape_fish_sq(value: str) -> str:
 def _norm_abs(path: Path) -> Path:
     import os
     return Path(os.path.normpath(os.path.abspath(str(path.expanduser()))))
-def _read_regular_text(path: Path) -> str:
-    from runtime import atomic_io
+def _read_regular_text_and_mode(path: Path) -> tuple[str, int]:
+    import errno, os, stat
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    before: os.stat_result | None = None
+    if nofollow == 0:
+        before = os.lstat(path)
+        is_j = getattr(path, "is_junction", None)
+        if stat.S_ISLNK(before.st_mode) or (callable(is_j) and is_j()):
+            raise OSError(errno.ELOOP, "refusing symlink or junction", str(path))
+    flags = os.O_RDONLY | nofollow | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(str(path), flags)
     try:
-        return atomic_io.read_regular_file(path, limit=1024 * 1024).decode("utf-8")
-    except ValueError as err:
-        raise OSError(str(err)) from err
-def _write_rc_text(path: Path, text: str, *, mode: int = 0o644) -> None:
+        opened = os.fstat(fd)
+        if before is not None and not os.path.samestat(before, opened):
+            raise OSError(errno.ELOOP, "path changed during open (TOCTOU)", str(path))
+        if not stat.S_ISREG(opened.st_mode):
+            raise OSError(f"not a regular file: {path}")
+        chunks: list[bytes] = []
+        total = 0
+        limit = 1024 * 1024
+        while total <= limit:
+            buf = os.read(fd, min(65536, limit + 1 - total))
+            if not buf:
+                break
+            chunks.append(buf)
+            total += len(buf)
+        if total > limit:
+            raise OSError(f"file exceeds {limit} byte limit: {path}")
+        return b"".join(chunks).decode("utf-8"), stat.S_IMODE(opened.st_mode)
+    finally:
+        os.close(fd)
+def _read_regular_text(path: Path) -> str:
+    return _read_regular_text_and_mode(path)[0]
+def _write_rc_text(path: Path, text: str, *, mode: int | None = None) -> None:
+    import os, threading
     from runtime import atomic_io
-    atomic_io.atomic_write_bytes(path, text.encode("utf-8"), mode=mode)
+    if mode is not None:
+        atomic_io.atomic_write_bytes(path, text.encode("utf-8"), mode=mode)
+        return
+    data = text.encode("utf-8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.rc.tmp")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    created = False
+    try:
+        fd = os.open(str(tmp), flags, 0o666)
+        created = True
+        try:
+            view, sent = memoryview(data), 0
+            while sent < len(view):
+                n = os.write(fd, view[sent:])
+                if n <= 0:
+                    raise OSError("short write")
+                sent += n
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        atomic_io._replace(tmp, path)
+        tmp = None
+        atomic_io._seal_dirs(path.parent, seal_ancestors=False)
+    finally:
+        if created and tmp is not None:
+            tmp.unlink(missing_ok=True)
 def _safe_path_expr(bindir: Path, home: Path, *, fish: bool = False) -> str:
     import os
     raw = str(bindir)
@@ -653,7 +707,10 @@ def _strip_path_block(text: str) -> tuple[str, bool]:
     out: list[str] = []
     cursor = 0
     for s, e in spans:
-        out.extend(lines[cursor:s])
+        seg = lines[cursor:s]
+        if e == len(lines) and len(seg) >= 2 and seg[-1] in {"\n", "\r\n"} and seg[-2].strip() != "":
+            seg = seg[:-1]
+        out.extend(seg)
         cursor = e
     out.extend(lines[cursor:])
     cleaned = "".join(out)
@@ -789,11 +846,10 @@ def wire_user_bin_path(
         if not existed and os.path.lexists(rc_path):
             skipped.append(str(rc_path))
             continue
-        prev_mode = 0o644
+        prev_mode: int | None = None
         try:
             if existed:
-                prev_mode = stat.S_IMODE(os.lstat(rc_path).st_mode)
-                old_text = _read_regular_text(rc_path)
+                old_text, prev_mode = _read_regular_text_and_mode(rc_path)
             else:
                 old_text = ""
         except (OSError, UnicodeDecodeError):
@@ -850,8 +906,7 @@ def remove_user_bin_path(home: Path, *, data_root: Path | None = None, os_name: 
         if _has_symlink_ancestor(rc_path, base_dir) or not rc_path.is_file():
             continue
         try:
-            prev_mode = stat.S_IMODE(os.lstat(rc_path).st_mode)
-            old_text = _read_regular_text(rc_path)
+            old_text, prev_mode = _read_regular_text_and_mode(rc_path)
         except (OSError, UnicodeDecodeError):
             continue
         new_text, changed = _strip_path_block(old_text)

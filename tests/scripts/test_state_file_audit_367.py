@@ -1,17 +1,15 @@
 """Corrupt or foreign review-round state cannot silently reset the gate (#367)."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod as load
 import json
 import os
-import sys
 import tempfile
 _TD = tempfile.TemporaryDirectory
 import time
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import execution_workflows_corpus, hooks_root, references_root, runtime_root  # noqa: E402
 AUDIT = references_root(ROOT) / "execution-workflows.md"
-from tests.support.io_helpers import load_mod as load
 GATE = load("ce_state_file_audit_367", hooks_root(ROOT) / "delegation_gate.py")
 GUARD = load("ce_state_file_audit_367_guard", hooks_root(ROOT) / "guard.py")
 PHASE = load("ce_state_file_audit_367_phase", runtime_root(ROOT) / "phase_ledger.py")

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Unit tests for CE-SC13 content plugin firewall and content_studio_contracts (+0 B L1)."""
 from __future__ import annotations
+from tests.support import _TD
 import hashlib
 import importlib.util
 import json
 from pathlib import Path
-import tempfile
 import unittest
 REPO_ROOT=Path(__file__).resolve().parents[1]
 def _load_module(name:str,rel_path:str):
@@ -41,7 +41,7 @@ class CeSc13FirewallTests(unittest.TestCase):
   clean='python3 "$SKILL_DIR/scripts/watch.py" --engine local\n'
   self.assertEqual(sc13.scan_text(clean,"skills/clean/run.sh"),[])
  def test_scan_paths_fails_closed_on_missing_target_and_decoy_basenames(self)->None:
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    root=Path(td)
    missing=root/"does_not_exist"
    missing_findings=sc13.scan_paths([missing])
@@ -79,7 +79,7 @@ asr_backend="local_whisperx",
   self.assertFalse(contracts.validate_css_custom_property_id("--accent: red; background: url(x)"))
   self.assertFalse(contracts.validate_css_custom_property_id("--bad;color:black"))
  def test_motion_package_validator_verifies_sha256_and_local_paths(self)->None:
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    pkg=Path(td)
    (pkg/"DESIGN.md").write_text("# Tokens\n",encoding="utf-8")
    (pkg/"MOTION.md").write_text("# Beats\n",encoding="utf-8")
@@ -100,7 +100,7 @@ encoding="utf-8",
    self.assertTrue(res["ok"],res)
    self.assertEqual(res["checked_assets"],1)
  def test_motion_package_rejects_absolute_sibling_prefix_and_missing_sha256(self)->None:
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    base=Path(td)
    pkg=base/"pkg"
    sib=base/"pkg_sibling"

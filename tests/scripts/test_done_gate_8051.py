@@ -1,9 +1,9 @@
 """Mechanical done gate (#8051, #8032 R1, #8048 R3/R6). Shipped command and functions."""
 from __future__ import annotations
+from tests.support import ROOT
 import json
 import sys
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root, tool_entry, references_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
 import dod  # noqa: E402

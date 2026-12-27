@@ -1,20 +1,18 @@
 """Official self-heal via each dependency's install command (#5811)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_path_nr as load
 import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import ensure_import_path, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
 HEAL = runtime_root(ROOT) / "official_self_heal.py"
 HOSTS = runtime_root(ROOT) / "hosts.py"
-from tests.support.io_helpers import load_path_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 class MemoryStoreDataIsNotHealedByReinstall6234Test(unittest.TestCase):
  """#6234: a schema-invalid Memory store stays unhealthy; reinstalling the CLI cannot fix data."""
  def test_schema_failure_gets_its_own_code(self):
   hosts = load(HOSTS, "ce_hosts_store_schema_6234")
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    tool = project / ".chaos-engine/tool.py"
    tool.parent.mkdir(parents=True)
@@ -70,7 +68,7 @@ class OfficialSelfHeal5811Test(unittest.TestCase):
    self.assertTrue(module.official_command_for(name))
  def test_rematerialize_companions_heals_missing_skills(self):
   hosts = load(HOSTS, "ce_hosts_rematerialize_5811")
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    skill = project / "plugins/caveman/skills/caveman/SKILL.md"
    self.assertFalse(skill.is_file())
@@ -82,7 +80,7 @@ class OfficialSelfHeal5811Test(unittest.TestCase):
    self.assertEqual("healthy", again["status"])
  def test_doctor_heal_success_for_companion_and_bundle_tool(self):
   module = load(HEAL, "ce_official_self_heal_success")
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    (project / ".chaos-engine-state").mkdir(parents=True)
    result = {
@@ -107,7 +105,7 @@ class OfficialSelfHeal5811Test(unittest.TestCase):
    self.assertFalse((project / ".chaos-engine-state/official-self-heal-handoff.md").is_file())
  def test_doctor_handoff_on_heal_failure_for_two_items(self):
   module = load(HEAL, "ce_official_self_heal_fail")
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    (project / ".chaos-engine-state").mkdir(parents=True)
    result = {
@@ -142,7 +140,7 @@ class OfficialSelfHeal5811Test(unittest.TestCase):
    self.assertIn("npm install -g @aictx/memory", str(memory_prompt))
  def test_opt_out_bundle_stays_off(self):
   module = load(HEAL, "ce_official_self_heal_optout")
-  with tempfile.TemporaryDirectory() as temporary:
+  with _TD() as temporary:
    project = Path(temporary)
    result = {"status": "healthy", "components": {}}
    called = {"rematerialize": 0, "repair": 0}

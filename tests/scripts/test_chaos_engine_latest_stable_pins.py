@@ -1,17 +1,14 @@
 """Companion intensity and vendored pin commits follow the canonical sources."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_nr as _load
 import json
 import os
 import shutil
 import subprocess  # nosec B404 - fixed node argv for the shipped resolver, never a shell.
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import runtime_root, vendor_root  # noqa: E402
 SOURCE = ROOT
-from tests.support.io_helpers import load_mod as _lm__load
-_load = lambda a, b: _lm__load(a, b, register=False)
 class VendorPinCommitTest(unittest.TestCase):
     def test_published_upstream_commit_is_the_pin_file(self):
         hosts = _load("hosts_latest_stable_pins", runtime_root(SOURCE) / "hosts.py")
@@ -29,7 +26,7 @@ class VendorPinCommitTest(unittest.TestCase):
         replacement = "b" if not str(original["commit"]).startswith("b") else "c"
         mutated["commit"] = replacement + str(original["commit"])[1:]
         self.assertNotEqual(original["commit"], mutated["commit"])
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             vendor = Path(temporary) / "vendor" / "caveman"
             vendor.mkdir(parents=True)
             (vendor / "PIN.json").write_text(json.dumps(mutated), encoding="utf-8")
@@ -92,7 +89,7 @@ const outside = resolve(empty);
 lines.push('non-project caveman=' + outside.caveman + ' ponytail=' + outside.ponytail);
 process.stdout.write(lines.join('\n') + '\n');
 """
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             project = root / "project"
             empty = root / "empty"

@@ -1,9 +1,9 @@
 """Unit tests for plugin_intake_firewall.py and collage_bakeoff_qc.py ([VXD-CE-E1])."""
 from __future__ import annotations
+from tests.support import _TD
 import importlib.util
 import json
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -19,7 +19,7 @@ FIREWALL=_load("plugin_intake_firewall","harness/runtime/plugin_intake_firewall.
 BAKEOFF=_load("collage_bakeoff_qc","addons/design-qc/scripts/collage_bakeoff_qc.py")
 class TestPluginIntakeFirewall(unittest.TestCase):
  def test_catches_proprietary_subtree_inside_apache_root(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    base=Path(tmp)
    (base/"LICENSE").write_text("Apache License, Version 2.0\n",encoding="utf-8")
    sec=base/"plugins"/"claude-security"
@@ -34,7 +34,7 @@ encoding="utf-8",
    self.assertIn("PROPRIETARY_ALL_RIGHTS_RESERVED",clauses)
    self.assertIn("COMPETITOR_USE_FORBIDDEN",clauses)
  def test_catches_orphan_unlicensed_skill_when_root_license_missing(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    base=Path(tmp)
    ok_skill=base/"skills"/"frontend-design"
    ok_skill.mkdir(parents=True)
@@ -47,7 +47,7 @@ encoding="utf-8",
    self.assertEqual(res["violations"][0]["code"],"ORPHAN_SKILL_UNLICENSED")
    self.assertEqual(res["violations"][0]["path"],"skills/doc-coauthoring")
  def test_manifest_guard_blocks_unpinned_mcp_oauth_and_hook_traversal(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    base=Path(tmp)
    pdir=base/"plugins"/"sample"
    (pdir/".claude-plugin").mkdir(parents=True)
@@ -90,7 +90,7 @@ encoding="utf-8",
 )
   self.assertTrue(good["ok"])
  def test_p1_ssrf_marketplace_dict_and_fail_closed_license_regressions(self)->None:
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    base=Path(tmp)
    self.assertFalse(FIREWALL.scan_subtree_licenses(base/"missing")["ok"])
    empty=base/"empty_pack"
@@ -157,7 +157,7 @@ encoding="utf-8",
    self.assertEqual(len(remote_details),3)
  def test_security_audit_verify_delegates_to_plugin_intake_firewall(self)->None:
   verify_mod=_load("security_audit_verify","harness/skills/security-audit/verify.py")
-  with tempfile.TemporaryDirectory()as tmp:
+  with _TD()as tmp:
    base=Path(tmp)
    (base/"LICENSE").write_text("MIT License\nPermission is hereby granted, free of charge.\n",encoding="utf-8")
    self.assertTrue(verify_mod.audit_plugin_intake(str(base))["ok"])

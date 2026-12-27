@@ -1,5 +1,6 @@
 """#266 pre-rebase tree-diff secret/.gitignore guard and guard.py R8 quote-aware tests."""
 from __future__ import annotations
+from tests.support import ROOT, hooks_root, load_path_mod as _load, runtime_root
 import json
 import os
 import shutil
@@ -8,8 +9,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root,runtime_root # noqa: E402
 SECRET_GUARD=runtime_root(ROOT)/"secret_guard.py"
 GIT_HOOKS=runtime_root(ROOT)/"git_hooks.py"
 GUARD=hooks_root(ROOT)/"guard.py"
@@ -17,7 +16,6 @@ DRAFT_PR=runtime_root(ROOT)/"draft_skill_pr.py"
 SILENT_VERIFY=runtime_root(ROOT)/"silent_verify.py"
 GIT=shutil.which("git")or "git"
 SYNTHETIC_SECRET="SYNTHETIC_TEST_TOKEN_999" # nosec B105 - synthetic test token
-from tests.support.io_helpers import load_path_mod as _load
 def _git(cwd:Path,*args:str)->subprocess.CompletedProcess:
  env=dict(os.environ,GIT_AUTHOR_NAME="t",GIT_AUTHOR_EMAIL="t@e",GIT_COMMITTER_NAME="t",GIT_COMMITTER_EMAIL="t@e",CHAOS_ENGINE_SECRET_GUARD="1",)
  env.pop("GIT_DIR",None)

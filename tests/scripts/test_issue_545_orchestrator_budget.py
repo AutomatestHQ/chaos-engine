@@ -1,16 +1,13 @@
 """Issue 545: read budget, memory card, consultant decision, dead references."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_path_mod as _load, runtime_root
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 CONTEXT_BUDGET = runtime_root(ROOT) / "context_budget.py"
 DEAD_REFERENCE = ROOT / "scripts" / "ci" / "dead_reference.py"
 CI = ROOT / ".github" / "workflows" / "ci.yml"
-from tests.support.io_helpers import load_path_mod as _load
 class Issue545OrchestratorBudgetTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -38,7 +35,7 @@ class Issue545OrchestratorBudgetTest(unittest.TestCase):
         self.budget.product_read_post_note(session, "Task", {"prompt": "writer"}, execution_mode="orchestrated")
         self.assertIsNone(self.budget.product_read_block_reason(session, "Read", read, execution_mode="orchestrated"))
     def test_session_memory_card_lists_at_most_five_titles(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             topics = Path(temporary) / ".memory" / "topics"
             topics.mkdir(parents=True)
             for index in range(1, 9):
@@ -54,7 +51,7 @@ class Issue545OrchestratorBudgetTest(unittest.TestCase):
         omitted = self.budget.consultant_decision_rejection("treat a prior install as core_install_py only")
         self.assertIsNotNone(omitted)
         self.assertIn("omitted covering tests", omitted or "")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             tests = root / "tests" / "scripts"
             tests.mkdir(parents=True)
@@ -69,7 +66,7 @@ class Issue545OrchestratorBudgetTest(unittest.TestCase):
     def test_dead_reference_check_fails_until_the_path_exists(self) -> None:
         workflow = CI.read_text(encoding="utf-8")
         self.assertIn("scripts/ci/dead_reference.py", workflow)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             skill = root / "harness" / "skills" / "demo"
             skill.mkdir(parents=True)

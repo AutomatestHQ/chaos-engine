@@ -1,13 +1,11 @@
 """lint-brief is advisory. It does not change brief_ok and it does not block record."""
 from __future__ import annotations
+from tests.support import ROOT, hooks_root, load_mod as load
 import io
 import json
 import sys
 from pathlib import Path
 import pytest
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root  # noqa: E402
-from tests.support.io_helpers import load_mod as load
 GATE = load("ce_delegation_lint_brief_377", hooks_root(ROOT) / "delegation_gate.py")
 MARKERS = "\n".join(
     ["goal: lint the brief", "file scope: hooks/delegation_gate.py", "preserve: brief_ok", "acceptance: warnings only", "test command: python3 -m pytest -q tests/scripts/test_lint_brief_377.py", "stop: stop when lint stays advisory", ]

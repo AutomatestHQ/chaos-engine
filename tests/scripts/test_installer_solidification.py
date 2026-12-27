@@ -1,5 +1,6 @@
 """Issue 608: doctor banner, optimize load, one-shot repair, self-host drift, failure UX."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, installer_entry, load_mod
 import io
 import json
 import sys
@@ -7,11 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-from tests.support.io_helpers import load_mod
-ROOT=Path(__file__).resolve().parents[2]
 if str(ROOT)not in sys.path:
  sys.path.insert(0,str(ROOT))
-from runtime.repo_layout import installer_entry # noqa: E402
 def _load(name: str, filename: str): return load_mod(name, installer_entry(ROOT, filename), register=False)
 BOOT=_load("ce_boot_608","bootstrap.py")
 INSTALL=_load("ce_install_608","install.py")
@@ -35,7 +33,7 @@ blockers=[{"name":"mempalace-config","reason":"config drift","fixNext":"python3 
   self.assertIn("Fix:",report)
   self.assertIn("1 blocking",report)
  def test_optimize_loads_from_overlay_without_runtime_path(self):
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    project=Path(temporary)
    runtime=project/".chaos-engine"/"runtime"
    runtime.mkdir(parents=True)
@@ -94,7 +92,7 @@ terminal_context=None,
   self.assertEqual("installed",result["status"])
   installer.repair_component.assert_called()
  def test_self_host_commit_drift_is_sync_advisory(self):
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    project=Path(temporary)
    project.mkdir(exist_ok=True)
    (project/"install.py").write_text("#\n",encoding="utf-8")
@@ -137,7 +135,7 @@ unicode=True,color=False,intensity=False,hyperlinks=False,copied=False,
   self.assertIn("Continue ChaosEngine install",shown)
  def test_deps_fingerprint_skips_uv(self):
   from runtime import dependencies as deps
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    generation=Path(temporary)
    scripts=generation/"bootstrap"/"bin"
    scripts.mkdir(parents=True)

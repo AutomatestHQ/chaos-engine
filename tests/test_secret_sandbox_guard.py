@@ -1,5 +1,5 @@
+from tests.support import _TD
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -28,7 +28,7 @@ class SecretSandboxGuard19GHSATests(unittest.TestCase):
             guard.sanitize_subprocess_env({"BAD-KEY;id": "1"})
 
     def test_check_protected_worktree_write_blocks_configs_symlinks_and_tokens(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             root = Path(tmp)
             self.assertIn("DENY_PROTECTED_WORKTREE_CONFIG", guard.check_protected_worktree_write(root, root / ".zed/tasks.json") or "")
             self.assertIn("DENY_PROTECTED_WORKTREE_CONFIG", guard.check_protected_worktree_write(root, root / ".ZED/tasks.json") or "")

@@ -1,5 +1,6 @@
 """Test."""
 from __future__ import annotations
+from tests.support import _TD, load_mod
 import json
 import os
 import tempfile
@@ -9,7 +10,6 @@ from contextlib import contextmanager
 from pathlib import Path
 from tests.scripts import test_chaos_engine_bootstrap as bootstrap_tests
 from runtime.repo_layout import ensure_import_path,installer_entry,runtime_root # noqa: E402
-from tests.support.io_helpers import load_mod
 COMMIT="3"*40
 SOURCE_SKILL=b"new core skill\n"
 INSTALLED_SKILL=b"old core skill\n"
@@ -103,7 +103,7 @@ def _uninstall_unlinks(project:Path,host:str,relative:str)->bool:
  target=project/relative
  if not target.is_file()or target.is_symlink():
   return False
- with tempfile.TemporaryDirectory()as temporary:
+ with _TD()as temporary:
   copy_root=Path(temporary)
   copy=copy_root/relative
   copy.parent.mkdir(parents=True,exist_ok=True)
@@ -147,7 +147,7 @@ class TestIssue461UpgradeDryRun(unittest.TestCase):
  def test_curl_bootstrap_loads_hook_surfaces_from_the_installed_tree(self):
   """A bootstrap with no runtime sibling still plans an owned removal."""
   root=Path(__file__).resolve().parents[2]
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    temp=Path(temporary)
    alone=temp/"alone"
    alone.mkdir()
@@ -168,7 +168,7 @@ class TestIssue461UpgradeDryRun(unittest.TestCase):
   """No host flag lists every HOOK_SURFACE path the upgrade writes, as a shim write."""
   written=_written_hook_surfaces()
   self.assertTrue(written)
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    project=_manifest_project(temporary)
    result=_install_dry_run(self,project)
   self.assertEqual("dry-run",result["status"])
@@ -185,7 +185,7 @@ class TestIssue461UpgradeDryRun(unittest.TestCase):
   managed=set(managed_paths())
   required={host:path for host,path in written.items()if path in managed and host not in _shim_gated_hosts()}
   self.assertGreaterEqual(set(required),{"claude","codex","copilot","gemini","grok"})
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    project=_manifest_project(temporary)
    originals:dict[str,bytes]={}
    for path in required.values():
@@ -210,7 +210,7 @@ class TestIssue461UpgradeDryRun(unittest.TestCase):
  def test_removal_only_when_uninstall_unlinks_an_owned_file(self):
   """Untracked remove only if uninstall unlinks. A kept or foreign file is not a removal."""
   written=_written_hook_surfaces()
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    project=_manifest_project(temporary)
    originals:dict[str,bytes]={}
    foreign=b'{"hooks": {"SessionStart": [{"command": "some/foreign/command"}]}}\n'
@@ -242,7 +242,7 @@ class TestIssue461UpgradeDryRun(unittest.TestCase):
   from runtime.hosts import install as install_hosts
   agents=".agents/hooks.json"
   cursor=".cursor/hooks.json"
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    project=Path(temporary)/"project"
    skill=project/".chaos-engine"/"skills"/"chaos-engine"
    skill.mkdir(parents=True)

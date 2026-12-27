@@ -1,21 +1,12 @@
 """Wave A (#5619/#5620): status ⊆ doctor, activationProof, repair, default bundle."""
 from __future__ import annotations
-import sys
-import tempfile
+from tests.support import ROOT, _TD, load_path_mod as load
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-_HARNESS = ROOT / "harness"
-if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
-    sys.path.insert(0, str(_HARNESS))
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import install_doc, installer_entry  # noqa: E402, installer_entry
 INSTALL_PATH = installer_entry(ROOT, "install.py")
 INSTALL_MD = install_doc(ROOT)
-from harness.hooks._part_loader import load_module as _lm
-load=lambda p,n:_lm(n,p)
 class WaveAHealthTruthTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -36,7 +27,7 @@ class WaveAHealthTruthTests(unittest.TestCase):
         self.assertFalse(disabled["ponytail"])
         self.assertTrue(disabled["caveman"])
     def test_bundle_options_round_trip(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             project = Path(temporary)
             written = self.install.write_bundle_options(project, {"ponytail": False, "memory": True})
             self.assertTrue(written.is_file())

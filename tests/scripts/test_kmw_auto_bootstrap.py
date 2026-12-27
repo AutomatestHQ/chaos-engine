@@ -1,5 +1,6 @@
 """Lightweight, sub-second, idempotent [KMW] + .git/info/exclude auto-bootstrap."""
 from __future__ import annotations
+from tests.support import ROOT
 import json
 import os
 import sqlite3
@@ -8,9 +9,6 @@ import sys
 import time
 from pathlib import Path
 from unittest import mock
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "harness"))
 from runtime.repo_layout import ensure_import_path, manifest_path, references_root, tool_entry  # noqa: E402
 ensure_import_path(ROOT)
 import runtime.hosts as hosts  # noqa: E402

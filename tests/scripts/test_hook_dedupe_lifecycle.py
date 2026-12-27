@@ -1,9 +1,7 @@
 """#625 SessionStart-only pane launch + #629 bidirectional hook dedupe burst."""
 from __future__ import annotations
-import tempfile
+from tests.support import ROOT, _TD, load_mod
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 def _load(name: str, relative: str): return load_mod(name, ROOT / 'harness' / relative, register=False)
 def test_session_start_only_launches_plan_pane(monkeypatch, tmp_path):
     lifecycle = _load("ce_lifecycle_session_only", "hooks/lifecycle.py")
@@ -24,7 +22,7 @@ def test_user_prompt_submit_in_start_set():
     assert "UserPromptSubmit" in module._START_EVENTS
 def test_start_events_with_the_same_digest_do_not_collide():
     module = _load("ce_dedupe_no_collide", "hooks/hook_dedupe.py")
-    with tempfile.TemporaryDirectory() as temporary:
+    with _TD() as temporary:
         project = Path(temporary)
         digest = "digest-1"
         session = "sess-a"

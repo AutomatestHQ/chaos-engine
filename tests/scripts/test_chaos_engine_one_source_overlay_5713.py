@@ -1,15 +1,12 @@
 """One source-controlled harness tree; generated overlay; origin gitignore (#5713)."""
 from __future__ import annotations
+from tests.support import ROOT, load_path_mod as load
 import subprocess
 import tempfile
 _TD = tempfile.TemporaryDirectory
 import unittest
 from pathlib import Path
 from tests.scripts.test_validate_chaos_engine_readme import copy_checkout, _ignore_repo_copy
-import sys
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
- sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import install_doc, installer_entry, references_root, runtime_root  # noqa: E402
 HOSTS = runtime_root(ROOT) / "hosts.py"
 INSTALL = installer_entry(ROOT, "install.py")
@@ -17,8 +14,6 @@ INVENTORY = ROOT / "scripts/ci/skill_inventory.py"
 OVERLAY_TEMP = ROOT / "scripts/ci/overlay_in_temp.py"
 def _copy_origin_tree(destination: Path) -> None:
  copy_checkout(ROOT, destination, ignore=_ignore_repo_copy)
-from harness.hooks._part_loader import load_module as _lm
-load=lambda p,n:_lm(n,p)
 class OneSourceOverlayTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):

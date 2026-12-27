@@ -1,13 +1,9 @@
 """Sticky plan materialize, watch --latest, compact line, and todo mirror."""
 from __future__ import annotations
+from tests.support import ROOT, hooks_root, load_mod, runtime_root
 import os
 import sys
 import time
-from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(ROOT))
-from runtime.repo_layout import hooks_root,runtime_root # noqa: E402
 sys.path.insert(0,str(runtime_root(ROOT)))
 import plan_cli # noqa: E402
 import plan_model # noqa: E402

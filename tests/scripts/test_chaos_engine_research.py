@@ -1,9 +1,8 @@
 """Dated ChaosEngine research/adoption matrix tests (#4797)."""
 from __future__ import annotations
+from tests.support import ROOT
 import re
 import unittest
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 import sys
 if str(ROOT / "harness") not in sys.path:
     sys.path.insert(0, str(ROOT / "harness"))

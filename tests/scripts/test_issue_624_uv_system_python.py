@@ -1,16 +1,14 @@
 """Issue #624: prefer a signed system CPython over a uv-managed build SAC blocks."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod, runtime_root
 import contextlib
 import os
 import sys
 import unittest
 import unittest.mock as mock
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT=Path(__file__).resolve().parents[2]
 if str(ROOT)not in sys.path:
  sys.path.insert(0,str(ROOT))
-from runtime.repo_layout import runtime_root # noqa: E402
 CONTROLLER=runtime_root(ROOT)/"dependencies.py"
 SIGNED=r"C:\Python314\python.exe"
 def load_controller(): return load_mod('ce_issue_624_dependencies', CONTROLLER, register=False)

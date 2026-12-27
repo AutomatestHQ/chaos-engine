@@ -1,14 +1,12 @@
 """#163 C1–C9: policy files must not contradict each other again."""
 from __future__ import annotations
+from tests.support import ROOT
 import json
 import os
 import re
 import subprocess
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 import sys
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import harness_root, manifest_path, references_root, skills_root  # noqa: E402
 def _read(relative: str) -> str:
     parts = Path(relative).parts

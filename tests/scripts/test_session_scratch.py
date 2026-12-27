@@ -1,17 +1,15 @@
 """Session scratch folder and the one-hour session-end retrospective."""
 from __future__ import annotations
+from tests.support import ROOT, hooks_root, load_mod
 import json
 import os
 import subprocess
 import sys
 import tempfile
-from tests.support.io_helpers import load_mod
 _TD = tempfile.TemporaryDirectory
 import time
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root  # noqa: E402
 HOOK = hooks_root(ROOT) / "guard.py"
 def load_scratch(): return load_mod('session_scratch_under_test', hooks_root(ROOT) / 'session_scratch.py', register=False)
 def isolated_env(temporary: str) -> dict[str, str]:

@@ -1,6 +1,7 @@
 """Tests for #1019 Slice 2: honest wall-clock pacing & structured env blockers."""
 
 from __future__ import annotations
+from tests.support import ROOT
 
 import json
 import sys
@@ -8,8 +9,6 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "harness"))
 sys.path.insert(0, str(ROOT / "harness" / "hooks"))
 
 import continuation_gate  # noqa: E402

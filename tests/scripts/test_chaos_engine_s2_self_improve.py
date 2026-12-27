@@ -1,18 +1,15 @@
 """Wave S2 (#5658/#5659): significance-filtered capture + SkillOpt compress audit."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, hooks_root, load_mod, load_path_mod as load, references_root, runtime_root
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2]
-from runtime.repo_layout import hooks_root,references_root,runtime_root # noqa: E402
 CATALOG=references_root(ROOT)/"zero-llm-catalog.md"
 SIG_DOC=references_root(ROOT)/"harness-learn.md"
 COMPRESS_DOC=references_root(ROOT)/"harness-learn.md"
-from tests.support.io_helpers import load_path_mod as load, load_mod
 class S2SelfImproveTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls):
@@ -28,7 +25,7 @@ class S2SelfImproveTests(unittest.TestCase):
   self.assertTrue(self.significance.is_significant(kind="correction",explicit=True))
   self.assertFalse(self.significance.is_significant(kind="noise",explicit=True))
  def test_soft_capture_writes_marks_not_every_edit(self):
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    project=Path(temporary)
    (project/"chaos-engine").mkdir()
    (project/"chaos-engine"/"install.py").write_text("# stub\n",encoding="utf-8")
@@ -51,7 +48,7 @@ class S2SelfImproveTests(unittest.TestCase):
   self.assertNotIn("Significance:",context)
   self.assertLessEqual(len(context.encode("utf-8")),self.lifecycle.SESSION_START_MAX_BYTES)
  def test_learning_session_drains_significance_marks(self):
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    project=Path(temporary)
    (project/"chaos-engine").mkdir()
    (project/"chaos-engine"/"install.py").write_text("# stub\n",encoding="utf-8")
@@ -84,7 +81,7 @@ class S2SelfImproveTests(unittest.TestCase):
   by_name={item["name"]:item for item in report["skills"]}
   self.assertIn("self-improve",by_name)
   self.assertFalse(by_name["self-improve"]["score"]["overBudget"])
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    project=Path(temporary)
    skill=project/"chaos-engine"/"skills"/"demo"
    skill.mkdir(parents=True)
@@ -121,7 +118,7 @@ class S2SelfImproveTests(unittest.TestCase):
    self.assertTrue(self.compress.audit_tree(project)["frontmatterErrors"])
  def test_validate_skills_structural_addon_and_portable_router_982(self):
   vs = load_mod('vs_982', ROOT / 'scripts/ci/validate_skills.py', register=False)
-  with tempfile.TemporaryDirectory()as td:
+  with _TD()as td:
    root=Path(td)
    ad=root/"addons"/"demo"
    sub=ad/"skills"/"test"
@@ -183,7 +180,7 @@ class S2SelfImproveTests(unittest.TestCase):
     ag_sym="\n".join(vs.check_agentskills_frontmatter_and_body(root))
     self.assertIn("symlinked harness-index.json",ag_sym)
     self.assertNotIn("skills/chaos-engine/SKILL.md: unregistered",ag_sym)
-    with tempfile.TemporaryDirectory()as ext_td:
+    with _TD()as ext_td:
      ext=Path(ext_td)
      (ext/"harness-index.json").write_text(json.dumps({"entries":[],"references":[]}),encoding="utf-8")
      (ext/"identity.md").write_text("id\n",encoding="utf-8")
@@ -218,7 +215,7 @@ check=False,
   payload=json.loads(completed.stdout)
   self.assertEqual(1,payload["skillCount"])
   self.assertFalse(payload["mutate"])
-  with tempfile.TemporaryDirectory()as temporary:
+  with _TD()as temporary:
    project=Path(temporary)
    (project/"chaos-engine").mkdir()
    (project/"chaos-engine"/"install.py").write_text("# stub\n",encoding="utf-8")

@@ -1,12 +1,10 @@
 """Tests for addons/artcraft-suite, artcraft_ctl.py, skill sync, confinement, and trademarks."""
 from __future__ import annotations
-from tests.support.io_helpers import load_mod
+from tests.support import ROOT, _TD, load_mod
 _K0='craft-anything-cli'
 import hashlib, io, json, os, stat, subprocess, sys, tarfile, tempfile, tomllib, unittest
 from pathlib import Path
 from unittest import mock
-ROOT=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(ROOT/"harness"))
 from runtime import addon_catalog,harness_index # noqa: E402
 AD=ROOT/"addons"/"artcraft-suite"
 CTL=AD/"scripts"/"artcraft_ctl.py"
@@ -63,7 +61,7 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
   self.assertEqual([i["id"] for i in pl["items"]],["craft-launcher","craft-ai-mcp","photocraft","lightcraft","filmcraft","effectcraft","anicraft","deckcraft","artcraft-studio"])
   ac_plan=run("install","autocraft","--dry-run","--json")["items"][0]
   self.assertEqual([Path(p).name for p in ac_plan["symlinks"]],["autocraft-server","craft-auto"])
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    tp=Path(td);md,rd,wd,cfg=tp/"mcp",tp/"in",tp/"out",tp/"config.toml"
    rd.mkdir();wd.mkdir();cfg.write_text('[model]\nname = "gpt-5"\n',encoding="utf-8")
    out=run("mcp-setup","--headless","--apps","photocraft,materialcraft,texturecraft,craft-anything","--read-root",str(rd),"--write-root",str(wd),"--host-format","codex-toml","--write-host-config",str(cfg),"--json",env={**os.environ,"CRAFT_MCP_DIR":str(md)})
@@ -104,7 +102,7 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
    self.assertIn("# tokencraft",run("skill","tokencraft","--dest",str(cache),"--json")["content"])
   self.assertEqual(len(run("services","status","--json")["services"]),7)
  def test_verify_skill_entrypoints_catches_nested_orphan_and_broken_link(self)->None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    fx=Path(td);ad=fx/"addons/sample"
    (ad/"skills/ok").mkdir(parents=True);(ad/"skills/orphan").mkdir(parents=True)
    (ad/"SKILL.md").write_text("[ok](skills/ok/SKILL.md) [bad](skills/no/SKILL.md)\n",encoding="utf-8")
@@ -125,7 +123,7 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
    if url.endswith("SHA256SUMS.txt"):return sums,url
    if url.endswith("asset.tar.gz"):return payload,url
    raise AssertionError(f"unexpected url: {url}")
-  with tempfile.TemporaryDirectory() as td,mock.patch.object(ctl,"_req",side_effect=_req),mock.patch.object(ctl.platform,"system",return_value="Linux"),mock.patch.object(ctl.platform,"machine",return_value="x86_64"):
+  with _TD() as td,mock.patch.object(ctl,"_req",side_effect=_req),mock.patch.object(ctl.platform,"system",return_value="Linux"),mock.patch.object(ctl.platform,"machine",return_value="x86_64"):
    tp=Path(td)
    self.assertEqual(ctl._inst("lightcraft","stable",tp/"opt",tp/"bin",False,False)["status"],"installed")
    bad=f"{'f'*64}  lightcraft-linux-x86_64.tar.gz\n".encode()
@@ -145,7 +143,7 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
   self.assertNotIn("--allow-run",ac);self.assertIsNotNone(wc)
   af,wf=ctl.craft_anything_mcp_args("/in","/out",headless=True,help_text=f"{v070} {' '.join(_UP)}")
   self.assertEqual(af,["mcp","--headless","--restricted",_UP[1],"/in",_UP[2],"/out"]);self.assertIsNone(wf)
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    stub=Path(td)/_K0
    stub.write_text(f"#!{sys.executable}\nimport sys\nH={v070!r}\nA=set(H.split())\na=sys.argv[1:]\nif a==['mcp','--help']:print(H);raise SystemExit(0)\nraise SystemExit(2 if any(x.startswith('--') and x not in A for x in a) else 0)\n",encoding="utf-8")
    stub.chmod(0o755)

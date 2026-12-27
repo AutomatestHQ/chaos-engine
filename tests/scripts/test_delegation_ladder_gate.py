@@ -1,5 +1,6 @@
 """The delegation ladder is one router section, enforced on every hook host."""
 from __future__ import annotations
+from tests.support import _TD, _TDP, _mk, _rt, _wt
 _K0='run_terminal_command'
 _K1='.chaos-engine-state'
 _K2='chaos-engine-reviewer'
@@ -29,7 +30,6 @@ if HARNESS.is_dir() and str(HARNESS) not in sys.path:
 if str(ROOT) not in sys.path:
  sys.path.insert(0,str(ROOT))
 from runtime.repo_layout import execution_workflows_corpus,hooks_root,references_root,skills_root # noqa: E402
-from tests.support.io_helpers import _TD,_TDP,_mk,_rt,_wt
 from contextlib import contextmanager # noqa: E402
 def _layout_file(relative:str)->Path:
  top,_,rest=relative.partition("/")
@@ -735,7 +735,7 @@ class ProjectRootReceiptTest(unittest.TestCase):
  def test_user_level_root_nested_and_new_files_share_one_root(self):
   P=GATE.project_root
   E='utf-8'
-  with tempfile.TemporaryDirectory()as d:
+  with _TD()as d:
    o,c=self._ur(d)
    i=o/'sub/app.py'
    i.parent.mkdir()
@@ -750,7 +750,7 @@ class ProjectRootReceiptTest(unittest.TestCase):
    a.write_text('print(1)\n',encoding=E)
    assert b.resolve()==P(a)
  def test_missing_receipt_denies_user_level_and_new_files(self):
-  with tempfile.TemporaryDirectory()as d:
+  with _TD()as d:
    o,c=self._ur(d)
    GATE.set_execution_mode(o,'orchestrated')
    e=o/'pkg/new.py'
@@ -759,7 +759,7 @@ class ProjectRootReceiptTest(unittest.TestCase):
      h=GATE.writer_block('Edit',{'path':j},(),o,now=1000.0)
      assert'rung=direct'in(h or'')
  def test_nested_git_subrepo_keeps_its_own_receipt(self):
-  with tempfile.TemporaryDirectory()as d:
+  with _TD()as d:
    l=Path(d)/'outer'
    (l/'.chaos-engine').mkdir(parents=True)
    (l/'.git').mkdir()

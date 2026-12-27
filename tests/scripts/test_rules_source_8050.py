@@ -2,13 +2,9 @@
 Tests call hosts.load_project_agents and rules_source.policy_drift.
 """
 from __future__ import annotations
-import tempfile
+from tests.support import ROOT, _TD, load_path_nr as load, references_root, runtime_root
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import references_root, runtime_root  # noqa: E402
-from tests.support.io_helpers import load_path_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 class RulesSourceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -48,7 +44,7 @@ class RulesSourceTests(unittest.TestCase):
         self.assertIn("Before every task", merged)
         self.assertLess(merged.index(self.hosts.START), merged.index("Project tests use pytest."))
     def test_closest_agents_file_wins_and_nested_files_are_not_written(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             (root / "AGENTS.md").write_text("Build: make root\n" + self.hosts.instruction_block(), encoding="utf-8", )
             package = root / "packages" / "app"
@@ -65,7 +61,7 @@ class RulesSourceTests(unittest.TestCase):
             self.assertEqual(original, nested.read_bytes())
             self.assertNotIn("packages/app/AGENTS.md", self.hosts.managed_paths())
     def test_missing_agents_file_is_empty_and_root_only_stays_root(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             root = Path(temporary)
             self.assertEqual("", self.hosts.load_project_agents(root, root / "src" / "a.py"))
             (root / "AGENTS.md").write_text(self.hosts.instruction_block(), encoding="utf-8")

@@ -1,14 +1,12 @@
 """Tests for chaos-engine/mempalace_fast_mine.py and its stores wiring."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import sqlite3
 import stat
 import sys
-import tempfile
 import unittest
 import unittest.mock
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import manifest_path, runtime_root  # noqa: E402
 def _load(name: str):
     path = ROOT / f"{name}.py"
@@ -122,7 +120,7 @@ print(registry)
         env["SHIM"] = str(script)
         env.pop("PYTHONPATH", None)
         env.pop("CHAOS_ENGINE_STORE_REGISTRY", None)
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             completed = subprocess.run([sys.executable, "-c", probe], cwd=temporary, env=env, capture_output=True, text=True, check=False, )
         self.assertEqual(0, completed.returncode, completed.stderr)
         self.assertTrue(Path(completed.stdout.strip()).is_absolute())
@@ -138,7 +136,7 @@ class FastMinePinTest(unittest.TestCase):
 class FastMinePrefixTest(unittest.TestCase):
     def test_launcher_shebang_selects_the_shim(self) -> None:
         stores = _load("stores")
-        with tempfile.TemporaryDirectory() as temporary:
+        with _TD() as temporary:
             launcher = Path(temporary) / "mempalace"
             launcher.write_text(f"#!{sys.executable}\nprint()\n", encoding="utf-8")
             launcher.chmod(launcher.stat().st_mode | stat.S_IEXEC)
@@ -175,7 +173,7 @@ class ThermalAndConcurrencyGuard801Test(unittest.TestCase):
         self.assertEqual("2", env["OMP_NUM_THREADS"])
         self.assertEqual("false", env["TOKENIZERS_PARALLELISM"])
         self.assertEqual(2, nice_mock.call_count)
-        with tempfile.TemporaryDirectory() as td:
+        with _TD() as td:
             hw = Path(td) / "hwmon0"
             hw.mkdir()
             (hw / "name").write_text("k10temp\n", encoding="utf-8")
@@ -190,7 +188,7 @@ class ThermalAndConcurrencyGuard801Test(unittest.TestCase):
     def test_scan_filters_skip_minified_oversized_and_binary(self) -> None:
         import os, types
         s=_load("mempalace_fast_mine")
-        with tempfile.TemporaryDirectory()as td:
+        with _TD()as td:
             r=Path(td);g=r/"a.py";g.write_text("x=1\n",encoding="utf-8")
             m=r/"a.min.js";m.write_text("a=1;",encoding="utf-8")
             sm=r/"a.js.map";sm.write_text("{}",encoding="utf-8")

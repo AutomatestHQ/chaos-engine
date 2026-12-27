@@ -1,15 +1,12 @@
 """#183: Durable jobs idle-timeout stall detection, watch-log activity, and resume recovery."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod, runtime_root
 import io
 import json
 import sys
-import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import runtime_root  # noqa: E402
 def load_jobs(): return load_mod('ce_runtime_jobs_183', runtime_root(ROOT) / 'jobs.py', register=False)
 class DurableJobsIdleStallTest(unittest.TestCase):
  def setUp(self):
@@ -20,7 +17,7 @@ class DurableJobsIdleStallTest(unittest.TestCase):
    code = self.jobs.main(["--root", str(root), *args])
   return code, stdout.getvalue(), stderr.getvalue()
  def test_wedged_silent_child_transitions_to_stalled_and_terminates_group(self):
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp) / "jobs"
    script = (
     "import subprocess, sys, time\n"
@@ -49,7 +46,7 @@ class DurableJobsIdleStallTest(unittest.TestCase):
    self.assertFalse(self.jobs.pid_alive(report["child_pid"]))
    self.assertEqual([], self.jobs.run_members(report["run_id"]))
  def test_periodic_output_watch_log_or_checkpoint_resets_idle_timer(self):
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    base = Path(tmp)
    root = base / "jobs"
    watched = base / "worker.log"
@@ -77,7 +74,7 @@ class DurableJobsIdleStallTest(unittest.TestCase):
    self.assertEqual(0, status_code)
    self.assertEqual("done", json.loads(status_json)["state"])
  def test_resume_recovers_stalled_job_and_stops_at_max_runs(self):
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    base = Path(tmp)
    root = base / "jobs"
    flag = base / "unwedge.flag"
@@ -109,7 +106,7 @@ class DurableJobsIdleStallTest(unittest.TestCase):
    _, status_json, _ = self._run(root, "status", "recoverable", "--json")
    self.assertEqual("done", json.loads(status_json)["state"])
  def test_non_positive_idle_timeout_fails_closed(self):
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    root = Path(tmp) / "jobs"
    for bad in ("0", "-1", "-0.5"):
     code, _out, err = self._run(root, "start", "invalid-timeout", "--idle-timeout", bad, "--", sys.executable, "-c", "pass", )

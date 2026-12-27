@@ -1,5 +1,6 @@
 """Transactional standalone ChaosEngine installer tests (#4793)."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, _TDP, _mk, _rt, _wt # noqa: E402
 _K0='sqlite_exact.sqlite3'
 _K1='load_installed_controller'
 _K2='load_dependency_controller'
@@ -15,12 +16,8 @@ import unittest.mock as mock
 from datetime import datetime,timezone
 from pathlib import Path
 from types import SimpleNamespace
-ROOT=Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
- sys.path.insert(0,str(ROOT))
 from runtime.repo_layout import evals_experiments_root,install_doc,installer_entry,manifest_path,runtime_root # noqa: E402
 from tests.scripts.ce_installed_fixture import load_unregistered # noqa: E402
-from tests.support.io_helpers import _TD,_TDP,_mk,_rt,_wt # noqa: E402
 INSTALLER=installer_entry(ROOT,"install.py")
 SOURCE=ROOT
 C1,C2,C3="1"*40,"2"*40,"3"*40

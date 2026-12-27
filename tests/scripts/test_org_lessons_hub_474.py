@@ -1,5 +1,6 @@
 """#474 Organization Lessons Hub tests."""
 from __future__ import annotations
+from tests.support import ROOT
 import hashlib
 import inspect
 import io
@@ -12,7 +13,6 @@ from contextlib import redirect_stdout
 from datetime import date
 from pathlib import Path
 import pytest
-ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / "harness") not in sys.path:
   sys.path.insert(0, str(ROOT / "harness"))
 from runtime.repo_layout import ensure_import_path  # noqa: E402

@@ -1,9 +1,7 @@
 """Risk tier for money, auth, and secrets paths (#353)."""
 from __future__ import annotations
+from tests.support import ROOT, references_root, runtime_root
 import sys
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-from runtime.repo_layout import references_root, runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
 import review_packet  # noqa: E402
 def test_money_path_and_keyword_require_two_reviews():

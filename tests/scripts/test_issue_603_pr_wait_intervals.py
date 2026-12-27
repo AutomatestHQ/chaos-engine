@@ -1,12 +1,10 @@
 """Offline contract for PR wait intervals (issue 603). No network."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import sys
-import tempfile
 import unittest
 from unittest import mock
 from pathlib import Path
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 def _load(): return load_mod('watch_pr_checks_603', ROOT / 'scripts' / 'agents' / 'watch_pr_checks.py', register=False)
 WPC = _load()
 class WaitPolicyTests(unittest.TestCase):
@@ -34,7 +32,7 @@ class WaitPolicyTests(unittest.TestCase):
   self.assertEqual("in_progress", WPC.check_phase([{"state": "IN_PROGRESS", "bucket": "pending"}]), )
   self.assertEqual("idle", WPC.check_phase([{"state": "SUCCESS", "bucket": "pass"}]), )
  def test_wake_file_token_offline(self):
-  with tempfile.TemporaryDirectory() as tmp:
+  with _TD() as tmp:
    path = Path(tmp) / "wake"
    self.assertIsNone(WPC.wake_file_token(path))
    path.write_text("pending\n", encoding="utf-8")

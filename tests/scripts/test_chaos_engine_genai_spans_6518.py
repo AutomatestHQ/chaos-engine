@@ -1,15 +1,12 @@
 """#6518: runs emit OpenTelemetry GenAI invoke_agent and execute_tool spans."""
 from __future__ import annotations
+from tests.support import _TD, load_path_nr as load, references_root, runtime_root
 import contextlib
 import io
 import json
 import pathlib
-import tempfile
 import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-from runtime.repo_layout import references_root, runtime_root  # noqa: E402
-from tests.support.io_helpers import load_path_mod as _lm_load
-load = lambda a, b: _lm_load(a, b, register=False)
 class GenAISpansTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -33,7 +30,7 @@ class GenAISpansTest(unittest.TestCase):
         permanent = (refs / "permanent-rules.md").read_text(encoding="utf-8")
         self.assertIn("harness-learn.md#opentelemetry-genai-agent-spans", permanent)
     def test_emit_links_a_tool_span_to_the_agent_span(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = self._project(tmp)
             base = ["--project", str(project)]
             manifest = str(ROOT / "evals/harness-suite/manifest.json")
@@ -60,7 +57,7 @@ class GenAISpansTest(unittest.TestCase):
             self.assertEqual(report["byOperation"][self.mod.EXECUTE_TOOL], 1)
             self.assertEqual(report["status"], "healthy")
     def test_private_provider_is_refused(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with _TD() as tmp:
             project = self._project(tmp)
             with self.assertRaises(ValueError):
                 self.mod.emit_span(self.mod.INVOKE_AGENT, "api_key.abcdefghijklmnop", agent="runner", project=project, eval_manifest=ROOT / "evals/harness-suite/manifest.json", )

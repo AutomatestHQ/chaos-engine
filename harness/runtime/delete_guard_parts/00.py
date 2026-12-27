@@ -145,7 +145,10 @@ PATHLIB_DELETE = re.compile(
 )
 PY_DELETE_HINT = re.compile(r"\b(?:remove|removedirs|unlink|rmdir|rmtree)\s*\(")
 RS_DELETE = re.compile(r"^--delete(?:-|$)|^-delete$|^--remove-source-files$")
-WRAPPERS = frozenset({"command", "env", "sudo", "timeout", "nice", "nohup", "exec", "builtin"})
+WRAPPERS = frozenset({
+    "command", "env", "sudo", "timeout", "nice", "nohup", "exec", "builtin",
+    "setsid", "chrt", "ionice", "taskset", "caffeinate", "chroot", "doas",
+})
 SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ash", "ksh", "mksh"})
 ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _SHELL_KEYWORDS_PREFIX = frozenset({"if", "then", "elif", "else", "do", "while", "until", "!", "{"})

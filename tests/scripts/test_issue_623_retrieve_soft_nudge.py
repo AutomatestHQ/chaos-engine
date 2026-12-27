@@ -1,5 +1,6 @@
 """#623: one shell retrieve nudge, benign commands pass, Tier-A still denies."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_mod
 import os
 import subprocess
 import sys
@@ -7,8 +8,6 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-from tests.support.io_helpers import load_mod
-ROOT = Path(__file__).resolve().parents[2]
 def _load(name: str, relative: str):
  path = ROOT / relative; return load_mod(name, path)
 def _read(gate, project: Path, command: str, session_id):
@@ -95,7 +94,7 @@ class RetrieveSoftNudgeTest(unittest.TestCase):
     tool_mod = _load("ce_issue_766_tool", "harness/tool.py")
     retrieve_rt = _load("ce_issue_766_retrieve_rt", "harness/runtime/retrieve.py")
     installed = ROOT / "harness"
-    with tempfile.TemporaryDirectory() as td2:
+    with _TD() as td2:
       p2 = Path(td2)
       state_dir = p2 / ".chaos-engine-state"
       state_dir.mkdir(parents=True)
@@ -121,7 +120,7 @@ class RetrieveSoftNudgeTest(unittest.TestCase):
       self.assertEqual([], self.gate._find_start_paths(["-type", "f", "-maxdepth", "3"]))
       self.assertEqual(["/tmp/gh-8316"], self.gate._find_start_paths(["-L", "/tmp/gh-8316", "-maxdepth", "3", "-type", "f"]))
   def test_issue_789_cross_repo_target_resolves_target_repo_retrieve_state(self):
-    with tempfile.TemporaryDirectory() as td:
+    with _TD() as td:
       base = Path(td)
       repo_a = base / "repoA"
       repo_b = base / "repoB"
@@ -154,7 +153,7 @@ class RetrieveSoftNudgeTest(unittest.TestCase):
       self.assertIsNone(cleared)
   def test_issue_790_downloads_job_log_does_not_exempt_quoted_search(self):
     import json
-    with tempfile.TemporaryDirectory() as td:
+    with _TD() as td:
       project = Path(td)
       (project / "src").mkdir()
       (project / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
@@ -191,7 +190,7 @@ class RetrieveSoftNudgeTest(unittest.TestCase):
       )
       self.assertIsNone(allowed_pipe)
   def test_cross_root_impact_receipt_and_user_layer_git_root(self):
-    with tempfile.TemporaryDirectory() as td:
+    with _TD() as td:
       base = Path(td)
       ws = base / "workspace"
       ws.mkdir()
@@ -243,7 +242,7 @@ class RetrieveSoftNudgeTest(unittest.TestCase):
     self.assertIn("--repo", out)
     self.assertIn("runner", out)
   def test_948_subagent_inherits_parent_retrieve_across_external_deliverables(self) -> None:
-    with tempfile.TemporaryDirectory() as td:
+    with _TD() as td:
       base = Path(td)
       ws = base / "workspace"
       (ws / ".git").mkdir(parents=True)

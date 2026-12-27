@@ -1,12 +1,11 @@
 """#811: unified dynamic importlib loader, sys.modules rollback, CE_HOOK_TRACE diagnostics, and bare_exec_module AST check."""
 from __future__ import annotations
+from tests.support import ROOT, load_mod as _load
 import importlib.util
 import os
 import sys
 from pathlib import Path
 import pytest
-ROOT = Path(__file__).resolve().parents[2]
-from tests.support.io_helpers import load_mod as _load
 PART_LOADER = _load("ce_test_part_loader_811", ROOT / "harness" / "hooks" / "_part_loader.py")
 RUNTIME_LOADER = _load("ce_test_runtime_loader_811", ROOT / "harness" / "runtime" / "_loader.py")
 HYGIENE = _load("ce_test_hygiene_811", ROOT / "scripts" / "ci" / "check_repo_hygiene.py")

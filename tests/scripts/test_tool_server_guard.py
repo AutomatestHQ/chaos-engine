@@ -1,14 +1,13 @@
 """Unit tests for addons/secure-by-design/scripts/tool_server_guard.py."""
 from __future__ import annotations
+from tests.support import _TD, load_mod
 import io
 import json
 import os
 import sys
-import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
-from tests.support.io_helpers import load_mod
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GUARD_PATH = REPO_ROOT / "addons" / "secure-by-design" / "scripts" / "tool_server_guard.py"
 guard = load_mod('tool_server_guard', GUARD_PATH)
@@ -95,7 +94,7 @@ class TestAstScanner(unittest.TestCase):
     self.assertEqual([f.rule_id for f in findings], ["CE-MCP-EXEC-001"] * 3)
 class TestCliOutput(unittest.TestCase):
   def test_cli_json_and_sarif(self) -> None:
-    with tempfile.TemporaryDirectory() as tmp:
+    with _TD() as tmp:
       sample = Path(tmp) / "bad.py"
       sample.write_text("import os\nos.system('echo ok')\n", encoding="utf-8")
       buf = io.StringIO()
@@ -200,13 +199,13 @@ class TestRuntimePrimitives(unittest.TestCase):
     with self.assertRaises(ValueError):
       guard.ContextTTLCache(default_ttl_seconds=float("nan"))
     if hasattr(os, "mkfifo"):
-      with tempfile.TemporaryDirectory() as tmp:
+      with _TD() as tmp:
         fifo = Path(tmp) / "pipe.py"
         os.mkfifo(fifo)
         with self.assertRaises(ValueError):
           guard.scan_python_tool_server(fifo)
   def test_resolve_confined_path(self) -> None:
-    with tempfile.TemporaryDirectory() as tmp:
+    with _TD() as tmp:
       root = Path(tmp) / "sandbox"
       root.mkdir()
       outside = Path(tmp) / "outside.txt"
@@ -305,7 +304,7 @@ class TestRuntimePrimitives(unittest.TestCase):
     )
     hits = [f for f in guard.scan_python_tool_server("r1.py", source=py_r1) if f.rule_id == "CE-MCP-ANNOT-001"]
     self.assertEqual(8, len(hits), hits)
-    with tempfile.TemporaryDirectory() as tmp:
+    with _TD() as tmp:
       root = Path(tmp)
       for ext in (".ts", ".mts", ".js", ".mjs", ".py"):
         p = root / f"srv{ext}"

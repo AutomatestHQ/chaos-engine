@@ -1,5 +1,6 @@
 """#493: Host-agnostic git pre-push force-push guard + parser/OpenCode alignment."""
 from __future__ import annotations
+from tests.support import ROOT, _TD, load_path_mod as _load
 import json
 import os
 import shutil
@@ -8,14 +9,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import rules_root, runtime_root  # noqa: E402
 SECRET_GUARD = runtime_root(ROOT) / "secret_guard.py"
 GIT_HOOKS = runtime_root(ROOT) / "git_hooks.py"
 BOUNDARY = rules_root(ROOT) / "operation_boundary.py"
 SURFACES = runtime_root(ROOT) / "hook_surfaces.py"
 APPROVE = runtime_root(ROOT) / "force_push_approve.py"
-from tests.support.io_helpers import load_path_mod as _load
 def _git(cwd: Path, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
  merged_env = dict(os.environ if env is None else env)
  merged_env.setdefault("GIT_AUTHOR_NAME", "Tester")
@@ -145,14 +144,14 @@ class ForcePushGitHook493Test(unittest.TestCase):
   self.assertIn("force-push-without-approval", pushed2.stderr)
   self.assertEqual("force-push-without-approval", self.boundary.force_push_block(repo, cmd))
  def test_parser_blocks_force_if_includes(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    self.assertEqual("force-push-without-approval", self.boundary.force_push_block(Path(td), "git push --force-if-includes origin feat"), )
  def test_opencode_shell_create_before_throws_on_deny(self) -> None:
   node = shutil.which("node")
   if node is None:
    self.skipTest("node is required")
   source = self.surfaces.opencode_plugin_source()
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    root = Path(td)
    (root / "package.json").write_text('{"type":"module"}\n', encoding="utf-8")
    (root / "plugin.js").write_text(source, encoding="utf-8")
@@ -196,7 +195,7 @@ class ForcePushGitHook493Test(unittest.TestCase):
   self.assertIn("force-push-without-approval", denied_other.stderr)
   self.assertIn("feature", approval.read_text(encoding="utf-8"))
  def test_heredoc_and_flag_boundary_no_false_positive(self) -> None:
-  with tempfile.TemporaryDirectory() as td:
+  with _TD() as td:
    root = Path(td)
    for allowed in (
     "git push --force-all-passes origin main",
