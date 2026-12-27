@@ -47,13 +47,13 @@ class TestKidGameStudioGovernor(unittest.TestCase):
         self.assertTrue(any("SPDX_FIREWALL_BLOCK" in v for v in report.violations))
 
     def test_blocks_fbx2ozz_proprietary_converter(self) -> None:
-        for tool in ("fbx2ozz", "/usr/bin/fbx2ozz", "fbx2ozz.exe", "--export-material", "material-maker --export-material=foo.ptex", "fbx2ozz -i a.fbx", ["tool", "--export-material=x"], r"C:\tools\fbx2ozz.exe", r"C:\Program Files\fbx2ozz.exe -i a.fbx", "Autodesk FBX SDK", "export material display", "fbx sdk", "tool --converter=/usr/bin/fbx2ozz.exe", "ok;fbx2ozz", ["ok", ["fbx2ozz"]], {"cmd": "fbx2ozz"}):
+        for tool in ("fbx2ozz", "/usr/bin/fbx2ozz", "fbx2ozz.exe", "--export-material", "material-maker --export-material=foo.ptex", "fbx2ozz -i a.fbx", ["tool", "--export-material=x"], r"C:\tools\fbx2ozz.exe", r"C:\Program Files\fbx2ozz.exe -i a.fbx", "Autodesk FBX SDK", "export material display", "fbx sdk", "tool --converter=/usr/bin/fbx2ozz.exe", "ok;fbx2ozz", ["ok", ["fbx2ozz"]], {"cmd": "fbx2ozz"}, '"Autodesk FBX SDK"', '"export material display"', 'tool --cmd="Autodesk FBX SDK"', 'my tool --note="fbx sdk"', "$(fbx2ozz)", "`fbx2ozz`", "fbx2ozz,other", {"fbx2ozz": "gltf2ozz"}, "/opt/fbx_sdk/bin/tool", "/opt/autodesk fbx sdk/bin/convert"):
             spec = _valid_spec()
             spec["dependencies"].append({"name": "hero_rig", "spdx": "MIT", "converter_tool": tool})
             report = gov.evaluate_game_spec(spec)
             self.assertFalse(report.ok, tool)
             self.assertTrue(any("PROPRIETARY_TOOL_BLOCK" in v for v in report.violations), tool)
-        for ok_tool in ("gltf2ozz", r"C:\tools\gltf2ozz.exe"):
+        for ok_tool in ("gltf2ozz", r"C:\tools\gltf2ozz.exe", "/opt/fbx_sdk_docs/gltf2ozz"):
             spec = _valid_spec(); spec["dependencies"][1]["converter_tool"] = ok_tool
             self.assertTrue(gov.evaluate_game_spec(spec).ok, ok_tool)
         sd = _valid_spec(); sd["dependencies"].append({"name": "fx", "spdx": "MIT", "uses_dxlib_sample": True})

@@ -83,10 +83,10 @@ def validate_spdx_firewall(manifest: dict[str, Any]) -> list[str]:
             if isinstance(v, (list, tuple)):
                 return [s for x in v for s in _flat(x)]
             if isinstance(v, dict):
-                return [s for x in v.values() for s in _flat(x)]
+                return [s for k, val in v.items() for s in (*_flat(k), *_flat(val))]
             return [str(v)] if v not in (None, "") else []
         def _blocked(cand: str) -> bool:
-            nc = cand.strip().lower().replace("\\", "/")
+            nc = cand.strip().strip("'\"").lower().replace("\\", "/")
             if not nc:
                 return False
             if nc in BLOCKED_TOOLS or nc.replace(" ", "_") in BLOCKED_TOOLS:
@@ -97,16 +97,26 @@ def validate_spdx_firewall(manifest: dict[str, Any]) -> list[str]:
         hit = ""
         for item in _flat(raw_tool):
             ni = item.strip().lower().replace("\\", "/")
-            if _blocked(ni):
+            if _blocked(ni) or any(_blocked(s) for s in ni.split("/")):
                 hit = ni; break
             try:
                 toks = shlex.split(ni)
             except ValueError:
                 toks = ni.split()
-            for part in (t for tok in toks for t in tok.replace(";", " ").replace("&", " ").replace("|", " ").split()):
-                head, sep, rhs = part.partition("=")
-                if _blocked(part) or _blocked(head) or (sep and _blocked(rhs)):
-                    hit = part; break
+            for tok in toks:
+                head, sep, rhs = tok.partition("=")
+                segs = (tok, head, *head.split("/"), *((rhs, *rhs.split("/")) if sep else ()))
+                if any(_blocked(s) for s in segs):
+                    hit = tok; break
+                nt = tok
+                for ch in (";", "&", "|", "$", ",", "(", ")", "`", "/"):
+                    nt = nt.replace(ch, " ")
+                for part in nt.split():
+                    ph, psep, pr = part.partition("=")
+                    if _blocked(part) or _blocked(ph) or (psep and _blocked(pr)):
+                        hit = part; break
+                if hit:
+                    break
             if hit:
                 break
         if hit:
