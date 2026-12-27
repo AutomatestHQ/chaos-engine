@@ -297,9 +297,12 @@ def _recorded_tool(name: str) -> str | None:
  except ImportError:
   return None
  try:
-  return resolve_greenlit_command(name)
+  recorded = resolve_greenlit_command(name)
  except (OSError, ValueError):
   return None
+ if recorded and name in {"graphify", "mempalace"} and re.fullmatch(r"python(?:\d+(?:\.\d+)*)?w?", Path(recorded.replace("\\", "/")).stem.casefold()):
+  return None
+ return recorded
 _RECEIPT_UNSAFE = frozenset("&|<>^%!\r\n\x00")
 _WIN_SHIM_EXTS = (".exe", ".cmd", ".bat")
 def _is_windows_platform() -> bool:
@@ -718,31 +721,33 @@ def _live_git_holds_snapshot(snapshot: Path, lock_path: Path) -> bool:
    except OSError:
     pass
   return False
- if os.name != "nt" and shutil.which("ps"):
-  try:
-   proc_res = subprocess.run(
-    ["ps", "-ax", "-o", "pid=,args="],
-    capture_output=True,
-    text=True,
-    timeout=2,
-    check=False,
-   )
-   if proc_res.returncode == 0:
-    for row in proc_res.stdout.splitlines():
-     stripped = row.strip()
-     if not stripped:
-      continue
-     parts = stripped.split(None, 1)
-     if len(parts) < 2 or not parts[0].isdigit() or int(parts[0]) == self_pid:
-      continue
-     cmd = parts[1]
-     if re.search(r"(?:^|[/\\])git(?:\.exe)?(?:\s|$)", cmd, re.IGNORECASE) and any(
-      tok in cmd for tok in targets
-     ):
-      return True
-  except (OSError, subprocess.SubprocessError):
-   pass
- return False
+ if os.name == "nt" or not shutil.which("ps"):
+  return True
+ try:
+  proc_res = subprocess.run(
+   ["ps", "-ax", "-o", "pid=,args="],
+   capture_output=True,
+   text=True,
+   timeout=2,
+   check=False,
+  )
+  if proc_res.returncode != 0:
+   return True
+  for row in proc_res.stdout.splitlines():
+   stripped = row.strip()
+   if not stripped:
+    continue
+   parts = stripped.split(None, 1)
+   if len(parts) < 2 or not parts[0].isdigit() or int(parts[0]) == self_pid:
+    continue
+   cmd = parts[1]
+   if re.search(r"(?:^|[/\\])git(?:\.exe)?(?:\s|$)", cmd, re.IGNORECASE) and any(
+    tok in cmd for tok in targets
+   ):
+    return True
+  return False
+ except (OSError, subprocess.SubprocessError):
+  return True
 def _prune_orphaned_snapshot_locks(common: Path, snapshot: Path) -> list[Path]:
  """Safely remove orphaned snapshot index.lock files under refresh_lock (#771)."""
  import stat

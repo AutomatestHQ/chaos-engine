@@ -25,6 +25,29 @@ TIER1_IOS_COMMANDS: frozenset[str] = frozenset(
         "fleet.remote_view",
     }
 )
+UI_MOBILE_COMMANDS: frozenset[str] = frozenset(
+    {
+        "ui.assert_header",
+        "ui.double_tap",
+        "ui.drag",
+        "ui.if_present_tap",
+        "ui.key",
+        "ui.long_press",
+        "ui.observe_state",
+        "ui.paste_text",
+        "ui.rehydrate_observation",
+        "ui.replace_text",
+        "ui.screenshot",
+        "ui.scroll_until_visible",
+        "ui.swipe",
+        "ui.tap",
+        "ui.tree",
+        "ui.type",
+        "ui.wait_idle",
+        "ui.wait_ms",
+        "ui.wait_tree_settle",
+    }
+)
 DESKTOP_ONLY_CMD_NAMESPACES: frozenset[str] = frozenset({"browser", "desktop", "shaft"})
 DESKTOP_ONLY_CMD_PREFIXES: tuple[str, ...] = ("browser.", "desktop.", "cli.exec_scoped", "shaft.")
 APPLE_CI_DIR_PREFIXES: tuple[str, ...] = ("ios-app", "macos-app", "apple-client", "ui-shared")
@@ -89,7 +112,7 @@ def route_apple_fleet_task(
             "allowed": True,
             "mode": "tier1_sandboxed_ios",
         }
-    if command.startswith("ui."):
+    if command in UI_MOBILE_COMMANDS:
         return {
             "wire_slot": "desktop" if tier2_wireless_paired else "mobile",
             "platform_profile": platform,

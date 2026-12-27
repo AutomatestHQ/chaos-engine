@@ -96,7 +96,7 @@ def probe_account_dependency(
   command = [*command_prefix, *probe[1:]]
  else:
   command = [executable_path, *_shim_arguments(_probe_path(executable_path)), *probe[1:]]
- if os.name == "nt" and executable_path.lower().endswith((".cmd", ".bat")):
+ if os.name == "nt" and command and command[0].lower().endswith((".cmd", ".bat")):
   command = ["cmd", "/c", *command]
  environment = {
   key: value
@@ -254,6 +254,7 @@ def _retry_unsigned_launcher(
   return result
  if result.get("classification") != "code-integrity-blocked":
   return result
+ first_failed: dict[str, object] | None = None
  for prefix in _unsigned_launcher_prefixes(name, executable_path):
   retried = probe_account_dependency(
    name,
@@ -267,7 +268,12 @@ def _retry_unsigned_launcher(
    continue
   retried["launcherFallback"] = prefix
   retried["executable"] = prefix[0]
-  return retried
+  if retried.get("healthy") is True:
+   return retried
+  if first_failed is None:
+   first_failed = retried
+ if first_failed is not None:
+  return first_failed
  result["taskImpact"] = "advisory"
  result["status"] = "degraded"
  result["sacFallbackExhausted"] = True
@@ -373,14 +379,14 @@ def optional_store_cmd_path(executable_path: str) -> Path | None:
  if path.suffix.casefold() == ".exe":
   return path.with_suffix(".cmd")
  return path.parent / f"{path.stem}.cmd"
-def write_optional_store_cmd_shim(executable_path: str, python: str) -> str | None:
+def write_optional_store_cmd_shim(executable_path: str, python: str, *, overwrite: bool = False) -> str | None:
  """Write a ``.cmd`` shim that launches the store via signed ``python -m``.
-    An existing shim is reused. A write failure stays non-fatal.
+    An existing shim is reused unless *overwrite* is True. A write failure stays non-fatal.
     """
  cmd = optional_store_cmd_path(executable_path)
  if cmd is None or not python:
   return None
- if cmd.is_file():
+ if cmd.is_file() and not overwrite:
   return str(cmd)
  stem = Path(executable_path).stem
  body = f'@echo off\r\n"{python}" -m {stem} %*\r\n'
@@ -837,10 +843,10 @@ def discover_account_commands(
   )
   fallback = probed.get("launcherFallback")
   chosen = sibling_paths[primary]
-  if isinstance(fallback, list) and fallback and isinstance(fallback[0], str):
-   chosen = fallback[0]
-   commands[primary] = chosen
-   sibling_paths[primary] = chosen
+  if probed.get("healthy") is True and isinstance(fallback, list) and fallback and isinstance(fallback[0], str):
+   alt = fallback[0] if len(fallback) == 1 else (write_optional_store_cmd_shim(chosen, fallback[0], overwrite=True) if len(fallback) >= 3 and fallback[1] == "-m" else None)
+   if alt:
+    chosen = commands[primary] = sibling_paths[primary] = alt
   components[name] = {
    "status": "healthy" if probed["healthy"] else "broken",
    **probed,
@@ -1191,6 +1197,8 @@ def preflight_mempalace_palace_path(project: Path) -> Path:
    )
    break
  return palace
+def _store_command_prefix(tool_name: str, executable: str) -> list[str]:
+ return [executable, "-m", tool_name] if re.fullmatch(r"python(?:\d+(?:\.\d+)*)?w?", Path(executable.replace("\\", "/")).stem.casefold()) else [executable]
 def mempalace_project_cli(executable: str, action: str, project: Path) -> list[str]:
  """Pin init/mine to sqlite_exact at the exact project palace (#5854).
     ``--palace`` / global ``--backend`` must precede the subcommand (MemPalace
@@ -1202,15 +1210,7 @@ def mempalace_project_cli(executable: str, action: str, project: Path) -> list[s
  if action not in {"init", "mine"}:
   raise ValueError(f"unsupported MemPalace project action: {action}")
  palace = str(preflight_mempalace_palace_path(project))
- command = [
-  executable,
-  "--palace",
-  palace,
-  "--backend",
-  "sqlite_exact",
-  action,
-  ".",
- ]
+ command = [*_store_command_prefix("mempalace", executable), "--palace", palace, "--backend", "sqlite_exact", action, "."]
  if action == "init":
   command.extend(["--yes", "--no-llm"])
  return command
@@ -1218,19 +1218,13 @@ def mempalace_project_setup_action(command: list[str]) -> str | None:
  """Return init/mine when argv is a project-owned palace setup command."""
  if len(command) < 3:
   return None
- index = 1
+ index = 3 if command[1:3] == ["-m", "mempalace"] else 1
  while index < len(command) and command[index].startswith("-"):
-  flag = command[index]
-  if flag in {"--palace", "--backend"}:
-   index += 2
-   continue
-  index += 1
+  index += 2 if command[index] in {"--palace", "--backend"} else 1
  if index + 1 >= len(command):
   return None
  action = command[index]
- if action in {"init", "mine"} and command[index + 1] == ".":
-  return action
- return None
+ return action if action in {"init", "mine"} and command[index + 1] == "." else None
 def project_setup_plan(project: Path, commands: dict[str, str]) -> list[list[str]]:
  """Plan current-folder initialization without resetting existing project data."""
  project = project.resolve()
@@ -1256,7 +1250,7 @@ def project_setup_plan(project: Path, commands: dict[str, str]) -> list[list[str
    namespace = runpy.run_path(str(store_path), run_name="_chaos_engine_stores_graph")
    graph_out = namespace["resolve_graph_out"](project)
   if not (graph_out / "graph.json").is_file():
-   command = [graphify, "extract", ".", "--code-only"]
+   command = [*_store_command_prefix("graphify", graphify), "extract", ".", "--code-only"]
    if graph_out.resolve() != (project / "graphify-out").resolve():
     command.extend(["--out", str(graph_out.parent)])
    planned.append(command)

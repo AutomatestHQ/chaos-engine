@@ -58,8 +58,10 @@ def _parse_brain_subcommands(root: Path) -> set[str]:
     bridge_src = _read(root / "harness" / "runtime" / "brain_bridge.py")
     cli_src = _read(root / "harness" / "runtime" / "brain_cli.py")
     found = set(re.findall(r'command\s*==\s*"([a-z0-9-]+)"', bridge_src))
-    found.update(re.findall(r'\[\s*"([a-z0-9-]+)"\s*\]', cli_src))
-    found.update(m for m in re.findall(r'\bcmd\s*==\s*"([a-z0-9-]+)"', cli_src) if m != "state-path")
+    found.update(m for m in re.findall(r'\b(?:cmd|sub|command)\s*==\s*"([a-z0-9-]+)"', cli_src) if m != "state-path")
+    found.update(re.findall(r'\brest\[:1\]\s*==\s*\[\s*"([a-z0-9-]+)"\s*\]', cli_src))
+    for blk in re.findall(r'\b(?:cmd|sub|command)\s+in\s*\{([^}]+)\}', cli_src):
+        found.update(re.findall(r'"([a-z0-9-]+)"', blk))
     return found or {"map", "kg-query", "kg-add", "tunnel", "explain", "status"}
 
 def _parse_graphify_subcommands(root: Path) -> set[str]:
@@ -136,14 +138,20 @@ def citation_findings(root: Path = _REPO) -> list[str]:
     for path in files:
         raw_text = _read(path)
         lines = raw_text.splitlines()
-        in_fence = False
+        fence_char: str | None = None
+        fence_len = 0
         rel = path.relative_to(root).as_posix()
         for lineno, line in enumerate(lines, 1):
-            stripped = line.lstrip()
-            if stripped.startswith(("```", "~~~")):
-                in_fence = not in_fence
-                continue
-            if in_fence:
+            if fence_char is None:
+                fm = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+                if fm and (fm.group(1)[0] == "~" or "`" not in fm.group(2)):
+                    fence_char = fm.group(1)[0]
+                    fence_len = len(fm.group(1))
+                    continue
+            else:
+                if re.match(rf"^ {{0,3}}{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", line):
+                    fence_char = None
+                    fence_len = 0
                 continue
             for match in _INLINE_CODE_RE.finditer(line):
                 expr = match.group(2)

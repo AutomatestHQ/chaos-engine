@@ -61,3 +61,13 @@ def test_export_rejects_symlink_dest(tmp_path: Path) -> None:
     except OSError as exc:
         pytest.skip(f"symlink privilege unavailable: {exc}")
     with pytest.raises(ValueError): sbc.export_bot_skill(src, sym, source_repo="o/r", commit_sha="1")
+def test_discover_skill_dirs_flat_store_with_skills_and_addons(tmp_path: Path) -> None:
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("check_bot_compat_test", ROOT / "scripts/ci/check_bot_compat.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    sib = _mk_skill(tmp_path, "alpha-skill", "Use when testing flat store sibling discovery. Do NOT use elsewhere.")
+    nested = _mk_skill(tmp_path / "skills", "beta-skill", "Use when testing skills subdir discovery. Do NOT use elsewhere.")
+    addon = _mk_skill(tmp_path / "addons", "gamma-skill", "Use when testing addons subdir discovery. Do NOT use elsewhere.")
+    got = mod.discover_skill_dirs(tmp_path)
+    assert got == sorted([addon.resolve(), sib.resolve(), nested.resolve()]) or set(got) == {sib.resolve(), nested.resolve(), addon.resolve()}

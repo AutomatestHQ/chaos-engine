@@ -60,5 +60,56 @@ class T(unittest.TestCase):
    with cf.ThreadPoolExecutor(8) as ex:list(ex.map(lambda p:record_read(s,"c",p),fs))
    self.assertEqual(8,len([x for x in json.loads(s.read_text("utf-8")) if x["session_id"]=="c"]))
    self.assertEqual("",file_access_guard("EditFile",{"path":str(fs[0])},r,"c"))
+ def test_unread_file_overwrite_guard_1378(self):
+  with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as out_td:
+   root = Path(td); (root / ".git").mkdir()
+   fresh = root / "new.txt"
+   empty = root / "empty.txt"; empty.write_bytes(b"")
+   existing = root / "data.txt"; existing.write_text("keep", encoding="utf-8")
+   outside = Path(out_td) / "scratch.txt"; outside.write_text("ext", encoding="utf-8")
+   self.assertEqual("", file_access_guard("Write", {"file_path": str(fresh)}, root, "s"))
+   self.assertEqual("", file_access_guard("Write", {"file_path": str(empty)}, root, "s"))
+   self.assertIn("CE_UNREAD_FILE_OVERWRITE", file_access_guard("Write", {"file_path": str(existing)}, root, "s"))
+   self.assertIn("CE_UNREAD_FILE_OVERWRITE", file_access_guard("write_file", {"Path": str(existing), "Overwrite": True}, root, "s"))
+   self.assertEqual("", file_access_guard("write_file", {"Path": str(existing), "Append": True}, root, "s"))
+   self.assertEqual("", file_access_guard("Edit", {"file_path": str(existing)}, root, "s"))
+   self.assertEqual("", file_access_guard("edit_file", {"Path": str(existing)}, root, "s"))
+   self.assertEqual("", file_access_guard("Write", {"file_path": str(outside)}, root, "s"))
+   self.assertEqual("", file_access_guard("Read", {"path": str(existing)}, root, "s"))
+   self.assertEqual("", file_access_guard("write_file", {"Path": str(existing), "Overwrite": True}, root, "s"))
+   existing.write_text("changed", encoding="utf-8")
+   self.assertIn("CE_STALE_FILE_WRITE", file_access_guard("Write", {"file_path": str(existing)}, root, "s"))
+ def test_r1_p2_6_append_grep_large_and_ro_state(self):
+  import json, os
+  with tempfile.TemporaryDirectory() as td:
+   root = Path(td); (root / ".git").mkdir()
+   existing = root / "data.txt"; existing.write_text("keep", encoding="utf-8")
+   self.assertIn("CE_UNREAD_FILE_OVERWRITE", file_access_guard("write_file", {"Path": str(existing), "Append": "false"}, root, "s"))
+   self.assertIn("CE_UNREAD_FILE_OVERWRITE", file_access_guard("write_file", {"Path": str(existing), "append": "0"}, root, "s"))
+   self.assertEqual("", file_access_guard("grep", {"path": str(existing)}, root, "s"))
+   self.assertEqual("", file_access_guard("GrepSearch", {"path": str(existing)}, root, "s"))
+   self.assertIn("CE_UNREAD_FILE_OVERWRITE", file_access_guard("Write", {"file_path": str(existing)}, root, "s"))
+   big = root / "big.bin"
+   with open(big, "wb") as fh:
+    fh.truncate(8 * 1024 * 1024 + 1)
+   self.assertEqual("", file_access_guard("Read", {"path": str(big)}, root, "s"))
+   rows = json.loads((root / ".chaos-engine-state" / "read-files.json").read_text("utf-8"))
+   big_row = next(r for r in rows if r["realpath"] == str(big.resolve()))
+   self.assertIsNone(big_row["sha256"])
+   self.assertEqual(8 * 1024 * 1024 + 1, big_row["size"])
+   self.assertEqual("", file_access_guard("Write", {"file_path": str(big)}, root, "s"))
+   st = big.stat()
+   os.utime(big, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
+   self.assertIn("CE_STALE_FILE_WRITE", file_access_guard("Write", {"file_path": str(big)}, root, "s"))
+  with tempfile.TemporaryDirectory() as td:
+   root = Path(td); (root / ".git").mkdir()
+   (root / ".chaos-engine-state").write_text("blocker", encoding="utf-8")
+   f = root / "a.txt"; f.write_text("x", encoding="utf-8")
+   self.assertEqual("", file_access_guard("Read", {"path": str(f)}, root, "s"))
+  with tempfile.TemporaryDirectory() as td:
+   root = Path(td); (root / ".git").mkdir()
+   f = root / "denied.txt"; f.write_text("keep", encoding="utf-8")
+   self.assertEqual("", file_access_guard("Read", {"path": str(f)}, root, "s", record_reads=False))
+   self.assertIn("CE_UNREAD_FILE_OVERWRITE", file_access_guard("Write", {"file_path": str(f)}, root, "s"))
 if __name__ == "__main__":
  unittest.main()

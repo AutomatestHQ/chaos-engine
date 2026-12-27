@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import math
 import os
+import re
 import select
 import shutil
 import sys
@@ -222,7 +223,10 @@ def map_operation_to_cockpit_stage(operation: str) -> int:
 
 
 def _ver_key(ver: str) -> tuple[int, ...] | None:
-    parts = ver.strip().split(".")
+    v = ver.strip()
+    if v[:1] in {"v", "V"}:
+        v = v[1:]
+    parts = v.split(".")
     return tuple(int(p) for p in parts) if parts and all(p.isascii() and p.isdigit() for p in parts) else None
 
 
@@ -230,9 +234,9 @@ def format_version_transition(old_version: str = "", new_version: str = "") -> s
     """Format explicit Upgrade / Downgrade / Already up to date / Install version transition text."""
     old_v, new_v = (old_version or "").strip(), (new_version or "").strip()
     if old_v and new_v:
-        if old_v == new_v:
-            return f"Already up to date ({new_v})"
         ok_o, ok_n = _ver_key(old_v), _ver_key(new_v)
+        if old_v == new_v or (ok_o is not None and ok_o == ok_n):
+            return f"Already up to date ({new_v})"
         verb = "Downgrade" if (ok_o is not None and ok_n is not None and ok_n < ok_o) else "Upgrade"
         return f"{verb} {old_v} -> {new_v}"
     if new_v:
@@ -240,11 +244,24 @@ def format_version_transition(old_version: str = "", new_version: str = "") -> s
     return f"Installed {old_v}" if old_v else ""
 
 
+_ANSI_CTRL_RE = re.compile(
+    r"\x1b[P_^X][\s\S]*?(?:\x1b\\|\x07|$)"
+    r"|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\|$)"
+    r"|\x1b\[[0-9;?]*[ -/]*[@-~]"
+    r"|\x9b[0-9;?]*[ -/]*[@-~]"
+    r"|\x9d[^\x07\x9c]*(?:\x07|\x9c|$)"
+    r"|[\x90\x98\x9e\x9f][^\x9c]*(?:\x9c|$)"
+    r"|\x1b[()][A-Za-z0-9]"
+    r"|\x1b[@-~]"
+    r"|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]"
+)
+
+
 def clamp_notice_lines(text: str, *, cols: int = 80) -> list[str]:
     """Word-boundary wrap notice text to min(cols - 1, 76) preserving URLs on their own line."""
     width = max(19, min(int(_finite_num(cols, lo=20.0, hi=500.0)) - 1, 76))
     lines: list[str] = []
-    for raw in (text or "").splitlines():
+    for raw in _ANSI_CTRL_RE.sub("", text or "").splitlines():
         words = raw.split()
         if not words:
             lines.append("")

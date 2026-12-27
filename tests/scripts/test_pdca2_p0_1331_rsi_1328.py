@@ -243,6 +243,12 @@ def test_1328_pre_pr_includes_readme_and_skill_doc_checks_and_warns_when_absent(
  with redirect_stderr(e3):
   assert BRAIN_CLI.pre_pr_command(HARNESS, [], lambda _r, _a: (tmp_path, []), lambda p: p) == 0
  assert "SKILL.md description" not in e3.getvalue()
+ _wt(hi, 'X=("chaos-engine","a\\"1","b\\\\2","foo \\"b\\" \\\\z")\n')
+ for d, w in (('"foo \\"b\\" \\\\z" # note', False), ('"foo \\"x\\"" # note', True), ("'foo \"b\" \\z' # tail", False), ("'it''s' # tail", True)):
+  _wt(sk, f"---\nname: chaos-engine\ndescription: {d}\n---\n"); e4 = io.StringIO()
+  with redirect_stderr(e4):
+   assert BRAIN_CLI.pre_pr_command(HARNESS, [], lambda _r, _a: (tmp_path, []), lambda p: p) == 0
+  assert ("SKILL.md description" in e4.getvalue()) is w, d
 
 
 def test_1328_keywords_code_refs_match_live_lifecycle_lines() -> None:
@@ -393,3 +399,39 @@ def test_1362_upgrade_manifest_user_layer_delete_guard_and_stall_ttl(tmp_path: P
  # 6. guard_parts/04.py expires passive sibling [ce-stall-alert] rows at 600s TTL.
  gp4 = _rt(HARNESS / "hooks" / "guard_parts" / "04.py")
  assert "orphan_ttl_s=600.0" in gp4
+
+
+def test_1377_cross_repo_recorded_after_denies_and_resolve_oserror(tmp_path: Path) -> None:
+ guard = load_mod("ce_pdca2_guard_1377", HARNESS / "hooks" / "guard.py", register=False)
+ ws, sib = tmp_path / "ws", tmp_path / "sib"
+ ws.mkdir(); sib.mkdir()
+ ev = {"hook_event_name": "PreToolUse", "tool_name": "Write", "tool_input": {"file_path": str(sib / "a.py")}, "cwd": str(ws), "session_id": "s-1377"}
+ for rr, ir, exp in (("need-read", "", 0), ("", "need-impact", 0), ("", "", 1)):
+  calls = []
+  fj = type("_J", (), {
+   "project_root": staticmethod(lambda _p: ws),
+   "record_cross_repo": staticmethod(lambda w, t, **k: calls.append((w, t, k))),
+   "_impact_edit": staticmethod(lambda _t, _ti: True),
+   "_scratch_edit": staticmethod(lambda _p, _ti: False),
+   "file_read_block_reason": staticmethod(lambda **_k: rr),
+   "impact_edit_block_reason": staticmethod(lambda **_k: ir),
+  })()
+  with mock.patch.object(guard, "justification", fj), mock.patch.object(guard, "_target_project_for_event", return_value=sib), mock.patch.object(guard, "_deny", return_value=2), mock.patch.object(guard, "_research_before_mutation_reason", return_value=""):
+   res, _ = guard._kernel_block(ev, "PreToolUse", "Write", ev["tool_input"], (), "s-1377", "claude")
+  assert res == (2 if (rr or ir) else None)
+  assert len(calls) == exp
+  if exp:
+   assert calls[0] == (ws, sib, {"session_id": "s-1377", "mutated": True})
+ calls_err = []
+ fj_ok = type("_J2", (), {
+  "project_root": staticmethod(lambda _p: ws),
+  "record_cross_repo": staticmethod(lambda w, t, **k: calls_err.append((w, t, k))),
+  "_impact_edit": staticmethod(lambda _t, _ti: True),
+  "_scratch_edit": staticmethod(lambda _p, _ti: False),
+  "file_read_block_reason": staticmethod(lambda **_k: ""),
+  "impact_edit_block_reason": staticmethod(lambda **_k: ""),
+ })()
+ bad_target = mock.MagicMock(spec=Path); bad_target.resolve.side_effect = OSError("boom")
+ with mock.patch.object(guard, "justification", fj_ok), mock.patch.object(guard, "_target_project_for_event", return_value=bad_target), mock.patch.object(guard, "_research_before_mutation_reason", return_value=""):
+  res, _ = guard._kernel_block(ev, "PreToolUse", "Write", ev["tool_input"], (), "s-1377", "claude")
+ assert res is None and calls_err == []

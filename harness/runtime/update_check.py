@@ -363,7 +363,7 @@ def payload_freshness_notice(
     if not isinstance(doc, dict):
         return None
     installed = str(doc.get("commit") or "").strip()
-    if not installed or _COMMIT_ISH_RE.fullmatch(installed) is None:
+    if not installed or ".." in installed or _COMMIT_ISH_RE.fullmatch(installed) is None:
         return None
     repo_root: Path | None = None
     for cand in (
@@ -394,7 +394,7 @@ def payload_freshness_notice(
     if origin_res.returncode != 0:
         return None
     origin = origin_res.stdout.strip()
-    if not origin or origin == installed:
+    if not origin or origin == installed or ".." in origin or origin.startswith("-"):
         return None
     try:
         anc_res = subprocess.run(  # nosec B603 - fixed git argv, no shell.
@@ -419,7 +419,7 @@ def payload_freshness_notice(
         return None
     try:
         count_res = subprocess.run(  # nosec B603 - fixed git argv, no shell.
-            ["git", "-C", str(repo_root), "rev-list", "--count", f"{installed}..{origin}"],
+            ["git", "-C", str(repo_root), "rev-list", "--count", f"{installed}..{origin}", "--"],
             capture_output=True,
             text=True,
             check=False,

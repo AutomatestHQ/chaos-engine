@@ -567,14 +567,43 @@ class Issue842InstallerHangsAndFormattingTests(unittest.TestCase):
    rep._heartbeat_locked()
   rep.close()
   self.assertIn("... working (Provision dependencies, +00:20)", pipe.getvalue())
-  tty = TtyStream()
-  env = {"TERM": "xterm", "COLUMNS": "80", "NO_COLOR": "1"}
-  tty_rep = BOOTSTRAP.InstallReporter(stream=tty, clock=lambda: 1.0, environ=env)
+  for env in (
+   {"TERM": "xterm", "COLUMNS": "80", "NO_COLOR": "1"},
+   {"TERM": "xterm", "COLUMNS": "80"},
+  ):
+   tty = TtyStream()
+   tty_rep = BOOTSTRAP.InstallReporter(stream=tty, clock=lambda: 1.0, environ=env)
+   with mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
+    tty_rep.start("Resolve source", remaining=())
+    tty_rep.close()
+   out = tty.getvalue()
+   self.assertNotIn("\x1b]9;4;", out, env)
+   self.assertNotIn("\x1b[?2026h", out, env)
+   self.assertNotIn("\x1b[?2026l", out, env)
+  tty_cap = TtyStream()
+  env_cap = {"TERM": "xterm-256color", "TERM_PROGRAM": "WezTerm", "COLORTERM": "truecolor", "COLUMNS": "80"}
+  cap_rep = BOOTSTRAP.InstallReporter(stream=tty_cap, clock=lambda: 1.0, environ=env_cap)
   with mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
-   tty_rep.start("Resolve source", remaining=())
-   tty_rep.close()
-  self.assertIn("\x1b]9;4;1;50\x07", tty.getvalue())
-  self.assertIn("\x1b]9;4;0\x07", tty.getvalue())
+   cap_rep.start("Resolve source", remaining=())
+   cap_rep.close()
+  cap_out = tty_cap.getvalue()
+  self.assertIn("\x1b]9;4;1;50\x07", cap_out)
+  self.assertIn("\x1b[?2026h", cap_out)
+  self.assertIn("\x1b[?2026l", cap_out)
+  self.assertIn("\x1b]9;4;0\x07", cap_out)
+  with mock.patch.object(BOOTSTRAP, "load_hidpi_caps", return_value=None):
+   for env_fb, want_sync in (
+    ({"TERM": "xterm-256color", "TMUX": "1", "KITTY_WINDOW_ID": "1", "COLUMNS": "80"}, False),
+    ({"TERM": "xterm-sixel", "COLUMNS": "80"}, True),
+    ({"TERM": "xterm-256color", "COLORTERM": "truecolor", "COLUMNS": "80"}, True),
+   ):
+    t_fb = TtyStream()
+    r_fb = BOOTSTRAP.InstallReporter(stream=t_fb, clock=lambda: 1.0, environ=env_fb)
+    r_fb.cursor = True
+    with mock.patch.object(BOOTSTRAP.threading.Thread, "start", lambda self: None):
+     r_fb.start("Resolve source", remaining=())
+     r_fb.close()
+    self.assertEqual(want_sync, "\x1b[?2026h" in t_fb.getvalue(), env_fb)
  def test_shell_scripts_include_timeouts_and_aligned_card_colons(self) -> None:
   sh_text = (ROOT / "install.sh").read_text(encoding="utf-8")
   ps1_raw = (ROOT / "install.ps1").read_bytes()

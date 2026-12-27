@@ -68,26 +68,30 @@ class AppleFleetAndZeroMacRouterTests(unittest.TestCase):
             self.assertEqual(res_t2["mode"], "tier1_sandboxed_ios")
             self.assertEqual(res_t2["wire_slot"], "mobile")
 
-        t2 = r(target_platform="mobile-ios", command_prefix="ui.tree", tier2_wireless_paired=True)
-        self.assertEqual(
-            t2,
-            {
-                "wire_slot": "desktop",
-                "platform_profile": "mobile-ios",
-                "allowed": True,
-                "mode": "tier2_paired_wireless_wda_via_host",
-            },
-        )
-        t1_fb = r(target_platform="mobile-ios", command_prefix="ui.tree", tier2_wireless_paired=False)
-        self.assertEqual(
-            t1_fb,
-            {
-                "wire_slot": "mobile",
-                "platform_profile": "mobile-ios",
-                "allowed": True,
-                "mode": "tier1_guide_hud_fallback",
-            },
-        )
+        self.assertEqual(len(afr.UI_MOBILE_COMMANDS), 19)
+        for ui_cmd in sorted(afr.UI_MOBILE_COMMANDS):
+            t2 = r(target_platform="mobile-ios", command_prefix=ui_cmd, tier2_wireless_paired=True)
+            self.assertEqual(
+                t2,
+                {
+                    "wire_slot": "desktop",
+                    "platform_profile": "mobile-ios",
+                    "allowed": True,
+                    "mode": "tier2_paired_wireless_wda_via_host",
+                },
+                msg=ui_cmd,
+            )
+            t1_fb = r(target_platform="mobile-ios", command_prefix=ui_cmd, tier2_wireless_paired=False)
+            self.assertEqual(
+                t1_fb,
+                {
+                    "wire_slot": "mobile",
+                    "platform_profile": "mobile-ios",
+                    "allowed": True,
+                    "mode": "tier1_guide_hud_fallback",
+                },
+                msg=ui_cmd,
+            )
 
     def test_denies_desktop_and_unknown_commands_on_mobile_ios(self) -> None:
         r = afr.route_apple_fleet_task
@@ -119,7 +123,18 @@ class AppleFleetAndZeroMacRouterTests(unittest.TestCase):
                     },
                 )
 
-        for unknown in ("cli.exec", "shell.exec", "desktop_observe", "browser_open", "ui", "other.action"):
+        for unknown in (
+            "cli.exec",
+            "shell.exec",
+            "desktop_observe",
+            "browser_open",
+            "ui",
+            "ui.desktop.observe",
+            "ui.cli.exec_scoped",
+            "ui.unknown",
+            "ui.tree.extra",
+            "other.action",
+        ):
             for paired in (False, True):
                 res = r(
                     target_platform="mobile-ios",

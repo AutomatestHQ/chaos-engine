@@ -1574,10 +1574,16 @@ def _run_configured_shell_check(command: str, *, cwd: Path, timeout: int | None 
         effective_timeout = _DEFAULT_SHELL_CHECK_TIMEOUT_S
     else:
         effective_timeout = min(_MAX_SHELL_CHECK_TIMEOUT_S, timeout)
-    needs_shell = any(token in command for token in ("|", "&&", ";", ">", "<", "`"))
-    if needs_shell:
+    if os.name == "nt" and ("\n" in command or "\r" in command):
+        res = subprocess.CompletedProcess([], 0)
+        for line in (ln.strip() for ln in command.splitlines() if ln.strip()):
+            res = _run_configured_shell_check(line, cwd=cwd, timeout=effective_timeout)
+            if res.returncode != 0: return res
+        return res
+    if any(token in command for token in ("|", "&&", ";", ">", "<", "`", "\n", "\r")):
         return subprocess.run(command, shell=True, cwd=cwd, check=False, timeout=effective_timeout)  # nosec B602
     argv = shlex.split(command, posix=(os.name != "nt"))
+    if os.name == "nt": argv = [t[1:-1] if len(t) >= 2 and t[0] == t[-1] and t[0] in ("'", '"') else t for t in argv]
     return subprocess.run(argv, shell=False, cwd=cwd, check=False, timeout=effective_timeout)
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

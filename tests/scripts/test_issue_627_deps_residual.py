@@ -109,5 +109,96 @@ class ResidualDepsTest(unittest.TestCase):
    module._run_account_command(["/usr/bin/npm", "install", "-g", "memory"], Path(raw), runner=runner)
    self.assertEqual(str(prefix), os.environ.get("NPM_CONFIG_PREFIX"))
    self.assertEqual(str(prefix), seen["env"]["NPM_CONFIG_PREFIX"])
+ def test_discover_module_fallback_materializes_cmd_shim_1376(self):
+  m = self.module
+  spec = {"schemaVersion": 3, "dependencies": {"graphify": {"executables": ["graphify"], "probe": ["graphify", "--version"]}}}
+  with _TD() as td:
+   d = Path(td); exe = d / "graphify.exe"; py = d / "python.exe"; exe.write_bytes(b""); py.write_bytes(b"")
+   probed = {"healthy": True, "version": "0.1", "detail": "ok", "launcherFallback": [str(py), "-m", "graphify"]}
+   with mock.patch.object(m, "load_greenlit_commands", return_value={}), \
+     mock.patch.object(m, "publish_user_tool_paths"), \
+     mock.patch.object(m, "_which_account_command", return_value=str(exe)), \
+     mock.patch.object(m, "probe_account_dependency", return_value=probed):
+    comps, cmds = m.discover_account_commands(spec)
+    self.assertEqual(str(exe.with_suffix(".cmd").resolve()), cmds["graphify"])
+    self.assertNotEqual(str(py.resolve()), cmds["graphify"])
+    self.assertEqual(cmds["graphify"], comps["graphify"]["executable"])
+    self.assertIn("-m graphify", _rt(exe.with_suffix(".cmd")))
+    with mock.patch.object(m, "write_optional_store_cmd_shim", return_value=None):
+     comps2, cmds2 = m.discover_account_commands(spec)
+    self.assertEqual(str(exe.resolve()), cmds2["graphify"])
+    self.assertNotEqual(str(py.resolve()), cmds2["graphify"])
+    self.assertEqual(str(exe.resolve()), comps2["graphify"]["executable"])
+ def test_python_exe_store_commands_and_empty_output_1376(self):
+  m = self.module
+  with _TD() as td:
+   proj = Path(td); py = proj / "python.exe"; py.write_bytes(b"")
+   plan = m.project_setup_plan(proj, {"graphify": str(py)})
+   self.assertEqual([[str(py), "-m", "graphify", "extract", ".", "--code-only"]], plan)
+   mp_init = m.mempalace_project_cli(str(py), "init", proj)
+   mp_mine = m.mempalace_project_cli(str(py), "mine", proj)
+   self.assertEqual([str(py), "-m", "mempalace", "--palace"], mp_init[:4])
+   self.assertEqual("init", m.mempalace_project_setup_action(mp_init))
+   self.assertEqual("mine", m.mempalace_project_setup_action(mp_mine))
+   self.assertIsNone(m.mempalace_project_setup_action([str(py), "-m", "other", "init", "."]))
+   err = m._AccountCommandError("no process output", stderr="", stdout="")
+   self.assertTrue(m.is_graphify_empty_output([str(proj / "graphify.cmd"), "extract", "."], err))
+   self.assertTrue(m.is_graphify_empty_output([str(py), "-m", "graphify", "extract", "."], err))
+   self.assertFalse(m.is_graphify_empty_output([str(py), "-m", "other", "extract", "."], err))
+   calls = []
+   def run(cmd, **_kw):
+    calls.append(list(cmd))
+    return subprocess.CompletedProcess(cmd, 0, stdout="0.1\n", stderr="") if "--version" in cmd else subprocess.CompletedProcess(cmd, 1, stdout="", stderr="")
+   with mock.patch.object(m, "record_known_flake"):
+    m._run_project_setup_command([str(py), "-m", "graphify", "extract", "."], proj, runner=run)
+   self.assertEqual([str(py), "-m", "graphify", "--version"], calls[-1])
+ def test_r1_cmd_c_sac_cmd_fallback_and_unhealthy_discovery(self):
+  m = self.module
+  with _TD() as td:
+   scripts = Path(td) / "graphifyy" / "Scripts"
+   scripts.mkdir(parents=True)
+   exe, cmd, py = scripts / "graphify.exe", scripts / "graphify.cmd", scripts / "python.exe"
+   exe.write_bytes(b""); py.write_bytes(b""); _wt(cmd, "@echo off\r\n")
+   seen = []
+   def run_nt(argv, **_kw):
+    seen.append(list(argv))
+    if argv[0] == str(exe):
+     err = OSError("blocked"); err.winerror = 4551; raise err
+    return subprocess.CompletedProcess(argv, 0, stdout="graphify 0.1\n", stderr="")
+   with mock.patch.object(m.os, "name", "nt"), mock.patch.object(m, "_account_search_path", return_value=""), mock.patch.object(m, "_unsigned_launcher_prefixes", return_value=[[str(cmd)]]), mock.patch.object(m, "_probe_graphify_extra_import", return_value=None):
+    probed = m.probe_account_dependency("graphify", str(exe), {"probe": ["graphify", "--version"]}, runner=run_nt)
+   self.assertTrue(probed["healthy"])
+   self.assertEqual(["cmd", "/c", str(cmd), "--version"], seen[-1])
+   self.assertEqual([str(py), "-m", "graphify", "--version"], m._module_launch_fallback([str(cmd), "--version"]))
+   self.assertIsNone(m._module_launch_fallback([str(py), "-m", "graphify", "--version"]))
+   def run_first_bad(argv, **_kw):
+    if argv[0] == str(exe):
+     err = OSError("blocked"); err.winerror = 4551; raise err
+    if argv[0] == str(cmd):
+     return subprocess.CompletedProcess(argv, 1, stdout="", stderr="bad cmd")
+    return subprocess.CompletedProcess(argv, 0, stdout="graphify 0.1\n", stderr="")
+   probed2 = m.probe_account_dependency("graphify", str(exe), {"probe": ["graphify", "--version"]}, runner=run_first_bad)
+   self.assertTrue(probed2["healthy"])
+   self.assertEqual([str(py), "-m", "graphify"], probed2["launcherFallback"])
+   spec = {"schemaVersion": 3, "dependencies": {"graphify": {"executables": ["graphify"], "probe": ["graphify", "--version"]}}}
+   bad_fb = {"healthy": False, "version": None, "detail": "exit-1", "launcherFallback": [str(cmd)]}
+   with mock.patch.object(m, "load_greenlit_commands", return_value={}), \
+     mock.patch.object(m, "publish_user_tool_paths"), \
+     mock.patch.object(m, "_which_account_command", return_value=str(exe)), \
+     mock.patch.object(m, "probe_account_dependency", return_value=bad_fb):
+    comps, cmds = m.discover_account_commands(spec)
+   self.assertEqual(str(exe.resolve()), cmds["graphify"])
+   self.assertEqual(str(exe.resolve()), comps["graphify"]["executable"])
+   self.assertEqual(str(exe.resolve()), comps["graphify"]["siblings"]["graphify"])
+   _wt(cmd, "@echo off\r\nexit /b 1\r\n")
+   ok_fb = {"healthy": True, "version": "0.1", "detail": "passed", "launcherFallback": [str(py), "-m", "graphify"]}
+   with mock.patch.object(m, "load_greenlit_commands", return_value={}), \
+     mock.patch.object(m, "publish_user_tool_paths"), \
+     mock.patch.object(m, "_which_account_command", return_value=str(exe)), \
+     mock.patch.object(m, "probe_account_dependency", return_value=ok_fb):
+    comps2, cmds2 = m.discover_account_commands(spec)
+   self.assertEqual(str(cmd.resolve()), cmds2["graphify"])
+   self.assertIn("-m graphify", _rt(cmd))
+   self.assertNotIn("exit /b 1", _rt(cmd))
 if __name__ == "__main__":
  unittest.main()

@@ -268,12 +268,14 @@ def release_optional_store_blocks(
    write_optional_store_cmd_shim(executable, python)
  return [name for name in unhealthy if name not in advisory]
 def _module_launch_fallback(command: list[str]) -> list[str] | None:
- """Swap an unsigned uv ``.exe`` for ``.cmd`` or signed ``python -m``."""
+ """Swap an unsigned uv ``.exe``/``.cmd``/``.bat`` for ``.cmd`` or signed ``python -m``."""
  if not command:
   return None
  stem = Path(command[0]).name.casefold()
- if stem.endswith(".exe"):
-  stem = stem[:-4]
+ for suffix in (".exe", ".cmd", ".bat"):
+  if stem.endswith(suffix):
+   stem = stem[: -len(suffix)]
+   break
  if stem not in {"graphify", "mempalace"}:
   return None
  tail = list(command[1:])
@@ -410,12 +412,7 @@ def decide_provision_child(
     """
  reason = ((stderr or "").strip() or (stdout or "").strip())[:500]
  name = launcher_name(command[0]) if command else "command"
- graphify_setup = (
-  bool(command)
-  and name.casefold() in {"graphify", "graphify.exe"}
-  and len(command) >= 2
-  and command[1] in GRAPHIFY_ABSORBED_SUBCOMMANDS
- )
+ graphify_setup = _graphify_setup_parts(command) is not None
  if returncode == 0:
   return "ok", reason
  folded = reason.casefold()
@@ -468,17 +465,18 @@ def _run_transient_mempalace_mine(
  raise AssertionError("bounded MemPalace retry did not return or raise")
 GRAPHIFY_EMPTY_OUTPUT_FINGERPRINT = "graphify-empty-output-after-version"
 GRAPHIFY_ABSORBED_SUBCOMMANDS = frozenset({"extract", "install"})
-def is_graphify_empty_output(command: list[str], error: BaseException) -> bool:
- """#6166 classifier: graphify(.exe) extract/install exited non-zero with empty streams."""
+def _graphify_setup_parts(command: list[str]) -> tuple[list[str], str] | None:
  if not command:
-  return False
- name = Path(command[0]).name.casefold()
- return (
-  name in {"graphify", "graphify.exe"}
-  and len(command) >= 2
-  and command[1] in GRAPHIFY_ABSORBED_SUBCOMMANDS
-  and "no process output" in str(error)
- )
+  return None
+ p = Path(command[0].replace("\\", "/"))
+ if p.name.casefold() in {"graphify", "graphify.exe", "graphify.cmd"} and len(command) >= 2 and command[1] in GRAPHIFY_ABSORBED_SUBCOMMANDS:
+  return command[:1], command[1]
+ if len(command) >= 4 and re.fullmatch(r"python(?:\d+(?:\.\d+)*)?w?", p.stem.casefold()) and command[1:3] == ["-m", "graphify"] and command[3] in GRAPHIFY_ABSORBED_SUBCOMMANDS:
+  return command[:3], command[3]
+ return None
+def is_graphify_empty_output(command: list[str], error: BaseException) -> bool:
+ """#6166 classifier: graphify(.exe|.cmd) or python -m graphify extract/install exited empty."""
+ return _graphify_setup_parts(command) is not None and "no process output" in str(error)
 def record_known_flake(fingerprint: str, *, environ=None) -> str:
  """Emit one fingerprint line (stderr + GitHub job summary) so babysitters skip full logs."""
  environ = os.environ if environ is None else environ
@@ -543,11 +541,9 @@ def _run_project_setup_command(
     out_parent = None
    if out_parent is not None:
     partial = out_parent / "graphify-out"
-  if (
-   command[1] == "extract"
-   and partial.exists()
-   and not (partial / "graph.json").is_file()
-  ):
+  parts = _graphify_setup_parts(command)
+  prefix, subcmd = parts if parts else (command[:1], command[1] if len(command) > 1 else "")
+  if subcmd == "extract" and partial.exists() and not (partial / "graph.json").is_file():
    shutil.rmtree(partial, ignore_errors=True)
   try:
    return _run_account_command(
@@ -561,7 +557,7 @@ def _run_project_setup_command(
    if "no process output" not in str(retry_error):
     raise
    version = _run_account_command(
-    [command[0], "--version"],
+    [*prefix, "--version"],
     project,
     runner=runner,
     extra_environment=extra_environment,

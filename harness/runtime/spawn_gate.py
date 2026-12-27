@@ -1,7 +1,14 @@
-import contextlib as C,errno,glob,json,math,os,re,shutil,subprocess as S,sys,tempfile as T,time
+import contextlib as C,errno,glob,json,math,os,re,shutil,stat,subprocess as S,sys,tempfile as T,time
 from pathlib import Path as P
 _H="/sys/class/hwmon/hwmon*/";_G=1<<30;_E=(OSError,S.SubprocessError,ValueError)
-def _dl():return str(P(T.gettempdir())/"ce-heavy-build.lock")if os.name=="nt"else"/tmp/ce-heavy-build.lock"
+def _ok_dir(p):
+ try:st=os.lstat(p);return stat.S_ISDIR(st.st_mode)and st.st_uid==os.getuid()and(st.st_mode&0o077)==0
+ except OSError:return False
+def _dl():
+ if os.name=="nt":return str(P(T.gettempdir())/"ce-heavy-build.lock")
+ x=os.environ.get("XDG_RUNTIME_DIR","").strip()
+ if x and P(x).is_absolute() and _ok_dir(x):return str(P(x)/"ce-heavy-build.lock")
+ return str(P(T.gettempdir())/f"ce-heavy-build-{os.getuid()}"/"ce-heavy-build.lock")
 def _n(v):return float(v)if type(v)in(int,float)and math.isfinite(v)and v>=0 else None
 def _t(f,e=OSError):
  try:return f()
@@ -56,7 +63,12 @@ def evaluate_spawn_gate(sensors=None,*,ok_max=4,require_gpu=False,lock_path=None
  return dict(status=st,max_concurrent=mc,stagger_s=sg,heavy_build_mutex=dict(lock_path=lp,max_slots=1,nice=12,ionice_class=3,posix_prefix=["flock","-x",lp,"nice","-n","12","ionice","-c","3"]),reasons=p+t+a,sensors=dict(s))
 @C.contextmanager
 def heavy_build_mutex(lock_path=None):
- p=P(lock_path or _dl());p.parent.mkdir(parents=True,exist_ok=True);nt=os.name=="nt"
+ p=P(lock_path or _dl());nt=os.name=="nt"
+ if nt:p.parent.mkdir(parents=True,exist_ok=True)
+ elif lock_path is None or p.parent==P(T.gettempdir())/f"ce-heavy-build-{os.getuid()}":
+  os.makedirs(p.parent,mode=0o700,exist_ok=True)
+  if not _ok_dir(p.parent):raise PermissionError(f"unsafe lock dir: {p.parent}")
+ else:p.parent.mkdir(parents=True,exist_ok=True)
  fd=os.open(str(p),os.O_CREAT|os.O_RDWR|(0 if nt else getattr(os,"O_NOFOLLOW",0)),0o600)
  with os.fdopen(fd,"a+b")as f:
   if nt:
@@ -88,9 +100,13 @@ def main(argv=None):
  if(om:=_t(lambda:int(o["--ok-max"]),ValueError))is None or om<1:print("bad --ok-max",file=sys.stderr);return 2
  if ex:
   if not cmd:print("missing -- <cmd>",file=sys.stderr);return 2
+  io=shutil.which("ionice")if sys.platform.startswith("linux")and P(cmd[0]).name!="ionice"else None
+  run_cmd=[io,"-c","3",*cmd]if io else cmd
+  def _nice12():
+   with C.suppress(OSError):os.nice(12)
   with heavy_build_mutex(o["--lock-path"]):
-   try:return S.run(cmd,check=False,preexec_fn=(lambda:os.nice(12))if hasattr(os,"nice")else None).returncode
-   except OSError as e:print(f"exec failed: {e}",file=sys.stderr);return 127 if isinstance(e,FileNotFoundError)else 126
+   try:return S.run(run_cmd,check=False,preexec_fn=_nice12 if hasattr(os,"nice")else None).returncode
+   except(OSError,S.SubprocessError)as e:print(f"exec failed: {e}",file=sys.stderr);return 127 if isinstance(e,FileNotFoundError)else 126
  r=evaluate_spawn_gate(probe_sensors(o["--path"]),ok_max=om,require_gpu=rg,lock_path=o["--lock-path"])
  print(json.dumps(r,sort_keys=True));return{"OK":0,"THROTTLE":1,"PAUSE":2}[r["status"]]
 if __name__=="__main__":raise SystemExit(main())

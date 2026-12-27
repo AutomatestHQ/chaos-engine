@@ -58,3 +58,42 @@ def test_cli_and_mutex(capsys):
    assert g==lp
    assert lp.exists()
   assert SG.main(["--lock-path",str(lp),"--exec","--",sys.executable,"-c","raise SystemExit(7)"])==7
+def test_dl_xdg_and_exec_ionice(monkeypatch):
+ import os,stat,tempfile
+ with _TDP() as td:
+  xdg=td/"run";xdg.mkdir(mode=0o700);os.chmod(xdg,0o700)
+  monkeypatch.setattr(SG.os,"name","posix")
+  monkeypatch.setenv("XDG_RUNTIME_DIR",str(xdg))
+  expected=str(xdg/"ce-heavy-build.lock")
+  assert SG._dl()==expected
+  ev=SG.evaluate_spawn_gate(OK)
+  assert ev["heavy_build_mutex"]["lock_path"]==expected
+  assert ev["heavy_build_mutex"]["posix_prefix"][2]==expected
+  fb=str(SG.P(tempfile.gettempdir())/f"ce-heavy-build-{os.getuid()}"/"ce-heavy-build.lock")
+  bad_mode=td/"badmode";bad_mode.mkdir();os.chmod(bad_mode,0o770)
+  sym=td/"sym";sym.symlink_to(xdg)
+  for bad in (str(td/"missing"),str(bad_mode),str(sym)):
+   monkeypatch.setenv("XDG_RUNTIME_DIR",bad)
+   assert SG._dl()==fb
+  monkeypatch.delenv("XDG_RUNTIME_DIR",raising=False)
+  assert SG._dl()==fb
+  ftmp=td/"tmpbase";ftmp.mkdir()
+  monkeypatch.setattr(SG.T,"gettempdir",lambda:str(ftmp))
+  with SG.heavy_build_mutex() as g:
+   assert g==ftmp/f"ce-heavy-build-{os.getuid()}"/"ce-heavy-build.lock"
+   assert stat.S_IMODE(g.parent.lstat().st_mode)==0o700
+  seen=[]
+  monkeypatch.setattr(SG.sys,"platform","linux")
+  monkeypatch.setattr(SG.shutil,"which",lambda b:"/usr/bin/ionice" if b=="ionice" else None)
+  def _fake_run(c,**k):
+   seen.append(c)
+   if k.get("preexec_fn"):k["preexec_fn"]()
+   return mock.Mock(returncode=0)
+  monkeypatch.setattr(SG.S,"run",_fake_run)
+  monkeypatch.setattr(SG.os,"nice",mock.Mock(side_effect=PermissionError("EPERM")),raising=False)
+  lp=td/"i.lock"
+  assert SG.main(["--lock-path",str(lp),"--exec","--","echo","ok"])==0
+  assert SG.main(["--lock-path",str(lp),"--exec","--","/usr/bin/ionice","-c","2","echo","ok"])==0
+  assert seen==[["/usr/bin/ionice","-c","3","echo","ok"],["/usr/bin/ionice","-c","2","echo","ok"]]
+  monkeypatch.setattr(SG.S,"run",mock.Mock(side_effect=SG.S.SubprocessError("boom")))
+  assert SG.main(["--lock-path",str(lp),"--exec","--","echo","fail"])==126
