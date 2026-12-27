@@ -1488,9 +1488,9 @@ def _command_targets(
      found.extend(sub_found)
    continue
   if head in SHELLS:
+   if _scan_shell_options(rest)[3]: raise Unsure("shell rcfile/init-file")
    c_script = _shell_c_script(rest)
    if c_script is not None:
-    if _scan_shell_options(rest)[3]: raise Unsure("shell rcfile/init-file with -c")
     if cmd.heredocs or cmd.here_strings:
      forward_bodies: list[str] = []
      forward_computed = False
@@ -1532,6 +1532,7 @@ def _command_targets(
     found.extend(sub_found)
    if not shell_scripts:
     if wrap_chdirs and seg_cwd_computed: raise Unsure("computed wrapper cwd before shell script")
+    if head == "zsh" and _shell_options_request_noexec(rest): raise Unsure("ambiguous zsh -n shell invocation")
     if head != "zsh" and not seg_cwd_computed and _is_strict_noexec_shell_check(rest, rest_masks): continue
     if not seg_cwd_computed:
      pos_script, subcmd, cli_args, pos_text = _positional_shell_invocation(rest, seg_cwd)

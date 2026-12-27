@@ -712,7 +712,7 @@ def _only_delete_segments(command: str, cwd: Path) -> bool:
             continue
         if head in SHELLS:
             script = _shell_c_script(rest)
-            if script is None or payload.heredocs or payload.here_strings:
+            if script is None or payload.heredocs or payload.here_strings or _scan_shell_options(rest)[3]:
                 return False
             if not _only_delete_segments(script, seg_cwd):
                 return False

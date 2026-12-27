@@ -1310,6 +1310,12 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
     "sudo --chdir=/etc rm -rf passwd",
     'sudo -D "$x" rm -rf passwd',
     "env -C /etc git clean -fd",
+    "env - rm -rf /etc/passwd",
+    "env - FOO=1 rm -rf /etc/passwd",
+    "env -S '- rm -rf /etc/passwd'",
+    "env -C /etc - rm -rf passwd",
+    "bash --rcfile safe.sh -i safe.sh",
+    "bash --init-file safe.sh -i safe.sh",
     "env -iS 'rm -rf /etc/passwd'",
     "sh -n ?n danger.sh",
     "sh -n [+]n danger.sh",
@@ -1317,7 +1323,7 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
     "sh -n ?n ?c 'rm -rf /etc/passwd'",
     "zsh -n =(+n) danger.sh",
     "zsh -n =(danger) safe.sh",
-    "ZDOTDIR=/tmp/evil zsh -n install",
+    "ZDOTDIR=/tmp/evil zsh -n safe.sh",
     "sh -n ~root/danger.sh",
     "sh -n +n install",
     "sh +n -n install",
@@ -1333,8 +1339,9 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
     "./upgrade.sh",
    ):
     self.assertNotEqual("",G.check(bad_cmd,cwd=base)[0],bad_cmd)
-   for bad_cmd in ("sudo -uroot git clean -fd","env -uFOOu git clean -fd"):
+   for bad_cmd in ("sudo -uroot git clean -fd","env -uFOOu git clean -fd","env - git clean -fd"):
     self.assertNotEqual("",G.check(bad_cmd,cwd=Path("/etc"))[0],bad_cmd)
+   self.assertFalse(G._only_delete_segments("bash --rcfile rc.sh -i -c 'rm -f safe.tmp'",base))
    # P2-3: failed wrapper flag propagated without "$(env)" magic sentinel
    tok=G._COMMAND.set('env -S "${X}"')
    try:
@@ -1396,6 +1403,9 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
    self.assertEqual("",G.check("sh mk_ok.sh",cwd=repo)[0],"clean_tracked env -C sub rm -rf $t")
    for merge_cmd in (
     ["sudo","-D","/other","gh","pr","merge","1"],
+    ["sudo","--chroot","/other","gh","pr","merge","1"],
+    ["sudo","--chroot=/other","gh","pr","merge","1"],
+    ["sudo","--chr=/other","gh","pr","merge","1"],
     ["env","-iC","/other","gh","pr","merge","1"],
     ["env","-S","-C /other gh pr merge 1"],
     ["env","-S","GH_REPO=other/repo gh pr merge 1"],

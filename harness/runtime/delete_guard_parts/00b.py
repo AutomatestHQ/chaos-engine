@@ -167,6 +167,11 @@ def _consume_wrapper_options(
             if not consumed:
                 index += 1
             continue
+        if head == "env" and tok == "-":
+            index += 1
+            while index < len(arguments) and ENV_ASSIGNMENT.match(arguments[index]):
+                index += 1
+            break
         if head in {"env", "sudo"} and ENV_ASSIGNMENT.match(tok):
             index += 1
             continue
@@ -207,6 +212,7 @@ def _gh_merge_prefix_unsafe(
     prefix_len = max(0, len(words) - len(rest) - 1)
     return any(
         tok.startswith(overrides)
+        or tok.startswith("--chr")
         or (tok.startswith("-") and not tok.startswith("--") and any(c in "CDR" for c in tok[1:]))
         for tok in words[:prefix_len]
     )
