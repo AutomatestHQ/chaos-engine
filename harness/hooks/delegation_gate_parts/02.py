@@ -619,7 +619,14 @@ def diff_budget_p95_ms(cwd: Path, samples: int = 20) -> float:
     if samples < 1:
         return 0.0
     _get_atomic_io()
-    clock = time.process_time
+    try:
+        import resource as _res
+        def _cpu_with_children() -> float:
+            cu = _res.getrusage(_res.RUSAGE_CHILDREN)
+            return time.process_time() + cu.ru_utime + cu.ru_stime
+        clock = _cpu_with_children
+    except ImportError:
+        clock = time.perf_counter
     with _diff_bench_lock():
         begin_diff(cwd, "run_terminal_command", {}, ("true",))
         finish_diff(cwd, "run_terminal_command", {}, ("true",))

@@ -1062,17 +1062,23 @@ def _shell_c_script(arguments: list[str]) -> str | None:
             continue
         return None
     return None
-def _is_strict_noexec_shell_check(arguments: list[str]) -> bool:
-    """True only for non-executing shell syntax checks (``-n`` / ``--noexec``) on literal operands (#1347)."""
+def _is_strict_noexec_shell_check(arguments: list[str], quote_masks: list[str] | None = None) -> bool:
+    """True only for non-executing ``-n`` shell syntax checks on literal, non-expanding operands (#1347)."""
+    if quote_masks is not None and len(quote_masks) != len(arguments):
+        return False
     saw_noexec = False
     operands: list[str] = []
     options = True
-    for token in arguments:
+    for idx, token in enumerate(arguments):
+        if not token or any(ch.isspace() or ord(ch) < 32 for ch in token):
+            return False
+        mask = quote_masks[idx] if quote_masks is not None else "0" * len(token)
+        if len(mask) != len(token):
+            return False
+        if any(ch in "*?[]{}" and flag == "0" for ch, flag in zip(token, mask)):
+            return False
         if options and token == "--":
             options = False
-            continue
-        if options and token == "--noexec":
-            saw_noexec = True
             continue
         if options and token.startswith(("--", "+")):
             return False
@@ -1084,7 +1090,7 @@ def _is_strict_noexec_shell_check(arguments: list[str]) -> bool:
                 saw_noexec = True
             continue
         options = False
-        if not token or token == "-" or UNSURE.search(token):
+        if token == "-" or UNSURE.search(token):
             return False
         operands.append(token)
     return saw_noexec and bool(operands)

@@ -1167,17 +1167,27 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
     "sh -n -e install",
     "sh -ne install",
     "sh -n -- -dash.sh",
-    "bash --noexec install",
+    "dash -n install",
     "python3 - <<'EOF' < /dev/null\nprint(1)\nEOF",
    ):
     self.assertEqual("",G.check(ok_cmd,cwd=base)[0],ok_cmd)
+   _w(base/"+n","rm -rf $x\n")
    for bad_cmd in (
     'sh -nc "rm -rf $x"',
     'bash -n -c "rm -rf $x"',
     'sh -n install && rm -rf $x',
+    "bash --noexec install",
     "bash --login -n install",
     "bash --rcfile danger.sh -n install",
     "bash --init-file danger.sh -n install",
+    "bash -n {+n,danger.sh}",
+    "bash -n {+n,-c} 'rm -rf $x'",
+    "env bash -n {+n,danger.sh}",
+    "FOO=1 bash -n {+n,danger.sh}",
+    "sh -n ?n danger.sh",
+    "sh -n [+]n danger.sh",
+    "sh -n * danger.sh",
+    "sh -n ?n ?c 'rm -rf $x'",
     "sh -n +n install",
     "sh +n -n install",
     "sh -n -o errexit install",
@@ -1190,7 +1200,24 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
     "./upgrade.sh",
    ):
     self.assertNotEqual("",G.check(bad_cmd,cwd=base)[0],bad_cmd)
-   for rejected_args in (["-n","-"],["--login","-n","install"],["--rcfile","danger.sh","-n","install"],["-n","+n","install"],["-n","-o","errexit","install"],["-nc","echo"],["-n","$(rm)"]):
+   for rejected_args in (
+    ["-n","-"],
+    ["--noexec","install"],
+    ["--login","-n","install"],
+    ["--rcfile","danger.sh","-n","install"],
+    ["-n","+n","install"],
+    ["-n","-o","errexit","install"],
+    ["-nc","echo"],
+    ["-n","$(rm)"],
+    ["-n","{+n,danger.sh}"],
+    ["-n","?n","danger.sh"],
+    ["-n","[+]n","danger.sh"],
+    ["-n","*","danger.sh"],
+    ["-n","a\nb"],
+    ["-n","   "],
+   ):
     self.assertFalse(G._is_strict_noexec_shell_check(rejected_args),str(rejected_args))
+   self.assertFalse(G._is_strict_noexec_shell_check(["-n","{+n,danger.sh}"],["00","0"*14]))
+   self.assertFalse(G._is_strict_noexec_shell_check(["-n","install"],["00"]))
 if __name__=="__main__":
  unittest.main()
