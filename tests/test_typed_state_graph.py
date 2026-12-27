@@ -1,7 +1,8 @@
 """Tests for TypedStateGraph finite-state transitions & JSON checkpoints (#1177)."""
 
 from __future__ import annotations
-from tests.support import _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
+from tests.support import _TD  # noqa: E402
 
 import json
 import sys

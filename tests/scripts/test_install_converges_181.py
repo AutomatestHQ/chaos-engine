@@ -1,6 +1,6 @@
 """Issue 181: install leaves a harness tree doctor-clean without a later repair."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _rt, _wt
 import json
 import os
 import subprocess
@@ -16,7 +16,7 @@ INSTALL = load_install()
 def _account_controller(specification: dict):
  def install_account(project, _specification, **_kwargs):
   receipt = {"schemaVersion": 2, "scope": "user", "components": {}, "commands": {"memory-mcp": sys.executable, "mempalace-mcp": sys.executable, "node": sys.executable, "python3": sys.executable, }, }
-  project.joinpath(".chaos-engine-dependencies.json").write_text(json.dumps(receipt), encoding="utf-8")
+  _wt(project.joinpath(".chaos-engine-dependencies.json"), json.dumps(receipt))
   return receipt
  return SimpleNamespace(load_specification=lambda _path: specification, install_account_dependencies=install_account, )
 class InstallConverges181Tests(unittest.TestCase):
@@ -37,7 +37,7 @@ class InstallConverges181Tests(unittest.TestCase):
   with _TD() as temporary:
    project = Path(temporary) / "checkout"
    project.mkdir()
-   specification = json.loads((manifest_path(ROOT, "dependencies.json")).read_text(encoding="utf-8"))
+   specification = json.loads(_rt(manifest_path(ROOT, "dependencies.json")))
    self._install_mocked(project, specification)
    INSTALL.unwire_receipt_shims(project)
    INSTALL.apply_install_host_completion(project, ("cursor",))
@@ -60,17 +60,17 @@ class InstallConverges181Tests(unittest.TestCase):
   with _TD() as temporary:
    project = Path(temporary) / "checkout"
    project.mkdir()
-   specification = json.loads((manifest_path(ROOT, "dependencies.json")).read_text(encoding="utf-8"))
+   specification = json.loads(_rt(manifest_path(ROOT, "dependencies.json")))
    self._install_mocked(project, specification)
    hooks = project / ".agents" / "hooks.json"
-   original_hooks = hooks.read_text(encoding="utf-8")
+   original_hooks = _rt(hooks)
    self.assertIn(launch, original_hooks)
-   hooks.write_text(original_hooks.replace(launch, json_windows), encoding="utf-8")
+   _wt(hooks, original_hooks.replace(launch, json_windows))
    self.assertTrue(INSTALL.upgrade_host_receipt_drift_needed(project))
    mcp_path = project / ".mcp.json"
-   payload = json.loads(mcp_path.read_text(encoding="utf-8"))
+   payload = json.loads(_rt(mcp_path))
    payload.setdefault("mcpServers", {})["user-foreign-192"] = {"command": "keep-me", "args": ["--foreign"]}
-   mcp_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+   _wt(mcp_path, json.dumps(payload, indent=2) + "\n")
    from runtime import atomic_io as _aio
    seen, orig_wt, orig_ab = {"hooks": 0}, Path.write_text, _aio.atomic_write_bytes
    def windows_write_text(self, data, encoding=None, errors=None, newline=None):
@@ -99,16 +99,16 @@ class InstallConverges181Tests(unittest.TestCase):
    self.assertEqual("healthy", status["hosts"]["status"])
    self.assertNotEqual("CE_HOST_ADAPTER_DRIFT", status["hosts"].get("code"))
    self.assertNotEqual("CE_HOST_ADAPTER_DRIFT", ((status.get("components") or {}).get("hosts") or {}).get("code"))
-   self.assertEqual("keep-me", json.loads(mcp_path.read_text(encoding="utf-8"))["mcpServers"]["user-foreign-192"]["command"])
+   self.assertEqual("keep-me", json.loads(_rt(mcp_path))["mcpServers"]["user-foreign-192"]["command"])
  def test_user_visible_commands_use_doctor_python_cli(self):
   with _TD() as temporary:
    project = Path(temporary)
    overlay = project / ".chaos-engine"
    overlay.mkdir()
-   (overlay / "VERSION").write_text("1\n", encoding="utf-8")
+   _wt(overlay / "VERSION", "1\n")
    pin = project / "chaos-engine"
    pin.mkdir()
-   (pin / "VERSION").write_text("2\n", encoding="utf-8")
+   _wt(pin / "VERSION", "2\n")
    palace = project / ".chaos-engine-state" / "mempalace"
    palace.mkdir(parents=True)
    with mock.patch.object(INSTALL.os, "name", "nt"):
@@ -144,7 +144,7 @@ class InstallConverges181Tests(unittest.TestCase):
     self.assertIn(needle, health["components"]["plugins"]["detail"])
     with mock.patch.object(INSTALL, "runtime_module", return_value=project / "missing-hosts.py"):
      INSTALL.apply_companion_and_identity_doctor({"components": {}}, project)
-    handoff = (project / ".chaos-engine-state" / "companion-handoff.md").read_text(encoding="utf-8")
+    handoff = _rt(project / ".chaos-engine-state" / "companion-handoff.md")
     self.assertIn(needle, handoff)
  def test_harness_checkout_doctor_passes_without_repair(self):
   with _TD() as temporary:
@@ -154,7 +154,7 @@ class InstallConverges181Tests(unittest.TestCase):
    subprocess.run(["tar", "-x", "-C", str(project)], check=True, input=archive.stdout)
    subprocess.run(["git", "-C", str(project), "init", "-q"], check=True)
    subprocess.run(["git", "-C", str(project), "-c", "user.email=test@example.com", "-c", "user.name=Test User", "add", "-A", ], check=True, capture_output=True, )
-   payload = (project / "VERSION").read_text(encoding="utf-8").strip()
+   payload = _rt(project / "VERSION").strip()
    pin_parts = payload.split(".")
    if len(pin_parts) == 3 and len(pin_parts[1]) == 8 and pin_parts[1].isdigit():
     day = pin_parts[1]
@@ -173,14 +173,14 @@ class InstallConverges181Tests(unittest.TestCase):
    data.mkdir()
    bin_dir.mkdir()
    state = data / "client-state.json"
-   state.write_text('{"marketplaces":[],"plugins":[]}\n', encoding="utf-8")
+   _wt(state, '{"marketplaces":[],"plugins":[]}\n')
    client = bin_dir / "fake-client.py"
-   client.write_text(_FAKE_CLIENT, encoding="utf-8")
+   _wt(client, _FAKE_CLIENT)
    client.chmod(0o755)
    for name in ("claude", "codex"):
     (bin_dir / name).symlink_to(client)
    memory = bin_dir / "memory"
-   memory.write_text(_FAKE_MEMORY, encoding="utf-8")
+   _wt(memory, _FAKE_MEMORY)
    memory.chmod(0o755)
    env = os.environ.copy()
    env["PATH"] = f"{bin_dir}:/usr/bin:/bin"

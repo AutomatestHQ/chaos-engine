@@ -1,6 +1,7 @@
 """Wave 1B (#901, #902, #909 consumer/install, #910, #911) regression tests."""
 from __future__ import annotations
-from tests.support import HARNESS, ROOT, _TD, installer_entry, load_mod as _load, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import HARNESS, ROOT, _TD, installer_entry, load_mod as _load, runtime_root, _mk, _rt, _wt  # noqa: E402
 import contextlib
 import io
 import json
@@ -28,13 +29,13 @@ def _git_init_commit(repo:Path)->None:
  _git(repo,"init","-q","-b","main")
  _git(repo,"config","user.email","test@example.invalid")
  _git(repo,"config","user.name","Tester")
- (repo/"README.md").write_text("demo\n",encoding="utf-8")
+ _wt(repo/"README.md", "demo\n")
  _git(repo,"add","-A")
  _git(repo,"commit","-qm","init")
 def _head_sha()->str:
  return _git(ROOT,"rev-parse","HEAD").stdout.strip()
 def _clean_source_copy(dest:Path)->Path:
- dest.mkdir(parents=True,exist_ok=True)
+ _mk(dest)
  listed=subprocess.run(
 ["git","-C",str(ROOT),"ls-files","-z"],
 capture_output=True,
@@ -48,7 +49,7 @@ check=True,
   if not src.is_file()or src.is_symlink():
    continue
   out=dest/rel
-  out.parent.mkdir(parents=True,exist_ok=True)
+  _mk(out.parent)
   shutil.copy2(src,out)
  return dest
 class _FakeTty(io.StringIO):
@@ -104,7 +105,7 @@ json.dumps(
 ),
 encoding="utf-8",
 )
-   (local_pack/"SKILL.md").write_text("# local custom pack\n",encoding="utf-8")
+   _wt(local_pack/"SKILL.md", "# local custom pack\n")
    env={**os.environ,"CHAOS_ENGINE_ADDON_PATHS":str(ext_addons)}
    with mock.patch.dict(os.environ,env,clear=True):
     planned,addons=install_mod.plan_install(
@@ -116,7 +117,7 @@ project,source,commit1,distribution=planned,addons=addons
    self.assertTrue((project/".chaos-engine/addons/design-skills/addon.json").is_file())
    self.assertTrue((project/".chaos-engine/addons/local-custom-pack/addon.json").is_file())
    manifest_before=json.loads(
-(project/".chaos-engine/manifest.json").read_text(encoding="utf-8")
+_rt(project/".chaos-engine/manifest.json")
 )
    self.assertIn("addons/design-skills/addon.json",manifest_before.get("files",{}))
    self.assertIn("addons/local-custom-pack/addon.json",manifest_before.get("files",{}))
@@ -143,7 +144,7 @@ config_path=None,
    self.assertTrue((project/".chaos-engine/addons/local-custom-pack/addon.json").is_file())
    self.assertIn("addon kept: local-custom-pack",stderr.getvalue())
    manifest_after=json.loads(
-(project/".chaos-engine/manifest.json").read_text(encoding="utf-8")
+_rt(project/".chaos-engine/manifest.json")
 )
    self.assertIn("addons/design-skills/addon.json",manifest_after.get("files",{}))
    self.assertIn("addons/local-custom-pack/addon.json",manifest_after.get("files",{}))
@@ -261,7 +262,7 @@ check=False,
    self.assertTrue(install_mod.fresh_tracked_overlay_without_hosts_receipt(repo_b))
    journal=repo_b/".chaos-engine-account-rollback"
    journal.mkdir()
-   (journal/"journal.json").write_text("{}",encoding="utf-8")
+   _wt(journal/"journal.json", "{}")
    self.assertFalse(install_mod.fresh_tracked_overlay_without_hosts_receipt(repo_b))
    self.assertTrue(install_mod.orphan_core_without_hosts_receipt(repo_b))
    status_j=install_mod.missing_hosts_receipt_recovery_status(repo_b)
@@ -279,20 +280,20 @@ class Wave1B909Tests(unittest.TestCase):
    exclude_path=consumer.exclude_file(repo)
    assert exclude_path is not None
    consumer.write_exclude(repo,["AGENTS.md"])
-   self.assertIn("/.chaos-engine/",exclude_path.read_text(encoding="utf-8"))
+   self.assertIn("/.chaos-engine/",_rt(exclude_path))
    core_file=repo/".chaos-engine/runtime/existing.py"
    core_file.parent.mkdir(parents=True)
-   core_file.write_text("# tracked\n",encoding="utf-8")
+   _wt(core_file, "# tracked\n")
    add_res=_git(repo,"add","-f",".chaos-engine/runtime/existing.py")
    self.assertEqual(0,add_res.returncode,add_res.stderr)
    commit_res=_git(repo,"commit","-qm","track core")
    self.assertEqual(0,commit_res.returncode,commit_res.stderr)
    consumer.write_exclude(repo,["AGENTS.md"])
-   exclude_text=exclude_path.read_text(encoding="utf-8")
+   exclude_text=_rt(exclude_path)
    self.assertNotIn("/.chaos-engine/",exclude_text)
    self.assertIn("/.chaos-engine-*",exclude_text)
    new_mod=repo/".chaos-engine/runtime/new_mod.py"
-   new_mod.write_text("# new module\n",encoding="utf-8")
+   _wt(new_mod, "# new module\n")
    status=_git(repo,"status","--porcelain","--untracked-files=all").stdout
    self.assertIn(".chaos-engine/runtime/new_mod.py",status)
 class Wave1B901And902Tests(unittest.TestCase):
@@ -305,7 +306,7 @@ class Wave1B901And902Tests(unittest.TestCase):
    state=plain/".chaos-engine-state"
    state.mkdir()
    palace_file=state/"mempalace"
-   palace_file.write_text("legacy-file-artifact",encoding="utf-8")
+   _wt(palace_file, "legacy-file-artifact")
    stderr=io.StringIO()
    with contextlib.redirect_stderr(stderr):
     cli=deps.mempalace_project_cli("/tools/mempalace","init",plain)
@@ -315,7 +316,7 @@ class Wave1B901And902Tests(unittest.TestCase):
    self.assertTrue((prepared/"sqlite_exact.sqlite3").is_file())
    backups=list(state.glob("mempalace.pre-dir-backup.*"))
    self.assertEqual(1,len(backups))
-   self.assertEqual("legacy-file-artifact",backups[0].read_text(encoding="utf-8"))
+   self.assertEqual("legacy-file-artifact",_rt(backups[0]))
    self.assertIn("moved colliding MemPalace path",stderr.getvalue())
    if os.name!="nt" and hasattr(os,"symlink"):
     git_repo=root/"git_repo"
@@ -340,7 +341,7 @@ class Wave1B901And902Tests(unittest.TestCase):
     self.assertIsNotNone(aside)
     self.assertFalse(os.path.lexists(prepared_git))
    blocked=root/"not_a_dir"
-   blocked.write_text("file",encoding="utf-8")
+   _wt(blocked, "file")
    with self.assertRaises(RuntimeError)as ctx:
     deps.mempalace_project_cli("/tools/mempalace","init",blocked)
    self.assertIn("ancestor is not a directory",str(ctx.exception))

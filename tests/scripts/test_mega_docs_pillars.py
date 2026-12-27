@@ -1,6 +1,6 @@
 """#625 docs/doctor, #629 budget-safe pillars, #634 one lowest-tier sentence."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _rt, _wt
 import json
 import os
 import subprocess
@@ -10,7 +10,7 @@ import pytest
 from runtime.repo_layout import installer_entry, manifest_path, references_root, skills_root, tool_entry  # noqa: E402
 HOSTS = ("claude", "codex", "copilot", "gemini", "grok", "opencode", "cursor", "grok-bot", "openbot", "antigravity", )
 def _skill() -> str:
-    return (skills_root(ROOT) / "chaos-engine" / "SKILL.md").read_text(encoding="utf-8")
+    return _rt(skills_root(ROOT) / "chaos-engine" / "SKILL.md")
 def _load_install():
  path = installer_entry(ROOT, 'install.py'); return load_mod('ce_mega_docs_install', path, register=False)
 def test_pillars_and_one_lowest_tier_sentence() -> None:
@@ -27,20 +27,20 @@ def test_pillars_and_one_lowest_tier_sentence() -> None:
     assert "active-checklist.md" in skill
     assert skill.count("### Delegation ladder") == 1
     assert skill.count("lowest viable tier") == 1
-    card = (ROOT / "harness" / "companions" / "style-card.md").read_text(encoding="utf-8").casefold()
+    card = _rt(ROOT / "harness" / "companions" / "style-card.md").casefold()
     assert "caveman=ultra" in card and "ponytail=ultra" in card and "radio silence" in card
     assert len(card.encode("utf-8")) <= 450
-    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8").casefold()
+    agents = _rt(ROOT / "AGENTS.md").casefold()
     for token in ("caveman=ultra", "ponytail=ultra", "radio silence", "memory", "mempalace", "graphify", "project wins", "sticky", ):
         assert token in agents
     for path in (ROOT / "llms.txt", ROOT / "README.md"):
-        text = path.read_text(encoding="utf-8").casefold()
+        text = _rt(path).casefold()
         assert "caveman=ultra" in text
         assert "project wins" in text
         assert "sticky" in text
-    plans = (references_root(ROOT) / "visual-plans.md").read_text(encoding="utf-8")
+    plans = _rt(references_root(ROOT) / "visual-plans.md")
     assert "plan.pane_mode" in plans and "gnome" in plans.casefold() and "active-checklist.md" in plans
-    parity = json.loads((ROOT / "scripts/ci/agent_harness_parity.json").read_text(encoding="utf-8"))
+    parity = json.loads(_rt(ROOT / "scripts/ci/agent_harness_parity.json"))
     by_id = {row["id"]: row for row in parity["capabilities"]}
     for cap in ("user_project_hook_dedupe", "entrypoint_hook_enforcement"):
         assert set(HOSTS) <= set(by_id[cap])
@@ -49,7 +49,7 @@ def test_doctor_rows_call_user_layer_helper(tmp_path: Path, monkeypatch: pytest.
     project = tmp_path / "proj"
     skill = project / ".chaos-engine" / "skills" / "chaos-engine" / "SKILL.md"
     skill.parent.mkdir(parents=True)
-    skill.write_text("skill\n", encoding="utf-8")
+    _wt(skill, "skill\n")
     home = tmp_path / "home"
     data = tmp_path / "data"
     monkeypatch.setenv("CHAOS_ENGINE_USER_DIR", str(data))
@@ -66,7 +66,7 @@ def test_doctor_rows_call_user_layer_helper(tmp_path: Path, monkeypatch: pytest.
     assert "pane_mode=split-only" in tracker
     assert "detected_terminal=tmux" in tracker
     assert "idle" in tracker
-    source = (ROOT / "installer" / "install_parts" / "06.py").read_text(encoding="utf-8")
+    source = _rt(ROOT / "installer" / "install_parts" / "06.py")
     assert "project_skill_wins" in source
     assert "user_layer.py" in source
 def test_always_loaded_sum_within_8000(tmp_path: Path) -> None:
@@ -82,6 +82,6 @@ def test_always_loaded_sum_within_8000(tmp_path: Path) -> None:
     env["CHAOS_ENGINE_USER_OVERLAY"] = str(tmp_path / "user-overlay-absent")
     entry = subprocess.check_output([sys.executable, str(tool_entry(ROOT)), "entry", "--full"], cwd=ROOT, env=env, )
     measured = (len(entry) + len((references_root(ROOT) / "bot-entry.md").read_bytes()) + len((ROOT / "AGENTS.md").read_bytes()))
-    budget = json.loads(manifest_path(ROOT, "always-loaded-budget.json").read_text(encoding="utf-8"))
+    budget = json.loads(_rt(manifest_path(ROOT, "always-loaded-budget.json")))
     assert measured <= 7200
     assert budget["bytes"] == measured

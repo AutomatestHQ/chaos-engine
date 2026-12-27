@@ -1,12 +1,11 @@
 """#495 REQ-1: Context-Budget Mode, Read-Only Detection, and Prefix-Order Invariant."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_mod as _load
+from tests.support import ROOT, _TD, load_path_mod as _load, _rt, _wt
 import http.server
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import threading
 import unittest
 from pathlib import Path
@@ -61,7 +60,7 @@ check=True,
   with _TD()as td:
    root=Path(td)
    cfg=root/"opencode.json"
-   cfg.write_text(json.dumps({"provider":{"local":{"models":{"q":{"limit":{"context":60000}}}}}}),encoding="utf-8")
+   _wt(cfg, json.dumps({"provider":{"local":{"models":{"q":{"limit":{"context":60000}}}}}}))
    before=cfg.stat().st_mtime_ns
    env=self._isolated_env(root,CHAOS_ENGINE_HOST_CONFIG=str(cfg))
    info=self.cb.detect_context_budget(root,environ=env)
@@ -103,18 +102,18 @@ check=True,
    root=Path(td)
    env=self._isolated_env(root,CHAOS_ENGINE_CONTEXT_WINDOW="60000")
    tasks_dir=Path(env["CHAOS_ENGINE_TASKS_DIR"])
-   (tasks_dir/"t1.jsonl").write_text(json.dumps({"t":1700000000,"step":"s1","workdir":str(ROOT),"next":"finish I1"})+"\n",encoding="utf-8")
+   _wt(tasks_dir/"t1.jsonl", json.dumps({"t":1700000000,"step":"s1","workdir":str(ROOT),"next":"finish I1"})+"\n")
    small_out=subprocess.check_output([sys.executable,str(tool_entry(ROOT)),"entry","--full"],cwd=ROOT,env=env,text=True)
    static_only=small_out.split("Unfinished tasks",1)[0]
    self.assertLessEqual(len(static_only)//4,1200)
    self.assertIn("# Micro-Worker Loop Card",small_out)
    self.assertLess(small_out.index("<!-- CHAOSENGINE-IDENTITY-TRUTH:START -->"),small_out.index("Unfinished tasks"))
    self.assertLess(small_out.index("# Micro-Worker Loop Card"),small_out.index("Unfinished tasks"))
-   identity=(harness_root(ROOT)/"identity.md").read_text(encoding="utf-8")
+   identity=_rt(harness_root(ROOT)/"identity.md")
    start=identity.index("<!-- CHAOSENGINE-IDENTITY-TRUTH:START -->")
    end=identity.index("<!-- CHAOSENGINE-IDENTITY-TRUTH:END -->")+len("<!-- CHAOSENGINE-IDENTITY-TRUTH:END -->")
    truth_block=identity[start:end]
-   ethics_block=(harness_root(ROOT)/"companions"/"ethics-card.md").read_text(encoding="utf-8").strip()
+   ethics_block=_rt(harness_root(ROOT)/"companions"/"ethics-card.md").strip()
    default_out=subprocess.check_output([sys.executable,str(tool_entry(ROOT)),"entry","--full"],cwd=ROOT,env=self._isolated_env(root),text=True)
    self.assertIn(truth_block,small_out)
    self.assertIn(truth_block,default_out)
@@ -123,7 +122,7 @@ check=True,
 class ProductReadBudget545Test(unittest.TestCase):
  """Issue 545: warn at 25 product reads, deny at 50, exempt retrieve."""
  def setUp(self)->None:
-  self._tmpdir=tempfile.TemporaryDirectory()
+  self._tmpdir=_TD()
   self._saved={key:os.environ.get(key)for key in("TMPDIR","TEMP","TMP")}
   for key in self._saved:
    os.environ[key]=self._tmpdir.name
@@ -175,7 +174,7 @@ class ProductReadBudget545Test(unittest.TestCase):
    topics.mkdir(parents=True)
    for index in range(1,8):
     title = f"Loaded {index}" if index <= 5 else f"SECRET-{index}"
-    (topics / f"{index:02d}-topic.md").write_text(f"# {title}\nbody\n", encoding="utf-8")
+    _wt(topics / f"{index:02d}-topic.md", f"# {title}\nbody\n")
    note=self.cb.memory_session_note(Path(td))
   self.assertLessEqual(note["loaded"],5)
   self.assertEqual(5,note["loaded"])
@@ -188,13 +187,13 @@ class ProductReadBudget545Test(unittest.TestCase):
  def test_fast_read_respects_execution_mode_at_the_hard_budget(self)->None:
   launch=_load(hooks_root(ROOT)/"launch.py","ce_launch_fast_budget")
   for mode,expect_allowed in(("single",True),("orchestrated",False)):
-   with self.subTest(mode=mode),tempfile.TemporaryDirectory()as temporary:
+   with self.subTest(mode=mode),_TD()as temporary:
     root=Path(temporary)
-    (root/"notes.txt").write_text("hi\n",encoding="utf-8")
+    _wt(root/"notes.txt", "hi\n")
     if mode=="orchestrated":
      state=root/".chaos-engine-state"
      state.mkdir()
-     (state/"session-mode.json").write_text('{"mode": "orchestrated"}\n',encoding="utf-8")
+     _wt(state/"session-mode.json", '{"mode": "orchestrated"}\n')
     session_id = f"fast-budget-{mode}"
     payload={"hook_event_name":"PreToolUse","tool_name":"Read","session_id":session_id,"tool_input":{"file_path":"notes.txt"},}
     for _ in range(55):
@@ -217,7 +216,7 @@ class ProductReadBudget545Test(unittest.TestCase):
    project=Path(td)
    state=project/".chaos-engine-state"
    state.mkdir()
-   (state/"session-mode.json").write_text('{"mode": "orchestrated"}\n',encoding="utf-8")
+   _wt(state/"session-mode.json", '{"mode": "orchestrated"}\n')
    for _ in range(24):
     self.cb.product_read_post_note(self.session,"Read",{"file_path":"README.md"},(),root=project)
    warned=self._run_hook({"hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"README.md"},"session_id":self.session,"cwd":str(project),})
@@ -235,7 +234,7 @@ class ProductReadBudget545Test(unittest.TestCase):
    for tool_name,tool_input in(("Read",{"file_path":"README.md"}),("Shell",{"command":"rg README.md"})):
     blocked=self._run_hook({"hook_event_name":"PreToolUse","tool_name":tool_name,"tool_input":tool_input,"session_id":self.session,"cwd":str(project),})
     self.assertEqual(2,blocked.returncode,blocked.stdout+blocked.stderr)
-   (state/"session-mode.json").write_text('{"mode": "single"}\n',encoding="utf-8")
+   _wt(state/"session-mode.json", '{"mode": "single"}\n')
    for tool_name,tool_input in(("Read",{"file_path":"README.md"}),("Shell",{"command":"rg README.md"})):
     with self.subTest(tool=tool_name):
      allowed=self._run_hook({"hook_event_name":"PreToolUse","tool_name":tool_name,"tool_input":tool_input,"session_id":self.session,"cwd":str(project),})
@@ -246,10 +245,10 @@ class ProductReadBudget545Test(unittest.TestCase):
    project=Path(td)
    topics=project/".memory"/"topics"
    topics.mkdir(parents=True)
-   (topics/"01-alpha.md").write_text("# Loaded Alpha\n",encoding="utf-8")
+   _wt(topics/"01-alpha.md", "# Loaded Alpha\n")
    for index in range(2,6):
-    (topics / f"{index:02d}-topic.md").write_text(f"# Loaded {index}\n", encoding="utf-8")
-   (topics/"06-topic.md").write_text("# SECRET-6\n",encoding="utf-8")
+    _wt(topics / f"{index:02d}-topic.md", f"# Loaded {index}\n")
+   _wt(topics/"06-topic.md", "# SECRET-6\n")
    result=self._run_hook({"hook_event_name":"SessionStart","session_id":self.session,"cwd":str(project),})
   self.assertEqual(0,result.returncode,result.stderr)
   self.assertLessEqual(len(result.stdout.encode("utf-8")),4096)
@@ -264,12 +263,12 @@ class ProductReadBudget545Test(unittest.TestCase):
    skill_dir=root/"harness"/"skills"/"demo"
    skill_dir.mkdir(parents=True)
    skill=skill_dir/"SKILL.md"
-   skill.write_text("See [missing](references/missing.md).\n",encoding="utf-8")
-   (root/"AGENTS.md").write_text("# Agents\n",encoding="utf-8")
+   _wt(skill, "See [missing](references/missing.md).\n")
+   _wt(root/"AGENTS.md", "# Agents\n")
    failed=subprocess.run([sys.executable,str(script),str(root)],capture_output=True,text=True,check=False)
    self.assertNotEqual(0,failed.returncode)
    self.assertIn("references/missing.md",failed.stderr)
-   skill.write_text("See the local [skill](SKILL.md).\n",encoding="utf-8")
+   _wt(skill, "See the local [skill](SKILL.md).\n")
    passed=subprocess.run([sys.executable,str(script),str(root)],capture_output=True,text=True,check=False)
    self.assertEqual(0,passed.returncode,passed.stderr)
   live=subprocess.run([sys.executable,str(script)],capture_output=True,text=True,check=False,cwd=str(ROOT))

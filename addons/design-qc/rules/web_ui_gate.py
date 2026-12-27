@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 _AR = re.compile(r"[\u0621-\u063A\u0641-\u064A]")
 _LA = re.compile(r"[A-Za-z]{2,}")
-_BAD_TOK = re.compile(r"(?<![A-Za-z0-9-])automa-test(?![A-Za-z0-9-])|ShaftHQ/SHAFT_ENGINE/main/chaos-engine", re.I)
+_BAD_TOK = re.compile(r"(?<![A-Za-z0-9])automa-test(?![A-Za-z0-9])|ShaftHQ/SHAFT_ENGINE/main/chaos-engine", re.I)
 def _bidi_isolated(s: str) -> bool:
     stack: list[int] = []
     outside: list[str] = []

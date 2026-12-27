@@ -1,6 +1,7 @@
 """Issue #209: wrapper fetch fallback, nested-link backup guard, non-UTF-8 pointer report, doc alignment."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, load_mod  # noqa: E402
 import json
 import os
 import subprocess

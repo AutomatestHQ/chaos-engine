@@ -1,6 +1,7 @@
 """Antigravity (agy) hook schema, runtime protocol, installer, user layer, and doctor tests."""
 from __future__ import annotations
-from tests.support import ROOT
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT  # noqa: E402
 import base64
 import hashlib
 import json

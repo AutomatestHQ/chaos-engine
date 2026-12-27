@@ -1,6 +1,6 @@
 """Unit tests for keyframe_qc.py (#1167) and three_d_qc.py (#1166)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_mod as _load
+from tests.support import ROOT, _TD, load_path_mod as _load, _wt
 import gzip, json, re, struct, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
@@ -44,10 +44,10 @@ class KeyframeCurveQCTests(unittest.TestCase):
   self.assertAlmostEqual(kf.solve_unit_bezier(0.25, 0.1, 0.25, 1.0, 1.0), 1.0)
   with _TD() as td:
    d = Path(td)
-   (d/"c.json").write_text(json.dumps({"schema":"ChaosCurveTrack/v1","tracks":[{"property":"opacity","keyframes":[{"position":0,"value":0,"handles":[0.2,0,0.8,1]},{"position":1,"value":1,"type":"hold"},{"position":1+1/30,"value":0}]},{"property":"cam.rot","trackType":"QuaternionSlerpTrack","shortestArc":True,"keyframes":[{"position":0,"value":[0,0,0,1]},{"position":1,"value":[0,0,0,-1]}]}]}), encoding="utf-8")
+   _wt(d/"c.json", json.dumps({"schema":"ChaosCurveTrack/v1","tracks":[{"property":"opacity","keyframes":[{"position":0,"value":0,"handles":[0.2,0,0.8,1]},{"position":1,"value":1,"type":"hold"},{"position":1+1/30,"value":0}]},{"property":"cam.rot","trackType":"QuaternionSlerpTrack","shortestArc":True,"keyframes":[{"position":0,"value":[0,0,0,1]},{"position":1,"value":[0,0,0,-1]}]}]}))
    rc, out = _cli("keyframe-curve-qc", str(d/"c.json"), "--fps", "30", "--duration-s", "2")
    self.assertEqual(rc, 0, out); self.assertEqual(out["warnings"], [])
-   (d/"t.json").write_text(json.dumps({"definitionVersion":"0.4.0","revisionHistory":["r1"],"sheetsById":{"S":{"sequence":{"subUnitsPerUnit":30,"tracksByObject":{"O":{"trackData":{"x":{"type":"BasicKeyframedTrack","keyframes":[{"position":0,"value":0},{"position":1,"value":10}]}}}}}}}}), encoding="utf-8")
+   _wt(d/"t.json", json.dumps({"definitionVersion":"0.4.0","revisionHistory":["r1"],"sheetsById":{"S":{"sequence":{"subUnitsPerUnit":30,"tracksByObject":{"O":{"trackData":{"x":{"type":"BasicKeyframedTrack","keyframes":[{"position":0,"value":0},{"position":1,"value":10}]}}}}}}}}))
    rc2, out2 = _cli("keyframe-curve-qc", str(d/"t.json"), "--fps", "30")
    self.assertEqual(rc2, 0, out2)
 
@@ -64,11 +64,11 @@ class KeyframeCurveQCTests(unittest.TestCase):
     ("q.json", {"schema":"ChaosCurveTrack/v1","tracks":[{"property":"q","trackType":"QuaternionSlerpTrack","keyframes":[{"position":0,"value":[1,1,0,0]}]}]}, "HB_KF_QUAT_OVERSHOOT"),
    ]
    for fn, pay, code in bad:
-    (d/fn).write_text(json.dumps(pay), encoding="utf-8")
+    _wt(d/fn, json.dumps(pay))
     r, o = _cli("keyframe-curve-qc", str(d/fn), "--fps", "30")
     self.assertEqual(r, 1, (fn, o))
     self.assertTrue(any(code in e for e in o["errors"]), (fn, o))
-   (d/"w.json").write_text(json.dumps({"schema":"ChaosCurveTrack/v1","tracks":[{"property":"q","trackType":"QuaternionSlerpTrack","keyframes":[{"position":0.015,"value":[0,0,0,1]},{"position":1,"value":[0,0,0,-1]}]}]}), encoding="utf-8")
+   _wt(d/"w.json", json.dumps({"schema":"ChaosCurveTrack/v1","tracks":[{"property":"q","trackType":"QuaternionSlerpTrack","keyframes":[{"position":0.015,"value":[0,0,0,1]},{"position":1,"value":[0,0,0,-1]}]}]}))
    rw, ow = _cli("keyframe-curve-qc", str(d/"w.json"), "--fps", "30")
    self.assertEqual(rw, 0, ow); self.assertEqual(len(ow["warnings"]), 2, ow)
 
@@ -96,7 +96,7 @@ class ThreeDMeshAndSplatQCTests(unittest.TestCase):
     (d/fn).write_bytes(blob); r, o = _cli("mesh-glb-qc", str(d/fn))
     self.assertEqual(r, 1, (fn, o))
     self.assertTrue(any(code in e for e in o["errors"]), (fn, o))
-   (d/"u.gltf").write_text(json.dumps({"asset":{"version":"2.0"},"buffers":[{"uri":"../x.bin","byteLength":4}]}), encoding="utf-8")
+   _wt(d/"u.gltf", json.dumps({"asset":{"version":"2.0"},"buffers":[{"uri":"../x.bin","byteLength":4}]}))
    ru, ou = _cli("mesh-glb-qc", str(d/"u.gltf"))
    self.assertEqual(ru, 1)
    self.assertTrue(any("HB_3D_URI" in e for e in ou["errors"]))
@@ -109,8 +109,8 @@ class ThreeDMeshAndSplatQCTests(unittest.TestCase):
  def test_splat_ply_splat_spz_and_gates(self) -> None:
   with _TD() as td:
    d = Path(td); okp, badp = d/"ok.json", d/"bad.json"
-   okp.write_text(json.dumps({"generator":"gsplat","license":"Apache-2.0"}), encoding="utf-8")
-   badp.write_text(json.dumps({"generator":"graphdeco-inria","license":"Inria-NC"}), encoding="utf-8")
+   _wt(okp, json.dumps({"generator":"gsplat","license":"Apache-2.0"}))
+   _wt(badp, json.dumps({"generator":"graphdeco-inria","license":"Inria-NC"}))
    n = 100
    hdr = f"ply\nformat binary_little_endian 1.0\nelement vertex {n}\n" + "".join(f"property float {p}\n" for p in ("x","y","z","opacity","scale_0","scale_1","scale_2","rot_0","rot_1","rot_2","rot_3")) + "end_header\n"
    def _ply(p: Path, *, an=0, dd=0, fl=0, zq=False):

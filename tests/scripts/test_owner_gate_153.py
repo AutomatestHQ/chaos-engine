@@ -1,6 +1,6 @@
 """#153: record one unverifiable owner gate and do not poll it again."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root, load_mod, references_root, runtime_root
+from tests.support import ROOT, _TD, hooks_root, load_mod, references_root, runtime_root, _rt, _wt
 import json
 import unittest
 import uuid
@@ -52,7 +52,7 @@ class OwnerGateTest(unittest.TestCase):
         self.assertNotIn("sign", folded)
         self.assertNotIn("approve", folded)
         self.assertNotIn("visually accept", folded)
-        source = (runtime_root(ROOT) / "owner_gate.py").read_text(encoding="utf-8")
+        source = _rt(runtime_root(ROOT) / "owner_gate.py")
         self.assertNotIn("while ", source)
     def test_apply_persists_the_blocker_once(self):
         import tempfile
@@ -68,7 +68,7 @@ class OwnerGateTest(unittest.TestCase):
             self.assertEqual("", second["ask"])
     def test_delivery_references_point_at_the_gate(self):
         for relative in ("references/delivery-cycle.md", "references/work-github-playbook.md", "references/bot-entry.md", ):
-            text = (references_root(ROOT) / relative.split("/", 1)[1]).read_text(encoding="utf-8")
+            text = _rt(references_root(ROOT) / relative.split("/", 1)[1])
             self.assertIn("blocking: unverifiable", text)
             self.assertIn("runtime/owner_gate.py", text)
 def _load_guard():
@@ -84,7 +84,7 @@ class StopPathTest(unittest.TestCase):
     def _open_pr(self, root: Path) -> None:
         state = root / ".chaos-engine-state"
         state.mkdir(parents=True)
-        (state / "open-pull-request.json").write_text(json.dumps({"active": True, "state": "open", "pullRequest": 157}) + "\n", encoding="utf-8", )
+        _wt(state / "open-pull-request.json", json.dumps({"active": True, "state": "open", "pullRequest": 157}) + "\n")
     def _stop(self, root: Path, message: str):
         session_id = "owner-gate-" + uuid.uuid4().hex
         event = {"hook_event_name": "Stop", "cwd": str(root), "session_id": session_id, "last_assistant_message": message, }

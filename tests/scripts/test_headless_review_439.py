@@ -1,6 +1,6 @@
 """Headless review is a blocking wait. Interactive review stays background."""
 from __future__ import annotations
-from tests.support import ROOT, load_nr as _load
+from tests.support import ROOT, load_nr as _load, _rt
 import unittest
 from runtime.repo_layout import ensure_import_path, references_root, runtime_root  # noqa: E402
 ensure_import_path(ROOT)
@@ -39,7 +39,7 @@ class HeadlessReviewTest(unittest.TestCase):
         findings = PRE_DONE.mechanical_problems({"proof_required": False, "harness_reviewer": stopped})
         self.assertTrue(any("timed-out" in item and "not passed" in item for item in findings))
     def test_delivery_cycle_names_the_wait_flag_and_the_budget_plus_60_rule(self) -> None:
-        text = (references_root(ROOT) / "delivery-cycle.md").read_text(encoding="utf-8")
+        text = _rt(references_root(ROOT) / "delivery-cycle.md")
         self.assertIn("--background-wait-timeout", text)
         self.assertIn("reviewer budget + 60 seconds is less than `--background-wait-timeout`", text)
 if __name__ == "__main__":

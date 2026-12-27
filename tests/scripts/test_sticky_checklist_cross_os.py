@@ -1,6 +1,7 @@
 """Default-on sticky checklist: session plan, tool names, live projection, pane."""
 from __future__ import annotations
-from tests.support import ROOT, hooks_root, load_mod, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, hooks_root, load_mod, runtime_root, _rt  # noqa: E402
 import json
 import sys
 from unittest import mock
@@ -25,7 +26,7 @@ def test_catalog_checklist_defaults_on_with_opt_out():
     assert checklist.env == ("CHAOS_ENGINE_STICKY_CHECKLIST",)
     assert pane.env == ("CHAOS_ENGINE_PLAN_AUTO_PANE",)
 def test_matchers_include_extra_todo_tools():
-    observational = json.loads(MATCHERS.read_text(encoding="utf-8"))["observational"]
+    observational = json.loads(_rt(MATCHERS))["observational"]
     for name in ("manage_todo_list", "update_todos", "plan", "session/update", "TodoWrite"):
         assert name in observational
 def test_auto_materialize_writes_checklist(tmp_path, monkeypatch):
@@ -45,7 +46,7 @@ def test_auto_materialize_writes_checklist(tmp_path, monkeypatch):
         assert plans[0].name.startswith("session-")
         state = project / ".chaos-engine-state"
         assert (state / "active-checklist.md").is_file()
-        checklist = (state / "active-checklist.txt").read_text(encoding="utf-8").strip()
+        checklist = _rt(state / "active-checklist.txt").strip()
         assert checklist.startswith("[Plan:")
         assert len(checklist) <= 160
         assert "[COMPLETE]" not in checklist
@@ -61,7 +62,7 @@ def test_complete_projection_marks_header(tmp_path, monkeypatch):
     monkeypatch.delenv("CHAOS_ENGINE_STICKY_CHECKLIST", raising=False)
     plan = plan_model.fresh_plan("session-done", [plan_model.blank_step("s1", "Hold", "done")], goal="Finished", )
     plan_model.write_active_checklist_projection(plan, root=tmp_path)
-    text = (tmp_path / ".chaos-engine-state" / "active-checklist.txt").read_text(encoding="utf-8")
+    text = _rt(tmp_path / ".chaos-engine-state" / "active-checklist.txt")
     assert "[COMPLETE]" in text
     assert len(text.strip()) <= 160
 def test_pane_tmux_once_then_already_running(tmp_path, monkeypatch):
@@ -78,7 +79,7 @@ def test_pane_tmux_once_then_already_running(tmp_path, monkeypatch):
         assert sys.executable in argv[-1]
         assert plan_pane.maybe_launch_watch_pane(tmp_path, env=env) == "already-running"
         run.assert_called_once()
-    sentinel = json.loads((tmp_path / ".chaos-engine-state" / "plan-pane.json").read_text(encoding="utf-8"))
+    sentinel = json.loads(_rt(tmp_path / ".chaos-engine-state" / "plan-pane.json"))
     assert sentinel["key"] == "tmux:%1"
 def test_pane_zellij_and_windows(tmp_path, monkeypatch):
     monkeypatch.delenv("CI", raising=False)

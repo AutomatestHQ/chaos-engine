@@ -1,6 +1,6 @@
 """Test."""
 from __future__ import annotations
-from tests.support import ROOT, _TD
+from tests.support import ROOT, _TD, _mk, _rt, _wt
 import json
 import os
 import shutil
@@ -19,7 +19,7 @@ def _env(home: Path) -> dict[str, str]:
  return env
 def _run(home: Path, args: list[str]) -> subprocess.CompletedProcess[str]:
  grok_home = home / ".grok"
- grok_home.mkdir(parents=True, exist_ok=True)
+ _mk(grok_home)
  return subprocess.run([sys.executable, "-m", "chaosengine_harness", *args], cwd=ROOT, env=_env(home), capture_output=True, text=True, check=False, timeout=180, )
 def _accept_doctor(test: unittest.TestCase, completed: subprocess.CompletedProcess[str]) -> None:
  combined = completed.stdout + completed.stderr
@@ -65,15 +65,15 @@ class CliInstall8058Tests(unittest.TestCase):
     home = root / "home"
     project = root / "project"
     project.mkdir()
-    (project / "AGENTS.md").write_text("KEEP-OUTSIDE\n", encoding="utf-8")
+    _wt(project / "AGENTS.md", "KEEP-OUTSIDE\n")
     completed = _run(home, ["init", "--project", str(project), "--role", role, "--tool", tool, "--yes"], )
-    text = (project / "AGENTS.md").read_text(encoding="utf-8")
+    text = _rt(project / "AGENTS.md")
     self.assertIn("KEEP-OUTSIDE", text)
     self.assertIn(MARKER_START, text)
     self.assertIn(".chaos-engine/skills/chaos-engine/SKILL.md", text)
     self.assertLess(len(text), 4000)
     _accept_doctor(self, completed)
-    recorded = json.loads((project / ".chaos-engine-state" / "guided-init.json").read_text(encoding="utf-8"))
+    recorded = json.loads(_rt(project / ".chaos-engine-state" / "guided-init.json"))
     self.assertEqual(role, recorded["role"])
     self.assertEqual(tool, recorded["tool"])
     seen_roles.add(role)
@@ -97,7 +97,7 @@ class CliInstall8058Tests(unittest.TestCase):
    home = Path(temporary) / "home"
    python_help = _run(home, ["init", "--help"])
    grok_home = home / ".grok"
-   grok_home.mkdir(parents=True, exist_ok=True)
+   _mk(grok_home)
    node_help = subprocess.run([node, str(ROOT / "installer" / "bin" / "chaosengine-harness.js"), "init", "--help"], cwd=ROOT, env=_env(home), capture_output=True, text=True, check=False, timeout=60, )
   self.assertEqual(0, python_help.returncode, python_help.stderr)
   self.assertEqual(0, node_help.returncode, node_help.stderr)
@@ -106,33 +106,33 @@ class CliInstall8058Tests(unittest.TestCase):
  def _lifecycle(self, home: Path, project: Path, role: str, tool: str) -> None:
   memory = project / ".memory"
   memory.mkdir()
-  memory.joinpath("keep.txt").write_text("knowledge", encoding="utf-8")
+  _wt(memory.joinpath("keep.txt"), "knowledge")
   graphify = project / "graphify-out"
   graphify.mkdir()
-  graphify.joinpath("keep.txt").write_text("index", encoding="utf-8")
-  (project / "AGENTS.md").write_text("USER-OUTSIDE-BEFORE\n", encoding="utf-8")
+  _wt(graphify.joinpath("keep.txt"), "index")
+  _wt(project / "AGENTS.md", "USER-OUTSIDE-BEFORE\n")
   init = _run(home, ["init", "--project", str(project), "--role", role, "--tool", tool, "--yes"], )
-  agents = (project / "AGENTS.md").read_text(encoding="utf-8")
+  agents = _rt(project / "AGENTS.md")
   self.assertIn("USER-OUTSIDE-BEFORE", agents)
   self.assertLess(agents.index(MARKER_START), agents.index("USER-OUTSIDE-BEFORE"))
   self.assertIn(".chaos-engine/skills/chaos-engine/SKILL.md", agents)
   _accept_doctor(self, init)
   if not agents.endswith("\n"):
    agents += "\n"
-  (project / "AGENTS.md").write_text(agents + "USER-OUTSIDE-AFTER\n", encoding="utf-8")
+  _wt(project / "AGENTS.md", agents + "USER-OUTSIDE-AFTER\n")
   again = _run(home, ["init", "--project", str(project), "--role", role, "--tool", tool, "--yes"], )
   _accept_doctor(self, again)
-  agents = (project / "AGENTS.md").read_text(encoding="utf-8")
+  agents = _rt(project / "AGENTS.md")
   self.assertLess(agents.index(MARKER_END), agents.index("USER-OUTSIDE-BEFORE"))
   self.assertLess(agents.index("USER-OUTSIDE-BEFORE"), agents.index("USER-OUTSIDE-AFTER"))
   self.assertGreater(agents.index("USER-OUTSIDE-AFTER"), agents.index(MARKER_END))
-  manifest = json.loads((project / ".chaos-engine" / "manifest.json").read_text(encoding="utf-8"))
+  manifest = json.loads(_rt(project / ".chaos-engine" / "manifest.json"))
   original = manifest["source"]["commit"]
   empty = project.parent / "not-a-source"
   empty.mkdir()
   refused = _run(home, ["upgrade", "--project", str(project), "--source", str(empty), "--commit", "d" * 40], )
   self.assertNotEqual(0, refused.returncode)
-  manifest = json.loads((project / ".chaos-engine" / "manifest.json").read_text(encoding="utf-8"))
+  manifest = json.loads(_rt(project / ".chaos-engine" / "manifest.json"))
   self.assertEqual(original, manifest["source"]["commit"])
   upgraded = _run(home, ["upgrade", "--project", str(project), "--commit", original])
   combined = upgraded.stdout + upgraded.stderr
@@ -140,17 +140,17 @@ class CliInstall8058Tests(unittest.TestCase):
   self.assertNotIn("needs-repair", combined)
   self.assertEqual("installed", json.loads(upgraded.stdout)["status"])
   self.assertNotIn("verify: ok", combined)
-  manifest = json.loads((project / ".chaos-engine" / "manifest.json").read_text(encoding="utf-8"))
+  manifest = json.loads(_rt(project / ".chaos-engine" / "manifest.json"))
   self.assertEqual(original, manifest["source"]["commit"])
   head = _run(home, ["upgrade", "--project", str(project), "--commit", "HEAD"])
   self.assertNotEqual(0, head.returncode)
   self.assertIn("pin-required", head.stdout + head.stderr)
-  manifest = json.loads((project / ".chaos-engine" / "manifest.json").read_text(encoding="utf-8"))
+  manifest = json.loads(_rt(project / ".chaos-engine" / "manifest.json"))
   self.assertEqual(original, manifest["source"]["commit"])
   removed = _run(home, ["uninstall", "--project", str(project)])
   self.assertEqual(0, removed.returncode, removed.stdout + removed.stderr)
   self.assertFalse((project / ".chaos-engine").exists())
-  self.assertEqual("knowledge", memory.joinpath("keep.txt").read_text(encoding="utf-8"))
-  self.assertEqual("index", graphify.joinpath("keep.txt").read_text(encoding="utf-8"))
+  self.assertEqual("knowledge", _rt(memory.joinpath("keep.txt")))
+  self.assertEqual("index", _rt(graphify.joinpath("keep.txt")))
 if __name__ == "__main__":
  unittest.main()

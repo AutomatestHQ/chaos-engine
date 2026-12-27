@@ -1,6 +1,6 @@
 """Issue 619: job-search stop conditions, posting check, route-aware tracker lint."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _rt, _wt
 import json
 import subprocess
 import sys
@@ -57,7 +57,7 @@ def test_both_hits_use_stricter_recording_status() -> None:
  assert kinds == {"words", "recording"}
 def test_configurable_phrase_list(tmp_path: Path) -> None:
  phrases = tmp_path / "phrases.txt"
- phrases.write_text("handwritten answers only\n", encoding="utf-8")
+ _wt(phrases, "handwritten answers only\n")
  result = _posting("Please provide handwritten answers only.", phrases)
  body = json.loads(result.stdout)
  assert result.returncode == 2
@@ -76,7 +76,7 @@ def test_different_route_with_owner_reapply_passes() -> None:
  result = _lint([{"company": "Sample Co", "role": "Sample Role", "route": "email"}, {"company": "Sample Co", "role": "Sample Role", "route": "company form", "reapply": "owner-requested", }, ])
  assert result.returncode == 0, result.stderr
 def test_apply_steps_names_three_stops_and_skill_stays_listed() -> None:
- text = APPLY.read_text(encoding="utf-8").casefold()
+ text = _rt(APPLY).casefold()
  assert "ai-prohibited" in text
  assert "recording-only" in text
  assert "different-route" in text
@@ -100,7 +100,7 @@ def test_issue_712_scan_cv_parse_buckets_and_abstraction(tmp_path: Path) -> None
  with zipfile.ZipFile(docx, "w") as zf:
   zf.writestr("word/document.xml", ET.tostring(root_el, encoding="unicode"))
  pdf = tmp_path / "scramble.pdf"
- pdf.write_text("BT 1 0 0 1 50 700 Tm (LeftCol) Tj 1 0 0 1 350 750 Tm (RightJump) Tj ET\n", encoding="utf-8")
+ _wt(pdf, "BT 1 0 0 1 50 700 Tm (LeftCol) Tj 1 0 0 1 350 750 Tm (RightJump) Tj ET\n")
  assert any("pdf-multicolumn-scramble" in i for i in scan_cv.extract_document_text(pdf)["parse_issues"])
  prof = {"verified_claims": ["Python backend systems", "Kubernetes cluster migrations", "pytest automation"]}
  jds = [{"name": "jd1", "keywords": ["Python", "Kubernetes", "Rust"]}]
@@ -114,7 +114,7 @@ def test_issue_712_scan_cv_parse_buckets_and_abstraction(tmp_path: Path) -> None
  assert bad_draft["status"] == "FAIL"
  assert "Rust" in bad_draft["draft_claim_violations"]
  assert len(bad_draft["tracker_errors"]) == 2
- budget = json.loads((ROOT / "scripts/ci/agent_guidance_budget.json").read_text(encoding="utf-8"))
+ budget = json.loads(_rt(ROOT / "scripts/ci/agent_guidance_budget.json"))
  description = "Use when searching for a role, choosing the application channel (email, LinkedIn, or ATS), or drafting one application."
  assert len(description) < budget["max_skill_listing_chars"]
 def test_fixtures_have_no_real_contact_or_url() -> None:

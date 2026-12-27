@@ -9,7 +9,7 @@ import unittest.mock
 from contextlib import redirect_stdout
 from pathlib import Path
 import sys as _sys;from pathlib import Path as _Path;_sys.path.insert(0,str(_Path(__file__).resolve().parents[2])) # noqa: E402,E702 - self-locating under python3 -I (#7197)
-from tests.support import ROOT, _TD, references_root  # noqa: E402
+from tests.support import ROOT, _TD, references_root, _rt, _wt  # noqa: E402
 from scripts.ci.chaos_engine_harness_eval_suite import (evaluate_suite,evaluate_task,flakiness,load_manifest,pass_at_k,pass_pow_k,summarize_usage,validate_manifest,_run_command,_run_pytest,main,)
 DOC=references_root(ROOT)/"harness-learn.md"
 MANIFEST=ROOT/"evals/harness-suite/manifest.json"
@@ -101,7 +101,7 @@ class HarnessEvalSuiteTests(unittest.TestCase):
    return _run_command([sys.executable,"-c","import time; time.sleep(30)"],root=root,timeout=1,)
   with _TD()as tmp:
    manifest=Path(tmp)/"manifest.json"
-   manifest.write_text(json.dumps(document),encoding="utf-8")
+   _wt(manifest, json.dumps(document))
    stdout=io.StringIO()
    with unittest.mock.patch("scripts.ci.chaos_engine_harness_eval_suite._run_unittest",side_effect=hang,):
     with redirect_stdout(stdout):
@@ -124,16 +124,16 @@ class HarnessEvalSuiteTests(unittest.TestCase):
   self.assertIsNone(attempt["usage"]["cost_usd"])
   self.assertGreaterEqual(attempt["usage"]["wall_s"],0.5)
  def test_documented_runner_and_gate(self):
-  text=DOC.read_text(encoding="utf-8")
+  text=_rt(DOC)
   self.assertIn("scripts/ci/chaos_engine_harness_eval_suite.py",text)
   self.assertIn("pass@k",text)
   self.assertIn("capability",text)
   self.assertIn("regression",text)
   self.assertIn("harness-eval-suite-contract",text)
-  catalog=CATALOG.read_text(encoding="utf-8")
+  catalog=_rt(CATALOG)
   self.assertIn("tool.py catalog",catalog)
   self.assertIn("harness-learn.md",catalog)
-  workflow=(ROOT/".github/workflows/ci.yml").read_text(encoding="utf-8")
+  workflow=_rt(ROOT/".github/workflows/ci.yml")
   step=workflow.split("- name: Harness eval suite",1)[1].split("- name:",1)[0]
   self.assertIn("chaos_engine_harness_eval_suite.py --json",step)
   self.assertNotIn("set +e",step)

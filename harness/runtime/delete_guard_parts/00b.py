@@ -369,7 +369,13 @@ def _is_abs_temp_root(val: str) -> bool:
     if norm == "/":
         return False
     roots = ("/tmp", "/var/tmp", "/private/tmp", "/var/folders", "/dev/shm")
-    return any(norm == r or norm.startswith(r + "/") for r in roots)
+    if not any(norm == r or norm.startswith(r + "/") for r in roots):
+        return False
+    if os.name != "nt":
+        real = os.path.realpath(norm)
+        real_roots = {os.path.realpath(r) for r in roots}
+        return any(real == r or real.startswith(r + "/") for r in real_roots)
+    return True
 def _mktemp_dir_status(rhs: str) -> tuple[bool, bool]:
     """Return ``(is_safe, has_explicit_abs_root)`` for ``mktemp -d`` (#1362)."""
     if rhs.startswith("$(") and rhs.endswith(")"):

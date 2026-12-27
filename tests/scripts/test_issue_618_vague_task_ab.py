@@ -1,6 +1,6 @@
 """Issue #618: vague-task pilot rig is reproducible from the tree."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod as _load
+from tests.support import ROOT, _TD, load_mod as _load, _rt
 import csv
 import subprocess
 import sys
@@ -52,7 +52,7 @@ class VagueTaskAbTests(unittest.TestCase):
   text = proc.stdout
   self.assertIn("command: ", text)
   self.assertIn("home: ", text)
-  protocol = (EXP / "PROTOCOL.md").read_text(encoding="utf-8")
+  protocol = _rt(EXP / "PROTOCOL.md")
   expected = self.run_arm.caps_from_protocol(protocol)
   printed = self.run_arm.caps_from_protocol(text)
   self.assertEqual(printed, expected)
@@ -70,7 +70,7 @@ class VagueTaskAbTests(unittest.TestCase):
   self.assertEqual(offenders, [])
  def test_experiment_report_template_names_durable_evidence(self):
   template = ROOT / ".github" / "ISSUE_TEMPLATE" / "experiment_report.yml"
-  text = template.read_text(encoding="utf-8")
+  text = _rt(template)
   self.assertIn("Evidence is a committed path, a release asset, or an issue attachment, never an absolute path on a developer's machine.", text, )
 if __name__ == "__main__":
  unittest.main()

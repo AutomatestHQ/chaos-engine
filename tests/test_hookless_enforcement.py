@@ -1,6 +1,7 @@
 """Tests for deterministic hookless bot enforcement (Phases 1-7)."""
 from __future__ import annotations
-from tests.support import _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
+from tests.support import _TD, _rt, _wt  # noqa: E402
 import hashlib, hmac, json, os, sqlite3, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
@@ -71,7 +72,7 @@ class TestHooklessEnforcement(unittest.TestCase):
     self.assertTrue(git_hooks.check_hookless_entry_receipt(r)[0])
   with _TD() as zed_tmp:
    zed = Path(zed_tmp)
-   (zed / ".rules").write_text("@AGENTS.md\nRead `.chaos-engine/references/bot-entry.md`\n", encoding="utf-8")
+   _wt(zed / ".rules", "@AGENTS.md\nRead `.chaos-engine/references/bot-entry.md`\n")
    cleared = {k: v for k, v in os.environ.items() if k != "CHAOS_ENGINE_HOST"}
    with mock.patch.dict(os.environ, cleared, clear=True):
     ok, reason = git_hooks.check_hookless_entry_receipt(zed)
@@ -98,10 +99,10 @@ class TestHooklessEnforcement(unittest.TestCase):
    self.assertIn("secret_guard.py", git_hooks.hook_text("pre-commit"))
    emitted = hookless_adapters.emit_adapters(r, "all-hookless")
    self.assertTrue(emitted)
-   crush = json.loads((r / ".crush.json").read_text(encoding="utf-8"))
-   muse = json.loads((r / ".muse/hooks.json").read_text(encoding="utf-8"))
-   goose = json.loads((r / ".goose/plugins/chaos-engine/hooks/hooks.json").read_text(encoding="utf-8"))
-   windsurf = json.loads((r / ".windsurf/hooks.json").read_text(encoding="utf-8"))
+   crush = json.loads(_rt(r / ".crush.json"))
+   muse = json.loads(_rt(r / ".muse/hooks.json"))
+   goose = json.loads(_rt(r / ".goose/plugins/chaos-engine/hooks/hooks.json"))
+   windsurf = json.loads(_rt(r / ".windsurf/hooks.json"))
    commands = [
     crush["hooks"]["PreToolUse"]["command"],
     muse["hooks"]["PreToolUse"][0]["command"],
@@ -113,7 +114,7 @@ class TestHooklessEnforcement(unittest.TestCase):
     parsed = launch._launch_options(["launch.py", *command.split()[2:]])
     self.assertIn(parsed[0], {"crush", "muse-code", "goose", "windsurf"})
    self.assertEqual(launch._launch_options(["launch.py", "--host", "crush", "PreToolUse"])[0], "crush")
-   self.assertIn("verify-turn --host aider", (r / ".aider.conf.yml").read_text(encoding="utf-8"))
+   self.assertIn("verify-turn --host aider", _rt(r / ".aider.conf.yml"))
    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_HOST": "aider"}, clear=False):
     cwd = os.getcwd()
     try:
@@ -146,7 +147,7 @@ class TestHooklessEnforcement(unittest.TestCase):
    )
  def _hookless_project(self, root: Path) -> Path:
   (root / "harness").symlink_to(REPO / "harness", target_is_directory=True)
-  (root / "VERSION").write_text("0\n", encoding="utf-8")
+  _wt(root / "VERSION", "0\n")
   (root / ".git").mkdir()
   return root
  def _launch(self, root: Path, host: str, payload: dict, extra_env: dict | None = None) -> subprocess.CompletedProcess[str]:
@@ -256,7 +257,7 @@ class TestHooklessEnforcement(unittest.TestCase):
    payload = user / "payload" / "abc" / "runtime"
    payload.mkdir(parents=True)
    (payload / "session_identity.py").symlink_to(REPO / "harness" / "runtime" / "session_identity.py")
-   (user / "user-receipt.json").write_text('{"commit":"abc"}\n', encoding="utf-8")
+   _wt(user / "user-receipt.json", '{"commit":"abc"}\n')
    copied = root / "hooks"
    copied.mkdir()
    (copied / "git_hooks.py").write_bytes((REPO / "harness" / "runtime" / "git_hooks.py").read_bytes())

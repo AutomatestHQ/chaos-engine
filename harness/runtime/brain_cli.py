@@ -626,8 +626,15 @@ def pre_pr_command(installed_root: Path, arguments: list[str], resolve_proj, sha
     if ran == 0:
         print("pre-pr: no repository CI gate scripts found", file=sys.stderr)
         return 0
+    sk = proj / "harness" / "skills" / "chaos-engine" / "SKILL.md"
+    hi = proj / "harness" / "runtime" / "harness_index.py"
+    if sk.is_file() and hi.is_file():
+        sm = re.search(r'^description:\s*["\']?(.+?)["\']?\s*$', sk.read_text(encoding="utf-8", errors="replace"), re.M)
+        im = re.search(r'\(\s*"chaos-engine"\s*,\s*"[^"]+"\s*,\s*"[^"]+"\s*,\s*"([^"]+)"', hi.read_text(encoding="utf-8", errors="replace"))
+        if sm and im and sm.group(1).strip() != im.group(1).strip():
+            missing_warn.append("SKILL.md description != harness_index.py")
     if missing_warn:
-        print("pre-pr: warn: skipped absent check(s): " + ", ".join(missing_warn), file=sys.stderr)
+        print("pre-pr: warn: skipped/drift check(s): " + ", ".join(missing_warn), file=sys.stderr)
     if failed:
         print("pre-pr: FAIL -> " + "; ".join(failed), file=sys.stderr)
         return 1

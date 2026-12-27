@@ -1,8 +1,7 @@
 """Test."""
 from __future__ import annotations
-from tests.support import ROOT
+from tests.support import ROOT, _TD, _wt
 import subprocess
-import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
@@ -16,7 +15,7 @@ class DoctorSummaryJsonAgreementTest(unittest.TestCase):
     def setUpClass(cls):
         cls.install = load("ce_doctor_summary_json_336", INSTALLER)
     def setUp(self):
-        self._temporary = tempfile.TemporaryDirectory()
+        self._temporary = _TD()
         self.project = Path(self._temporary.name) / "adopter"
         self.project.mkdir()
         for args in (("init", "-q"), ("config", "user.email", "336@example.invalid"), ("config", "user.name", "Doctor 336"), ):
@@ -50,7 +49,7 @@ class DoctorSummaryJsonAgreementTest(unittest.TestCase):
         return document, summary, doctor_code, summary_code
     def test_differing_guard_fails_json_and_both_exit_codes(self):
         self._wire_hooks()
-        (self.hooks / "secret_guard.py").write_text("# differs from the canonical guard\n", encoding="utf-8")
+        _wt(self.hooks / "secret_guard.py", "# differs from the canonical guard\n")
         document, summary, doctor_code, summary_code = self._views()
         self.assertTrue(summary.startswith("doctor: fail"), summary)
         self.assertNotEqual("healthy", str(document.get("status")))

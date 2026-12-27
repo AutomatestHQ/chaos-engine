@@ -1,6 +1,6 @@
 """Issue 586: VERSION bump fails only when a harness path omits VERSION."""
 from __future__ import annotations
-from tests.support import ROOT, _TD
+from tests.support import ROOT, _TD, _wt
 import unittest
 from pathlib import Path
 _FAILURE = ("ce-version-bump: harness paths changed without VERSION; " "bump VERSION or add <!-- chaos-engine:no-version-bump --> / label ce-no-version-bump")
@@ -17,7 +17,7 @@ class VersionPathRuleTest(unittest.TestCase):
    root = Path(folder)
    state = root / ".chaos-engine-state"
    state.mkdir()
-   (state / "no-version-bump").write_text("", encoding="utf-8")
+   _wt(state / "no-version-bump", "")
    self.assertEqual([], ce_version_bump_failures(root, ["references/bot-entry.md"]))
  def test_harness_path_without_version_fails(self) -> None:
   from scripts.ci.overlay_pre_push import ce_version_bump_failures

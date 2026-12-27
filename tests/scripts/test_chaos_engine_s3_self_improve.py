@@ -1,6 +1,6 @@
 """Product learning queue transitions, and harness-track refusal."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod, runtime_root
+from tests.support import ROOT, _TD, load_mod, runtime_root, _rt
 import json
 import unittest
 from pathlib import Path
@@ -25,12 +25,12 @@ class S3SelfImproveTests(unittest.TestCase):
             self.assertFalse((state / learning.QUEUE_NAME).exists())
             item = learning.queue_learning(state, dict(CANDIDATE), "acme/widgets", track="product")
             self.assertEqual("queued", item["status"])
-            stored = json.loads((state / learning.QUEUE_NAME).read_text(encoding="utf-8"))
+            stored = json.loads(_rt(state / learning.QUEUE_NAME))
             self.assertEqual("queued", stored["items"][0]["status"])
             self.assertEqual(item["id"], stored["items"][0]["id"])
             with self.assertRaises(ValueError):
                 learning.submit_learning(state, item["id"], confirmed=False)
-            again = json.loads((state / learning.QUEUE_NAME).read_text(encoding="utf-8"))
+            again = json.loads(_rt(state / learning.QUEUE_NAME))
             self.assertEqual("queued", again["items"][0]["status"])
             self.assertNotIn("issueUrl", again["items"][0])
 if __name__ == "__main__":

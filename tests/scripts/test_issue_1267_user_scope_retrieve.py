@@ -1,6 +1,7 @@
 """Regression tests for #1267: user-scope .chaos-engine-state lockout, user-receipt store tool lookup, and Stop hook absent-cache degrade."""
 from __future__ import annotations
-from tests.support import HARNESS, ROOT, _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import HARNESS, ROOT, _TD, _mk, _rt, _wt  # noqa: E402
 import io
 import json
 import os
@@ -13,7 +14,7 @@ if str(HARNESS)not in sys.path:
  sys.path.insert(0,str(HARNESS))
 from hooks._part_loader import load_module as _load
 def _init_repo(repo:Path)->None:
- repo.mkdir(parents=True,exist_ok=True)
+ _mk(repo)
  for argv in(
 ["git","init","-b","main"],
 ["git","config","user.email","dev@example.com"],
@@ -21,11 +22,11 @@ def _init_repo(repo:Path)->None:
 ):
   subprocess.run(argv,cwd=repo,check=True,capture_output=True)
  (repo/"src").mkdir(exist_ok=True)
- (repo/"src"/"booking.py").write_text("def booking_total(n):\n    return n * 2\n",encoding="utf-8")
+ _wt(repo/"src"/"booking.py", "def booking_total(n):\n    return n * 2\n")
  subprocess.run(["git","add","src/booking.py"],cwd=repo,check=True,capture_output=True)
  subprocess.run(["git","commit","-m","init"],cwd=repo,check=True,capture_output=True)
 def _write_user_receipt(user_dir:Path,commands:dict[str,str])->Path:
- user_dir.mkdir(parents=True,exist_ok=True)
+ _mk(user_dir)
  receipt=user_dir/".chaos-engine-dependencies.json"
  receipt.write_text(
 json.dumps({"schemaVersion":2,"scope":"user","components":{},"commands":commands})+"\n",
@@ -44,7 +45,7 @@ class Issue1267UserScopeTests(unittest.TestCase):
    state_dir=base/"user-state"
    _init_repo(repo)
    fake_graphify=base/"bin"/"graphify"
-   fake_graphify.parent.mkdir(parents=True,exist_ok=True)
+   _mk(fake_graphify.parent)
    fake_graphify.write_text(
 "#!/bin/sh\n"
 "echo 'NODE booking_total [src=src/booking.py loc=L1]'\n",
@@ -54,7 +55,7 @@ encoding="utf-8",
    _write_user_receipt(user_dir,{"graphify":str(fake_graphify)})
    (user_dir/"current").symlink_to(HARNESS)
    graph_out=repo/"graphify-out"
-   graph_out.mkdir(parents=True,exist_ok=True)
+   _mk(graph_out)
    (graph_out/"graph.json").write_text(
 json.dumps({"nodes":[{"id":"src/booking.py::booking_total","source_file":"src/booking.py"}]})+"\n",
 encoding="utf-8",
@@ -99,10 +100,10 @@ encoding="utf-8",
    local_bin=base/"off-path-bin"
    local_bin.mkdir()
    g_bin=local_bin/"graphify"
-   g_bin.write_text("#!/bin/sh\necho ok\n",encoding="utf-8")
+   _wt(g_bin, "#!/bin/sh\necho ok\n")
    g_bin.chmod(0o755)
    g_exe=local_bin/"graphify.exe"
-   g_exe.write_text("#!/bin/sh\necho ok\n",encoding="utf-8")
+   _wt(g_exe, "#!/bin/sh\necho ok\n")
    g_exe.chmod(0o755)
    _write_user_receipt(user_dir,{"graphify":str(g_bin)})
    env={"CHAOS_ENGINE_USER_DIR":str(user_dir),"PATH":str(base/"empty-path")}
@@ -122,9 +123,9 @@ encoding="utf-8",
    user_dir=base/"user-data"
    state_dir=base/"user-state"
    current_tool=user_dir/"current"/"tool.py"
-   current_tool.parent.mkdir(parents=True,exist_ok=True)
-   current_tool.write_text("# user tool\n",encoding="utf-8")
-   (user_dir/"user-receipt.json").write_text('{"schemaVersion":1}\n',encoding="utf-8")
+   _mk(current_tool.parent)
+   _wt(current_tool, "# user tool\n")
+   _wt(user_dir/"user-receipt.json", '{"schemaVersion":1}\n')
    repo_absent=base/"repo-absent"
    _init_repo(repo_absent)
    (repo_absent/".chaos-engine-state").mkdir(exist_ok=True)
@@ -160,7 +161,7 @@ timeout=30,
    self.assertEqual(0,proc_absent.returncode,proc_absent.stdout+proc_absent.stderr)
    self.assertNotIn("block",proc_absent.stdout)
    with mock.patch.dict(os.environ,env_user,clear=False):
-    ledger=json.loads(rj.receipt_path(repo_absent).read_text(encoding="utf-8"))
+    ledger=json.loads(_rt(rj.receipt_path(repo_absent)))
    outcomes=ledger.get("outcomes")or[]
    self.assertTrue(
 any(o.get("status")=="skipped" and o.get("reason")=="graphify-cache-absent" for o in outcomes),
@@ -197,8 +198,8 @@ timeout=30,
    repo_proj=base/"repo-proj"
    _init_repo(repo_proj)
    (repo_proj/".chaos-engine").mkdir(exist_ok=True)
-   (repo_proj/".chaos-engine"/"tool.py").write_text("# project tool\n",encoding="utf-8")
-   (repo_proj/".chaos-engine"/"install.py").write_text("# install\n",encoding="utf-8")
+   _wt(repo_proj/".chaos-engine"/"tool.py", "# project tool\n")
+   _wt(repo_proj/".chaos-engine"/"install.py", "# install\n")
    (repo_proj/"graphify-out").mkdir(exist_ok=True)
    (repo_proj/"graphify-out"/"graph.json").write_text(
 json.dumps({"nodes":[{"id":"booking.py::booking_total","source_file":"booking.py"}]})+"\n",
@@ -232,9 +233,9 @@ timeout=30,
    base=Path(td)
    user_dir=base/"user-data"
    state_dir=base/"user-state"
-   (user_dir/"current").mkdir(parents=True,exist_ok=True)
-   (user_dir/"current"/"tool.py").write_text("# tool\n",encoding="utf-8")
-   (user_dir/"user-receipt.json").write_text('{"schemaVersion":1}\n',encoding="utf-8")
+   _mk(user_dir/"current")
+   _wt(user_dir/"current"/"tool.py", "# tool\n")
+   _wt(user_dir/"user-receipt.json", '{"schemaVersion":1}\n')
    (base/"tmp").mkdir(exist_ok=True)
    primary=base/"primary"
    _init_repo(primary)
@@ -252,14 +253,14 @@ timeout=30,
    env_wt.pop("CHAOS_ENGINE_TOOL_PY",None)
    digest=hashlib.sha256(os.path.normcase(str(primary.resolve())).encode()).hexdigest()[:12]
    data_graph=user_dir/"projects"/digest/"graphify-out"/"graph.json"
-   data_graph.parent.mkdir(parents=True,exist_ok=True)
-   data_graph.write_text(json.dumps({"nodes":[{"source_file":"src/booking.py"}]})+"\n",encoding="utf-8")
+   _mk(data_graph.parent)
+   _wt(data_graph, json.dumps({"nodes":[{"source_file":"src/booking.py"}]})+"\n")
    with mock.patch.dict(os.environ,env_wt,clear=False):
     self.assertEqual("ok",rj.project_index_state(wt))
    data_graph.unlink()
    prim_graph=primary/"graphify-out"/"graph.json"
-   prim_graph.parent.mkdir(parents=True,exist_ok=True)
-   prim_graph.write_text(json.dumps({"nodes":[{"source_file":"src/booking.py"}]})+"\n",encoding="utf-8")
+   _mk(prim_graph.parent)
+   _wt(prim_graph, json.dumps({"nodes":[{"source_file":"src/booking.py"}]})+"\n")
    with mock.patch.dict(os.environ,env_wt,clear=False):
     self.assertEqual("ok",rj.project_index_state(wt))
     rj._mark_session(wt,"s-wt-1267",owe=True)
@@ -272,7 +273,7 @@ text=True,capture_output=True,env=env_wt,check=False,timeout=30,
    corrupt_repo=base/"repo-corrupt"
    _init_repo(corrupt_repo)
    (corrupt_repo/"graphify-out").mkdir(exist_ok=True)
-   (corrupt_repo/"graphify-out"/"graph.json").write_text("{broken json",encoding="utf-8")
+   _wt(corrupt_repo/"graphify-out"/"graph.json", "{broken json")
    env_c={**env_wt,"CHAOS_ENGINE_PROJECT_DIR":str(corrupt_repo)}
    with mock.patch.dict(os.environ,env_c,clear=False):
     self.assertEqual("corrupt",rj.project_index_state(corrupt_repo))
@@ -284,7 +285,7 @@ text=True,capture_output=True,env=env_c,check=False,timeout=30,
 )
    self.assertEqual(2,proc_c.returncode,proc_c.stdout+proc_c.stderr)
    with mock.patch.dict(os.environ,env_c,clear=False):
-    outcomes=json.loads(rj.receipt_path(corrupt_repo).read_text(encoding="utf-8")).get("outcomes")or[]
+    outcomes=json.loads(_rt(rj.receipt_path(corrupt_repo))).get("outcomes")or[]
    self.assertFalse(any(o.get("reason")=="graphify-cache-absent" for o in outcomes),outcomes)
  def test_receipt_tool_security_and_windows_shim_precedence(self)->None:
   """_receipt_tool rejects stem mismatch, symlinks, UNC, metachars; checks shared receipt & prefers .exe on nt."""
@@ -298,13 +299,13 @@ text=True,capture_output=True,env=env_c,check=False,timeout=30,
    bin_dir=base/"bin"
    bin_dir.mkdir()
    real_g=bin_dir/"graphify"
-   real_g.write_text("#!/bin/sh\necho ok\n",encoding="utf-8")
+   _wt(real_g, "#!/bin/sh\necho ok\n")
    real_g.chmod(0o755)
    real_g_exe=bin_dir/"graphify.exe"
-   real_g_exe.write_text("#!/bin/sh\necho ok\n",encoding="utf-8")
+   _wt(real_g_exe, "#!/bin/sh\necho ok\n")
    real_g_exe.chmod(0o755)
    wrong_bin=bin_dir/"sh"
-   wrong_bin.write_text("#!/bin/sh\necho evil\n",encoding="utf-8")
+   _wt(wrong_bin, "#!/bin/sh\necho evil\n")
    wrong_bin.chmod(0o755)
    sym_g=bin_dir/"sym"/"graphify"
    sym_g.parent.mkdir()

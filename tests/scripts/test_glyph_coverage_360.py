@@ -1,12 +1,12 @@
 """Issue 360: cmap coverage. Missing fontTools or font exits 2."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _rt
 import subprocess
 import sys
 import types
 from pathlib import Path
 SCRIPT = ROOT / "addons/design-qc/scripts/glyph_coverage.py"
-ARABIC = (ROOT / "tests/fixtures/design-413/glyph/arabic.txt").read_text(encoding="utf-8").strip()
+ARABIC = _rt(ROOT / "tests/fixtures/design-413/glyph/arabic.txt").strip()
 def _cli(*args: str) -> subprocess.CompletedProcess[str]:
  return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, check=False)
 def _load(): return load_mod('glyph_coverage_360', SCRIPT, register=False)

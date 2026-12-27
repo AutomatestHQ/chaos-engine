@@ -1,6 +1,6 @@
 """Test."""
 from __future__ import annotations
-from tests.support import ROOT, load_path_nr as load
+from tests.support import ROOT, load_path_nr as load, _rt
 import unittest
 from runtime.repo_layout import harness_root, runtime_root, skills_root, tool_entry  # noqa: E402
 HOSTS = runtime_root(ROOT) / "hosts.py"
@@ -23,8 +23,8 @@ class EntryParityTests(unittest.TestCase):
         self.assertIn("companions/ethics-card.md", tool.CORE_ENTRY_FILES)
         card = harness_root(ROOT) / "companions/ethics-card.md"
         self.assertLess(len(card.read_bytes()), 1024)
-        self.assertIn("references/ethical-conduct.md", card.read_text(encoding="utf-8"))
-        core = (skills_root(ROOT) / "chaos-engine/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("references/ethical-conduct.md", _rt(card))
+        core = _rt(skills_root(ROOT) / "chaos-engine/SKILL.md")
         self.assertIn("companions/ethics-card.md", core)
 if __name__ == "__main__":
     unittest.main()

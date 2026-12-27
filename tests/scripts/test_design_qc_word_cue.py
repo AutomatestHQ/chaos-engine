@@ -1,6 +1,6 @@
 """Word-cue gate: missing evidence fails closed. No ASR model is run."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _rt, _wt
 import json
 from pathlib import Path
 design_qc = load_mod('design_qc_wordcue', ROOT / 'addons/design-qc/scripts/design_qc.py')
@@ -55,14 +55,14 @@ def test_cue_without_word_fails(tmp_path: Path) -> None:
  assert _reasons(_data(_line(word="Sleep")), whisper) == ["cue-without-word"]
 def test_shipped_missing_whisper_fails(tmp_path: Path, capsys) -> None:
  path = tmp_path / "timings.json"
- path.write_text(json.dumps(_data()), encoding="utf-8")
+ _wt(path, json.dumps(_data()))
  code = design_qc.main(["wordcue", str(path)])
  out = capsys.readouterr().out
  assert code != 0
  assert "missing-whisper" in out
 def test_draft_allows_missing_whisper_and_scratch_take(tmp_path: Path, capsys) -> None:
  path = tmp_path / "timings.json"
- path.write_text(json.dumps(_data(_line(take="vo/line.scratch.wav"), draft=True)), encoding="utf-8", )
+ _wt(path, json.dumps(_data(_line(take="vo/line.scratch.wav"), draft=True)))
  code = design_qc.main(["wordcue", str(path)])
  out = capsys.readouterr().out
  assert code == 0
@@ -70,7 +70,7 @@ def test_draft_allows_missing_whisper_and_scratch_take(tmp_path: Path, capsys) -
 def test_shipped_fake_timing_passes_without_running_whisper(tmp_path: Path) -> None:
  marker = tmp_path / "whisper-ran"
  whisper = tmp_path / "whisper-cli"
- whisper.write_text(f"#!/bin/sh\ntouch {marker}\n", encoding="utf-8")
+ _wt(whisper, f"#!/bin/sh\ntouch {marker}\n")
  whisper.chmod(0o755)
  assert _reasons(_data(), whisper) == []
  assert not marker.exists()
@@ -207,7 +207,7 @@ def test_score_stem_payoff_window() -> None:
  assert design_qc.score_payoff_report(waived)["reasons"] == []
 def test_wordreview_logs_wpm_and_fails_closed(tmp_path: Path, capsys) -> None:
  path = tmp_path / "timings.json"
- path.write_text(json.dumps(_good_review()), encoding="utf-8")
+ _wt(path, json.dumps(_good_review()))
  code = design_qc.main(["wordreview", str(path)])
  out = capsys.readouterr().out
  assert code == 0
@@ -216,11 +216,11 @@ def test_wordreview_logs_wpm_and_fails_closed(tmp_path: Path, capsys) -> None:
  assert '"wpm_band": [140, 160]' in out
  assert '"wps_max": 3.5' in out
  empty = tmp_path / "empty.json"
- empty.write_text("  \n", encoding="utf-8")
+ _wt(empty, "  \n")
  assert design_qc.main(["wordreview", str(empty)]) != 0
  assert "empty-file" in capsys.readouterr().out
  bare = tmp_path / "bare.json"
- bare.write_text("{}", encoding="utf-8")
+ _wt(bare, "{}")
  assert design_qc.main(["wordreview", str(bare)]) != 0
  failed = capsys.readouterr().out
  for reason in ("missing-pace", "missing-cue-sync", "orphaned-cue", "missing-format", "missing-hero", "score-payoff"):
@@ -228,15 +228,15 @@ def test_wordreview_logs_wpm_and_fails_closed(tmp_path: Path, capsys) -> None:
 def test_d24_card_example_and_wordtiming_gates(tmp_path: Path, capsys) -> None:
  import re
  card = ROOT / "addons" / "design-cards" / "references" / "word-timed-explainer.md"
- blocks = re.findall(r"^ *```json\n(.*?)^ *```", card.read_text(encoding="utf-8"), re.S | re.M)
+ blocks = re.findall(r"^ *```json\n(.*?)^ *```", _rt(card), re.S | re.M)
  assert len(blocks) == 1
  ex_path = tmp_path / "ex.json"
- ex_path.write_text(json.dumps(json.loads(blocks[0])), encoding="utf-8")
+ _wt(ex_path, json.dumps(json.loads(blocks[0])))
  for gate in ("wordtiming", "wordcue", "wordreview"):
   assert design_qc.main([gate, str(ex_path)]) == 0, gate
- bad_ex = json.loads(ex_path.read_text(encoding="utf-8"))
+ bad_ex = json.loads(_rt(ex_path))
  del bad_ex["hero"]
- ex_path.write_text(json.dumps(bad_ex), encoding="utf-8")
+ _wt(ex_path, json.dumps(bad_ex))
  assert design_qc.main(["wordreview", str(ex_path)]) != 0
  wt_path = tmp_path / "wt.json"
  for raw, reason in (
@@ -246,9 +246,9 @@ def test_d24_card_example_and_wordtiming_gates(tmp_path: Path, capsys) -> None:
    (json.dumps({"lines": [{"text": "  ", "words": [{"text": "Fluent", "start": 0.0, "end": 0.4}], "picture": "queue holds"}]}), "empty-text"),
    (json.dumps({"lines": [{"text": "Fluent waits.", "words": [{"text": "Fluent", "start": 0.4, "end": 0.4}], "picture": "queue holds"}]}), "end-not-after-start"),
  ):
-  wt_path.write_text(raw, encoding="utf-8")
+  _wt(wt_path, raw)
   assert design_qc.main(["wordtiming", str(wt_path)]) != 0 and reason in capsys.readouterr().out
- wt_path.write_text(json.dumps({"lines": [{"text": "Fluent waits.", "words": [{"text": "Fluent", "start": 0.0, "end": 0.42}, {"text": "waits", "start": 0.42, "end": 0.9}], "picture": "queue holds one job"}, {"text": "Sleep guesses.", "words": [{"text": "Sleep", "start": 1.0, "end": 1.4}], "picture": "clock drifts off the cue"}]}), encoding="utf-8")
+ _wt(wt_path, json.dumps({"lines": [{"text": "Fluent waits.", "words": [{"text": "Fluent", "start": 0.0, "end": 0.42}, {"text": "waits", "start": 0.42, "end": 0.9}], "picture": "queue holds one job"}, {"text": "Sleep guesses.", "words": [{"text": "Sleep", "start": 1.0, "end": 1.4}], "picture": "clock drifts off the cue"}]}))
  assert design_qc.main(["wordtiming", str(wt_path)]) == 0 and '"status": "pass"' in capsys.readouterr().out
 def _load_design_script(stem: str):
  p = ROOT / 'addons' / 'design-qc' / 'scripts' / f'{stem}.py'; return load_mod(f'test_711_{stem}', p, register=False)
@@ -315,7 +315,7 @@ def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Pa
  assert res_repo["branches"] == ["lesson-01-intro"]
  assert cp.check_course_preflight({"ai_disclosure_present": True, "pricing": {"amount": 49, "coupon_expires": "2099-01-01"}, "chapters": [{"id": "01", "caption_path": "01.srt", "lufs": -16.0, "deck": {"width": 1920, "height": 1080, "fg": "#FFFFFF", "bg": "#0D1117"}}]}, today="2026-12-09")["status"] == "PASS"
  assert cp.check_course_preflight({"ai_disclosure_present": False, "pricing": {"amount": -5, "coupon_expires": "2020-01-01"}, "chapters": [{"id": "01", "caption_path": "", "lufs": -30.0, "deck": {"width": 1280, "height": 720, "fg": "#777777", "bg": "#666666"}}]}, today="2026-12-09")["status"] == "FAIL"
- assert "course-studio" in (ROOT / "harness" / "runtime" / "install_options.py").read_text(encoding="utf-8")
+ assert "course-studio" in _rt(ROOT / "harness" / "runtime" / "install_options.py")
  import http.server, threading, urllib.parse, urllib.request, zipfile
  assert sp.parse_drive_id("https://drive.google.com/drive/folders/1EXAMPLE_DRIVE_FOLDER_ID_000000000") == "1EXAMPLE_DRIVE_FOLDER_ID_000000000"
  diag = sp.oauth_preflight_diagnostics("proj-123")
@@ -386,7 +386,7 @@ def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Pa
  base_url = f"http://127.0.0.1:{srv.server_port}"
  try:
   sec_file = tmp_path / "client_secret.json"
-  sec_file.write_text(json.dumps({"installed": {"client_id": "cid", "client_secret": "csec", "project_id": "p1"}}), encoding="utf-8")
+  _wt(sec_file, json.dumps({"installed": {"client_id": "cid", "client_secret": "csec", "project_id": "p1"}}))
   tok_out = tmp_path / "oauth.json"
   orig_wb = sp.webbrowser.open
   def _fake_wb(url: str) -> bool:

@@ -1,6 +1,7 @@
 """Unit tests for the opt-in reel-style-task add-on ([HFW-CE-E1])."""
 from __future__ import annotations
-from tests.support import _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
+from tests.support import _TD, _rt  # noqa: E402
 
 from contextlib import redirect_stdout
 import io
@@ -36,7 +37,7 @@ _PII_PATTERNS = (
 class ReelStyleTaskAddonTests(unittest.TestCase):
     def test_addon_manifest_discovered_and_enforces_zero_l1_growth(self) -> None:
         addon_dir = ROOT / "addons" / "reel-style-task"
-        manifest = json.loads((addon_dir / "addon.json").read_text(encoding="utf-8"))
+        manifest = json.loads(_rt(addon_dir / "addon.json"))
         self.assertEqual(manifest["schemaVersion"], 1)
         self.assertEqual(manifest["kind"], "addon")
         self.assertEqual(manifest["name"], "reel-style-task")
@@ -49,7 +50,7 @@ class ReelStyleTaskAddonTests(unittest.TestCase):
         self.assertIn("reel-style-task", found)
         self.assertTrue(found["reel-style-task"]["internal"])
 
-        skill_text = (addon_dir / "SKILL.md").read_text(encoding="utf-8")
+        skill_text = _rt(addon_dir / "SKILL.md")
         self.assertIn("license: MIT", skill_text)
         for pat in _PII_PATTERNS:
             self.assertIsNone(pat.search(skill_text), pat.pattern)

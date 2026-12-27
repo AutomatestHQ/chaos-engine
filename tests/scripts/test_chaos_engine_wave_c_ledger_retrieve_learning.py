@@ -1,6 +1,6 @@
 """Wave C (#5623/#5624/#5625): phase ledger, retrieve, wake pack, portable learning."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_mod as load
+from tests.support import ROOT, _TD, load_path_mod as load, _rt, _wt
 import json
 import os
 import subprocess
@@ -37,7 +37,7 @@ class WaveCLedgerRetrieveLearningTests(unittest.TestCase):
   with _TD() as temporary:
    project = Path(temporary)
    (project / "chaos-engine").mkdir()
-   (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")
+   _wt(project / "chaos-engine" / "install.py", "# stub\n")
    entry = self.phase.record_phase("sess-wave-c", "triage", triage="public-contract", note="test", project=project, )
    self.assertEqual("public-contract", entry["triage"])
    self.assertEqual("public-contract", self.phase.session_triage("sess-wave-c", project))
@@ -48,7 +48,7 @@ class WaveCLedgerRetrieveLearningTests(unittest.TestCase):
   with _TD() as temporary:
    project = Path(temporary)
    (project / "chaos-engine").mkdir()
-   (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")
+   _wt(project / "chaos-engine" / "install.py", "# stub\n")
    self.phase.record_phase("hard-sess", "triage", triage="public-contract", project=project)
    self.phase.record_phase("soft-sess", "triage", triage="one-file", project=project)
    triage_map = {"hard-sess": "public-contract", "soft-sess": "one-file", }
@@ -65,7 +65,7 @@ class WaveCLedgerRetrieveLearningTests(unittest.TestCase):
   with _TD() as temporary:
    project = Path(temporary)
    (project / "chaos-engine").mkdir()
-   (project / "chaos-engine" / "install.py").write_text("# stub\n", encoding="utf-8")
+   _wt(project / "chaos-engine" / "install.py", "# stub\n")
    written = self.wake.write_wake_pack("L0: doctor first. L1: repair heal.", project=project, source="owner", )
    self.assertEqual("written", written["status"])
    drafted = self.wake.write_wake_pack("draft from mempalace should not overwrite", project=project, source="mempalace", )
@@ -139,7 +139,7 @@ class WaveCLedgerRetrieveLearningTests(unittest.TestCase):
   self.assertNotIn("search", commands)
  def test_retrieve_first_guidance_names_the_real_memory_verb(self):
   """#6329: guidance must not teach a verb the pinned CLI rejects."""
-  guidance = RETRIEVE_DOC.read_text(encoding="utf-8")
+  guidance = _rt(RETRIEVE_DOC)
   self.assertIn("memory query", guidance)
   self.assertNotIn("memory search", guidance)
  def test_portable_learning_finalize_no_draft_prs(self):
@@ -158,10 +158,10 @@ class WaveCLedgerRetrieveLearningTests(unittest.TestCase):
    mono = ("python3 scripts/agents/learning_session.py finalize " "--session-id wave-c-learn")
    self.assertTrue(self.guard.learning_session_finalize_command(mono))
  def test_docs_mention_wave_c_surfaces(self):
-  gates = GATES.read_text(encoding="utf-8")
+  gates = _rt(GATES)
   self.assertIn("Triage-scaled research gate", gates)
   self.assertIn("phase-ledger.json", gates)
-  retrieve = RETRIEVE_DOC.read_text(encoding="utf-8")
+  retrieve = _rt(RETRIEVE_DOC)
   self.assertIn("tool.py retrieve", retrieve)
   self.assertIn("wake-pack.md", retrieve)
   self.assertIn("Any other\nquestion selects graphify, so a bare retrieve does not stop on memory.", retrieve)

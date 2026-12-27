@@ -1,6 +1,6 @@
 """PowerShell 5.1 text and the py -3 / python3 install spelling."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, installer_entry, load_path_mod as load
+from tests.support import ROOT, _TD, installer_entry, load_path_mod as load, _rt
 import inspect
 import unittest
 import unittest.mock as mock
@@ -59,7 +59,7 @@ class PortableShellTextTest(unittest.TestCase):
         self.assertIn("gh auth login", hint)
         self.assertIn("then rerun the same install one-liner.", hint)
     def test_agents_skill_path_is_one_pointer(self):
-        text = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        text = _rt(ROOT / "AGENTS.md")
         self.assertIn("Read one, never both.", text)
         self.assertNotIn("Read one of those", text)
         self.assertIn(".chaos-engine/skills/chaos-engine/SKILL.md", text)

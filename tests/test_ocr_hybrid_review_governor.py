@@ -1,5 +1,6 @@
 from __future__ import annotations
-from tests.support import _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
+from tests.support import _TD, _wt  # noqa: E402
 
 import contextlib
 import io
@@ -249,10 +250,10 @@ class OcrHybridReviewGovernorTests(unittest.TestCase):
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
             with _TD() as td:
                 good = Path(td) / "rules.json"
-                good.write_text(json.dumps([{"layer": "core-security", "id": "S1", "glob": "*", "guidance": "Stay safe."}]), encoding="utf-8")
+                _wt(good, json.dumps([{"layer": "core-security", "id": "S1", "glob": "*", "guidance": "Stay safe."}]))
                 self.assertEqual(main(["--check-rules", str(good)]), 0)
                 bad_obj = Path(td) / "bad.json"
-                bad_obj.write_text('{"not": "a list"}', encoding="utf-8")
+                _wt(bad_obj, '{"not": "a list"}')
                 self.assertEqual(main(["--check-rules", str(bad_obj)]), 2)
                 link = Path(td) / "link.json"
                 os.symlink(good, link)

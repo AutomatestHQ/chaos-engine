@@ -1,5 +1,5 @@
 """Offline review backtest, stagger, and registered eval ids (#1057, #1061, #1071)."""
-from tests.support import ROOT, _TD
+from tests.support import ROOT, _TD, _rt, _wt
 import json, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 sys.path[:0] = [str(ROOT), str(ROOT / "harness"), str(ROOT / "harness" / "hooks")]
@@ -53,11 +53,11 @@ class ReviewBacktestTests(unittest.TestCase):
             subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
             subprocess.run(["git", "config", "user.email", "ce@example.test"], cwd=repo, check=True)
             subprocess.run(["git", "config", "user.name", "ce"], cwd=repo, check=True)
-            (repo / "REVIEW.md").write_text("flag removed defects\n", encoding="utf-8")
-            (repo / "app.py").write_text("value = 1 / 0\n", encoding="utf-8")
+            _wt(repo / "REVIEW.md", "flag removed defects\n")
+            _wt(repo / "app.py", "value = 1 / 0\n")
             subprocess.run(["git", "add", "app.py", "REVIEW.md"], cwd=repo, check=True)
             subprocess.run(["git", "commit", "-m", "bug"], cwd=repo, check=True, capture_output=True)
-            (repo / "app.py").write_text("value = 1\n", encoding="utf-8")
+            _wt(repo / "app.py", "value = 1\n")
             subprocess.run(["git", "add", "app.py"], cwd=repo, check=True)
             subprocess.run(["git", "commit", "-m", "fix"], cwd=repo, check=True, capture_output=True)
             sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
@@ -70,14 +70,14 @@ class ReviewBacktestTests(unittest.TestCase):
             self.assertIn("recall_per_1k", report)
             self.assertGreaterEqual(report["auto_demoted"], 1)
             self.assertEqual(0, main(["--review-backtest", "--dry-run", "--repo", str(repo), "--commits", sha]))
-            (repo / "REVIEW.md").write_text("prefer tabs over spaces\n", encoding="utf-8")
+            _wt(repo / "REVIEW.md", "prefer tabs over spaces\n")
             missed = review_backtest(repo, [sha])
             self.assertEqual(0.0, missed["recall"])
-            (repo / "REVIEW.md").write_text("flag removed defects\n", encoding="utf-8")
+            _wt(repo / "REVIEW.md", "flag removed defects\n")
             self.assertEqual("", subprocess.run(["git", "status", "--porcelain"], cwd=repo, check=True, capture_output=True, text=True).stdout)
     def test_step_behavior_anchors(self):
-        guards = (ROOT / "tests/scripts/test_w2_guards.py").read_text(encoding="utf-8")
-        claude = (ROOT / "tests/scripts/test_w2_claude.py").read_text(encoding="utf-8")
+        guards = _rt(ROOT / "tests/scripts/test_w2_guards.py")
+        claude = _rt(ROOT / "tests/scripts/test_w2_claude.py")
         for token in ("PreSkillShellCommand", "session_crons", "failure_scenario", "15000"):
             self.assertTrue(token in guards or token in claude)
     def test_binary_split_keeps_breaking_cut(self):

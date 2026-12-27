@@ -3,7 +3,8 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
-from tests.support import load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import load_mod, _rt  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import evals_experiments_root, rules_root, runtime_root  # noqa: E402
 sys.path.insert(0, str(runtime_root(ROOT)))
@@ -50,8 +51,8 @@ def test_every_rule_module_is_wired_or_retired(tmp_path: Path):
     assert not (set(bridge.WIRED) & set(bridge.RETIRED))
     for name, reason in bridge.RETIRED.items():
         assert str(reason).strip()
-    pre = (runtime_root(ROOT) / "pre_done_review.py").read_text(encoding="utf-8")
-    done = (runtime_root(ROOT) / "dod.py").read_text(encoding="utf-8")
+    pre = _rt(runtime_root(ROOT) / "pre_done_review.py")
+    done = _rt(runtime_root(ROOT) / "dod.py")
     assert "apply_wired_rules" in pre
     assert "apply_wired_rules" in done
     dump = tmp_path / "dump.log"
@@ -96,14 +97,14 @@ def test_record_unverifiable_gate_once_without_sign_off(tmp_path: Path):
     second = owner_gate.record_unverifiable_gate(path, issue_id="71", reason=reason)
     assert second["record"] is False
     assert second["blocking"] == "blocking: unverifiable"
-    body = path.read_text(encoding="utf-8")
+    body = _rt(path)
     assert "blocking: unverifiable" in body
     assert '"issue": "71"' in body
     assert "sign_off" in body
     assert "approved" not in body.casefold()
     assert "PNG" not in body
 def test_ab_report_host_is_scrubbed():
-    text = (evals_experiments_root(ROOT) / "harness-ab" / "REPORT.md").read_text(encoding="utf-8")
+    text = _rt(evals_experiments_root(ROOT) / "harness-ab" / "REPORT.md")
     assert "TheMohie" not in text
     assert "mohab@" not in text.casefold()
     assert "<user>@<host>" in text
@@ -188,3 +189,6 @@ def test_web_qa_1356_design_qc_rules(tmp_path: Path):
     assert "og-title-unisolated-bidi" in wug.evaluate({**base_wug, "og_title": "\u2066\u2066\u2069مرحبا SHAFT\u2069", "layout": {"viewport": {"x": 0, "y": 0, "w": 1512, "h": 900}, "elements": [{"x": 0, "y": 0, "w": 1400, "h": 100}]}})["hits"]
     ok_wug = {**base_wug, "og_title": "مرحبا \u2068SHAFT\u2069", "page_text": "Automatest", "layout": {"viewport": {"x": 0, "y": 0, "w": 1512, "h": 900}, "elements": [{"x": 0, "y": 0, "w": 1400, "h": 100, "engine": "fluid"}]}}
     assert wug.evaluate(ok_wug)["ok"] is True
+    for bad_txt in ("automa-test-v2", "my-automa-test"):
+        assert "tombstoned-or-stale-token" in wug.evaluate({**ok_wug, "page_text": bad_txt})["hits"], bad_txt
+    assert "tombstoned-or-stale-token" not in wug.evaluate({**ok_wug, "page_text": "automa-testx"})["hits"]

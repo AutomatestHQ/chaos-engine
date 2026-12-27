@@ -1,6 +1,6 @@
 """Installer immediate UX, scope display, user-scope self-heal parity, and once-per-session updates (#858)."""
 from __future__ import annotations
-from tests.support import HARNESS, ROOT, _TD
+from tests.support import HARNESS, ROOT, _TD, _rt, _wt
 import contextlib
 import io
 import json
@@ -20,7 +20,7 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
     subprocess.run(["git", "-C", str(repo), "config", "user.email", "test@example.invalid"], check=True)
     subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test User"], check=True)
-    (repo / "README.md").write_text("# demo\n", encoding="utf-8")
+    _wt(repo / "README.md", "# demo\n")
     subprocess.run(["git", "-C", str(repo), "add", "README.md"], check=True)
     subprocess.run(["git", "-C", str(repo), "commit", "-qm", "init"], check=True)
     return repo
@@ -63,9 +63,9 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
       root = Path(td)
       proj = root / "empty-proj"
       proj.mkdir()
-      (proj / "big.txt").write_text("x", encoding="utf-8")
+      _wt(proj / "big.txt", "x")
       script = root / "install.sh"
-      script.write_text((ROOT / "install.sh").read_text(encoding="utf-8"), encoding="utf-8")
+      _wt(script, _rt(ROOT / "install.sh"))
       script.chmod(0o755)
       bin_dir = root / "bin"
       bin_dir.mkdir()
@@ -190,7 +190,7 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
       hooks_dir = repo / ".git" / "chaos-engine-hooks"
       for name in ("secret_guard.py", "commit_identity.py", "git_hooks.py", "pre-commit", "pre-push", "pre-rebase"):
         self.assertTrue((hooks_dir / name).is_file(), name)
-      self.assertIn('$(dirname "$0")/commit_identity.py', (hooks_dir / "pre-commit").read_text(encoding="utf-8"))
+      self.assertIn('$(dirname "$0")/commit_identity.py', _rt(hooks_dir / "pre-commit"))
       self.assertEqual("", subprocess.check_output(["git", "-C", str(repo), "status", "--porcelain"], text=True).strip())
       check = subprocess.run(
         [sys.executable, str(HARNESS / "tool.py"), "self-heal", "--check", "--project", str(repo), "--json"],
@@ -218,7 +218,7 @@ class InstallerUxAndUserParityTests(unittest.TestCase):
       user_layer.unified_user_skill_markdown(tool, data),
       user_layer._command_markdown(tool, data),
       user_layer.gemini_command_toml(tool, data),
-      (HARNESS / "skills" / "chaos-engine" / "SKILL.md").read_text(encoding="utf-8"),
+      _rt(HARNESS / "skills" / "chaos-engine" / "SKILL.md"),
     ):
       self.assertIn("self-heal", text)
       self.assertIn("update-check --once", text)

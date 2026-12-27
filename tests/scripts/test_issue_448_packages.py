@@ -1,6 +1,6 @@
 """Issue 448: production loaders do not compile and exec numbered part files."""
 from __future__ import annotations
-from tests.support import ROOT
+from tests.support import ROOT, _rt
 import importlib
 import re
 from pathlib import Path
@@ -18,7 +18,7 @@ def _loader_path(relative: str) -> Path:
     return ROOT / relative
 def test_loaders_do_not_compile_or_exec_parts() -> None:
     for relative in LOADERS:
-        text = _loader_path(relative).read_text(encoding="utf-8")
+        text = _rt(_loader_path(relative))
         assert "_parts" in text, relative
         assert _FORBIDDEN.search(text) is None, relative
 def test_runtime_packages_import() -> None:

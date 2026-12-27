@@ -1,11 +1,10 @@
 """Cross-client hook dedupe: project-wins, burst window, Grok one channel (#610)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root, load_mod
+from tests.support import ROOT, _TD, hooks_root, load_mod, _mk, _wt
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 HOST_FILES = {
@@ -24,20 +23,20 @@ class HookDedupeTests(unittest.TestCase):
     def test_project_wins_short_circuit_for_every_host(self):
         launch = hooks_root(ROOT) / "launch.py"
         for host, relative in HOST_FILES.items():
-            with self.subTest(host=host), tempfile.TemporaryDirectory() as temporary:
+            with self.subTest(host=host), _TD() as temporary:
                 root = Path(temporary)
                 project = root / "project"
                 payload = root / "user-payload"
                 (payload / "hooks").mkdir(parents=True)
-                (payload / "hooks" / "guard.py").write_text("import sys; sys.exit(2)\n", encoding="utf-8")
+                _wt(payload / "hooks" / "guard.py", "import sys; sys.exit(2)\n")
                 (project / ".chaos-engine" / "hooks").mkdir(parents=True)
-                (project / ".chaos-engine" / "hooks" / "launch.py").write_text("#\n", encoding="utf-8")
+                _wt(project / ".chaos-engine" / "hooks" / "launch.py", "#\n")
                 target = project / relative
-                target.parent.mkdir(parents=True, exist_ok=True)
+                _mk(target.parent)
                 if relative.name == "plugins":
-                    target.mkdir(parents=True, exist_ok=True)
+                    _mk(target)
                 else:
-                    target.write_text("{}\n", encoding="utf-8")
+                    _wt(target, "{}\n")
                 env = {**os.environ, "CHAOS_ENGINE_USER_PAYLOAD": str(payload), "CHAOS_ENGINE_USER_HOME": str(root / "home"), "CHAOS_ENGINE_USER_DIR": str(root / "data"), }
                 completed = subprocess.run([sys.executable, str(launch), host, "SessionStart", "--layer", "user"], cwd=project, input="{}", capture_output=True, text=True, env=env, check=False, )
                 self.assertEqual(0, completed.returncode, completed.stderr)

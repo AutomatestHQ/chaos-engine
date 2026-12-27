@@ -1,6 +1,7 @@
 """Issue 608: doctor banner, optimize load, one-shot repair, self-host drift, failure UX."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, installer_entry, load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, installer_entry, load_mod, _wt  # noqa: E402
 import io
 import json
 import sys
@@ -95,18 +96,18 @@ terminal_context=None,
   with _TD()as temporary:
    project=Path(temporary)
    project.mkdir(exist_ok=True)
-   (project/"install.py").write_text("#\n",encoding="utf-8")
-   (project/"VERSION").write_text("1.20261206.4\n",encoding="utf-8")
+   _wt(project/"install.py", "#\n")
+   _wt(project/"VERSION", "1.20261206.4\n")
    skill=project/"skills"/"chaos-engine"
    skill.mkdir(parents=True)
-   (skill/"SKILL.md").write_text("#\n",encoding="utf-8")
+   _wt(skill/"SKILL.md", "#\n")
    overlay=project/".chaos-engine"
    overlay.mkdir()
-   (overlay/"VERSION").write_text("1.20261206.4\n",encoding="utf-8")
+   _wt(overlay/"VERSION", "1.20261206.4\n")
    pinned="a"*40
    recorded="b"*40
-   (overlay/"manifest.json").write_text(json.dumps({"source":{"commit":pinned}}),encoding="utf-8")
-   (project/".chaos-engine-hosts.json").write_text(json.dumps({"coreCommit":recorded}),encoding="utf-8")
+   _wt(overlay/"manifest.json", json.dumps({"source":{"commit":pinned}}))
+   _wt(project/".chaos-engine-hosts.json", json.dumps({"coreCommit":recorded}))
    components={"core":{"status":"healthy"}}
    INSTALL._attach_l84_l92_doctor_findings(project,overlay,components)
    self.assertEqual("sync-advisory",components["core"]["status"])
@@ -139,10 +140,10 @@ unicode=True,color=False,intensity=False,hyperlinks=False,copied=False,
    generation=Path(temporary)
    scripts=generation/"bootstrap"/"bin"
    scripts.mkdir(parents=True)
-   (scripts/"uv").write_text("#!/bin/sh\n",encoding="utf-8")
+   _wt(scripts/"uv", "#!/bin/sh\n")
    spec={"tools":{"uv":"0.5.0"}}
    mark=deps.deps_fingerprint(spec)
-   (generation/".deps-fingerprint").write_text(mark+"\n",encoding="utf-8")
+   _wt(generation/".deps-fingerprint", mark+"\n")
    called={"n":0}
    def inner(*_a,**_k):
     called["n"]+=1

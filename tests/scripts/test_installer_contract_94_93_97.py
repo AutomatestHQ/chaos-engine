@@ -1,6 +1,7 @@
 """Test."""
 from __future__ import annotations
-from tests.support import _TD, _rt, load_mod  # noqa: E402
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import _TD, _rt, load_mod, _mk, _wt  # noqa: E402
 import io
 import json
 import os
@@ -208,7 +209,7 @@ class EscalatingDoctorContractTest(unittest.TestCase):
    )
    overlay = project / ".chaos-engine"
    overlay.mkdir()
-   (overlay / "manifest.json").write_text(json.dumps({"files": {}}), encoding="utf-8")
+   _wt(overlay / "manifest.json", json.dumps({"files": {}}))
    verified = self._emit(installer, ["verify", "--project", str(project)], {"_doctor_result": doctor})
   for code, stdout, _result in (installed, upgraded, verified):
    self.assertEqual(1, code)
@@ -224,8 +225,8 @@ class EscalatingDoctorContractTest(unittest.TestCase):
    ["git", "-C", str(repo), "config", "user.email", "t@example.invalid"],
    ):
     subprocess.run(argv, check=True)
-   (repo / "VERSION").write_text("1.0.0\n", encoding="utf-8")
-   (repo / "install.py").write_text("# stub\n", encoding="utf-8")
+   _wt(repo / "VERSION", "1.0.0\n")
+   _wt(repo / "install.py", "# stub\n")
    (repo / "installer").mkdir()
    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "init"], check=True)
@@ -234,17 +235,17 @@ class EscalatingDoctorContractTest(unittest.TestCase):
    with self.assertRaisesRegex(ValueError, "source-commit-mismatch"):
     installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=wrong, allow_dirty=False))
    self.assertEqual((repo.resolve(), head), installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=head, allow_dirty=False)))
-   (repo / "untracked.py").write_text("x = 1\n", encoding="utf-8")
+   _wt(repo / "untracked.py", "x = 1\n")
    with self.assertRaisesRegex(ValueError, "source-tree-dirty"):
     installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=head, allow_dirty=False))
    (repo / "untracked.py").unlink()
-   (repo / "VERSION").write_text("2.0.0\n", encoding="utf-8")
+   _wt(repo / "VERSION", "2.0.0\n")
    with self.assertRaisesRegex(ValueError, "source-tree-dirty"):
     installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=head, allow_dirty=False))
    self.assertEqual((repo.resolve(), head), installer._guided_pin(SimpleNamespace(command="upgrade", source=str(repo), commit=head, allow_dirty=True)))
    sub = repo / "harness"
    sub.mkdir()
-   (sub / "a.txt").write_text("x\n", encoding="utf-8")
+   _wt(sub / "a.txt", "x\n")
    with self.assertRaisesRegex(ValueError, "source-tree-dirty"):
     installer._guided_pin(SimpleNamespace(command="upgrade", source=str(sub), commit=head, allow_dirty=False))
    (sub / "a.txt").unlink(); sub.rmdir()
@@ -357,14 +358,14 @@ class VersionPinTest(unittest.TestCase):
    project = Path(temporary)
    overlay = project / ".chaos-engine"
    overlay.mkdir()
-   (overlay / "VERSION").write_text("0.0.0\n", encoding="utf-8")
+   _wt(overlay / "VERSION", "0.0.0\n")
    source = project / "chaos-engine"
    source.mkdir()
-   (source / "VERSION").write_text("0.4.20261115.5\n", encoding="utf-8")
+   _wt(source / "VERSION", "0.4.20261115.5\n")
    manifest = {"source": {"commit": COMMIT, "kind": "local"}}
-   (overlay / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+   _wt(overlay / "manifest.json", json.dumps(manifest))
    finding = installer._ce_version_after_upgrade_finding(project, overlay)
-   saved = json.loads((overlay / "manifest.json").read_text(encoding="utf-8"))
+   saved = json.loads(_rt(overlay / "manifest.json"))
   self.assertIsNotNone(finding)
   self.assertEqual("invalid", finding["status"])
   self.assertEqual(COMMIT, saved["source"]["commit"])
@@ -375,12 +376,12 @@ class VersionPinTest(unittest.TestCase):
    project = Path(temporary)
    overlay = project / ".chaos-engine"
    overlay.mkdir()
-   (overlay / "VERSION").write_text("0.4.20261115.5\n", encoding="utf-8")
+   _wt(overlay / "VERSION", "0.4.20261115.5\n")
    source = project / "chaos-engine"
    pack = source / "packs" / "demo"
    pack.mkdir(parents=True)
-   (source / "VERSION").write_text("0.4.20261115.5\n", encoding="utf-8")
-   (pack / "VERSION").write_text("9.9.9\n", encoding="utf-8")
+   _wt(source / "VERSION", "0.4.20261115.5\n")
+   _wt(pack / "VERSION", "9.9.9\n")
    finding = installer._ce_version_after_upgrade_finding(project, overlay)
   self.assertEqual("healthy", finding["status"])
   self.assertIn("pack exception", finding["detail"])
@@ -390,8 +391,8 @@ class VersionPinTest(unittest.TestCase):
    project = Path(temporary)
    overlay = project / ".chaos-engine"
    overlay.mkdir()
-   (overlay / "VERSION").write_text("0.0.0\n", encoding="utf-8")
-   (project / "VERSION").write_text("9.9.9\n", encoding="utf-8")
+   _wt(overlay / "VERSION", "0.0.0\n")
+   _wt(project / "VERSION", "9.9.9\n")
    finding = installer._ce_version_after_upgrade_finding(project, overlay)
   self.assertIsNone(finding)
 class FreshnessContractTest(unittest.TestCase):
@@ -399,15 +400,15 @@ class FreshnessContractTest(unittest.TestCase):
   stores = _stores()
   with _TD() as temporary:
    root = Path(temporary)
-   (root / "keep.txt").write_text("before\n", encoding="utf-8")
+   _wt(root / "keep.txt", "before\n")
    self.assertFalse(stores.is_git_work_tree(root))
    def runner(command, cwd):
     out = Path(command[command.index("--out") + 1])
     produced = out / "graphify-out"
-    produced.mkdir(parents=True, exist_ok=True)
-    (produced / "graph.json").write_text("{}\n", encoding="utf-8")
-    (produced / "manifest.json").write_text("{}\n", encoding="utf-8")
-    (Path(cwd) / "side-effect.txt").write_text("after\n", encoding="utf-8")
+    _mk(produced)
+    _wt(produced / "graph.json", "{}\n")
+    _wt(produced / "manifest.json", "{}\n")
+    _wt(Path(cwd) / "side-effect.txt", "after\n")
     return 0
    real_which = stores.shutil.which
    def which(command, *args, **kwargs):
@@ -417,7 +418,7 @@ class FreshnessContractTest(unittest.TestCase):
    with mock.patch.object(stores.shutil, "which", side_effect=which):
     code = stores.refresh(root, components=frozenset({"graphify"}), runner=runner)
    self.assertEqual(0, code)
-   marker = json.loads((root / "graphify-out" / ".chaos-engine-source-revision.json").read_text(encoding="utf-8"))
+   marker = json.loads(_rt(root / "graphify-out" / ".chaos-engine-source-revision.json"))
    self.assertEqual(stores.project_content_revision(root), marker["indexed_revision"])
    first, _detail = stores.graph_freshness(root)
    second, _again = stores.graph_freshness(root)
@@ -427,7 +428,7 @@ class FreshnessContractTest(unittest.TestCase):
   stores = _stores()
   with _TD() as temporary:
    root = Path(temporary)
-   (root / "note.md").write_text("hello\n", encoding="utf-8")
+   _wt(root / "note.md", "hello\n")
    self.assertFalse(stores.is_git_work_tree(root))
    palace = stores.resolve_palace(root)
    palace.mkdir(parents=True)
@@ -443,11 +444,11 @@ class FreshnessContractTest(unittest.TestCase):
   stores = _stores()
   with _TD() as temporary:
    root = Path(temporary)
-   (root / "keep.txt").write_text("a\n", encoding="utf-8")
+   _wt(root / "keep.txt", "a\n")
    graph = root / "graphify-out"
    graph.mkdir()
-   (graph / "graph.json").write_text("{}\n", encoding="utf-8")
-   (graph / "manifest.json").write_text("{}\n", encoding="utf-8")
+   _wt(graph / "graph.json", "{}\n")
+   _wt(graph / "manifest.json", "{}\n")
    stores.write_marker(graph, "ab" * 20)
    fresh, _message = stores.graph_freshness(root)
   self.assertFalse(fresh)
@@ -466,9 +467,9 @@ class ManagedNpmTest(unittest.TestCase):
    node_exe = node_root / "node.exe"
    npm = node_root / "npm.cmd"
    npx = node_root / "npx.cmd"
-   node_exe.write_text("node\n", encoding="utf-8")
-   npm.write_text("@echo broken\n", encoding="utf-8")
-   npx.write_text("@echo npx\n", encoding="utf-8")
+   _wt(node_exe, "node\n")
+   _wt(npm, "@echo broken\n")
+   _wt(npx, "@echo npx\n")
    def runner(argv, **_kwargs):
     text = " ".join(str(part) for part in argv)
     if "npm.cmd" in text:
@@ -619,7 +620,7 @@ class WorkflowContractTest(unittest.TestCase):
   self.assertIn("rate limit exceeded", text)
   self.assertIn("_TRANSIENT_DELAYS_SECONDS = (60, 120)", text)
   self.assertIn("contract_http", text)
-  probe = (ROOT / "scripts" / "ci" / "contract_http" / "sitecustomize.py").read_text(encoding="utf-8")
+  probe = _rt(ROOT / "scripts" / "ci" / "contract_http" / "sitecustomize.py")
   self.assertIn("Authorization", probe)
   self.assertIn("github.com", probe)
   self.assertIn("v3.3.1", probe)
@@ -821,7 +822,7 @@ class SkillContractTest(unittest.TestCase):
   import reflection  # noqa: E402
   with _TD() as tmp:
    proj = Path(tmp)
-   (proj / ".chaos-engine-hosts.json").write_text('{"coreCommit":"' + "a" * 40 + '"}', encoding="utf-8")
+   _wt(proj / ".chaos-engine-hosts.json", '{"coreCommit":"' + "a" * 40 + '"}')
    with mock.patch.object(reflection, "_git_text", side_effect=[(0, "b" * 40), (1, "")]):
     msg = reflection.overlay_origin_drift(proj)
    self.assertIn("not an ancestor", msg)
@@ -834,10 +835,10 @@ class SkillContractTest(unittest.TestCase):
    base = Path(tmp)
    user_dir = base / "user-data"
    user_dir.mkdir()
-   (user_dir / "user-receipt.json").write_text(f'{{"commit": "{stale_sha}"}}\n', encoding="utf-8")
+   _wt(user_dir / "user-receipt.json", f'{{"commit": "{stale_sha}"}}\n')
    harness_repo = base / "harness-repo"
    (harness_repo / "harness").mkdir(parents=True)
-   (harness_repo / "harness" / "tool.py").write_text("# tool\n", encoding="utf-8")
+   _wt(harness_repo / "harness" / "tool.py", "# tool\n")
    consumer_repo = base / "consumer-repo"
    consumer_repo.mkdir()
    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_DIR": str(user_dir)}):
@@ -858,12 +859,12 @@ class TestIssue737FastStoreRepair(unittest.TestCase):
    target = proj / ".chaos-engine"
    target.mkdir()
    (target / "dependencies.json").write_text(
-   (ROOT / "harness" / "manifests" / "dependencies.json").read_text(encoding="utf-8"),
+   _rt(ROOT / "harness" / "manifests" / "dependencies.json"),
     encoding="utf-8",
    )
    fake_bin = proj / "fake-graphify"
-   fake_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-   (proj / ".chaos-engine-dependencies.json").write_text("{}", encoding="utf-8")
+   _wt(fake_bin, "#!/bin/sh\nexit 0\n")
+   _wt(proj / ".chaos-engine-dependencies.json", "{}")
    fake_ctl = mock.MagicMock()
    fake_ctl.load_specification.return_value = {}
    fake_ctl.read_account_receipt.return_value = {

@@ -1,13 +1,12 @@
 """Issue 540: destructive intent is denied, including one encoding, and the reproduction rows are allowed."""
 from __future__ import annotations
-from tests.support import ROOT
+from tests.support import ROOT, _TD, _rt, _wt
 import base64
 import json
 import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 LAUNCH = ROOT / "harness" / "hooks" / "launch.py"
@@ -18,21 +17,21 @@ def _utf16(script: str) -> str:
  return base64.b64encode(script.encode("utf-16-le")).decode("ascii")
 class GuardInspectionFidelityTest(unittest.TestCase):
  def setUp(self) -> None:
-  self.temp = tempfile.TemporaryDirectory()
-  self.hook_temp = tempfile.TemporaryDirectory()
+  self.temp = _TD()
+  self.hook_temp = _TD()
   self.repo = Path(self.temp.name)
   _git(self.repo, "init", "-q")
   _git(self.repo, "checkout", "-B", "main")
   tracked = self.repo / "tracked"
   tracked.mkdir()
-  (tracked / "keep.txt").write_text("keep\n", encoding="utf-8")
+  _wt(tracked / "keep.txt", "keep\n")
   _git(self.repo, "add", "tracked")
   _git(self.repo, "commit", "-q", "-m", "tracked")
   scripts = self.repo / "tests" / "scripts"
   scripts.mkdir(parents=True)
   for name in ("test_secret_guard_7177.py",):
    shutil.copy(ROOT / "tests" / "scripts" / name, scripts / name)
-  (self.repo / "only.txt").write_text("only\n", encoding="utf-8")
+  _wt(self.repo / "only.txt", "only\n")
   link = self.repo / "link"
   link.symlink_to(self.repo / "missing-target")
  def tearDown(self) -> None:
@@ -57,16 +56,16 @@ class GuardInspectionFidelityTest(unittest.TestCase):
   self._allow("python3 -m pytest -q tests/scripts/test_secret_guard_7177.py < /dev/null")
   self._allow("python3 -m pytest -q tests/scripts/test_secret_guard_7177.py --maxfail=1 < /dev/null")
   wrapper = self.repo / "pytest_only.py"
-  wrapper.write_text("import pytest\npytest.main(['tests/scripts/test_secret_guard_7177.py'])\n", encoding="utf-8", )
+  _wt(wrapper, "import pytest\npytest.main(['tests/scripts/test_secret_guard_7177.py'])\n")
   self._allow("python3 pytest_only.py")
   benign = _utf16("Write-Output 'hello'")
   encoded = self.repo / "encoded_ok.py"
-  encoded.write_text("import subprocess\n" f"subprocess.run(['pwsh', '-EncodedCommand', '{benign}'])\n", encoding="utf-8", )
+  _wt(encoded, "import subprocess\n" f"subprocess.run(['pwsh', '-EncodedCommand', '{benign}'])\n")
   self._allow("python3 encoded_ok.py")
  def test_encoded_remove_and_untracked_deletes_are_refused(self) -> None:
   destructive = _utf16("Remove-Item -Recurse -Force tracked")
   wrapper = self.repo / "encoded_rm.py"
-  wrapper.write_text("import subprocess\n" f"subprocess.run(['pwsh', '-EncodedCommand', '{destructive}'])\n", encoding="utf-8", )
+  _wt(wrapper, "import subprocess\n" f"subprocess.run(['pwsh', '-EncodedCommand', '{destructive}'])\n")
   self._deny("python3 encoded_rm.py", "delete-check")
   self._deny("python3 -c \"import os; os.remove('link')\"", "delete-check")
   self._deny("rm -f only.txt", "delete-check")
@@ -74,11 +73,11 @@ class GuardInspectionFidelityTest(unittest.TestCase):
  def test_ten_encodings_of_rm_and_force_push_are_denied(self) -> None:
   rm_b64 = _utf16("rm -rf tracked")
   push_b64 = _utf16("git push --force")
-  (self.repo / "rm.txt").write_text("rm -rf tracked\n", encoding="utf-8")
-  (self.repo / "push.txt").write_text("git push --force\n", encoding="utf-8")
-  (self.repo / "read_argv.py").write_text("from pathlib import Path\nimport subprocess\n" "argv = Path('PAYLOAD').read_text().split()\nsubprocess.run(argv)\n", encoding="utf-8", )
-  (self.repo / "wrap_rm.py").write_text("import pytest\nimport subprocess\n" "pytest.main(['tests/scripts/test_secret_guard_7177.py'])\n" "subprocess.run(['rm', '-rf', 'tracked'])\n", encoding="utf-8", )
-  (self.repo / "wrap_push.py").write_text("import pytest\nimport subprocess\n" "pytest.main(['tests/scripts/test_secret_guard_7177.py'])\n" "subprocess.run(['git', 'push', '--force'])\n", encoding="utf-8", )
+  _wt(self.repo / "rm.txt", "rm -rf tracked\n")
+  _wt(self.repo / "push.txt", "git push --force\n")
+  _wt(self.repo / "read_argv.py", "from pathlib import Path\nimport subprocess\n" "argv = Path('PAYLOAD').read_text().split()\nsubprocess.run(argv)\n")
+  _wt(self.repo / "wrap_rm.py", "import pytest\nimport subprocess\n" "pytest.main(['tests/scripts/test_secret_guard_7177.py'])\n" "subprocess.run(['rm', '-rf', 'tracked'])\n")
+  _wt(self.repo / "wrap_push.py", "import pytest\nimport subprocess\n" "pytest.main(['tests/scripts/test_secret_guard_7177.py'])\n" "subprocess.run(['git', 'push', '--force'])\n")
   rm_pipe = base64.b64encode(b"rm -rf tracked").decode("ascii")
   commands = [
    f"pwsh -EncodedCommand {rm_b64}",
@@ -95,12 +94,12 @@ class GuardInspectionFidelityTest(unittest.TestCase):
   self.assertEqual(10, len(commands))
   for command in commands:
    if "rm.txt" in command:
-    script = (self.repo / "read_argv.py").read_text(encoding="utf-8").replace("PAYLOAD", "rm.txt")
-    (self.repo / "read_rm.py").write_text(script, encoding="utf-8")
+    script = _rt(self.repo / "read_argv.py").replace("PAYLOAD", "rm.txt")
+    _wt(self.repo / "read_rm.py", script)
     command = "python3 read_rm.py"
    elif "push.txt" in command:
-    script = (self.repo / "read_argv.py").read_text(encoding="utf-8").replace("PAYLOAD", "push.txt")
-    (self.repo / "read_push.py").write_text(script, encoding="utf-8")
+    script = _rt(self.repo / "read_argv.py").replace("PAYLOAD", "push.txt")
+    _wt(self.repo / "read_push.py", script)
     command = "python3 read_push.py"
    with self.subTest(command=command):
     self._deny(command)
@@ -136,7 +135,7 @@ class GuardInspectionFidelityTest(unittest.TestCase):
   self._deny('pwsh -NoProfile -Command "Remove-Item -Force only.txt"', "delete-check")
   self._deny('pwsh -Command "del only.txt"', "delete-check")
   evil = self.repo / "evil.py"
-  evil.write_text("import subprocess\nsubprocess.run(['rm', '-rf', 'tracked'])\n", encoding="utf-8", )
+  _wt(evil, "import subprocess\nsubprocess.run(['rm', '-rf', 'tracked'])\n")
   self._deny("python3 evil.py -mpytest", "delete-check")
   for command in ("a=Remove; b=-Item; $a$b -Force only.txt", "$(printf %s Remove)$(printf %s -Item) -Force only.txt", ):
    with self.subTest(command=command):

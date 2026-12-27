@@ -10,7 +10,7 @@ import sys
 from unittest import mock
 import pytest
 from harness.runtime import identity_audit,user_layer
-from tests.support import load_mod
+from tests.support import load_mod, _mk, _rt, _wt
 REPO_ROOT=Path(__file__).resolve().parents[2]
 TOOL_PY=REPO_ROOT/"harness"/"tool.py"
 def _isolated_env(tmp_path:Path,**extra:str)->tuple[dict[str,str],Path,Path,Path]:
@@ -19,7 +19,7 @@ def _isolated_env(tmp_path:Path,**extra:str)->tuple[dict[str,str],Path,Path,Path
  state=tmp_path/"state"
  ws=tmp_path/"ws"
  for d in(home,data,state,ws):
-  d.mkdir(parents=True,exist_ok=True)
+  _mk(d)
  env={
 "PATH":os.environ.get("PATH",""),
 "CHAOS_ENGINE_USER_HOME":str(home),
@@ -37,7 +37,7 @@ tmp_path:Path,monkeypatch,
  state=tmp_path/"state"
  proj=tmp_path/"proj"
  for d in(home,data,state,proj):
-  d.mkdir(parents=True,exist_ok=True)
+  _mk(d)
  monkeypatch.setenv("CHAOS_ENGINE_USER_HOME",str(home))
  monkeypatch.setenv("CHAOS_ENGINE_USER_DIR",str(data))
  monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR",str(state))
@@ -51,7 +51,7 @@ tmp_path:Path,monkeypatch,
  data2=tmp_path/"data2"
  state2=tmp_path/"state2"
  for d in(home2,data2,state2):
-  d.mkdir(parents=True,exist_ok=True)
+  _mk(d)
  monkeypatch.setenv("CHAOS_ENGINE_USER_HOME",str(home2))
  monkeypatch.setenv("CHAOS_ENGINE_USER_DIR",str(data2))
  monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR",str(state2))
@@ -65,10 +65,10 @@ home=home2,project=proj,source=REPO_ROOT,commit="b"*40,hooks=True,user_hooks="no
 def test_probe_refuses_blocking_launcher_and_leaves_files_untouched(tmp_path:Path)->None:
  home=tmp_path/"home"
  bad_payload=tmp_path/"bad_payload"
- (bad_payload/"hooks").mkdir(parents=True,exist_ok=True)
- (bad_payload/"runtime").mkdir(parents=True,exist_ok=True)
+ _mk(bad_payload/"hooks")
+ _mk(bad_payload/"runtime")
  launcher=bad_payload/"hooks"/"launch.py"
- launcher.write_text("#!/usr/bin/env python3\nimport sys\nprint('blocked all', file=sys.stderr)\nsys.exit(2)\n",encoding="utf-8")
+ _wt(launcher, "#!/usr/bin/env python3\nimport sys\nprint('blocked all', file=sys.stderr)\nsys.exit(2)\n")
  probe=user_layer.probe_user_hooks(("cursor",),payload_root=bad_payload,launch=launcher,home=home)
  assert probe["passed"]is False
  assert probe["failedHost"]=="cursor"
@@ -82,13 +82,13 @@ tmp_path:Path,monkeypatch,
  state=tmp_path/"state"
  proj=tmp_path/"proj"
  for d in(home,data,state,proj):
-  d.mkdir(parents=True,exist_ok=True)
+  _mk(d)
  monkeypatch.setenv("CHAOS_ENGINE_USER_HOME",str(home))
  monkeypatch.setenv("CHAOS_ENGINE_USER_DIR",str(data))
  monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR",str(state))
  monkeypatch.delenv("CHAOS_ENGINE_USER_HOOKS",raising=False)
  cursor_hooks=home/".cursor"/"hooks.json"
- cursor_hooks.parent.mkdir(parents=True,exist_ok=True)
+ _mk(cursor_hooks.parent)
  cursor_hooks.write_text(
 json.dumps({
 "version":1,
@@ -102,11 +102,11 @@ json.dumps({
 encoding="utf-8",
 )
  user_layer.install_user_layer(home=home,project=proj,source=REPO_ROOT,commit="c"*40,hooks=True)
- updated_cursor=json.loads(cursor_hooks.read_text(encoding="utf-8"))
+ updated_cursor=json.loads(_rt(cursor_hooks))
  cmds=[item["command"]for item in updated_cursor["hooks"]["preToolUse"]]
  assert "./foreign-hook.sh" in cmds
  assert not any("launch.py" in c for c in cmds)
- receipt=json.loads((data/"user-receipt.json").read_text(encoding="utf-8"))
+ receipt=json.loads(_rt(data/"user-receipt.json"))
  assert "cursor" in receipt["removedHooks"]
 def test_doctor_identity_four_states_and_incident_repro(tmp_path:Path,monkeypatch)->None:
  home=tmp_path/"home"
@@ -114,7 +114,7 @@ def test_doctor_identity_four_states_and_incident_repro(tmp_path:Path,monkeypatc
  state=tmp_path/"state"
  proj=tmp_path/"proj"
  for d in(home,data,state,proj):
-  d.mkdir(parents=True,exist_ok=True)
+  _mk(d)
  monkeypatch.setenv("CHAOS_ENGINE_USER_HOME",str(home))
  monkeypatch.setenv("CHAOS_ENGINE_USER_DIR",str(data))
  monkeypatch.setenv("CHAOS_ENGINE_STATE_DIR",str(state))
@@ -166,7 +166,7 @@ policy="degrade",decision="allow",code="CE_OK",
 )
  pr_ok=subprocess.run([py314,str(TOOL_PY),"hooks","promote","--host","cursor","--json"],env=env,capture_output=True,text=True,check=True)
  assert json.loads(pr_ok.stdout)["status"]=="promoted"
- cur_hooks=json.loads((home/".cursor"/"hooks.json").read_text(encoding="utf-8"))
+ cur_hooks=json.loads(_rt(home/".cursor"/"hooks.json"))
  assert cur_hooks["hooks"]["preToolUse"][0]["failClosed"]is True
  req_env={**env,"CHAOS_ENGINE_HOOKS_DISABLE_OWNER_CODE":"1","CHAOS_ENGINE_OWNER_CONFIRM_TOKEN":"owner-42"}
  dis_fail=subprocess.run([py314,str(TOOL_PY),"hooks","disable","--host","cursor"],env=req_env,capture_output=True,text=True)
@@ -187,16 +187,16 @@ def test_940_heal_user_scope_hookscli_exclusion_recovery_and_handoff(tmp_path:Pa
  proj.mkdir()
  assert identity_audit._HOST_HOOK_FILES_DISPLAY["antigravity"]=="~/.gemini/config/hooks.json"
  claude_dir=home/".claude"
- claude_dir.mkdir(parents=True,exist_ok=True)
+ _mk(claude_dir)
  claude_md=claude_dir/"CLAUDE.md"
  user_note="<!-- CHAOSENGINE:START -->\nUser custom notes only\n"
- claude_md.write_text(user_note,encoding="utf-8")
+ _wt(claude_md, user_note)
  with mock.patch.dict(os.environ,env,clear=False):
   res=user_layer.install_user_layer(
 home=home,project=proj,source=REPO_ROOT,commit="e"*40,hosts=("claude",),hooks=True,user_hooks=("claude",),
 )
   assert res["handoffs"],res
-  assert claude_md.read_text(encoding="utf-8")==user_note
+  assert _rt(claude_md)==user_note
   identity_audit.append_health_event(
 state_root=state,host="claude",event="HooksCLI",tier="none",source="cli",policy="degrade",decision="allow",code="CE_OK",
 )
@@ -217,7 +217,7 @@ state_root=state,host="claude",event="PreToolUse",tier="T0",source="payload.sess
   assert str(shim)in heal_res["healed"]
   assert str(skill)in heal_res["healed"]
   assert shim.is_file()and skill.is_file()
-  assert claude_md.read_text(encoding="utf-8")==user_note
+  assert _rt(claude_md)==user_note
   doc=user_layer.doctor_user_scope(proj,probe_hooks=False)
   assert any(k.startswith("handoff:")for k in doc["components"])
   handoff_path=user_layer.write_user_heal_handoff(proj,doc,state_root=state)
@@ -297,7 +297,7 @@ def test_943_pre_probe_vs_post_probe_identity_telemetry_and_handoff(tmp_path:Pat
   user_layer.install_user_layer(
 home=home,project=proj,source=REPO_ROOT,commit="f"*40,hosts=("claude",),hooks=True,user_hooks=("claude",),
 )
-  receipt=json.loads((data/"user-receipt.json").read_text(encoding="utf-8"))
+  receipt=json.loads(_rt(data/"user-receipt.json"))
   probed_at=float(receipt["hooksProbe"]["probedAt"])
   assert receipt["hooksProbe"]["passed"]is True
   assert probed_at>0.0
@@ -336,7 +336,7 @@ source="fingerprint",policy="degrade",decision="allow",code="CE_WEAK",now=probed
   assert "chaosengine-harness doctor --scope user --json" in rendered
   heal_res=user_layer.heal_user_scope(proj,re_probe=True)
   assert heal_res["status"]in{"clean","healed"}
-  receipt_after=json.loads((data/"user-receipt.json").read_text(encoding="utf-8"))
+  receipt_after=json.loads(_rt(data/"user-receipt.json"))
   assert float(receipt_after["hooksProbe"]["probedAt"])>probed_at
   doc_healed=user_layer.doctor_user_scope(proj,probe_hooks=False)
   assert doc_healed["components"]["identity:claude"]["identityState"]=="probe-verified"

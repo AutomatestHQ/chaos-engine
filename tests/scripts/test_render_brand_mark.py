@@ -1,6 +1,6 @@
 """Scan of the Caliber v2.0 (caliber-v1) ChaosEngine symbol, 5-tier HiDPI engine, and CI validator (#1270)."""
 from __future__ import annotations
-from tests.support import ROOT, load_nr as load
+from tests.support import ROOT, load_nr as load, _rt, _wt
 import re
 from runtime.repo_layout import brand_root, runtime_root  # noqa: E402
 SVG = brand_root(ROOT) / "symbol-primary.svg"
@@ -71,7 +71,7 @@ def test_thin_armour_sample_does_not_count_as_coverage() -> None:
  assert mask[1] == "c"
  assert MARK.COVERAGE == MARK.SAMPLES * MARK.SAMPLES // 2 + 1
 def test_wide_and_stack_keep_caliber_geometry_and_half_blocks() -> None:
- layers = MARK.load_layers(SVG.read_text(encoding="utf-8"))
+ layers = MARK.load_layers(_rt(SVG))
  assert MARK.WIDE == MARK.STACK == (9, 17)
  for rows, cols in (MARK.WIDE, MARK.STACK):
   table = MARK.raster(layers, rows, cols)
@@ -101,17 +101,17 @@ def test_red_core_never_bleeds_into_armour() -> None:
  assert bits == 0x3
  assert mask[1] == "c"
 def test_symbol_paths_are_in_both_lockups() -> None:
- primary = SVG.read_text(encoding="utf-8")
+ primary = _rt(SVG)
  paths = re.findall(r'\sd="([^"]+)"', primary)
  assert len(paths) == 4
  for name in ("lockup-light.svg", "lockup-dark.svg"):
-  lockup = (brand_root(ROOT) / name).read_text(encoding="utf-8")
+  lockup = _rt(brand_root(ROOT) / name)
   for path in paths:
    assert path in lockup, name
 def test_wide_wordmark_and_hidpi_engine_match_generator() -> None:
  import io
- symbol = MARK.load_layers(SVG.read_text(encoding="utf-8"))
- light = (brand_root(ROOT) / "lockup-light.svg").read_text(encoding="utf-8")
+ symbol = MARK.load_layers(_rt(SVG))
+ light = _rt(brand_root(ROOT) / "lockup-light.svg")
  table, row = MARK.scan_wordmark(symbol, light)
  assert row > 0
  assert any(glyph != " " for glyphs, _mask in table for glyph in glyphs)
@@ -160,21 +160,21 @@ def test_caliber_brand_validator_rejects_spoofs_xss_alt_colors_and_unlisted_svgs
    "cyberGarnet": "#C4162A", "anodizedTitanium": "#526378", "stealthObsidian": "#0F172A",
   },
  }
- (brand / "palette.json").write_text(json.dumps(pal), encoding="utf-8")
+ _wt(brand / "palette.json", json.dumps(pal))
  good_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" data-geometry="caliber-v1"><path d="M0 0H10V10H0Z" fill="#00335C"/></svg>'
  def _write_case(svg_text: str, *, extra_unlisted: bool = False) -> list[str]:
   target = brand / "symbol-primary.svg"
-  target.write_text(svg_text, encoding="utf-8")
+  _wt(target, svg_text)
   sha = hashlib.sha256(target.read_bytes()).hexdigest()
   manifest = {
    "canonicalNames": {"chaos-engine": "Chaos Engine", "shaft": "SHAFT Engine", "automatest": "Automatest"},
    "first_party": {"chaosengine": {"assets": {"symbol": {"path": "symbol-primary.svg", "viewBox": "0 0 10 10", "sha256": sha}}}},
   }
-  (brand / "brand-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-  (pack / "MANIFEST.json").write_text(json.dumps({"files": []}), encoding="utf-8")
+  _wt(brand / "brand-manifest.json", json.dumps(manifest))
+  _wt(pack / "MANIFEST.json", json.dumps({"files": []}))
   extra = brand / "rogue.svg"
   if extra_unlisted:
-   extra.write_text(good_svg, encoding="utf-8")
+   _wt(extra, good_svg)
   elif extra.exists():
    extra.unlink()
   return CALIBER_CHECK.audit_caliber_brand(tmp_path)
@@ -189,10 +189,10 @@ def test_caliber_brand_validator_rejects_spoofs_xss_alt_colors_and_unlisted_svgs
  assert any("005596" in f for f in _write_case(rgb))
  assert any("unlisted SVG" in f for f in _write_case(good_svg, extra_unlisted=True))
 def test_check_fails_when_the_checked_in_wordmark_drifts(tmp_path, monkeypatch) -> None:
- source = (runtime_root(ROOT) / "ce_ui.py").read_text(encoding="utf-8")
+ source = _rt(runtime_root(ROOT) / "ce_ui.py")
  assert "BRAND_WORDMARK_WIDE = (" in source
  mutated = source.replace("BRAND_WORDMARK_WIDE = (", "BRAND_WORDMARK_WIDE = (\n    ('x', ' '),", 1)
  target = tmp_path / "ce_ui.py"
- target.write_text(mutated, encoding="utf-8")
+ _wt(target, mutated)
  monkeypatch.setattr(MARK, "TARGET", target)
  assert MARK.main(["--check"]) == 1

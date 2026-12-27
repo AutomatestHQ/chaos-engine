@@ -1,6 +1,6 @@
 """Uninstall/rollback clarity for first-time users (#5576)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _rt, _wt
 import unittest
 from pathlib import Path
 SOURCE = ROOT
@@ -9,7 +9,7 @@ INSTALLER = installer_entry(SOURCE, "install.py")
 def load_install(): return load_mod('ce_uninstall_clarity', INSTALLER, register=False)
 class UninstallClarityTests(unittest.TestCase):
     def test_install_docs_name_removed_vs_retained(self):
-        text = install_doc(SOURCE).read_text(encoding="utf-8")
+        text = _rt(install_doc(SOURCE))
         self.assertIn("Uninstall / rollback (first-time recovery)", text)
         self.assertIn("What is removed vs retained", text)
         self.assertIn("Clean reinstall after a bad first run", text)
@@ -29,15 +29,15 @@ class UninstallClarityTests(unittest.TestCase):
             project.mkdir()
             memory = project / ".memory"
             memory.mkdir()
-            memory.joinpath("keep.txt").write_text("knowledge", encoding="utf-8")
+            _wt(memory.joinpath("keep.txt"), "knowledge")
             graphify = project / "graphify-out"
             graphify.mkdir()
-            graphify.joinpath("keep.txt").write_text("index", encoding="utf-8")
+            _wt(graphify.joinpath("keep.txt"), "index")
             module.install_with_dependencies(project, SOURCE, "c" * 40, provisioner=lambda *_a, **_k: None, )
             self.assertTrue((project / ".chaos-engine/skills/chaos-engine/SKILL.md").is_file())
             module.uninstall_with_dependencies(project)
             self.assertFalse((project / ".chaos-engine").exists())
-            self.assertEqual("knowledge", memory.joinpath("keep.txt").read_text(encoding="utf-8"))
-            self.assertEqual("index", graphify.joinpath("keep.txt").read_text(encoding="utf-8"))
+            self.assertEqual("knowledge", _rt(memory.joinpath("keep.txt")))
+            self.assertEqual("index", _rt(graphify.joinpath("keep.txt")))
 if __name__ == "__main__":
     unittest.main()

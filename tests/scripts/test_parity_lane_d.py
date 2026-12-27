@@ -1,6 +1,7 @@
 """Lane D regression tests: host parity, backstop git hooks, env registry, and installer."""
 from __future__ import annotations
-from tests.support import HARNESS, ROOT, load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import HARNESS, ROOT, load_mod, _rt, _wt  # noqa: E402
 import ast
 import json
 import os
@@ -41,12 +42,12 @@ def test_canonical_instruction_only_hosts_and_hosts_part02() -> None:
   "light",
  ]
 def test_host_adapter_schema_and_grok_conformance() -> None:
- schema = json.loads((HARNESS / "schemas" / "host-adapter.v1.json").read_text(encoding="utf-8"))
+ schema = json.loads(_rt(HARNESS / "schemas" / "host-adapter.v1.json"))
  by_id = {row["id"]: row for row in schema["hosts"]}
  assert by_id["opencode"]["entry_point"] == "hooks/launch.py"
  for host_id in ("gemini", "copilot", "cursor", "opencode"):
   assert "UserPromptSubmit" in by_id[host_id]["hooks"]
- eval_doc = json.loads((ROOT / "evals" / "host-doc-conformance.json").read_text(encoding="utf-8"))
+ eval_doc = json.loads(_rt(ROOT / "evals" / "host-doc-conformance.json"))
  grok = next(row for row in eval_doc["hook_events"] if row.get("host") == "grok")
  assert "stays false" not in grok["blocks"].lower()
  assert "true" in grok["blocks"].lower()
@@ -67,11 +68,11 @@ def test_git_hooks_identity_paths_and_backstop_behavior(tmp_path: Path) -> None:
  git("init", "-q", "-b", "main")
  git("config", "user.name", "dev")
  git("config", "user.email", "dev@example.com")
- (repo / "app.txt").write_text("v1\n", encoding="utf-8")
+ _wt(repo / "app.txt", "v1\n")
  git("add", "app.txt")
  git("commit", "-q", "-m", "c1")
  sha1 = git("rev-parse", "HEAD").stdout.strip()
- (repo / "app.txt").write_text("v2\n", encoding="utf-8")
+ _wt(repo / "app.txt", "v2\n")
  git("add", "app.txt")
  git("commit", "-q", "-m", "c2")
  sha2 = git("rev-parse", "HEAD").stdout.strip()
@@ -108,7 +109,7 @@ def test_git_hooks_identity_paths_and_backstop_behavior(tmp_path: Path) -> None:
   ("a_test.go", "func TestA(t *testing.T) { t.Skip(\"x\") }\n"),
   ("a_test.rs", "#[ignore]\nfn t() {}\n"),
  ):
-  (repo / fname).write_text(snippet, encoding="utf-8")
+  _wt(repo / fname, snippet)
   git("add", fname)
   res = subprocess.run(
    [str(hooks_dir / "pre-commit")], cwd=repo, capture_output=True, text=True, check=False
@@ -118,7 +119,7 @@ def test_git_hooks_identity_paths_and_backstop_behavior(tmp_path: Path) -> None:
   git("reset", "-q", "HEAD", fname)
   (repo / fname).unlink()
 def test_env_registry_addons_and_docs_drift() -> None:
- reg = json.loads((RUNTIME / "env_registry.json").read_text(encoding="utf-8"))
+ reg = json.loads(_rt(RUNTIME / "env_registry.json"))
  for addon in ("job-search", "owned-channel-comms", "secure-by-design"):
   assert addon in reg["addon_flags"]
  drift = _load("ce_lane_d_docs_drift", ROOT / "scripts" / "ci" / "docs_drift.py")
@@ -149,7 +150,7 @@ def test_install_sh_quoting_nonce_cleanup_and_zero_byte_shim(tmp_path: Path) -> 
  zero_shim.write_bytes(b"")
  zero_shim.chmod(0o755)
  real_py = fake_bin / "python"
- real_py.write_text("#!/bin/sh\necho CEPY\nexit 0\n", encoding="utf-8")
+ _wt(real_py, "#!/bin/sh\necho CEPY\nexit 0\n")
  real_py.chmod(0o755)
  tmp_dir = tmp_path / "tmp"
  tmp_dir.mkdir()
@@ -169,12 +170,12 @@ def test_install_sh_quoting_nonce_cleanup_and_zero_byte_shim(tmp_path: Path) -> 
 def test_bootstrap_deduplicated_detect_install_hosts() -> None:
  part_defs = []
  for part in sorted((ROOT / "installer" / "bootstrap_parts").glob("*.py")):
-  tree = ast.parse(part.read_text(encoding="utf-8"))
+  tree = ast.parse(_rt(part))
   for node in tree.body:
    if isinstance(node, ast.FunctionDef) and node.name == "detect_install_hosts":
     part_defs.append(part.name)
  assert part_defs == ["03.py"]
- boot_tree = ast.parse((ROOT / "installer" / "bootstrap.py").read_text(encoding="utf-8"))
+ boot_tree = ast.parse(_rt(ROOT / "installer" / "bootstrap.py"))
  boot_defs = [
   n for n in boot_tree.body if isinstance(n, ast.FunctionDef) and n.name == "detect_install_hosts"
  ]

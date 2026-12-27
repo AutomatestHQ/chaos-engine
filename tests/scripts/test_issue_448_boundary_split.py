@@ -1,6 +1,6 @@
 """Issue 448: operation_boundary.py stays a facade over a real package."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _rt, _wt
 import importlib.util
 import sys
 import shutil
@@ -38,11 +38,11 @@ def test_operation_boundary_is_split_across_package_modules() -> None:
  assert FACADE.is_file()
  assert not (only_facade and len(modules) < 2)
  assert len(modules) >= 2
- facade_text = FACADE.read_text(encoding="utf-8")
+ facade_text = _rt(FACADE)
  assert "operation_boundary_pkg" in facade_text
  assert "def force_push_block" not in facade_text
  assert "def _shell_statements" not in facade_text
- package_text = "\n".join(path.read_text(encoding="utf-8") for path in modules)
+ package_text = "\n".join(_rt(path) for path in modules)
  assert "def force_push_block" in package_text
  assert "def _shell_statements" in package_text
  module = load_mod('ce_operation_boundary_448', FACADE, register=False)
@@ -81,22 +81,22 @@ def test_operation_boundary_isolates_package_and_sibling_modules_across_checkout
     encoding="utf-8",
    )
    (tmp / "outside").mkdir()
-   (tmp / "outside" / "watch_pr_checks.py").write_text("while True:\n    pass\n", encoding="utf-8")
+   _wt(tmp / "outside" / "watch_pr_checks.py", "while True:\n    pass\n")
    (target_repo / "tests" / "scripts").mkdir(parents=True)
-   (target_repo / "tests" / "scripts" / "test_watch_pr_checks.py").write_text("while True:\n    pass\n", encoding="utf-8")
+   _wt(target_repo / "tests" / "scripts" / "test_watch_pr_checks.py", "while True:\n    pass\n")
    assert mods[0]._watcher_loop_failures(target_repo, ["tests/scripts/test_watch_pr_checks.py"]) == []
    assert mods[0]._watcher_loop_failures(target_repo, ["../outside/watch_pr_checks.py"]) == []
    assert mods[0]._watcher_loop_failures(target_repo, ["scripts/agents/watch_pr_checks.py"]) == []
    (target_repo / "scripts" / "ci").mkdir(parents=True)
-   (target_repo / "scripts" / "ci" / "watch_pr_checks.py").write_text("while True:\n    pass\n", encoding="utf-8")
+   _wt(target_repo / "scripts" / "ci" / "watch_pr_checks.py", "while True:\n    pass\n")
    assert mods[0]._watcher_loop_failures(target_repo, ["scripts/ci/watch_pr_checks.py"]) == ["watcher:bad-loop"]
    broken_repo = tmp / "broken_repo"
    (broken_repo / "scripts" / "agents").mkdir(parents=True)
-   (broken_repo / "scripts" / "agents" / "watch_pr_checks.py").write_text("def broken(:\n", encoding="utf-8")
+   _wt(broken_repo / "scripts" / "agents" / "watch_pr_checks.py", "def broken(:\n")
    assert mods[0]._watcher_loop_failures(broken_repo, ["scripts/agents/watch_pr_checks.py"]) == ["watcher:checker-error:SyntaxError"]
    import pytest
    bad_mod_path = repo_rules / "broken_sub.py"
-   bad_mod_path.write_text("def x(:\n", encoding="utf-8")
+   _wt(bad_mod_path, "def x(:\n")
    with pytest.raises(SyntaxError):
     mods[0]._load(bad_mod_path, "ce_broken_448")
    assert not any(k.startswith("ce_broken_448") for k in sys.modules)

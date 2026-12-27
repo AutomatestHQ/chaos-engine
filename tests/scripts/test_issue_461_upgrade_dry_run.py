@@ -1,9 +1,8 @@
 """Test."""
 from __future__ import annotations
-from tests.support import _TD, load_mod
+from tests.support import _TD, load_mod, _mk, _wt
 import json
 import os
-import tempfile
 import unittest
 import unittest.mock as mock
 from contextlib import contextmanager
@@ -73,10 +72,10 @@ def _manifest_project(temporary:str,extra_files:dict[str,bytes]|None=None,*,with
  files={"README.md":_sha(INSTALLED_README)}
  if with_skill:
   files["skills/chaos-engine/SKILL.md"]=_sha(INSTALLED_SKILL)
- (core/"manifest.json").write_text(json.dumps({"files":files}),encoding="utf-8")
+ _wt(core/"manifest.json", json.dumps({"files":files}))
  for rel,data in(extra_files or{}).items():
   target=project/rel
-  target.parent.mkdir(parents=True,exist_ok=True)
+  _mk(target.parent)
   target.write_bytes(data)
  return project
 def _install_dry_run(case:unittest.TestCase,project:Path,*,hosts:str|None=None,live_hosts:bool=False,module=None):
@@ -106,7 +105,7 @@ def _uninstall_unlinks(project:Path,host:str,relative:str)->bool:
  with _TD()as temporary:
   copy_root=Path(temporary)
   copy=copy_root/relative
-  copy.parent.mkdir(parents=True,exist_ok=True)
+  _mk(copy.parent)
   copy.write_bytes(target.read_bytes())
   try:
    uninstall(copy_root)
@@ -130,7 +129,7 @@ class TestIssue461UpgradeDryRun(unittest.TestCase):
 (".opencode/plugins/chaos-engine-receipt.js",b"// ChaosEngine research-receipt shim\nowned\n","claude","remove",True),
 )
   for rel,body,hosts,expected,untracked in cases:
-   with self.subTest(rel=rel,hosts=hosts,expected=expected),tempfile.TemporaryDirectory()as tmp:
+   with self.subTest(rel=rel,hosts=hosts,expected=expected),_TD()as tmp:
     project=_manifest_project(tmp,{rel:body},with_skill=True)
     res=_install_dry_run(self,project,hosts=hosts)
     self.assertEqual("dry-run",res["status"])
@@ -190,7 +189,7 @@ class TestIssue461UpgradeDryRun(unittest.TestCase):
    originals:dict[str,bytes]={}
    for path in required.values():
     target=project/path
-    target.parent.mkdir(parents=True,exist_ok=True)
+    _mk(target.parent)
     originals[path]=b'{"foreign": true}\n'
     target.write_bytes(originals[path])
    selective=_install_dry_run(self,project,hosts="cursor")
@@ -216,7 +215,7 @@ class TestIssue461UpgradeDryRun(unittest.TestCase):
    foreign=b'{"hooks": {"SessionStart": [{"command": "some/foreign/command"}]}}\n'
    for path in written.values():
     target=project/path
-    target.parent.mkdir(parents=True,exist_ok=True)
+    _mk(target.parent)
     originals[path]=foreign
     target.write_bytes(foreign)
    cursor=".cursor/hooks.json"
@@ -246,14 +245,14 @@ class TestIssue461UpgradeDryRun(unittest.TestCase):
    project=Path(temporary)/"project"
    skill=project/".chaos-engine"/"skills"/"chaos-engine"
    skill.mkdir(parents=True)
-   (skill/"SKILL.md").write_text("# C\n",encoding="utf-8")
+   _wt(skill/"SKILL.md", "# C\n")
    install_hosts(project,core_commit="1"*40)
    hooks=project/agents
    original=hooks.read_bytes()
    self.assertIn(b"hooks/launch.py",original)
    self.assertTrue(_uninstall_unlinks(project,"antigravity",agents))
    cursor_path=project/cursor
-   cursor_path.parent.mkdir(parents=True,exist_ok=True)
+   _mk(cursor_path.parent)
    cursor_bytes=(json.dumps({"hooks":{"SessionStart":[{"command":"hooks/launch.py"}]}})+"\n").encode()
    cursor_path.write_bytes(cursor_bytes)
    self.assertTrue(_uninstall_unlinks(project,"cursor",cursor))

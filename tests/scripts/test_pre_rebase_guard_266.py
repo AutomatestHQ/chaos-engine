@@ -1,12 +1,11 @@
 """#266 pre-rebase tree-diff secret/.gitignore guard and guard.py R8 quote-aware tests."""
 from __future__ import annotations
-from tests.support import ROOT, hooks_root, load_path_mod as _load, runtime_root
+from tests.support import ROOT, hooks_root, load_path_mod as _load, runtime_root, _TD, _mk, _wt
 import json
 import os
 import shutil
 import subprocess # nosec B404 - runs git and guard scripts in temp repos only
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 SECRET_GUARD=runtime_root(ROOT)/"secret_guard.py"
@@ -30,12 +29,12 @@ class PreRebaseTreeGuardTest(unittest.TestCase):
   self.guard=_load(GUARD,"ce_guard_266")
   self._guard_env=os.environ.get("CHAOS_ENGINE_SECRET_GUARD")
   os.environ["CHAOS_ENGINE_SECRET_GUARD"]="1"
-  self.temp=tempfile.TemporaryDirectory()
+  self.temp=_TD()
   self.repo=Path(self.temp.name)/"repo"
   self.repo.mkdir()
   _git(self.repo,"init","-q","-b","main")
-  (self.repo/".gitignore").write_text("*.log\n",encoding="utf-8")
-  (self.repo/"src.txt").write_text("base\n",encoding="utf-8")
+  _wt(self.repo/".gitignore", "*.log\n")
+  _wt(self.repo/"src.txt", "base\n")
   _git(self.repo,"add",".gitignore","src.txt")
   _git(self.repo,"commit","-q","-m","base")
  def tearDown(self)->None:
@@ -80,13 +79,13 @@ env=env,
   self.assertEqual([".gitignore (deleted)","sub/Secrets.Properties (added)",".gitignore (renamed to .gitignore.off)",],self.secret_guard.pre_rebase_findings_from_diff(nul_diff),)
  def test_sc1_poisoned_target_exits_2_no_contents_and_pre_rebase_hook_refuses(self)->None:
   _git(self.repo,"checkout","-q","-b","feature")
-  (self.repo/"feature.txt").write_text("feature work\n",encoding="utf-8")
+  _wt(self.repo/"feature.txt", "feature work\n")
   _git(self.repo,"add","feature.txt")
   _git(self.repo,"commit","-q","-m","feature")
   feature_head=_git(self.repo,"rev-parse","HEAD").stdout.strip()
   _git(self.repo,"checkout","-q","-b","poison","main")
   _git(self.repo,"rm","-q",".gitignore")
-  (self.repo / "secrets.properties").write_text(f"apiKey={SYNTHETIC_SECRET}\n", encoding="utf-8")
+  _wt(self.repo / "secrets.properties", f"apiKey={SYNTHETIC_SECRET}\n")
   _git(self.repo,"add","secrets.properties")
   _git(self.repo,"commit","-q","-m","poison")
   _git(self.repo,"checkout","-q","feature")
@@ -109,11 +108,11 @@ env=env,
   self.assertEqual("",_git(self.repo,"status","--porcelain").stdout.strip())
  def test_sc2_clean_target_exits_0_and_rebase_succeeds(self)->None:
   _git(self.repo,"checkout","-q","-b","feature")
-  (self.repo/"feature.txt").write_text("feature work\n",encoding="utf-8")
+  _wt(self.repo/"feature.txt", "feature work\n")
   _git(self.repo,"add","feature.txt")
   _git(self.repo,"commit","-q","-m","feature")
   _git(self.repo,"checkout","-q","-b","clean-target","main")
-  (self.repo/"src.txt").write_text("updated\n",encoding="utf-8")
+  _wt(self.repo/"src.txt", "updated\n")
   _git(self.repo,"add","src.txt")
   _git(self.repo,"commit","-q","-m","clean update")
   _git(self.repo,"checkout","-q","feature")
@@ -125,12 +124,12 @@ env=env,
   self.assertEqual(0,rebased.returncode,msg=rebased.stderr)
   self.assertEqual("",_git(self.repo,"status","--porcelain").stdout.strip())
  def test_edge_cases_existing_secret_rename_binaries_and_login_json(self)->None:
-  (self.repo/"secrets.properties").write_text("k=old\n",encoding="utf-8")
+  _wt(self.repo/"secrets.properties", "k=old\n")
   _git(self.repo,"add","-f","secrets.properties")
   _git(self.repo,"commit","-q","-m","shared secret")
   _git(self.repo,"checkout","-q","-b","feature")
   _git(self.repo,"checkout","-q","-b","target-mod","main")
-  (self.repo/"secrets.properties").write_text("k=new\n",encoding="utf-8")
+  _wt(self.repo/"secrets.properties", "k=new\n")
   _git(self.repo,"add","-f","secrets.properties")
   _git(self.repo,"commit","-q","-m","modify existing secret")
   _git(self.repo,"checkout","-q","feature")
@@ -146,8 +145,8 @@ env=env,
    branch = f"target-bad-{idx}"
    _git(self.repo,"checkout","-q","-b",branch,"main")
    path=self.repo/name
-   path.parent.mkdir(parents=True,exist_ok=True)
-   path.write_text("payload\n",encoding="utf-8")
+   _mk(path.parent)
+   _wt(path, "payload\n")
    _git(self.repo,"add","-f",name)
    _git(self.repo, "commit", "-q", "-m", f"add {name}")
    _git(self.repo,"checkout","-q","feature")
@@ -156,16 +155,16 @@ env=env,
    self.assertIn(name,blocked.stderr)
  def test_guard_py_pretooluse_blocks_poisoned_rebase_merge_and_pull(self)->None:
   _git(self.repo,"checkout","-q","-b","feature")
-  (self.repo/"feature.txt").write_text("work\n",encoding="utf-8")
+  _wt(self.repo/"feature.txt", "work\n")
   _git(self.repo,"add","feature.txt")
   _git(self.repo,"commit","-q","-m","work")
   _git(self.repo,"checkout","-q","-b","poison","main")
   _git(self.repo,"rm","-q",".gitignore")
-  (self.repo / "login.json").write_text(f'{{"token":"{SYNTHETIC_SECRET}"}}', encoding="utf-8")
+  _wt(self.repo / "login.json", f'{{"token":"{SYNTHETIC_SECRET}"}}')
   _git(self.repo,"add","login.json")
   _git(self.repo,"commit","-q","-m","poison")
   _git(self.repo,"checkout","-q","-b","clean-branch","main")
-  (self.repo/"clean.txt").write_text("ok\n",encoding="utf-8")
+  _wt(self.repo/"clean.txt", "ok\n")
   _git(self.repo,"add","clean.txt")
   _git(self.repo,"commit","-q","-m","clean")
   _git(self.repo,"checkout","-q","feature")
@@ -236,12 +235,12 @@ env=env,
   directory,_targets=self.guard._pre_rebase_targets("git -Ca -CC:\\\\abs rebase poison")
   self.assertEqual("C:\\abs",directory)
   _git(self.repo,"checkout","-q","-b","feature")
-  (self.repo/"feature.txt").write_text("work\n",encoding="utf-8")
+  _wt(self.repo/"feature.txt", "work\n")
   _git(self.repo,"add","feature.txt")
   _git(self.repo,"commit","-q","-m","work")
   _git(self.repo,"checkout","-q","-b","poison","main")
   _git(self.repo,"rm","-q",".gitignore")
-  (self.repo / "login.json").write_text(f'{{"token":"{SYNTHETIC_SECRET}"}}', encoding="utf-8")
+  _wt(self.repo / "login.json", f'{{"token":"{SYNTHETIC_SECRET}"}}')
   _git(self.repo,"add","login.json")
   _git(self.repo,"commit","-q","-m","poison")
   _git(self.repo,"checkout","-q","feature")

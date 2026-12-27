@@ -1,6 +1,6 @@
 """Tests for #879 + #893 cross-OS shell and PowerShell portability lint."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _rt, _wt
 import unittest
 from pathlib import Path
 SCRIPT = ROOT / "scripts" / "ci" / "validate_skill_os_portability.py"
@@ -75,7 +75,7 @@ class SkillOsPortabilityTests(unittest.TestCase):
    root = Path(td)
    skill = root / "harness" / "skills" / "demo" / "SKILL.md"
    skill.parent.mkdir(parents=True)
-   skill.write_text("```bash\nreadlink -f foo\n```\n", encoding="utf-8")
+   _wt(skill, "```bash\nreadlink -f foo\n```\n")
    self.assertEqual(1, mod.main(["--check", "--root", str(root)]))
    self.assertEqual(2, mod.main(["--root", str(root)]))
  def test_live_repository_passes_portability_check(self) -> None:
@@ -90,7 +90,7 @@ class SkillOsPortabilityTests(unittest.TestCase):
    root = Path(td)
    sh = root / "harness" / "skills" / "demo" / "run.bash"
    sh.parent.mkdir(parents=True)
-   sh.write_text("#!/usr/bin/env bash\nsed -i.bak 's/a/b/' file.txt\n", encoding="utf-8")
+   _wt(sh, "#!/usr/bin/env bash\nsed -i.bak 's/a/b/' file.txt\n")
    hits = mod.scan_repo(root, paths=["harness/skills/demo"])
    self.assertEqual(["OS-GNU-SED-INPLACE"], [h["code"] for h in hits])
  def test_portable_skill_90_file_budget_gate_and_live_design_skills(self) -> None:
@@ -113,32 +113,32 @@ class SkillOsPortabilityTests(unittest.TestCase):
    root = Path(td)
    over = root / "addons" / "too-many"
    (over / "refs").mkdir(parents=True)
-   (over / "SKILL.md").write_text("# over\n", encoding="utf-8")
+   _wt(over / "SKILL.md", "# over\n")
    for idx in range(mod.MAX_PORTABLE_SKILL_FILES):
-    (over / "refs" / f"f{idx}.md").write_text("ok\n", encoding="utf-8")
+    _wt(over / "refs" / f"f{idx}.md", "ok\n")
    hits = mod.check_skill_file_budget(root)
    self.assertEqual(["OS-SKILL-FILE-BUDGET"], [h["code"] for h in hits])
  def test_945_and_946_portable_skill_contracts(self) -> None:
-  mobile = (ROOT / "harness" / "skills" / "test-engineering" / "references" / "mobile-testing.md").read_text(encoding="utf-8")
-  bg_ctl = (ROOT / "harness" / "skills" / "test-engineering" / "references" / "android-background-control.md").read_text(encoding="utf-8")
+  mobile = _rt(ROOT / "harness" / "skills" / "test-engineering" / "references" / "mobile-testing.md")
+  bg_ctl = _rt(ROOT / "harness" / "skills" / "test-engineering" / "references" / "android-background-control.md")
   self.assertIn("Route 0", mobile)
   self.assertIn("android-background-control.md", mobile)
   for needle in ("CHAOS_IDLE_BG_TIMEOUT_S=90", "stop_bg_on_complete", "max_nodes", "DONE_task-"):
    self.assertIn(needle, bg_ctl)
   for forbidden in ("@gmail.com", "/home/mohab", "/media/mohab"):
    self.assertNotIn(forbidden, bg_ctl)
-  work_ref = (ROOT / "harness" / "skills" / "work-item" / "references" / "backlog-grooming-and-direct-filing.md").read_text(encoding="utf-8")
+  work_ref = _rt(ROOT / "harness" / "skills" / "work-item" / "references" / "backlog-grooming-and-direct-filing.md")
   self.assertIn("HTTPSConnection", work_ref)
   self.assertIn("allow_squash_merge", work_ref)
-  cache_ref = (ROOT / "harness" / "skills" / "token-and-context-efficiency" / "references" / "cache-and-compaction.md").read_text(encoding="utf-8")
+  cache_ref = _rt(ROOT / "harness" / "skills" / "token-and-context-efficiency" / "references" / "cache-and-compaction.md")
   self.assertIn("CONVERSATION_STATUS_BLOCKED", cache_ref)
   self.assertIn("128x192", cache_ref)
-  sec_ref = (ROOT / "harness" / "skills" / "security-audit" / "references" / "review-auth-and-agents.md").read_text(encoding="utf-8")
+  sec_ref = _rt(ROOT / "harness" / "skills" / "security-audit" / "references" / "review-auth-and-agents.md")
   self.assertIn("x-goog-user-project", sec_ref)
   self.assertIn("/api/llm-proxy", sec_ref)
-  web_pat = (ROOT / "addons" / "design-cards" / "references" / "web-craft" / "web-patterns.md").read_text(encoding="utf-8")
+  web_pat = _rt(ROOT / "addons" / "design-cards" / "references" / "web-craft" / "web-patterns.md")
   self.assertIn("CLS = 0.000", web_pat)
-  gha_ref = (ROOT / "harness" / "skills" / "ci-cd" / "references" / "github-actions-workflows.md").read_text(encoding="utf-8")
+  gha_ref = _rt(ROOT / "harness" / "skills" / "ci-cd" / "references" / "github-actions-workflows.md")
   self.assertIn("a11y-nightly.yml", gha_ref)
 if __name__ == "__main__":
  unittest.main()

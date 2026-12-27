@@ -1,6 +1,6 @@
 """A worktree hook adopt must copy session_token_usage.py or every tool call is blocked."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root, load_path_mod as load, runtime_root
+from tests.support import ROOT, _TD, hooks_root, load_path_mod as load, runtime_root, _wt
 import json
 import shutil
 import unittest
@@ -44,7 +44,7 @@ class DelegateSessionTokenTests(unittest.TestCase):
                 if path.is_file():
                     shutil.copy2(path, hooks / path.name)
             outside = base / "outside.py"
-            outside.write_text("TOKEN = 'from-symlink'\n", encoding="utf-8")
+            _wt(outside, "TOKEN = 'from-symlink'\n")
             link = primary / ".chaos-engine" / "session_token_usage.py"
             link.symlink_to(outside)
             session = base / "session"

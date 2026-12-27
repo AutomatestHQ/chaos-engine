@@ -1,6 +1,6 @@
 """The companions publisher points an install overlay at `.chaos-engine/`."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod, runtime_root
+from tests.support import ROOT, _TD, load_mod, runtime_root, _rt, _wt
 import re
 import unittest
 from pathlib import Path
@@ -13,8 +13,8 @@ class CompanionsOverlayPathTests(unittest.TestCase):
             overlay = project / ".chaos-engine"
             skill = overlay / "skills" / "chaos-engine" / "SKILL.md"
             skill.parent.mkdir(parents=True)
-            skill.write_text("# skill\n", encoding="utf-8")
-            (overlay / "identity.md").write_text("# identity\n", encoding="utf-8")
+            _wt(skill, "# skill\n")
+            _wt(overlay / "identity.md", "# identity\n")
             installed = overlay / "grok_model_load.py"
             installed.write_bytes((runtime_root(ROOT) / "grok_model_load.py").read_bytes())
             self.assertFalse((project / "chaos-engine" / "skills").exists())
@@ -22,7 +22,7 @@ class CompanionsOverlayPathTests(unittest.TestCase):
             written = module.publish(project)
             card = project / ".grok" / "rules" / "companions.md"
             self.assertIn(card.as_posix(), written)
-            text = card.read_text(encoding="utf-8")
+            text = _rt(card)
             self.assertEqual(text, module.COMPANIONS)
             self.assertIsNone(REMOVED.search(text), REMOVED.findall(text))
             self.assertIn(".chaos-engine/skills/<name>/SKILL.md", text)

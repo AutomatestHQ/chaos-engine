@@ -1,10 +1,9 @@
 """#623: one shell retrieve nudge, benign commands pass, Tier-A still denies."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _rt, _wt
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -14,10 +13,10 @@ def _read(gate, project: Path, command: str, session_id):
   return gate.file_read_block_reason(project=project, event_name="PreToolUse", tool_name="Bash", tool_input={"command": command}, commands=(command,), session_id=session_id, )
 class RetrieveSoftNudgeTest(unittest.TestCase):
   def setUp(self):
-    self.tmp = tempfile.TemporaryDirectory()
+    self.tmp = _TD()
     self.project = Path(self.tmp.name)
-    (self.project / "a.py").write_text("a\n", encoding="utf-8")
-    (self.project / "b.py").write_text("b\n", encoding="utf-8")
+    _wt(self.project / "a.py", "a\n")
+    _wt(self.project / "b.py", "b\n")
     self.gate = _load("ce_issue_623_retrieve", "harness/hooks/retrieve_justification.py", )
   def tearDown(self):
     self.tmp.cleanup()
@@ -41,7 +40,7 @@ class RetrieveSoftNudgeTest(unittest.TestCase):
     repo = self.project / "repo"
     repo.mkdir()
     subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True, capture_output=True)
-    (repo / "u.txt").write_text("u\n", encoding="utf-8")
+    _wt(repo / "u.txt", "u\n")
     home = self.project / "home"
     home.mkdir()
     command = f"rm -rf {repo}"
@@ -63,7 +62,7 @@ class RetrieveSoftNudgeTest(unittest.TestCase):
       self.assertEqual("ag-conv-766", self.gate._session_key(""))
       self.assertEqual("ag-conv-766", self.gate._receipt_session({}, ""))
       self.gate.record_store_outcome(self.project, "graphify", "skipped", "q", "", "no-index")
-      payload = json.loads((self.project / ".chaos-engine-state" / "retrieve-justification.json").read_text(encoding="utf-8"))
+      payload = json.loads(_rt(self.project / ".chaos-engine-state" / "retrieve-justification.json"))
       self.assertTrue((payload.get("sessions") or {}).get("ag-conv-766", {}).get("retrieved"))
       self.assertIsNone(self.gate.session_retrieve_gap(self.project, "ag-conv-766"))
     with mock.patch.dict(
@@ -98,18 +97,18 @@ class RetrieveSoftNudgeTest(unittest.TestCase):
       p2 = Path(td2)
       state_dir = p2 / ".chaos-engine-state"
       state_dir.mkdir(parents=True)
-      (p2 / "src.py").write_text("x = 1\n", encoding="utf-8")
+      _wt(p2 / "src.py", "x = 1\n")
       rj = state_dir / "retrieve-justification.json"
-      rj.write_text(json.dumps({"schemaVersion": 1, "awaitingReceipt": "stale-sid", "sessions": {}}), encoding="utf-8")
+      _wt(rj, json.dumps({"schemaVersion": 1, "awaitingReceipt": "stale-sid", "sessions": {}}))
       with mock.patch.dict(os.environ, {**clean_env, "ANTIGRAVITY_CONVERSATION_ID": "ag-conv-rt"}, clear=True):
         with mock.patch.object(tool_mod, "_resolve_invocation_project", return_value=(p2, "git")):
           tool_mod._record_store_output(installed, "graphify", "src.py:1\n")
-        rj_data = json.loads(rj.read_text(encoding="utf-8"))
+        rj_data = json.loads(_rt(rj))
         self.assertTrue((rj_data.get("sessions") or {}).get("ag-conv-rt", {}).get("retrieved"))
-      rj.write_text(json.dumps({"schemaVersion": 1, "awaitingReceipt": "stale-sid", "sessions": {}}), encoding="utf-8")
+      _wt(rj, json.dumps({"schemaVersion": 1, "awaitingReceipt": "stale-sid", "sessions": {}}))
       with mock.patch.dict(os.environ, {**clean_env, "ANTIGRAVITY_CONVERSATION_ID": "ag-conv-rt2"}, clear=True):
         retrieve_rt._record_store_outcome(p2, "graphify", "skipped", "q", "", "no-index")
-        rj_data2 = json.loads(rj.read_text(encoding="utf-8"))
+        rj_data2 = json.loads(_rt(rj))
         self.assertTrue((rj_data2.get("sessions") or {}).get("ag-conv-rt2", {}).get("retrieved"))
   def test_issue_790_find_primaries_and_gh_run_download_forensics(self):
     cmd_tmp = "gh run download 48618193613 -R ShaftHQ/SHAFT_ENGINE -D /tmp/gh-8316 && find /tmp/gh-8316 -maxdepth 3 -type f -name '*.txt'"
@@ -126,11 +125,11 @@ class RetrieveSoftNudgeTest(unittest.TestCase):
       repo_b = base / "repoB"
       (repo_a / ".git").mkdir(parents=True)
       (repo_b / ".chaos-engine").mkdir(parents=True)
-      (repo_b / ".chaos-engine" / "install.py").write_text("# install\n", encoding="utf-8")
-      (repo_b / ".chaos-engine" / "tool.py").write_text("# tool\n", encoding="utf-8")
+      _wt(repo_b / ".chaos-engine" / "install.py", "# install\n")
+      _wt(repo_b / ".chaos-engine" / "tool.py", "# tool\n")
       (repo_b / "src").mkdir(parents=True)
       target_b = repo_b / "src" / "foo.py"
-      target_b.write_text("x = 1\n", encoding="utf-8")
+      _wt(target_b, "x = 1\n")
       resolved = self.gate.target_project_root(repo_a, {"file_path": str(target_b)}, ())
       self.assertEqual(repo_b.resolve(), resolved)
       self.gate.record_store_outcome(repo_a, "graphify", "used", "q", "README.md:1", "hits", session_id="s789")
@@ -156,7 +155,7 @@ class RetrieveSoftNudgeTest(unittest.TestCase):
     with _TD() as td:
       project = Path(td)
       (project / "src").mkdir()
-      (project / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
+      _wt(project / "src" / "x.py", "x = 1\n")
       (project / "graphify-out").mkdir()
       (project / "graphify-out" / "graph.json").write_text(
         json.dumps({"nodes": [{"id": "src/x.py", "source_file": "src/x.py"}]}),
@@ -199,7 +198,7 @@ class RetrieveSoftNudgeTest(unittest.TestCase):
       (episodes / ".chaos-engine-state").mkdir(parents=True)
       ep_file = episodes / "ep1" / "meta.json"
       ep_file.parent.mkdir(parents=True)
-      ep_file.write_text("{}\n", encoding="utf-8")
+      _wt(ep_file, "{}\n")
       self.gate.record_store_outcome(ws, "graphify", "used", "q", "meta.json", "hits", session_id="s-xroot")
       cleared = self.gate.impact_edit_block_reason(
         project=episodes,
@@ -213,7 +212,7 @@ class RetrieveSoftNudgeTest(unittest.TestCase):
       other_repo = base / "other-repo"
       (other_repo / ".git").mkdir(parents=True)
       other_file = other_repo / "app.py"
-      other_file.write_text("x = 1\n", encoding="utf-8")
+      _wt(other_file, "x = 1\n")
       blocked = self.gate.impact_edit_block_reason(
         project=other_repo,
         event_name="PreToolUse",

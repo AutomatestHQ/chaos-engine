@@ -1,6 +1,6 @@
 """Zero-LLM catalog + doctor --fix-next-only (#5582)."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _rt
 import unittest
 from runtime.repo_layout import ensure_import_path, installer_entry, references_root  # noqa: E402
 ensure_import_path(ROOT)
@@ -12,7 +12,7 @@ class ZeroLlmCatalogTests(unittest.TestCase):
     def setUpClass(cls):
         cls.install = load_install()
     def test_catalog_lists_doctor_and_fix_next_only(self):
-        text = CATALOG.read_text(encoding="utf-8")
+        text = _rt(CATALOG)
         self.assertIn("--fix-next-only", text)
         self.assertIn("doctor --project", text)
         self.assertIn("zero-llm", text.casefold())
@@ -21,11 +21,11 @@ class ZeroLlmCatalogTests(unittest.TestCase):
         self.assertIn("harness-learn.md", text)
         self.assertIn("tool.py catalog", text)
         self.assertLessEqual(len(text.encode("utf-8")), 600)
-        harness_learn = (references_root(ROOT) / "harness-learn.md").read_text(encoding="utf-8")
+        harness_learn = _rt(references_root(ROOT) / "harness-learn.md")
         self.assertIn("silent_verify.py", harness_learn)
         self.assertIn("significance.py", harness_learn)
         self.assertIn("skill_compress_audit.py", harness_learn)
-        retrieve_first = (references_root(ROOT) / "retrieve-first.md").read_text(encoding="utf-8")
+        retrieve_first = _rt(references_root(ROOT) / "retrieve-first.md")
         self.assertIn("heuristics --top", retrieve_first)
     def test_format_fix_next_only_emits_component_lines(self):
         document = {"components": {"core": {"status": "recovery-required", "taskImpact": "required", "code": "CE_CORE_MISSING", }, "memory": {"status": "healthy", "taskImpact": "advisory"}, }}

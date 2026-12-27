@@ -1,15 +1,15 @@
 """Regression tests for Wave 2 Lane 2C (#881, #880, #879)."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod as _load
+from tests.support import ROOT, load_mod as _load, _rt
 import unittest
 SKILLS = ROOT / "harness" / "skills"
 HYG = _load("ce_hyg_wave2c", ROOT / "scripts" / "ci" / "check_repo_hygiene.py")
 OS_PORT = _load("ce_os_port_wave2c", ROOT / "scripts" / "ci" / "validate_skill_os_portability.py")
 class Wave2C881880879Tests(unittest.TestCase):
  def test_881_remote_first_pr_routing_in_ci_cd_and_git_cleanup(self) -> None:
-  ci_skill = (SKILLS / "ci-cd" / "SKILL.md").read_text(encoding="utf-8")
-  ci_playbook = (SKILLS / "ci-cd" / "references" / "ci-cd-playbook.md").read_text(encoding="utf-8")
-  git_cleanup = (SKILLS / "git-cleanup" / "SKILL.md").read_text(encoding="utf-8")
+  ci_skill = _rt(SKILLS / "ci-cd" / "SKILL.md")
+  ci_playbook = _rt(SKILLS / "ci-cd" / "references" / "ci-cd-playbook.md")
+  git_cleanup = _rt(SKILLS / "git-cleanup" / "SKILL.md")
   self.assertLessEqual(len(ci_skill.encode("utf-8")), 3200)
   for text in (ci_skill, ci_playbook, git_cleanup):
    self.assertIn("git remote get-url origin", text)
@@ -17,8 +17,8 @@ class Wave2C881880879Tests(unittest.TestCase):
    self.assertIn("gh pr create", text)
    self.assertIn("repo-local PR helpers", text)
  def test_881_read_only_consultant_gate_in_owner_consult_and_pre_done(self) -> None:
-  owner_consult = (SKILLS / "owner-consult" / "SKILL.md").read_text(encoding="utf-8")
-  pre_done = (SKILLS / "pre-done-self-review" / "SKILL.md").read_text(encoding="utf-8")
+  owner_consult = _rt(SKILLS / "owner-consult" / "SKILL.md")
+  pre_done = _rt(SKILLS / "pre-done-self-review" / "SKILL.md")
   for text in (owner_consult, pre_done):
    self.assertIn("read-only", text)
    self.assertIn("Cloud -> Local", text)
@@ -26,10 +26,10 @@ class Wave2C881880879Tests(unittest.TestCase):
    self.assertIn("PowerShell", text)
   self.assertIn("owner-consult", pre_done)
  def test_880_self_healing_diagnostics_and_one_line_ai_prompt(self) -> None:
-  bringup = (SKILLS / "local-runtimes" / "references" / "local-runtime-bringup.md").read_text(encoding="utf-8")
-  local_rt = (SKILLS / "local-runtimes" / "SKILL.md").read_text(encoding="utf-8")
-  setup_skill = (SKILLS / "test-env-setup" / "SKILL.md").read_text(encoding="utf-8")
-  env_matrix = (SKILLS / "test-env-setup" / "references" / "env-matrix.md").read_text(encoding="utf-8")
+  bringup = _rt(SKILLS / "local-runtimes" / "references" / "local-runtime-bringup.md")
+  local_rt = _rt(SKILLS / "local-runtimes" / "SKILL.md")
+  setup_skill = _rt(SKILLS / "test-env-setup" / "SKILL.md")
+  env_matrix = _rt(SKILLS / "test-env-setup" / "references" / "env-matrix.md")
   self.assertIn("#880", local_rt)
   self.assertLessEqual(len(setup_skill.encode("utf-8")), 2000)
   self.assertLessEqual(len(env_matrix.encode("utf-8")), 5120)
@@ -55,8 +55,8 @@ class Wave2C881880879Tests(unittest.TestCase):
    self.assertIn(action, bringup)
    self.assertIn(action, env_matrix)
  def test_879_macos_and_windows_checklist_and_lint_rules(self) -> None:
-  mobile_md = (SKILLS / "test-engineering" / "references" / "mobile-testing.md").read_text(encoding="utf-8")
-  env_matrix = (SKILLS / "test-env-setup" / "references" / "env-matrix.md").read_text(encoding="utf-8")
+  mobile_md = _rt(SKILLS / "test-engineering" / "references" / "mobile-testing.md")
+  env_matrix = _rt(SKILLS / "test-env-setup" / "references" / "env-matrix.md")
   self.assertLessEqual(len(mobile_md.encode("utf-8")), 2048)
   for text in (mobile_md, env_matrix):
    for needle in (

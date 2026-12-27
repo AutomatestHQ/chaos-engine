@@ -1,6 +1,6 @@
 """Watch pack #399: injected frames, citation timestamps, no pasted frames."""
 from __future__ import annotations
-from tests.support import ROOT
+from tests.support import ROOT, _mk, _rt, _wt
 import json
 import os
 import subprocess
@@ -17,7 +17,7 @@ def _env_without_extract_bins() -> dict[str, str]:
 def _run(args: list[str], *, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
  return subprocess.run([PY, str(SCRIPT), *args], check=False, capture_output=True, text=True, env=env if env is not None else _env_without_extract_bins(), )
 def _ensure_fixture_frames() -> None:
- FIXTURE.mkdir(parents=True, exist_ok=True)
+ _mk(FIXTURE)
  for name in ("frame-000.png", "frame-004.png"):
   path = FIXTURE / name
   if not path.is_file():
@@ -34,10 +34,10 @@ def test_injected_pack_when_binaries_absent(tmp_path: Path) -> None:
  assert (out / "contact-sheet.md").is_file()
  assert (out / "transcript.json").is_file()
  assert (out / "ARTIFACTS.md").is_file()
- sheet = (out / "contact-sheet.md").read_text(encoding="utf-8")
+ sheet = _rt(out / "contact-sheet.md")
  assert "0:04" in sheet
  assert "0:00" in sheet
- art = (out / "ARTIFACTS.md").read_text(encoding="utf-8")
+ art = _rt(out / "ARTIFACTS.md")
  assert "contact-sheet.md" in art
  assert "transcript.json" in art
  assert "env-unavailable" in art
@@ -46,9 +46,9 @@ def test_empty_transcript_is_recorded(tmp_path: Path) -> None:
  out = tmp_path / "pack"
  proc = _run(["build", "--out", str(out), "--frames", str(FIXTURE / "frames.json")])
  assert proc.returncode == 0, proc.stderr
- transcript = json.loads((out / "transcript.json").read_text(encoding="utf-8"))
+ transcript = json.loads(_rt(out / "transcript.json"))
  assert transcript["cues"] == []
- art = (out / "ARTIFACTS.md").read_text(encoding="utf-8")
+ art = _rt(out / "ARTIFACTS.md")
  assert "transcript.json" in art
  assert "contact-sheet.md" in art
 def test_cite_title_at_tile_or_cue(tmp_path: Path) -> None:
@@ -63,14 +63,14 @@ def test_cite_title_at_tile_or_cue(tmp_path: Path) -> None:
  assert missing.returncode == 1
  assert json.loads(missing.stdout)["ok"] is False
  cue_only_frames = tmp_path / "frames-no-004.json"
- cue_only_frames.write_text(json.dumps({"frames": [{"t": "0:00", "path": str(FIXTURE / "frame-000.png")}]}), encoding="utf-8", )
+ _wt(cue_only_frames, json.dumps({"frames": [{"t": "0:00", "path": str(FIXTURE / "frame-000.png")}]}))
  cue_pack = tmp_path / "cue-pack"
  cue_built = _run(["build", "--out", str(cue_pack), "--frames", str(cue_only_frames), "--cues", str(FIXTURE / "cues.json"), ])
  assert cue_built.returncode == 0, cue_built.stderr
  via_cue = _run(["cite", "--pack", str(cue_pack), "--text", "at 0:04 the title is X"])
  assert via_cue.returncode == 0, via_cue.stdout
  tile_only_cues = tmp_path / "no-cues.json"
- tile_only_cues.write_text(json.dumps({"cues": []}), encoding="utf-8")
+ _wt(tile_only_cues, json.dumps({"cues": []}))
  tile_pack = tmp_path / "tile-pack"
  tile_built = _run(["build", "--out", str(tile_pack), "--frames", str(FIXTURE / "frames.json"), "--cues", str(tile_only_cues), ])
  assert tile_built.returncode == 0, tile_built.stderr
@@ -82,24 +82,24 @@ def test_cite_title_at_tile_or_cue(tmp_path: Path) -> None:
 def test_thirty_inlined_full_frames_fail(tmp_path: Path) -> None:
  frames = "\n".join(f"![frame {i}](data:image/png;base64,AAAA{i})" for i in range(30))
  report = tmp_path / "report.md"
- report.write_text(f"# notes\n\n{frames}\n", encoding="utf-8")
+ _wt(report, f"# notes\n\n{frames}\n")
  proc = _run(["lint-report", "--report", str(report)])
  assert proc.returncode == 1
  problems = json.loads(proc.stdout)["problems"]
  assert any(item.startswith("pasted-frames:") for item in problems)
  named = "\n".join(f"![f](frames/frame-full-{i:02d}.png)" for i in range(30))
  named_path = tmp_path / "named.md"
- named_path.write_text(named, encoding="utf-8")
+ _wt(named_path, named)
  named_proc = _run(["lint-report", "--report", str(named_path)])
  assert named_proc.returncode == 1
  tiles = "\n".join(f"![tile](tiles/tile-{i:03d}-004.png)" for i in range(30))
  tile_report = tmp_path / "tiles.md"
- tile_report.write_text(tiles + "\n", encoding="utf-8")
+ _wt(tile_report, tiles + "\n")
  tile_proc = _run(["lint-report", "--report", str(tile_report)])
  assert tile_proc.returncode == 1
  assert any(item.startswith("pasted-frames:") for item in json.loads(tile_proc.stdout)["problems"])
  one = tmp_path / "one.md"
- one.write_text("See the sheet.\n\n![sheet](contact-sheet.md)\n", encoding="utf-8")
+ _wt(one, "See the sheet.\n\n![sheet](contact-sheet.md)\n")
  one_proc = _run(["lint-report", "--report", str(one)])
  assert one_proc.returncode == 0, one_proc.stdout
 def test_video_without_frames_is_env_unavailable_not_a_crash() -> None:

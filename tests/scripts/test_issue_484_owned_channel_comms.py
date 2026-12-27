@@ -10,7 +10,8 @@ Test command::
         tests/scripts/test_harness_optimization_invariants.py
 """
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, load_mod, _rt  # noqa: E402
 import importlib.util
 import json
 import re
@@ -57,7 +58,7 @@ def _load_harness_index():
 class TestAC1VoiceProfileMismatch(unittest.TestCase):
  """AC-1: org channel draft with personal profile fails validate_voice_profile / preflight_post."""
  def test_personal_profile_on_org_channel_fails_validate(self):
-  code=(ADDON_ROOT/"scripts"/"preflight.py").read_text(encoding="utf-8")
+  code=_rt(ADDON_ROOT/"scripts"/"preflight.py")
   ns={}
   exec(code,ns)
   validate_voice_profile=ns["validate_voice_profile"]
@@ -66,7 +67,7 @@ class TestAC1VoiceProfileMismatch(unittest.TestCase):
   codes=[f for f in findings if "voice-profile-mismatch" in f]
   self.assertTrue(len(codes) > 0, f"Expected voice-profile-mismatch, got: {findings}")
  def test_personal_profile_on_org_channel_fails_preflight(self):
-  code=(ADDON_ROOT/"scripts"/"preflight.py").read_text(encoding="utf-8")
+  code=_rt(ADDON_ROOT/"scripts"/"preflight.py")
   ns={}
   exec(code,ns)
   preflight_post=ns["preflight_post"]
@@ -76,7 +77,7 @@ class TestAC1VoiceProfileMismatch(unittest.TestCase):
   codes=[f["code"]for f in result["findings"]]
   self.assertIn("voice-profile-mismatch",codes)
  def test_channel_not_in_profile_channels_fails(self):
-  code=(ADDON_ROOT/"scripts"/"preflight.py").read_text(encoding="utf-8")
+  code=_rt(ADDON_ROOT/"scripts"/"preflight.py")
   ns={}
   exec(code,ns)
   validate_voice_profile=ns["validate_voice_profile"]
@@ -87,7 +88,7 @@ class TestAC1VoiceProfileMismatch(unittest.TestCase):
 class TestAC2PlatformCapPlaceholderDenylist(unittest.TestCase):
  """AC-2: draft over platform cap + placeholder + denylisted name fails preflight_post with those 3 findings."""
  def test_over_cap_placeholder_denylist_fails_preflight(self):
-  code=(ADDON_ROOT/"scripts"/"preflight.py").read_text(encoding="utf-8")
+  code=_rt(ADDON_ROOT/"scripts"/"preflight.py")
   ns={}
   exec(code,ns)
   preflight_post=ns["preflight_post"]
@@ -101,7 +102,7 @@ class TestAC2PlatformCapPlaceholderDenylist(unittest.TestCase):
   self.assertIn("placeholder-leftover",codes)
   self.assertIn("denylist-hit",codes)
  def test_clean_draft_passes_preflight(self):
-  code=(ADDON_ROOT/"scripts"/"preflight.py").read_text(encoding="utf-8")
+  code=_rt(ADDON_ROOT/"scripts"/"preflight.py")
   ns={}
   exec(code,ns)
   preflight_post=ns["preflight_post"]
@@ -111,7 +112,7 @@ class TestAC2PlatformCapPlaceholderDenylist(unittest.TestCase):
 class TestAC3MojibakeDetection(unittest.TestCase):
  """AC-3: double-encoded UTF-8 mojibake (Latin and Arabic) caught cleanly; clean UTF-8 passes."""
  def test_latin_mojibake_caught(self):
-  code=(ADDON_ROOT/"scripts"/"preflight.py").read_text(encoding="utf-8")
+  code=_rt(ADDON_ROOT/"scripts"/"preflight.py")
   ns={}
   exec(code,ns)
   detect_mojibake=ns["detect_mojibake"]
@@ -119,7 +120,7 @@ class TestAC3MojibakeDetection(unittest.TestCase):
   findings=detect_mojibake(mojibake)
   self.assertTrue(len(findings) > 0, f"Expected mojibake detection, got: {findings}")
  def test_arabic_mojibake_caught(self):
-  code=(ADDON_ROOT/"scripts"/"preflight.py").read_text(encoding="utf-8")
+  code=_rt(ADDON_ROOT/"scripts"/"preflight.py")
   ns={}
   exec(code,ns)
   detect_mojibake=ns["detect_mojibake"]
@@ -127,7 +128,7 @@ class TestAC3MojibakeDetection(unittest.TestCase):
   findings=detect_mojibake(mojibake)
   self.assertTrue(len(findings) > 0, f"Expected Arabic mojibake detection, got: {findings}")
  def test_clean_utf8_latin_passes(self):
-  code=(ADDON_ROOT/"scripts"/"preflight.py").read_text(encoding="utf-8")
+  code=_rt(ADDON_ROOT/"scripts"/"preflight.py")
   ns={}
   exec(code,ns)
   detect_mojibake=ns["detect_mojibake"]
@@ -135,7 +136,7 @@ class TestAC3MojibakeDetection(unittest.TestCase):
   findings=detect_mojibake(clean)
   self.assertEqual(findings,[])
  def test_clean_utf8_arabic_passes(self):
-  code=(ADDON_ROOT/"scripts"/"preflight.py").read_text(encoding="utf-8")
+  code=_rt(ADDON_ROOT/"scripts"/"preflight.py")
   ns={}
   exec(code,ns)
   detect_mojibake=ns["detect_mojibake"]
@@ -143,7 +144,7 @@ class TestAC3MojibakeDetection(unittest.TestCase):
   findings=detect_mojibake(clean)
   self.assertEqual(findings,[])
  def test_re_encodeable_utf8_caught(self):
-  code=(ADDON_ROOT/"scripts"/"preflight.py").read_text(encoding="utf-8")
+  code=_rt(ADDON_ROOT/"scripts"/"preflight.py")
   ns={}
   exec(code,ns)
   detect_mojibake=ns["detect_mojibake"]
@@ -162,18 +163,18 @@ class TestAC4InboxTriageAndNoSendCode(unittest.TestCase):
  """AC-4: inbox-triage.md lists all 4 classes and owner to-do; zero send invocations in addon."""
  def test_inbox_triage_has_all_four_classes(self):
   triage_path=ADDON_ROOT/"references"/"inbox-triage.md"
-  text=triage_path.read_text(encoding="utf-8")
+  text=_rt(triage_path)
   for cls in("answered","needs-reply","wrong-automated-answer","spam"):
    self.assertIn(cls, text, f"Missing class '{cls}' in inbox-triage.md")
  def test_inbox_triage_has_owner_todo(self):
   triage_path=ADDON_ROOT/"references"/"inbox-triage.md"
-  text=triage_path.read_text(encoding="utf-8")
+  text=_rt(triage_path)
   self.assertIn("## Owner to-do",text,"Missing '## Owner to-do' section in inbox-triage.md")
  def test_no_send_code_in_addon(self):
   """AST/text test confirms zero urlopen, requests, gh pr, or send invocations."""
   forbidden_patterns=[r"urlopen",r"\brequests\b",r"gh\s+pr",r"\.send\("]
   for path in _addon_text_files():
-   text=path.read_text(encoding="utf-8")
+   text=_rt(path)
    for pattern in forbidden_patterns:
     with self.subTest(file=path,pattern=pattern):
      matches=list(re.finditer(pattern,text))
@@ -189,7 +190,7 @@ class TestAC5IndexParityAndCatalog(unittest.TestCase):
  def test_tip_preflight_skill_catalog_failures(self):
   """owned-channel-comms must be in the level-1 catalog."""
   mod=_load_tip_preflight()
-  code=(skills_root(ROOT)/"local-agency"/"scripts"/"tip_preflight.py").read_text(encoding="utf-8")
+  code=_rt(skills_root(ROOT)/"local-agency"/"scripts"/"tip_preflight.py")
   ns={}
   exec(code,ns)
   failures=ns["skill_catalog_failures"](ROOT,["addons/owned-channel-comms/SKILL.md"])
@@ -197,16 +198,16 @@ class TestAC5IndexParityAndCatalog(unittest.TestCase):
  def test_harness_optimization_invariants(self):
   """owned-channel-comms stays indexed in harness-index.json as on-demand without a markdown link in level-1-catalog.md."""
   l1_path=references_root(ROOT)/"level-1-catalog.md"
-  l1_text=l1_path.read_text(encoding="utf-8")
+  l1_text=_rt(l1_path)
   self.assertNotIn("](../addons/owned-channel-comms/SKILL.md)",l1_text)
-  index=json.loads(manifest_path(ROOT,"harness-index.json").read_text(encoding="utf-8"))
+  index=json.loads(_rt(manifest_path(ROOT,"harness-index.json")))
   row=next(e for e in index["entries"]if e["name"]=="owned-channel-comms")
   self.assertEqual("addons/owned-channel-comms/SKILL.md",row["path"])
   self.assertEqual("on-demand",row["family"])
  def test_owned_channel_comms_is_on_demand(self):
   """owned-channel-comms must have family 'on-demand' in harness-index.json."""
   index_path=manifest_path(ROOT,"harness-index.json")
-  index=json.loads(index_path.read_text(encoding="utf-8"))
+  index=json.loads(_rt(index_path))
   for entry in index["entries"]:
    if entry["name"]=="owned-channel-comms":
     self.assertEqual(entry["family"], "on-demand", f"Expected on-demand, got: {entry['family']}")
@@ -217,7 +218,7 @@ class TestAddonJsonStructure(unittest.TestCase):
  """Verify addon.json matches the brief's exact specification."""
  def test_addon_json_content(self):
   addon_path=ADDON_ROOT/"addon.json"
-  data=json.loads(addon_path.read_text(encoding="utf-8"))
+  data=json.loads(_rt(addon_path))
   self.assertEqual(data["schemaVersion"],1)
   self.assertEqual(data["kind"],"addon")
   self.assertEqual(data["name"],"owned-channel-comms")
@@ -229,14 +230,14 @@ class TestAddonJsonStructure(unittest.TestCase):
 class TestPreflightPlatformCaps(unittest.TestCase):
  """Verify PLATFORM_CAPS data table."""
  def test_platform_caps_exist(self):
-  code=(ADDON_ROOT/"scripts"/"preflight.py").read_text(encoding="utf-8")
+  code=_rt(ADDON_ROOT/"scripts"/"preflight.py")
   ns={}
   exec(code,ns)
   PLATFORM_CAPS=ns["PLATFORM_CAPS"]
   for platform in("linkedin","x","facebook","instagram","youtube_description","newsletter"):
    self.assertIn(platform, PLATFORM_CAPS, f"Missing platform cap for '{platform}'")
  def test_x_cap_is_280(self):
-  code=(ADDON_ROOT/"scripts"/"preflight.py").read_text(encoding="utf-8")
+  code=_rt(ADDON_ROOT/"scripts"/"preflight.py")
   ns={}
   exec(code,ns)
   PLATFORM_CAPS=ns["PLATFORM_CAPS"]
@@ -280,13 +281,13 @@ class TestSKILLMdFrontmatter(unittest.TestCase):
  """Verify SKILL.md frontmatter matches the brief."""
  def test_frontmatter_name(self):
   skill_path=ADDON_ROOT/"SKILL.md"
-  text=skill_path.read_text(encoding="utf-8")
+  text=_rt(skill_path)
   match =re.search(r"(?ms)^---\n.*?^name:\s*(.+?)\n",text)
   self.assertIsNotNone(match,"Missing 'name' in SKILL.md frontmatter")
   self.assertEqual(match .group(1).strip(),"owned-channel-comms")
  def test_frontmatter_description(self):
   skill_path=ADDON_ROOT/"SKILL.md"
-  text=skill_path.read_text(encoding="utf-8")
+  text=_rt(skill_path)
   match =re.search(r"(?ms)^---\n.*?^description:\s*(.+?)\n(?:[a-z_-]+:|---)",text)
   self.assertIsNotNone(match,"Missing 'description' in SKILL.md frontmatter")
   expected="Use when writing or triaging posts, replies, or inbox threads on owned channels."
@@ -298,7 +299,7 @@ class TestNoSecretsOrBusinessNames(unittest.TestCase):
  def test_no_secrets_in_addon_files(self):
   secret_patterns=[r"api[_\-]?key",r"secret",r"password",r"token"]
   for path in _addon_text_files():
-   text=path.read_text(encoding="utf-8")
+   text=_rt(path)
    for pattern in secret_patterns:
     with self.subTest(file=path,pattern=pattern):
      matches=list(re.finditer(pattern,text,re.IGNORECASE))
@@ -321,7 +322,7 @@ or re.search(r"\bif\s+\w*token\w*\.",line)
 class TestAddonOnDemandFamily(unittest.TestCase):
  """Verify the add-on is on-demand (not in always-loaded bundle)."""
  def test_addon_not_in_always_loaded(self):
-  code=(runtime_root(ROOT)/"harness_index.py").read_text(encoding="utf-8")
+  code=_rt(runtime_root(ROOT)/"harness_index.py")
   ns={"__file__":str(runtime_root(ROOT)/"harness_index.py")}
   exec(code,ns)
   SKILLS=ns["SKILLS"]
@@ -363,7 +364,7 @@ encoding="utf-8",
    card_md=root/".chaos-engine-user"/"voice-profiles"/"VOICE-CARD.md"
    self.assertTrue(prof_json.is_file())
    self.assertTrue(card_md.is_file())
-   profile=json.loads(prof_json.read_text(encoding="utf-8"))
+   profile=json.loads(_rt(prof_json))
    self.assertEqual(15,profile["dimensions"]["calibration"]["sample_count"])
    self.assertTrue(profile["dimensions"]["calibration"]["multi_channel_ok"])
    self.assertGreater(profile["dimensions"]["contractions_ratio"],0.0)

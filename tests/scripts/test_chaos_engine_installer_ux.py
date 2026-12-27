@@ -1,5 +1,6 @@
 from __future__ import annotations
-from tests.support import HARNESS as _HARNESS, ROOT, _TD, installer_entry, load_mod, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import HARNESS as _HARNESS, ROOT, _TD, installer_entry, load_mod, runtime_root, _mk, _rt, _wt  # noqa: E402
 import sys
 import inspect
 import io
@@ -7,7 +8,6 @@ import json
 import os
 import re
 import subprocess
-import tempfile
 import threading
 import time
 import urllib.error
@@ -26,7 +26,7 @@ def _rep(s):return BOOTSTRAP.InstallReporter(stream=s)
 def _repc(s,c):return BOOTSTRAP.InstallReporter(stream=s,clock=c)
 def _rep1(s,e):return BOOTSTRAP.InstallReporter(stream=s,clock=lambda:1.0,environ=e)
 def _st_dl(r):r.start("Download source",remaining=("Install core",))
-def _ap(p):return(p/".chaos-engine-state"/"agent-prompt.md").read_text(encoding="utf-8")
+def _ap(p):return _rt(p/".chaos-engine-state"/"agent-prompt.md")
 def _proj(t):return Path(t)/"project"
 def _no_thread():return mock.patch.object(BOOTSTRAP.threading.Thread,"start",lambda self:None)
 def _err(s):return mock.patch.object(BOOTSTRAP.sys,"stderr",s)
@@ -291,8 +291,8 @@ BOOTSTRAP.InstallReporter,"_enable_windows_vt",return_value=True
   self.assertIn("[ChaosEngine",ascii_wide[0])
   self.assertNotIn("CHAOS ENGINE",ascii_wide[0])
  def test_embedded_version_mirrors_version_and_checkout_derives_head(self):
-  pin=(ROOT/"VERSION").read_text(encoding="utf-8").strip()
-  source=(installer_entry(ROOT,"bootstrap.py")).read_text(encoding="utf-8")
+  pin=_rt(ROOT/"VERSION").strip()
+  source=_rt(installer_entry(ROOT,"bootstrap.py"))
   self.assertIn(f'_EMBEDDED_VERSION = "{pin}"', source)
   version=BOOTSTRAP._local_git_version(ROOT)or pin
   self.assertEqual(version,BOOTSTRAP.product_version())
@@ -510,7 +510,7 @@ repository="ShaftHQ/SHAFT_ENGINE",
    for index in range(BOOTSTRAP.TRACE_LIMIT+1):
     reporter.trace(f"event {index}")
    BOOTSTRAP.write_install_trace(project,{"status":"installed"},reporter.traces)
-   trace=json.loads((project/".chaos-engine-state/install-trace.json").read_text(encoding="utf-8"))
+   trace=json.loads(_rt(project/".chaos-engine-state/install-trace.json"))
   self.assertEqual(BOOTSTRAP.TRACE_LIMIT+1,len(trace["trace"]))
   self.assertEqual("event 0",trace["trace"][0][1])
   self.assertEqual(f"event {BOOTSTRAP.TRACE_LIMIT}", trace["trace"][-1][1])
@@ -677,7 +677,7 @@ BOOTSTRAP.InstallReporter,"_enable_windows_vt",return_value=True
    mock.patch.object(BOOTSTRAP.sys, "argv", ["bootstrap.py", "--project", str(project), "--repository", "owner/repo"]), \
    mock.patch.dict(os.environ, self._clean_cli_env(), clear=True):
     self.assertEqual(0,BOOTSTRAP.main())
-   trace=json.loads((project/".chaos-engine-state/install-trace.json").read_text(encoding="utf-8"))
+   trace=json.loads(_rt(project/".chaos-engine-state/install-trace.json"))
   self.assertEqual(result,trace["result"])
   self.assertEqual([],trace["trace"])
   self.assertNotIn('"doctor"',stdout.getvalue())
@@ -690,7 +690,7 @@ BOOTSTRAP.InstallReporter,"_enable_windows_vt",return_value=True
    mock.patch.object(BOOTSTRAP.sys, "argv", ["bootstrap.py", "--project", str(project), "--repository", "owner/repo", "--scope", "project", "--allow-non-project"]), \
    mock.patch.dict(os.environ, self._clean_cli_env(), clear=True):
     self.assertEqual(1,BOOTSTRAP.main())
-   trace=json.loads((project/".chaos-engine-state/install-trace.json").read_text(encoding="utf-8"))
+   trace=json.loads(_rt(project/".chaos-engine-state/install-trace.json"))
   self.assertEqual("failed",trace["result"]["status"])
   with _TD()as temporary:
    proj2=Path(temporary)/"proj"
@@ -777,8 +777,8 @@ BOOTSTRAP.InstallReporter,"_enable_windows_vt",return_value=True
     BOOTSTRAP.install_latest(Path(temporary),repository="owner/repo",interactive=True,terminal_factory=Terminal,opener=opener)
   self.assertFalse(called)
  def test_wrappers_expose_and_forward_interactive_mode(self):
-  shell=(ROOT/"install.sh").read_text(encoding="utf-8")
-  powershell=(ROOT/"install.ps1").read_text(encoding="utf-8")
+  shell=_rt(ROOT/"install.sh")
+  powershell=_rt(ROOT/"install.ps1")
   self.assertIn('"--interactive"',shell)
   self.assertIn("--copy-prompt",shell)
   self.assertIn("[switch]$Interactive",powershell)
@@ -787,8 +787,8 @@ BOOTSTRAP.InstallReporter,"_enable_windows_vt",return_value=True
   self.assertIn('arguments += "--interactive"',powershell)
   self.assertIn('arguments += "--copy-prompt"',powershell)
  def test_wrappers_leave_brand_and_checklist_to_python(self):
-  shell=(ROOT/"install.sh").read_text(encoding="utf-8")
-  powershell=(ROOT/"install.ps1").read_text(encoding="utf-8")
+  shell=_rt(ROOT/"install.sh")
+  powershell=_rt(ROOT/"install.ps1")
   for document in(shell,powershell):
    self.assertNotIn("transparent automation",document)
    self.assertNotIn("AUTONOMOUS INSTALL",document)
@@ -819,7 +819,7 @@ BOOTSTRAP.sys,"stdout",stdout
 ),mock.patch.object(BOOTSTRAP.sys,"stderr",stderr),mock.patch.object(BOOTSTRAP.sys,"argv",["bootstrap.py","--project",str(project),"--repository","owner/repo","--scope","project","--allow-non-project"]):
       self.assertEqual(1,BOOTSTRAP.main())
      self.assertEqual("",stdout.getvalue())
-     report_text=(project/".chaos-engine-state"/"failure-report.txt").read_text(encoding="utf-8")
+     report_text=_rt(project/".chaos-engine-state"/"failure-report.txt")
      url=next(line.split("Issue: ",1)[1]for line in report_text.splitlines()if line.startswith("Issue: "))
      cause_q=urllib.parse.quote_plus(str(error).split("\n",1)[0])
      self.assertIn(cause_q,url)
@@ -831,7 +831,7 @@ BOOTSTRAP.sys,"stdout",stdout
      self.assertIn("Report upstream:",err)
      self.assertIn("Fix locally with your agent",err)
      self.assertIn("--copy-prompt",err)
-     prompt_body=(project/".chaos-engine-state"/"agent-prompt.md").read_text(encoding="utf-8")
+     prompt_body=_rt(project/".chaos-engine-state"/"agent-prompt.md")
      self.assertIn("Restore the portable core",prompt_body)
      self.assertIn("https://github.com/owner/repo/issues/new?template=chaos-engine-installer.yml",err)
      if code=="CE-INSTALL-FAILED":
@@ -912,7 +912,7 @@ BOOTSTRAP.sys,"stderr",stderr
    prompt=_ap(project)
    self.assertIn("Continue ChaosEngine install in this folder.",prompt)
    self.assertNotIn("Traceback",err)
-   report=(project/".chaos-engine-state"/"failure-report.txt").read_text(encoding="utf-8")
+   report=_rt(project/".chaos-engine-state"/"failure-report.txt")
    self.assertIn("sealed",report.casefold())
    self.assertNotIn("Traceback",report)
  def test_install_health_error_ignores_optional_absent_components(self):
@@ -922,7 +922,7 @@ BOOTSTRAP.sys,"stderr",stderr
   with _TD()as temporary:
    project=Path(temporary)/"maven"
    project.mkdir()
-   (project/"pom.xml").write_text("<project/>\n",encoding="utf-8")
+   _wt(project/"pom.xml", "<project/>\n")
    other=Path(temporary)/"plain"
    other.mkdir()
    self.assertTrue(BOOTSTRAP.wants_maven_tools(project,skip_tools=False,requested=False))
@@ -940,7 +940,7 @@ BOOTSTRAP.sys,"stderr",stderr
    self.assertIn("Installation failed",err)
    self.assertNotIn(".chaos-engine/install.py",err)
    self.assertIn("--copy-prompt",err)
-   prompt_body=(project/".chaos-engine-state"/"agent-prompt.md").read_text(encoding="utf-8")
+   prompt_body=_rt(project/".chaos-engine-state"/"agent-prompt.md")
    self.assertIn("Restore the portable core",prompt_body)
    self.assertIn("Fix locally with your agent",err)
    self.assertIn("https://github.com/owner/repo/issues/new",err)
@@ -949,7 +949,7 @@ BOOTSTRAP.sys,"stderr",stderr
    project=_proj(temporary)
    installed=project/".chaos-engine"
    installed.mkdir(parents=True)
-   (installed/"install.py").write_text("# installer\n",encoding="utf-8")
+   _wt(installed/"install.py", "# installer\n")
    stderr=io.StringIO()
    with _err(stderr):
     BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED",RuntimeError("probe failed"),"owner/repo",project=project)
@@ -969,7 +969,7 @@ BOOTSTRAP.sys,"stderr",stderr
     BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED",error,"owner/repo",project=project)
    output=stderr.getvalue()
    prompt=_ap(project)
-   report=next(line.split("Issue: ",1)[1]for line in(project/".chaos-engine-state"/"failure-report.txt").read_text(encoding="utf-8").splitlines()if line.startswith("Issue: "))
+   report=next(line.split("Issue: ",1)[1]for line in _rt(project/".chaos-engine-state"/"failure-report.txt").splitlines()if line.startswith("Issue: "))
   self.assertIn("Installation failed",output)
   self.assertIn("Fix locally with your agent",output)
   self.assertIn("--copy-prompt",output)
@@ -1069,7 +1069,7 @@ BOOTSTRAP.sys,"stderr",stderr
   launcher=BOOTSTRAP.one_line_cause(FileNotFoundError(2,"No such file or directory","mvn"))
   self.assertIn("dependency launcher not found: mvn",launcher)
  def test_installer_issue_template_inlines_trace_and_hides_private_paths(self):
-  template=(ROOT/".github/ISSUE_TEMPLATE/chaos-engine-installer.yml").read_text(encoding="utf-8")
+  template=_rt(ROOT/".github/ISSUE_TEMPLATE/chaos-engine-installer.yml")
   lowered=template.casefold()
   self.assertIn("already filled",lowered)
   self.assertNotIn("paste those",lowered)
@@ -1094,15 +1094,15 @@ BOOTSTRAP.sys,"stderr",stderr
   with _TD()as temporary:
    project=_proj(temporary)
    (project/".chaos-engine-state").mkdir(parents=True)
-   (project/".chaos-engine-state"/"install-trace.json").write_text('{"status":"failed"}\n',encoding="utf-8")
+   _wt(project/".chaos-engine-state"/"install-trace.json", '{"status":"failed"}\n')
    stderr=io.StringIO()
    with _err(stderr):
     BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED", RuntimeError("ChaosEngine host adapter drift detected: " f"{project / 'plugins/chaos-engine/hooks/guard.py'}"), "owner/repo", project=project)
    output=stderr.getvalue()
-   issue_line=next(line.split("Issue: ",1)[1]for line in(project/".chaos-engine-state"/"failure-report.txt").read_text(encoding="utf-8").splitlines()if line.startswith("Issue: "))
+   issue_line=next(line.split("Issue: ",1)[1]for line in _rt(project/".chaos-engine-state"/"failure-report.txt").splitlines()if line.startswith("Issue: "))
    query=urllib.parse.parse_qs(urllib.parse.urlsplit(issue_line).query)
    self.assertEqual([".chaos-engine-state/install-trace.json"],query["install_trace"])
-   prompt_body=(project/".chaos-engine-state"/"agent-prompt.md").read_text(encoding="utf-8")
+   prompt_body=_rt(project/".chaos-engine-state"/"agent-prompt.md")
    self.assertIn("install-trace",prompt_body.casefold())
    self.assertIn("--copy-prompt",output)
    self.assertNotIn(str(project),query["install_trace"][0])
@@ -1111,7 +1111,7 @@ BOOTSTRAP.sys,"stderr",stderr
   with _TD()as temporary:
    project=_proj(temporary)
    (project/".chaos-engine-state").mkdir(parents=True)
-   (project/".chaos-engine-state"/"install-trace.json").write_text('{"status":"failed"}\n',encoding="utf-8")
+   _wt(project/".chaos-engine-state"/"install-trace.json", '{"status":"failed"}\n')
    error=BOOTSTRAP.InstallHealthError(
 "Verify installation",
 {
@@ -1129,7 +1129,7 @@ BOOTSTRAP.sys,"stderr",stderr
    with _err(stderr):
     BOOTSTRAP.emit_install_failure("CE-INSTALL-FAILED",error,"owner/repo",reporter=reporter,project=project)
    output=stderr.getvalue()
-   report=next(line.split("Issue: ",1)[1]for line in(project/".chaos-engine-state"/"failure-report.txt").read_text(encoding="utf-8").splitlines()if line.startswith("Issue: "))
+   report=next(line.split("Issue: ",1)[1]for line in _rt(project/".chaos-engine-state"/"failure-report.txt").splitlines()if line.startswith("Issue: "))
    query=urllib.parse.parse_qs(urllib.parse.urlsplit(report).query)
    self.assertTrue(query.get("os_name"))
    self.assertTrue(query.get("python_version"))
@@ -1140,17 +1140,17 @@ BOOTSTRAP.sys,"stderr",stderr
    console=project/".chaos-engine-state/install-console.log"
    doctor=project/".chaos-engine-state/doctor-failure.json"
    self.assertTrue(console.is_file())
-   self.assertIn("PASS Download source",console.read_text(encoding="utf-8"))
-   payload=json.loads(doctor.read_text(encoding="utf-8"))
+   self.assertIn("PASS Download source",_rt(console))
+   payload=json.loads(_rt(doctor))
    self.assertEqual("CE_MANAGED_PYTHON_MISSING",payload["components"]["hooks"]["code"])
-   self.assertIn("install-console.log",(project/".chaos-engine-state"/"agent-prompt.md").read_text(encoding="utf-8"))
+   self.assertIn("install-console.log",_rt(project/".chaos-engine-state"/"agent-prompt.md"))
    self.assertIn("--copy-prompt",output)
-   self.assertIn("doctor-failure.json",(project/".chaos-engine-state"/"agent-prompt.md").read_text(encoding="utf-8"))
+   self.assertIn("doctor-failure.json",_rt(project/".chaos-engine-state"/"agent-prompt.md"))
    for field_id in BOOTSTRAP.REQUIRED_ISSUE_FORM_FIELDS:
     self.assertIn(field_id,query,field_id)
    self.assertLessEqual(len(report),BOOTSTRAP.MAX_ISSUE_URL_CHARS)
  def test_failure_form_url_includes_every_template_field(self):
-  template_ids=[line.split("id:",1)[1].strip()for line in(ROOT/".github/ISSUE_TEMPLATE/chaos-engine-installer.yml").read_text(encoding="utf-8").splitlines()if line.strip().startswith("id:")]
+  template_ids=[line.split("id:",1)[1].strip()for line in _rt(ROOT/".github/ISSUE_TEMPLATE/chaos-engine-installer.yml").splitlines()if line.strip().startswith("id:")]
   self.assertIn("console_log",template_ids)
   self.assertIn("doctor_json",template_ids)
   self.assertEqual(template_ids,list(BOOTSTRAP.ISSUE_FORM_FIELD_IDS))
@@ -1160,10 +1160,10 @@ BOOTSTRAP.sys,"stderr",stderr
    project=_proj(temporary)
    core=project/".chaos-engine"
    core.mkdir(parents=True)
-   (core/"install.py").write_text("# installer\n",encoding="utf-8")
+   _wt(core/"install.py", "# installer\n")
    state=project/".chaos-engine-state"
    state.mkdir()
-   (state/"install-trace.json").write_text('{"status":"failed","error":"CE-INSTALL-FAILED"}\n',encoding="utf-8")
+   _wt(state/"install-trace.json", '{"status":"failed","error":"CE-INSTALL-FAILED"}\n')
    stderr=io.StringIO()
    reporter=BOOTSTRAP.InstallReporter(stream=stderr)
    reporter.traces.append((16.37,"run [path] init . --yes --no-llm --auto-mine"))
@@ -1178,13 +1178,13 @@ BOOTSTRAP.sys,"stderr",stderr
     self.assertTrue((project/relative).is_file(),relative)
    self.assertIn("--copy-prompt",output)
    self.assertNotIn("Continue ChaosEngine install in this folder.",output)
-   prompt_line=next(line.strip("`")for line in(project/".chaos-engine-state"/"agent-prompt.md").read_text(encoding="utf-8").splitlines()if "Continue ChaosEngine install" in line)
+   prompt_line=next(line.strip("`")for line in _rt(project/".chaos-engine-state"/"agent-prompt.md").splitlines()if "Continue ChaosEngine install" in line)
    for relative in expected:
     self.assertIn(relative,prompt_line)
    self.assertNotIn("overlay-handoff.md",prompt_line)
-   payload=json.loads((project/".chaos-engine-state/doctor-failure.json").read_text(encoding="utf-8"))
+   payload=json.loads(_rt(project/".chaos-engine-state/doctor-failure.json"))
    self.assertIn("exact target",payload["cause"])
-   handoff=(project/".chaos-engine-state/heal-handoff.md").read_text(encoding="utf-8")
+   handoff=_rt(project/".chaos-engine-state/heal-handoff.md")
    for relative in expected:
     self.assertIn(f"`{relative}`", handoff)
  def test_failure_prompt_omits_artifacts_that_were_not_written(self):
@@ -1201,7 +1201,7 @@ BOOTSTRAP.sys,"stderr",stderr
   with _TD()as temporary:
    project=_proj(temporary)
    (project/".chaos-engine-state").mkdir(parents=True)
-   (project/".chaos-engine-state"/"install-trace.json").write_text('{"status":"failed"}\n',encoding="utf-8")
+   _wt(project/".chaos-engine-state"/"install-trace.json", '{"status":"failed"}\n')
    error=BOOTSTRAP.InstallHealthError(
 "Verify installation",
 {"status":"recovery-required","components":{"hooks":{"status":"recovery-required","taskImpact":"required","detail":"managed-python-missing","code":"CE_MANAGED_PYTHON_MISSING",}},},
@@ -1265,8 +1265,8 @@ BOOTSTRAP.sys,"stderr",stderr
    project.mkdir()
    def install_core(target_project,*_args,**_kwargs):
     root=Path(target_project)/".chaos-engine"
-    root.mkdir(parents=True,exist_ok=True)
-    (root/"install.py").write_text("# installer\n",encoding="utf-8")
+    _mk(root)
+    _wt(root/"install.py", "# installer\n")
     return root
    installer=mock.Mock()
    installer.install_with_dependencies.side_effect=install_core
@@ -1304,14 +1304,14 @@ BOOTSTRAP,"publish_installer_issue",counting_publish
    self.assertIn("--copy-prompt",output)
    self.assertRegex(output,r"\.chaos-engine-state/agent-prompt-[0-9TZ]+-[0-9a-f]+\.md")
    self.assertNotIn("Continue ChaosEngine install in this folder.",output)
-   report=(project/".chaos-engine-state"/"failure-report.txt").read_text(encoding="utf-8")
+   report=_rt(project/".chaos-engine-state"/"failure-report.txt")
    self.assertTrue(report.startswith("Issue: "+published[0]))
    self.assertIn("issues/new?",report)
    prompt=_ap(project)
    self.assertIn("Continue ChaosEngine install in this folder.",prompt)
    self.assertNotIn("Repair the named",output)
    self.assertNotIn("Give this prompt",output)
-   handoff=(project/".chaos-engine-state/heal-handoff.md").read_text(encoding="utf-8")
+   handoff=_rt(project/".chaos-engine-state/heal-handoff.md")
    self.assertIn("Issue: "+published[0],handoff)
    self.assertIn("Do not rerun the install one-liner",handoff)
    self.assertIn("Continue with one agent step",handoff)
@@ -1321,9 +1321,9 @@ BOOTSTRAP,"publish_installer_issue",counting_publish
    project=_proj(temporary)
    state=project/".chaos-engine-state"
    state.mkdir(parents=True)
-   (state/"heal-handoff.md").write_text("Issue: https://github.com/owner/repo/issues/new?""template=chaos-engine-installer.yml&title=%5BChaosEngine+installer%5D+""CE-INSTALL-FAILED\n",encoding="utf-8")
-   (state/"doctor-failure.json").write_text('{"cause":"account rollback has no exact prior host receipt",''"status":"failed"}\n',encoding="utf-8")
-   (state/"install-console.log").write_text("PASS Provision dependencies\n",encoding="utf-8")
+   _wt(state/"heal-handoff.md", "Issue: https://github.com/owner/repo/issues/new?""template=chaos-engine-installer.yml&title=%5BChaosEngine+installer%5D+""CE-INSTALL-FAILED\n")
+   _wt(state/"doctor-failure.json", '{"cause":"account rollback has no exact prior host receipt",''"status":"failed"}\n')
+   _wt(state/"install-console.log", "PASS Provision dependencies\n")
    stream=io.StringIO()
    reporter=_rep(stream)
    reporter.success(project,{"commit":"a"*40,"status":"healthy","components":{"core":{"status":"healthy"}},},{"claude":{"status":"healthy"}},repository="owner/repo")
@@ -1342,14 +1342,14 @@ BOOTSTRAP,"publish_installer_issue",counting_publish
    project.mkdir()
    core=project/".chaos-engine"
    core.mkdir()
-   (core/"install.py").write_text("# installer\n",encoding="utf-8")
+   _wt(core/"install.py", "# installer\n")
    backup=project/".chaos-engine.backup"
    backup.mkdir()
-   (backup/"install.py").write_text("# previous\n",encoding="utf-8")
+   _wt(backup/"install.py", "# previous\n")
    def install_core(target_project,*_args,**_kwargs):
     root=Path(target_project)/".chaos-engine"
-    root.mkdir(parents=True,exist_ok=True)
-    (root/"install.py").write_text("# installer\n",encoding="utf-8")
+    _mk(root)
+    _wt(root/"install.py", "# installer\n")
     return root
    installer.install_with_dependencies.side_effect=install_core
    installer.doctor_with_dependencies.side_effect=ValueError("memory probe failed")
@@ -1378,7 +1378,7 @@ BOOTSTRAP,"download_source",return_value=ROOT
   installer=mock.Mock()
   def swap_then_fail(project):
    marker=Path(project)/".chaos-engine"/"install.py"
-   marker.write_text("# swapped\n",encoding="utf-8")
+   _wt(marker, "# swapped\n")
    raise ValueError("account rollback has no exact prior dependency receipt")
   self._upgrade_verify_failure(installer,probe=True,rollback_effect=swap_then_fail,expected="account rollback has no exact prior dependency receipt")
  def test_healthy_success_does_not_follow_state_dir_symlink(self):
@@ -1389,9 +1389,9 @@ BOOTSTRAP,"download_source",return_value=ROOT
    outside=root/"outside"
    outside.mkdir()
    handoff=outside/"heal-handoff.md"
-   handoff.write_text("Issue: https://github.com/owner/repo/issues/new?template=x\n",encoding="utf-8")
-   (outside/"doctor-failure.json").write_text("{}\n",encoding="utf-8")
-   (outside/"install-console.log").write_text("trace\n",encoding="utf-8")
+   _wt(handoff, "Issue: https://github.com/owner/repo/issues/new?template=x\n")
+   _wt(outside/"doctor-failure.json", "{}\n")
+   _wt(outside/"install-console.log", "trace\n")
    (project/".chaos-engine-state").symlink_to(outside,target_is_directory=True)
    stream=io.StringIO()
    reporter=_rep(stream)
@@ -1399,7 +1399,7 @@ BOOTSTRAP,"download_source",return_value=ROOT
    output=stream.getvalue()
    self.assertNotIn("Open issue:",output)
    self.assertNotIn("Heal handoff",output)
-   self.assertEqual("Issue: https://github.com/owner/repo/issues/new?template=x\n",handoff.read_text(encoding="utf-8"))
+   self.assertEqual("Issue: https://github.com/owner/repo/issues/new?template=x\n",_rt(handoff))
    self.assertTrue((outside/"doctor-failure.json").is_file())
    self.assertTrue((outside/"install-console.log").is_file())
  def test_doctor_human_healthy_report_stays_short(self):
@@ -1488,7 +1488,7 @@ INSTALL.sys,
 "clients":{},
 }
   broken={**healthy,"status":"recovery-required","components":{"hooks":{"status":"recovery-required","taskImpact":"required"},},}
-  with _TD()as cwd,tempfile.TemporaryDirectory()as project:
+  with _TD()as cwd,_TD()as project:
    partial_overlay=Path(cwd)/".chaos-engine"
    partial_overlay.mkdir()
    self.assertTrue(partial_overlay.is_dir())
@@ -1618,12 +1618,12 @@ return_value=[("claude","Claude Code",True),("codex","Codex",False),("grok","Gro
   self.assertIn("Landed:",landed)
   self.assertIn("Untracked:",landed)
  def test_confirmation_callbacks_reach_dependencies_maven_and_activation(self):
-  bootstrap=(installer_entry(ROOT,"bootstrap.py")).read_text(encoding="utf-8")
+  bootstrap=_rt(installer_entry(ROOT,"bootstrap.py"))
   def _split_text(path:Path)->str:
    folder = path.parent / f"{path.stem}_parts"
-   chunks=[path.read_text(encoding="utf-8")]
+   chunks=[_rt(path)]
    if folder.is_dir():
-    chunks.extend(item.read_text(encoding="utf-8")for item in sorted(folder.glob("*.py")))
+    chunks.extend(_rt(item)for item in sorted(folder.glob("*.py")))
    return "".join(chunks)
   installer=_split_text(installer_entry(ROOT,"install.py"))
   dependencies=_split_text(runtime_root(ROOT)/"dependencies.py")
@@ -1736,7 +1736,7 @@ if key not in{"NO_COLOR","CHAOS_ENGINE_ASCII","CHAOS_ENGINE_VERBOSE","CI","GITHU
   args=BOOTSTRAP.parser().parse_args(["--repository","owner/repo","--verbose"])
   self.assertTrue(args.verbose)
   self.assertFalse(BOOTSTRAP.parser().parse_args(["--repository","owner/repo"]).verbose)
-  wrapper=(ROOT/"install.sh").read_text(encoding="utf-8")
+  wrapper=_rt(ROOT/"install.sh")
   self.assertIn("--verbose",wrapper)
  def test_tty_spinner_advances_and_ascii_uses_plain_frames(self):
   stream=_Tty()
@@ -1791,7 +1791,7 @@ if key not in{"NO_COLOR","CHAOS_ENGINE_ASCII","CHAOS_ENGINE_VERBOSE","CI","GITHU
   stream=_Tty()
   environment=self._clean_env(NO_COLOR="1",COLUMNS="80")
   project=Path("/tmp/ce133s")
-  project.mkdir(parents=True,exist_ok=True)
+  _mk(project)
   detected=[("claude","Claude Code",True),("codex","Codex",False),("grok","Grok",False),("gemini","Gemini",False),("copilot","GitHub Copilot",False),]
   with mock.patch.dict(os.environ, environment, clear=True), \
   _no_thread(), \
@@ -1820,7 +1820,7 @@ if key not in{"NO_COLOR","CHAOS_ENGINE_ASCII","CHAOS_ENGINE_VERBOSE","CI","GITHU
   self.assertIn("Next",visible)
   self.assertIn("/chaos-engine",visible)
   self.assertNotIn("uninstall",visible.casefold())
-  receipt=json.loads((project/".chaos-engine-state"/"install-receipt.json").read_text(encoding="utf-8"))
+  receipt=json.loads(_rt(project/".chaos-engine-state"/"install-receipt.json"))
   self.assertEqual({"clients","commit","doctorHealthy","doctorStatus","doctorTotal","trace","version"},set(receipt))
   self.assertEqual("e"*40,receipt["commit"])
   self.assertEqual("healthy",receipt["doctorStatus"])
@@ -1833,7 +1833,7 @@ if key not in{"NO_COLOR","CHAOS_ENGINE_ASCII","CHAOS_ENGINE_VERBOSE","CI","GITHU
   stream=_Tty()
   environment=self._clean_env(NO_COLOR="1",COLUMNS="120",TERM="xterm")
   project=Path("/tmp/ce135-final")
-  project.mkdir(parents=True,exist_ok=True)
+  _mk(project)
   version=BOOTSTRAP.product_version()
   with mock.patch.dict(os.environ, environment, clear=True), \
   _no_thread(), \
@@ -2071,7 +2071,7 @@ class InstallerPalaceAndIgnoreTests(unittest.TestCase):
   with _TD()as temporary:
    project=Path(temporary)
    INSTALL.seed_graphify_ignore(project)
-   lines=(project/".graphifyignore").read_text(encoding="utf-8").splitlines()
+   lines=_rt(project/".graphifyignore").splitlines()
   for entry in self.HOST_TREES:
    self.assertIn(entry,lines)
   for entry in(".chaos-engine/",".memory/","graphify-out/"):
@@ -2094,7 +2094,7 @@ class InstallerPalaceAndIgnoreTests(unittest.TestCase):
     finding=INSTALL._mempalace_sqlite_missing_finding(project)
   self.assertIsNone(finding)
  def test_research_note_scrubs_the_captured_hostname(self):
-  text=(ROOT/"docs/research/2026-11-21-installer-revamp/research-full.md").read_text(encoding="utf-8")
+  text=_rt(ROOT/"docs/research/2026-11-21-installer-revamp/research-full.md")
   self.assertNotRegex(text,r"(?i)rog-zephyrus|ga401qm")
   self.assertIn("<user>@<host>",text)
 if __name__=="__main__":
@@ -2102,37 +2102,37 @@ if __name__=="__main__":
 class TestIssue524FirstRunCardAndWsl(unittest.TestCase):
  def test_install_sh_has_wsl_detection_block(self):
   """install.sh detects WSL via /proc/version containing microsoft or WSL."""
-  shell=(ROOT/"install.sh").read_text(encoding="utf-8")
+  shell=_rt(ROOT/"install.sh")
   self.assertIn("ce_is_wsl",shell)
   self.assertIn("/proc/version",shell)
   self.assertIn("microsoft",shell)
   self.assertIn("WSL",shell)
  def test_install_sh_has_9p_warning_and_cache_override(self):
   """install.sh warns about 9P and sets CE_CACHE_BASE on WSL /mnt/ paths."""
-  shell=(ROOT/"install.sh").read_text(encoding="utf-8")
+  shell=_rt(ROOT/"install.sh")
   self.assertIn("/mnt/",shell)
   self.assertIn("CE_CACHE_BASE",shell)
   self.assertIn("XDG_CACHE_HOME",shell)
   self.assertIn(".cache/chaosengine",shell)
  def test_install_sh_first_run_card_on_tty(self):
   """First-run card shows on interactive TTY, stays quiet on non-interactive."""
-  shell=(ROOT/"install.sh").read_text(encoding="utf-8")
+  shell=_rt(ROOT/"install.sh")
   self.assertIn("_ce_show_card",shell)
   self.assertIn("-t 1",shell)
   self.assertIn("-t 0",shell)
   self.assertIn("_ce_has_flags",shell)
  def test_install_ps1_long_paths_enabled_check(self):
   """install.ps1 checks LongPathsEnabled and prints fix hint when missing."""
-  ps1=(ROOT/"install.ps1").read_text(encoding="utf-8")
+  ps1=_rt(ROOT/"install.ps1")
   self.assertIn("LongPathsEnabled",ps1)
   self.assertIn("Write-Warning",ps1)
  def test_install_ps1_skip_windows_store_python(self):
   """install.ps1 does not select WindowsApps\\python3.exe."""
-  ps1=(ROOT/"install.ps1").read_text(encoding="utf-8")
+  ps1=_rt(ROOT/"install.ps1")
   self.assertIn("windowsapps",ps1.lower())
  def test_install_ps1_finally_removes_staging_dir(self):
   """install.ps1 finally block removes work staging directory and omits whole-tree rollback."""
-  ps1=(ROOT/"install.ps1").read_text(encoding="utf-8")
+  ps1=_rt(ROOT/"install.ps1")
   self.assertIn("finally {",ps1)
   self.assertIn("Remove-Item -LiteralPath $work -Recurse -Force",ps1)
   self.assertNotIn("Save-ChaosEngineRollbackBytes",ps1)
@@ -2205,9 +2205,9 @@ class InstallerUxPolish594Test(unittest.TestCase):
    gen=Path(tmp)/"generation"
    scripts=gen/"bootstrap"/"bin"
    scripts.mkdir(parents=True)
-   (scripts/"uv").write_text("uv",encoding="utf-8")
+   _wt(scripts/"uv", "uv")
    spec={"tools":{"graphify":"1.0.0"}}
-   (gen/".deps-fingerprint").write_text(dependencies.deps_fingerprint(spec)+"\n",encoding="utf-8")
+   _wt(gen/".deps-fingerprint", dependencies.deps_fingerprint(spec)+"\n")
    rep_obj=type("Reporter",(),{"detail":None})()
    dependencies.provision_generation_runtimes(gen,Path(tmp)/"transaction",spec,opener=lambda *_a,**_k:(_ for _ in()).throw(AssertionError("uv download ran")),reporter=rep_obj)
   self.assertIn("cached",rep_obj.detail)

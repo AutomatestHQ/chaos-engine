@@ -1,6 +1,6 @@
 """#1234: fail-closed gh pr merge strategy & auditable --admin receipt checks."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root, load_mod as _load
+from tests.support import ROOT, _TD, hooks_root, load_mod as _load, _mk
 import json, os, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
@@ -16,7 +16,7 @@ def _ok_verifier(owner:str,name:str,number:int,url:str):return True,""
 def _bad_verifier(owner:str,name:str,number:int,url:str):return False,f"followup issue unreachable: {url}."
 def _write_receipt(root:Path,payload:object,*,rel:str=".chaos-engine-state/admin-merge-receipt.json")->Path:
  path=root/rel
- path.parent.mkdir(parents=True,exist_ok=True)
+ _mk(path.parent)
  raw=payload if isinstance(payload,bytes)else(payload if isinstance(payload,str)else json.dumps(payload)).encode("utf-8")
  path.write_bytes(raw)
  return path

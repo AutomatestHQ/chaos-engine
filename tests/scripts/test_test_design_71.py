@@ -1,6 +1,7 @@
 """Test-design gates, traceability, generated rules, and stale paths (#71)."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, load_mod, _rt, _wt  # noqa: E402
 import json
 import sys
 from pathlib import Path
@@ -18,7 +19,7 @@ import review_packet  # noqa: E402
 import sdlc_flows  # noqa: E402
 TECHNIQUES = ("Equivalence partitioning", "Boundary value analysis", "Decision table", "State transition", "Pairwise", "Metamorphic", "Scenario", "Error guessing", )
 def test_test_design_card_names_each_technique():
-    text = (references_root(ROOT) / "test-design.md").read_text(encoding="utf-8")
+    text = _rt(references_root(ROOT) / "test-design.md")
     for name in TECHNIQUES:
         assert name in text
     assert len(text.splitlines()) < 80
@@ -44,7 +45,7 @@ def test_missing_negative_check_fails_an_input_without_an_invalid_or_boundary():
     plain = [{"id": "FR-2", "text": "The page has a title"}]
     assert sdlc_flows.negative_check_gate(plain, [])["ok"] is True
 def test_missing_reference_when_a_cited_symbol_is_absent(tmp_path: Path):
-    (tmp_path / "LoginPage.java").write_text("class LoginPage {}\n", encoding="utf-8")
+    _wt(tmp_path / "LoginPage.java", "class LoginPage {}\n")
     found = sdlc_flows.missing_reference(["LoginPage"], tmp_path)
     assert found["ok"] is True
     missing = sdlc_flows.missing_reference(["MissingCheckoutPage"], tmp_path)
@@ -70,9 +71,9 @@ def test_agents_block_sections_stay_short_and_keep_owner_text(tmp_path: Path):
     assert merged.index(hosts.END) < merged.index("Owner rule stays.")
     copilot = hosts.copilot_instruction_block()
     project = tmp_path
-    (project / "AGENTS.md").write_text(block, encoding="utf-8")
+    _wt(project / "AGENTS.md", block)
     (project / ".github").mkdir()
-    (project / ".github" / "copilot-instructions.md").write_text(copilot, encoding="utf-8")
+    _wt(project / ".github" / "copilot-instructions.md", copilot)
     assert hosts.competing_policy_errors(project) == []
     hosts.consume_merge_handoffs()
     before = {key: None for key in hosts.managed_paths()}
@@ -88,9 +89,9 @@ def test_agents_block_sections_stay_short_and_keep_owner_text(tmp_path: Path):
     hosts.consume_merge_handoffs()
 def test_stale_generated_path_names_a_missing_file(tmp_path: Path):
     generated = tmp_path / "AGENTS.md"
-    generated.write_text("Test: `python3 -m pytest -q tests/present.py`\n" "Also `tests/missing.py`\n", encoding="utf-8", )
+    _wt(generated, "Test: `python3 -m pytest -q tests/present.py`\n" "Also `tests/missing.py`\n")
     (tmp_path / "tests").mkdir()
-    (tmp_path / "tests" / "present.py").write_text("x = 1\n", encoding="utf-8")
+    _wt(tmp_path / "tests" / "present.py", "x = 1\n")
     errors = conformance.check_stale_generated_paths(tmp_path, ["AGENTS.md"])
     assert errors == ["stale-path: tests/missing.py"]
     assert conformance.check_stale_generated_paths(tmp_path, ["nope.md"]) == ["stale-path: nope.md missing"]
@@ -151,8 +152,8 @@ def test_prompt_packet_has_six_parts_and_sampling_metadata():
     assert done["metadata"] == {"model": "fixture", "version": "0", "sampling": {"temperature": 0}}
     assert set(review_packet.PROMPT_PARTS) == {"role", "context", "instruction", "input_data", "constraints", "output_format", }
 def test_ai_sut_profile_and_ct_genai_metrics():
-    profile = json.loads((harness_root(ROOT) / "profiles" / "ai-sut" / "profile.json").read_text(encoding="utf-8"))
-    readme = (harness_root(ROOT) / "profiles" / "ai-sut" / "README.md").read_text(encoding="utf-8")
+    profile = json.loads(_rt(harness_root(ROOT) / "profiles" / "ai-sut" / "profile.json"))
+    readme = _rt(harness_root(ROOT) / "profiles" / "ai-sut" / "README.md")
     assert profile["id"] == "ai-sut"
     assert profile["onDemand"] is True
     assert profile.get("install") is False

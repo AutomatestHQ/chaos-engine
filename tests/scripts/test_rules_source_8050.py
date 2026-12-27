@@ -2,7 +2,7 @@
 Tests call hosts.load_project_agents and rules_source.policy_drift.
 """
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_nr as load, references_root, runtime_root
+from tests.support import ROOT, _TD, load_path_nr as load, references_root, runtime_root, _rt, _wt
 import unittest
 from pathlib import Path
 class RulesSourceTests(unittest.TestCase):
@@ -12,7 +12,7 @@ class RulesSourceTests(unittest.TestCase):
         cls.rules = load(runtime_root(ROOT) / "rules_source.py", "ce_rules_source_8050")
     def test_published_list_matches_writers_and_the_doc(self):
         doc = references_root(ROOT) / "rules-source.md"
-        text = doc.read_text(encoding="utf-8")
+        text = _rt(doc)
         self.assertIn("skills/chaos-engine/SKILL.md", text)
         self.assertIn("identity.md", text)
         published = self.rules.GENERATED_ENTRY_FILES
@@ -46,11 +46,11 @@ class RulesSourceTests(unittest.TestCase):
     def test_closest_agents_file_wins_and_nested_files_are_not_written(self):
         with _TD() as temporary:
             root = Path(temporary)
-            (root / "AGENTS.md").write_text("Build: make root\n" + self.hosts.instruction_block(), encoding="utf-8", )
+            _wt(root / "AGENTS.md", "Build: make root\n" + self.hosts.instruction_block())
             package = root / "packages" / "app"
             package.mkdir(parents=True)
             nested = package / "AGENTS.md"
-            nested.write_text("Build: pytest packages/app\n", encoding="utf-8")
+            _wt(nested, "Build: pytest packages/app\n")
             original = nested.read_bytes()
             edited = package / "main.py"
             loaded = self.hosts.load_project_agents(root, edited)
@@ -64,9 +64,9 @@ class RulesSourceTests(unittest.TestCase):
         with _TD() as temporary:
             root = Path(temporary)
             self.assertEqual("", self.hosts.load_project_agents(root, root / "src" / "a.py"))
-            (root / "AGENTS.md").write_text(self.hosts.instruction_block(), encoding="utf-8")
+            _wt(root / "AGENTS.md", self.hosts.instruction_block())
             self.assertEqual("", self.hosts.load_project_agents(root, root / "src" / "a.py"))
-            (root / "AGENTS.md").write_text("Only root\n", encoding="utf-8")
+            _wt(root / "AGENTS.md", "Only root\n")
             self.assertEqual("Only root", self.hosts.load_project_agents(root, root / "src" / "a.py"))
     def test_checkout_agents_drift_is_caught_and_the_real_tree_is_clean(self):
         self.assertEqual([], self.rules.policy_drift())

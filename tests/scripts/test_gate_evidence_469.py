@@ -1,6 +1,6 @@
 """#469: do not move a gate until the failed step's log names it."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _wt
 import subprocess
 import sys
 import unittest
@@ -33,9 +33,9 @@ class GateEvidenceTest(unittest.TestCase):
  def test_cli_failed_log_exit_codes(self):
   with _TD() as temporary:
    log = Path(temporary) / "failed-step.log"
-   log.write_text("unrelated syntax error", encoding="utf-8")
+   _wt(log, "unrelated syntax error")
    mismatch = subprocess.run([sys.executable, str(SCRIPT), "--changed-gate", "byte-cap", "--failed-log", str(log)], capture_output=True, text=True, check=False, )
-   log.write_text("byte-cap: bundle 1200 > 1000", encoding="utf-8")
+   _wt(log, "byte-cap: bundle 1200 > 1000")
    match = subprocess.run([sys.executable, str(SCRIPT), "--changed-gate", "byte-cap", "--failed-log", str(log)], capture_output=True, text=True, check=False, )
   self.assertNotEqual(0, mismatch.returncode)
   self.assertIn("does not name byte-cap", mismatch.stderr)

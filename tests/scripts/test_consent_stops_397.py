@@ -1,6 +1,7 @@
 """Issue 397: consent-stop table and a CDP attach deny for a default browser profile."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_nr as _load
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, load_nr as _load, _rt  # noqa: E402
 import json
 import sys
 import unittest
@@ -29,7 +30,7 @@ class ConsentStops397(unittest.TestCase):
     )
     return reason
   def test_conduct_table_has_the_four_cases(self) -> None:
-    text = CONDUCT_PATH.read_text(encoding="utf-8")
+    text = _rt(CONDUCT_PATH)
     self.assertIn("| case | default | allowed without a new decision |", text.casefold())
     for fragment in ("remake of a third-party video", "owner media to a third-party API", "attach to the owner's personal logged-in browser", "comment, DM, or scrape packs", ):
       self.assertIn(fragment, text)

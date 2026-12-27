@@ -24,7 +24,7 @@ from tests.scripts.ce_installed_fixture import (  # noqa: E402
   parity_hosts,
 )
 from runtime.repo_layout import harness_root, manifest_path, references_root, runtime_root, skills_root, vendor_root  # noqa: E402
-from tests.support import _TD  # noqa: E402
+from tests.support import _TD, _mk, _rt, _wt  # noqa: E402
 INDEX = manifest_path(SOURCE, "harness-index.json")
 BUDGET = ROOT / "scripts/ci/agent_guidance_budget.json"
 MECHANISM = re.compile(r"^(plugin|adapter|catalog|gap:GAP-[A-Z0-9-]+)$")
@@ -39,7 +39,7 @@ def _tree(relative: str) -> Path:
   return vendor_root(SOURCE).joinpath(*parts[1:])
  return SOURCE / relative
 def index() -> dict:
- return json.loads(INDEX.read_text(encoding="utf-8"))
+ return json.loads(_rt(INDEX))
 def frontmatter_description(text: str) -> str:
  match = re.search(r"(?ms)^---\n.*?^description:\s*(.+?)\n(?:[a-z_-]+:|---)", text)
  if not match:
@@ -80,10 +80,10 @@ class SkillIndexParityTest(unittest.TestCase):
    if entry["kind"] not in {"portable", "route"}:
     continue
    with self.subTest(entry=entry["name"]):
-    text = _tree(entry["path"]).read_text(encoding="utf-8")
+    text = _rt(_tree(entry["path"]))
     self.assertEqual(entry["description"], frontmatter_description(text))
  def test_no_skill_within_512_bytes_of_its_cap(self):
-  cap = json.loads(BUDGET.read_text(encoding="utf-8"))["skill_budgets"]["skills"]["max_skill_md_bytes"]
+  cap = json.loads(_rt(BUDGET))["skill_budgets"]["skills"]["max_skill_md_bytes"]
   for path in sorted(skills_root(SOURCE).glob("*/SKILL.md")):
    with self.subTest(skill=path.parent.name):
     self.assertLess(len(path.read_bytes()), cap - NEAR_CAP_BYTES)
@@ -91,7 +91,7 @@ class SkillIndexParityTest(unittest.TestCase):
   runtime = [entry for entry in index()["entries"] if entry.get("family") == "local-runtime" and entry["kind"] == "portable"]
   self.assertEqual(["local-runtimes"], [entry["name"] for entry in runtime])
  def test_gap_mechanisms_are_documented(self):
-  matrix = (references_root(SOURCE) / "host-parity-matrix.md").read_text(encoding="utf-8")
+  matrix = _rt(references_root(SOURCE) / "host-parity-matrix.md")
   for entry in index()["entries"]:
    for host, mechanism in entry["hosts"].items():
     if mechanism.startswith("gap:"):
@@ -104,7 +104,7 @@ class SkillIndexParityTest(unittest.TestCase):
   claude = {item["name"] for item in documents[".claude-plugin/marketplace.json"]["plugins"]}
   idx_module = load_module("ce_harness_index_declared", runtime_root(SOURCE) / "harness_index.py")
   catalog = idx_module.render_brain_catalog(index())
-  catalog_stub = (references_root(SOURCE) / "catalog.md").read_text(encoding="utf-8")
+  catalog_stub = _rt(references_root(SOURCE) / "catalog.md")
   self.assertIn("tool.py catalog", catalog_stub)
   for entry in index()["entries"]:
    for host, mechanism in entry["hosts"].items():
@@ -133,8 +133,8 @@ class SkillIndexParityTest(unittest.TestCase):
   module = load_module("ce_harness_index_routes", runtime_root(SOURCE) / "harness_index.py")
   payload = module.build_index()
   table = module.render_route_table(payload)
-  skill = (skills_root(SOURCE) / "chaos-engine/SKILL.md").read_text(encoding="utf-8")
-  route = (skills_root(SOURCE) / "chaos-engine/route-table.md").read_text(encoding="utf-8")
+  skill = _rt(skills_root(SOURCE) / "chaos-engine/SKILL.md")
+  route = _rt(skills_root(SOURCE) / "chaos-engine/route-table.md")
   descriptions = [entry["description"] for entry in payload["entries"]]
   catalog = module.render_brain_catalog(payload)
   self.assertGreater(len(descriptions), 10)
@@ -166,7 +166,7 @@ class SkillIndexParityTest(unittest.TestCase):
   self.assertIn("vendor/*/skills", validator.SKILLS_ROOTS)
   self.assertGreaterEqual(len(validator.skill_dirs(ROOT)), 12)
  def test_untangle_lesson_rejects_test_deletion(self):
-  text = (references_root(SOURCE) / "work-github-playbook.md").read_text(encoding="utf-8")
+  text = _rt(references_root(SOURCE) / "work-github-playbook.md")
   for phrase in ("Do not remove tests", "Hidden links", "Needless links", "Surplus", "Do not untangle a whole repository", "never weaken, delete, or rewrite a test to reach green", "remove tests that would not catch a real bug"):
    self.assertIn(phrase, text)
 _GENERATED_SNAPSHOTS = (manifest_path(SOURCE, "harness-index.json"), references_root(SOURCE) / "catalog.md", skills_root(SOURCE) / "chaos-engine/SKILL.md", ROOT / "scripts/ci/agent_guidance_budget.json")
@@ -178,12 +178,12 @@ def _restore_generated(snapshot: dict[Path, bytes]) -> None:
    path.write_bytes(payload)
 def _write_skill(root: Path, relative: str, name: str, description: str) -> None:
  path = root / relative
- path.parent.mkdir(parents=True, exist_ok=True)
- path.write_text(f"---\nname: {name}\ndescription: {description}\n---\n\n# {name}\n", encoding="utf-8")
+ _mk(path.parent)
+ _wt(path, f"---\nname: {name}\ndescription: {description}\n---\n\n# {name}\n")
 def _write_listing_budget(root: Path, ceiling: int, hosts: dict[str, list[str]]) -> Path:
  path = root / "scripts/ci/agent_guidance_budget.json"
- path.parent.mkdir(parents=True, exist_ok=True)
- path.write_text(json.dumps({"max_skill_listing_chars": ceiling, "host_skill_metadata_globs": hosts}), encoding="utf-8")
+ _mk(path.parent)
+ _wt(path, json.dumps({"max_skill_listing_chars": ceiling, "host_skill_metadata_globs": hosts}))
  return path
 class HarnessIndexLocalCheckTest(unittest.TestCase):
  def test_foreign_root_write_is_refused_before_any_write(self):
@@ -194,7 +194,7 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
     root = Path(directory)
     script = root / "chaos-engine" / "harness_index.py"
     script.parent.mkdir(parents=True)
-    script.write_text("# other tree\n", encoding="utf-8")
+    _wt(script, "# other tree\n")
     buffer = io.StringIO()
     with contextlib.redirect_stderr(buffer):
      code = module.main(["--root", str(root), "--write"])
@@ -248,7 +248,7 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
    budget_path = _write_listing_budget(root, 1000, hosts)
    _write_skill(root, "pack/codex/alpha/SKILL.md", "alpha", "short")
    self.assertEqual([], module.listing_overflows(root))
-   budget = json.loads(budget_path.read_text(encoding="utf-8"))
+   budget = json.loads(_rt(budget_path))
    count = skill_listing_chars(root, budget["host_skill_metadata_globs"]["codex"])
    self.assertLessEqual(count, budget["max_skill_listing_chars"])
  def test_check_fails_when_a_host_listing_exceeds_the_configured_cap(self):
@@ -269,7 +269,7 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
     if match is None:
      continue
     parsed[match.group(1)] = (int(match.group(2)), int(match.group(3)))
-   budget = json.loads(budget_path.read_text(encoding="utf-8"))
+   budget = json.loads(_rt(budget_path))
    ceiling = budget["max_skill_listing_chars"]
    patterns = budget["host_skill_metadata_globs"]
    self.assertEqual(set(patterns), set(parsed))
@@ -324,7 +324,7 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
   link_re = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
   linked_files: set[Path] = set()
   for md in sorted(skills_dir.rglob("*.md")):
-   text = md.read_text(encoding="utf-8")
+   text = _rt(md)
    for target in link_re.findall(text):
     if "://" in target or target.startswith("#") or "<" in target:
      continue
@@ -343,17 +343,17 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
   all_l2 = sorted(skills_dir.glob("*/references/*.md"))
   orphans = [p.relative_to(skills_dir).as_posix() for p in all_l2 if p.resolve() not in linked_files]
   self.assertEqual([], orphans, f"orphan L2 skill cards: {orphans}")
-  mm = (skills_dir / "test-engineering/references/domain-mindmap.md").read_text(encoding="utf-8")
+  mm = _rt(skills_dir / "test-engineering/references/domain-mindmap.md")
   self.assertIn("```mermaid\nmindmap", mm)
  def test_zero_delegation_first_or_identity_contradictions(self):
-  identity = (harness_root(SOURCE) / "identity.md").read_text(encoding="utf-8")
+  identity = _rt(harness_root(SOURCE) / "identity.md")
   self.assertNotIn("Do not lie, hide a material tradeoff, or pad confidence.", identity)
   for rel, banned in (
       ("local-agency/SKILL.md", "Free-first writer path under"),
       ("local-agency/SKILL.md", "Default writer when free"),
       ("local-agency/references/opencode-delegate.md", "The orchestrator delegates a free writer instead of editing the tree."),
     ):
-   text = (skills_root(SOURCE) / rel).read_text(encoding="utf-8")
+   text = _rt(skills_root(SOURCE) / rel)
    self.assertNotIn(banned, text, rel)
    self.assertIn("single", text.casefold(), rel)
  def test_all_l2_skill_references_indexed_and_searchable(self):
@@ -413,12 +413,12 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
    with self.assertRaises(ValueError):
     perspectives.evaluate_perspectives("Bad", project=proj, positions={"Operator": "it depends"})
    (proj / ".chaos-engine-user").mkdir()
-   (proj / ".chaos-engine-user" / "advisory-panel.json").write_text(json.dumps({"advisors": [{"name": "Operator", "position": "no"}]}), encoding="utf-8")
+   _wt(proj / ".chaos-engine-user" / "advisory-panel.json", json.dumps({"advisors": [{"name": "Operator", "position": "no"}]}))
    cust = perspectives.evaluate_perspectives("Rename internal var", project=proj)
    self.assertEqual("no", next(r["position"] for r in cust["positions"] if r["advisor"] == "Operator"))
    bad_import = Path(td) / "bad_import"
    (bad_import / "Bad_Slug").mkdir(parents=True)
-   (bad_import / "Bad_Slug" / "SKILL.md").write_text("---\nname: Bad_Slug\nlicense: CC-BY-NC-4.0\n---\nRead /workspace/secret\n", encoding="utf-8")
+   _wt(bad_import / "Bad_Slug" / "SKILL.md", "---\nname: Bad_Slug\nlicense: CC-BY-NC-4.0\n---\nRead /workspace/secret\n")
    rc_bad, rep_bad = skill_sync.run_skill_sync(root=SOURCE, import_from=bad_import, verify_privacy=True, dry_run=True, denylist=("AcmeClient",))
    self.assertEqual(2, rc_bad)
    joined = "\n".join(rep_bad["violations"])
@@ -427,9 +427,9 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
    self.assertIn("non-commercial-license", joined)
    dup_import = Path(td) / "dup_import"
    (dup_import / "architect").mkdir(parents=True)
-   (dup_import / "architect" / "SKILL.md").write_text("---\nname: architect\nlicense: MIT\n---\nClean skill\n", encoding="utf-8")
+   _wt(dup_import / "architect" / "SKILL.md", "---\nname: architect\nlicense: MIT\n---\nClean skill\n")
    (dup_import / "new-helper").mkdir(parents=True)
-   (dup_import / "new-helper" / "SKILL.md").write_text("---\nname: new-helper\nlicense: MIT\n---\nClean skill\n", encoding="utf-8")
+   _wt(dup_import / "new-helper" / "SKILL.md", "---\nname: new-helper\nlicense: MIT\n---\nClean skill\n")
    export_dir = Path(td) / "export_pack"
    rc_ok, rep_ok = skill_sync.run_skill_sync(root=SOURCE, import_from=dup_import, export_to=export_dir, verify_privacy=True, dry_run=True)
    self.assertEqual(0, rc_ok, rep_ok)
@@ -444,23 +444,23 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
    fake_root = Path(td)
    skill_ok = fake_root / "harness" / "skills" / "sample"
    (skill_ok / "references").mkdir(parents=True)
-   (skill_ok / "SKILL.md").write_text("---\nname: sample\n---\n[card](references/card.md)\n", encoding="utf-8")
-   (skill_ok / "references" / "card.md").write_text("# Card\n", encoding="utf-8")
+   _wt(skill_ok / "SKILL.md", "---\nname: sample\n---\n[card](references/card.md)\n")
+   _wt(skill_ok / "references" / "card.md", "# Card\n")
    self.assertEqual([], harness_index.verify_skill_entrypoints_and_links(fake_root))
    orphan = fake_root / "harness" / "skills" / "orphan-dir"
    (orphan / "references").mkdir(parents=True)
-   (orphan / "references" / "stray.md").write_text("# Stray\n", encoding="utf-8")
+   _wt(orphan / "references" / "stray.md", "# Stray\n")
    findings = harness_index.verify_skill_entrypoints_and_links(fake_root)
    self.assertTrue(any("orphan-skill-dir" in f and "orphan-dir" in f for f in findings), findings)
-   (skill_ok / "references" / "unlinked.md").write_text("# Unlinked\n[bad](references/missing.md)\n", encoding="utf-8")
+   _wt(skill_ok / "references" / "unlinked.md", "# Unlinked\n[bad](references/missing.md)\n")
    findings = harness_index.verify_skill_entrypoints_and_links(fake_root)
    self.assertTrue(any("unlinked-skill-reference" in f for f in findings), findings)
    self.assertTrue(any("broken-skill-link" in f for f in findings), findings)
    imp_dir = fake_root / "imp"
    (imp_dir / "architecture" / "references").mkdir(parents=True)
-   (imp_dir / "architecture" / "references" / "brand-new-ref-726.md").write_text("# New ref\n", encoding="utf-8")
+   _wt(imp_dir / "architecture" / "references" / "brand-new-ref-726.md", "# New ref\n")
    (imp_dir / "brand-new-orphan" / "references").mkdir(parents=True)
-   (imp_dir / "brand-new-orphan" / "references" / "orphan-ref.md").write_text("# Orphan\n", encoding="utf-8")
+   _wt(imp_dir / "brand-new-orphan" / "references" / "orphan-ref.md", "# Orphan\n")
    rc_add, rep_add = skill_sync.run_skill_sync(root=SOURCE, import_from=imp_dir, dry_run=True)
    self.assertEqual(0, rc_add, rep_add)
    self.assertIn("architect/references/brand-new-ref-726.md", rep_add["imported"])

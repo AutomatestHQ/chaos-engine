@@ -1,6 +1,7 @@
 """Issue 306: opt-in sticky plan comment. Fake gh, no network."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, runtime_root  # noqa: E402
 import json
 import sys
 import unittest

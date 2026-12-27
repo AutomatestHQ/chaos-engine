@@ -1,6 +1,6 @@
 """Regression tests for PR 2C: #1253 Quantum Ignition & #1264/#1265 Ops/Hook Arbitration."""
 from __future__ import annotations
-from tests.support import HARNESS, ROOT, _TD, load_mod as _load
+from tests.support import HARNESS, ROOT, _TD, load_mod as _load, _mk, _rt, _wt
 import contextlib
 import io
 import json
@@ -46,7 +46,7 @@ class QuantumIgnition1253Tests(unittest.TestCase):
   ps1 = (ROOT / "install.ps1").read_bytes()
   self.assertFalse(ps1.startswith(b"\xef\xbb\xbf"))
   self.assertIn(b"SUNSET: 2027-01-23", ps1)
-  self.assertIn("SUNSET: 2027-01-23", (ROOT / "install.sh").read_text(encoding="utf-8"))
+  self.assertIn("SUNSET: 2027-01-23", _rt(ROOT / "install.sh"))
  def test_hidpi_five_tiers_and_numeric_bounds(self) -> None:
   self.assertEqual(5, ce_ui_ignition.detect_display_caps(environ={"NO_COLOR": "1"}, probe=False).tier)
   self.assertEqual(5, ce_ui_ignition.detect_display_caps(environ={"TERM": "dumb"}, probe=False).tier)
@@ -76,15 +76,15 @@ class QuantumIgnition1253Tests(unittest.TestCase):
    state = Path(td) / "state"
    root.mkdir()
    subprocess.run(["git", "init", "-q", str(root)], check=True)
-   (root / "CLAUDE.md").write_text("# Team Rules\n", encoding="utf-8")
+   _wt(root / "CLAUDE.md", "# Team Rules\n")
    (root / ".claude" / "skills" / "demo").mkdir(parents=True)
-   (root / ".claude" / "skills" / "demo" / "SKILL.md").write_text("description: Demo custom skill\n", encoding="utf-8")
+   _wt(root / ".claude" / "skills" / "demo" / "SKILL.md", "description: Demo custom skill\n")
    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STATE_DIR": str(state)}, clear=False):
     r1 = first_prompt_converger.converge_worktree(root, scope="user", version="3.0.0", commit="a" * 40)
     self.assertEqual("updated", r1["status"])
     self.assertFalse(r1["fastPath"])
     self.assertFalse((root / ".gitignore").exists())
-    exc = (root / ".git" / "info" / "exclude").read_text(encoding="utf-8")
+    exc = _rt(root / ".git" / "info" / "exclude")
     self.assertIn(first_prompt_converger.EXCLUDE_BEGIN, exc)
     self.assertIn(".chaos-engine-state/", exc)
     r2 = first_prompt_converger.converge_worktree(root, scope="user", version="3.0.0", commit="a" * 40)
@@ -104,7 +104,7 @@ class QuantumIgnition1253Tests(unittest.TestCase):
    root = Path(td) / "repo"
    root.mkdir()
    outside = Path(td) / "secret.md"
-   outside.write_text("# Outside\n", encoding="utf-8")
+   _wt(outside, "# Outside\n")
    link = root / "GEMINI.md"
    try:
     link.symlink_to(outside)
@@ -144,7 +144,7 @@ class QuantumIgnition1253Tests(unittest.TestCase):
     self.assertEqual("installed", INSTALL._install_user_scope(args)["status"])
    def _write_file_in_proj(**_kw):
     f = proj / "leaked.txt"
-    f.write_text("x", encoding="utf-8")
+    _wt(f, "x")
     return {"status": "installed", "files": [str(f)]}
    with mock.patch("runtime.user_layer.install_user_layer", side_effect=_write_file_in_proj):
     with self.assertRaisesRegex(RuntimeError, "CE_SCOPE_USER_WROTE_PROJECT"):
@@ -156,7 +156,7 @@ class QuantumIgnition1253Tests(unittest.TestCase):
     encoding="utf-8",
    )
    setup_optimizer.convert_host_mcps_to_cli(proj, home=home, scope="project")
-   cli_cfg = json.loads((proj / ".chaos-engine" / "mcp-cli.json").read_text(encoding="utf-8"))
+   cli_cfg = json.loads(_rt(proj / ".chaos-engine" / "mcp-cli.json"))
    self.assertEqual("sse", cli_cfg["mcpServers"]["s1"]["transport"])
    self.assertEqual("sse", cli_cfg["mcpServers"]["s1"]["type"])
    self.assertEqual("streamable-http", cli_cfg["mcpServers"]["s2"]["transport"])
@@ -351,17 +351,17 @@ class OpsArbitrationAndHookFriction1264Tests(unittest.TestCase):
   with _TD() as td:
    sdir = Path(td) / "state"
    sdir.mkdir()
-   (sdir / host_preflight.FAN_HOLD_FILENAME).write_text(json.dumps({"expires_at": True}), encoding="utf-8")
+   _wt(sdir / host_preflight.FAN_HOLD_FILENAME, json.dumps({"expires_at": True}))
    self.assertFalse(host_preflight.orchestrator_fan_hold(sdir, action="status")["active"])
    repo = Path(td) / "repo"
    repo.mkdir()
    subprocess.run(["git", "init", "-q", str(repo)], check=True)
    exc = repo / ".git" / "info" / "exclude"
-   exc.parent.mkdir(parents=True, exist_ok=True)
-   exc.write_text(f"{first_prompt_converger.EXCLUDE_END}\nkeep\n{first_prompt_converger.EXCLUDE_BEGIN}\n", encoding="utf-8")
+   _mk(exc.parent)
+   _wt(exc, f"{first_prompt_converger.EXCLUDE_END}\nkeep\n{first_prompt_converger.EXCLUDE_BEGIN}\n")
    res = first_prompt_converger.apply_git_info_exclude(repo)
    self.assertTrue(res["updated"])
-   self.assertIn("keep", exc.read_text(encoding="utf-8"))
+   self.assertIn("keep", _rt(exc))
    self.assertTrue(first_prompt_converger._rule_matches_tracked(".claude/skills/chaos-engine/", {".claude/skills/chaos-engine/SKILL.md"}))
    self.assertTrue(first_prompt_converger._rule_matches_tracked(".agents/skills/shaft-*/", {".agents/skills/shaft-mcp/SKILL.md"}))
    self.assertTrue(first_prompt_converger._rule_matches_tracked("custom-skills-index.json", {"nested/custom-skills-index.json"}))
@@ -415,7 +415,7 @@ class Ws1aIgnitionThemeRsiTests(unittest.TestCase):
   self.assertIn("ChaosEngine first-run wizard", wiz_out.getvalue())
   self.assertNotIn("\x1b[38;2;", wiz_out.getvalue())
   for rel in ("docs/brand/installer-ignition-cockpit.svg", "docs/assets/chaosengine-hero-demo.svg", "docs/assets/chaosengine-hook-pipeline.svg", "docs/assets/chaos-safety-and-portability.svg"):
-   self.assertIn("prefers-color-scheme: light", (ROOT / rel).read_text(encoding="utf-8"), rel)
+   self.assertIn("prefers-color-scheme: light", _rt(ROOT / rel), rel)
  def test_rsi_shell_lex_atomic_io_shim_and_delivery_rules(self) -> None:
   import stat
   from runtime import atomic_io, user_layer
@@ -433,7 +433,7 @@ class Ws1aIgnitionThemeRsiTests(unittest.TestCase):
    atomic_io.atomic_write_text(target, "a\r\nb\r\n", fsync=False, newline="")
    self.assertEqual(b"a\r\nb\r\n", target.read_bytes())
    atomic_io.atomic_write_text(target, "ok\n", fsync=False)
-   self.assertEqual("ok\n", target.read_text(encoding="utf-8"))
+   self.assertEqual("ok\n", _rt(target))
    if os.name != "nt":
     self.assertEqual(0o600, stat.S_IMODE(target.stat().st_mode))
     sym = base / "link.txt"
@@ -444,23 +444,23 @@ class Ws1aIgnitionThemeRsiTests(unittest.TestCase):
     home = base / "home"
     stub = home / ".local" / "bin" / "chaosengine-harness"
     stub.parent.mkdir(parents=True)
-    stub.write_text("#!/usr/bin/env python3\nfrom chaosengine_harness import main\nmain()\n", encoding="utf-8")
+    _wt(stub, "#!/usr/bin/env python3\nfrom chaosengine_harness import main\nmain()\n")
     data = base / "data"
     with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_HOME": str(home), "CHAOS_ENGINE_USER_DIR": str(data)}, clear=False):
      managed = user_layer._write_shim(data)
      self.assertEqual(stub, user_layer._stale_local_cli_stub(managed))
      self.assertEqual(stub, user_layer._heal_stale_local_cli_stub(managed))
-     self.assertIn(str(managed), stub.read_text(encoding="utf-8"))
+     self.assertIn(str(managed), _rt(stub))
      self.assertIsNone(user_layer._stale_local_cli_stub(managed))
-     shim_txt = managed.read_text(encoding="utf-8")
+     shim_txt = _rt(managed)
      self.assertIn("delegation", shim_txt)
      self.assertIn("ENTRY=tool.py", shim_txt)
      self.assertIn("_read_commit", shim_txt)
-     (data / "user-receipt.json").write_text(json.dumps({"commit": "../../evil"}), encoding="utf-8")
+     _wt(data / "user-receipt.json", json.dumps({"commit": "../../evil"}))
      bad = subprocess.run([str(managed), "tool", "entry"], capture_output=True, text=True, check=False)
      self.assertNotEqual(0, bad.returncode)
-     esc = base / "esc"; esc.mkdir(); (data / "payload").mkdir(parents=True, exist_ok=True); (data / "payload" / "abcdef1").symlink_to(esc)
-     (data / "user-receipt.json").write_text(json.dumps({"commit": "abcdef1"}), encoding="utf-8")
+     esc = base / "esc"; esc.mkdir(); _mk(data / "payload"); (data / "payload" / "abcdef1").symlink_to(esc)
+     _wt(data / "user-receipt.json", json.dumps({"commit": "abcdef1"}))
      self.assertNotEqual(0, subprocess.run([str(managed), "tool", "entry"], env={**os.environ, "PYTHONOPTIMIZE": "1"}, capture_output=True).returncode)
    denied_repo = DGATE.writer_block("spawn_subagent", {"subagent_type": "implementer", "prompt": "Edit x.py."}, (), ROOT, now=1_000.0) or ""
    self.assertIn("python3 harness/tool.py delegation record", denied_repo)
@@ -469,7 +469,7 @@ class Ws1aIgnitionThemeRsiTests(unittest.TestCase):
    denied_bare = DGATE.writer_block("spawn_subagent", {"subagent_type": "implementer", "prompt": "Edit x.py."}, (), base, now=1_000.0) or ""
    self.assertIn("chaosengine-harness tool delegation record", denied_bare)
    self.assertIn("tool.py delegation record", DGATE._parser().format_help() + "".join(p.format_help() for p in DGATE._parser()._subparsers._group_actions[0].choices.values()))
-  dc = (HARNESS / "references" / "delivery-cycle.md").read_text(encoding="utf-8")
+  dc = _rt(HARNESS / "references" / "delivery-cycle.md")
   for needle in ("H-PR-SCOPE", "merge --no-edit origin/main", "2/2", "ActiveProcessorCount", "--body-file", "retrieve: <store> used", "Multi-wave delegation receipt renewal"):
    self.assertIn(needle, dc)
 if __name__ == "__main__":

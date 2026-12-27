@@ -1,6 +1,6 @@
 """Issue 645: a failing test flags investigation and does not rewrite agreed behavior."""
 from __future__ import annotations
-from tests.support import ROOT, references_root
+from tests.support import ROOT, references_root, _rt
 INVESTIGATION = (
     "A failing test flags an area for investigation. It does not change desired, "
     "agreed product behavior. If the failure is the desirable behavior showing up, "
@@ -8,9 +8,9 @@ INVESTIGATION = (
 )
 COMPANIONS = ("caveman=ultra", "ponytail=ultra", "radio silence", "Memory", "MemPalace", "Graphify", )
 def test_investigation_rule_and_companion_defaults() -> None:
-    design = (references_root(ROOT) / "test-design.md").read_text(encoding="utf-8")
-    cycle = (references_root(ROOT) / "delivery-cycle.md").read_text(encoding="utf-8")
-    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    design = _rt(references_root(ROOT) / "test-design.md")
+    cycle = _rt(references_root(ROOT) / "delivery-cycle.md")
+    agents = _rt(ROOT / "AGENTS.md")
     assert design.count(INVESTIGATION) == 1
     assert "## Investigation" in design
     assert "Equivalence partitioning" in design

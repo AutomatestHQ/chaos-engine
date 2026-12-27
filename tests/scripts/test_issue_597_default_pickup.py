@@ -1,6 +1,6 @@
 """Issue #597: delegates pick up AutomatestHQ/chaos-engine by default."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _rt
 import unittest
 from pathlib import Path
 DISPATCH = ROOT / "harness" / "skills" / "local-agency" / "scripts" / "dispatch.py"
@@ -18,7 +18,7 @@ class DefaultPickup597Test(unittest.TestCase):
    other = Path(tmp).resolve()
    self.assertEqual(mod.default_delegate_project(other), other)
  def test_policy_names_default_pickup_beside_quota(self) -> None:
-  text = POLICY.read_text(encoding="utf-8")
+  text = _rt(POLICY)
   self.assertIn("Quota-exhaustion failover", text)
   self.assertIn("Default pickup", text)
   self.assertIn("`AutomatestHQ/chaos-engine`", text)

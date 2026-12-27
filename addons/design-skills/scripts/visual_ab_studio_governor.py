@@ -22,7 +22,9 @@ EXTERNAL_ASSET_RE = re.compile(
 UNSAFE_STAGE_RE = re.compile(r"<\s*(?:script|iframe|object|embed|base|meta|form)\b|\bon[a-z]+\s*=|javascript\s*:", re.I)
 _AUDIT_TAG_RE = re.compile(r"<\s*(?:iframe|object|embed|base|form)\b|javascript\s*:", re.I)
 _OWN_ONCLICK_RE = re.compile(r'\bonclick="(?:selectPick\(\d+,\'[1-7][AB]\'\)|openZoom\(\'[1-7][AB]\',this\.dataset\.label\)|toggleMotion\(\)|copyBallot\(\)|if\(event\.target===this\)closeZoom\(\)|closeZoom\(\))"(?=[ >])')
-BALLOT_ITEM_RE = re.compile(r"\bPair\s+(?P<num>\d+)\s*(?:\((?P<axis>[^)]+)\))?\s*:\s*(?P<pnum>\d+)?(?P<side>[ABab])\b")
+BALLOT_ITEM_RE = re.compile(r"Pair\s+(?P<num>\d+)\s*(?:\((?P<axis>[^()]+)\))?\s*:\s*(?P<pnum>\d+)?(?P<side>[ABab])")
+_BALLOT_ITEM_SRC = r"Pair\s+\d+\s*(?:\([^()]+\))?\s*:\s*\d*[ABab]"
+_BALLOT_FULL_RE = re.compile(rf"^\s*{_BALLOT_ITEM_SRC}(?:\s*,\s*{_BALLOT_ITEM_SRC})*\s*$")
 CAMEL_PRODUCT_BANS = {
     "ChaosEngine": "Chaos Engine", "ChaosControl": "Chaos Control", "ChaosTerminal": "Chaos Terminal",
     "ChaosCut": "Chaos Cut", "ChaosHub": "Chaos Hub", "ShaftEngine": "SHAFT Engine",
@@ -41,8 +43,8 @@ _CSS = (
     ".ab-stage{width:100%;height:100%}.mt{padding:10px}.bd{background:#00335C;padding:2px 6px;border-radius:4px;font-size:.8rem}"
     "body.mp *{animation-play-state:paused!important;transition:none!important}"
     "@media (prefers-reduced-motion: reduce){*{animation-duration:.001ms!important;transition-duration:.001ms!important}}"
-    ".zm{display:none;position:fixed;inset:0;background:#050C16eb;padding:18px;align-items:center;justify-content:center}.zm.open{display:flex}"
-    ".zc{width:min(1200px,96vw)}"
+    ".zm{display:none;position:fixed;inset:0;background:#050C16eb;padding:18px;align-items:center;justify-content:center;overflow:auto}.zm.open{display:flex}"
+    ".zc{width:min(1200px,96vw);max-height:94vh;display:flex;flex-direction:column;gap:8px}#zs{width:auto;height:auto;max-width:100%;max-height:78vh;margin:0 auto}"
 )
 _JS = (
     "const P={},$=i=>document.getElementById(i),rb=()=>PAIRS.map(p=>`Pair ${p.num} (${p.axis}): ${P[p.num]||p.num+'?'}`).join(', ');"
@@ -51,7 +53,7 @@ _JS = (
     "function toggleMotion(){$('bm').textContent=document.body.classList.toggle('mp')?'Resume':'Pause';}"
     "function openZoom(c,l){const s=$(`sg-${c}`),d=$('zs');d.innerHTML='';if(s){d.style.aspectRatio=s.parentElement.style.aspectRatio||'16 / 9';const x=s.cloneNode(true);x.removeAttribute('id');d.appendChild(x);}$('zt').textContent=`${c} - ${l}`;$('zm').classList.add('open');}"
     "function closeZoom(){$('zm').classList.remove('open');$('zs').innerHTML='';}addEventListener('keydown',e=>e.key==='Escape'&&closeZoom());"
-    "function copyBallot(){const t=rb();navigator.clipboard?.writeText(t).catch(()=>{});$('bo').textContent=`Copied: ${t}`;}"
+    "async function copyBallot(){const t=rb();try{if(!navigator.clipboard?.writeText)throw 0;await navigator.clipboard.writeText(t);$('bo').textContent=`Copied: ${t}`;}catch{$('bo').textContent=`Copy manually: ${t}`;}}"
 )
 
 
@@ -181,8 +183,17 @@ def format_owner_ab_ballot(pairs: list[dict[str, Any]], picks: dict[int, str]) -
 
 
 def parse_owner_ab_ballot(ballot_text: str) -> dict[int, str]:
+    raw = str(ballot_text or "")
+    if "->" in raw:
+        body = raw.split("->", 1)[1]
+        if "->" in body:
+            raise ValueError("Ambiguous ballot prefix")
+    else:
+        body = raw
+    if not body.strip() or not _BALLOT_FULL_RE.match(body):
+        raise ValueError("Malformed ballot syntax")
     pd: dict[int, str] = {}
-    for m in BALLOT_ITEM_RE.finditer(ballot_text or ""):
+    for m in BALLOT_ITEM_RE.finditer(body):
         n, pn, sd = int(m.group("num")), m.group("pnum"), m.group("side").upper()
         if n < 1 or (pn is not None and int(pn) != n) or n in pd:
             raise ValueError(f"Bad ballot Pair {n}")

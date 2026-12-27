@@ -1,6 +1,6 @@
 """Tests for chaos-engine/mempalace_fast_mine.py and its stores wiring."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _rt, _wt
 import sqlite3
 import stat
 import sys
@@ -129,7 +129,7 @@ class FastMinePinTest(unittest.TestCase):
         """A MemPalace pin bump silently disables the 4.8x shim; re-measure and extend SUPPORTED_VERSIONS."""
         import json
         shim = _load("mempalace_fast_mine")
-        pin = json.loads((manifest_path(ROOT, "dependencies.json")).read_text(encoding="utf-8"))
+        pin = json.loads(_rt(manifest_path(ROOT, "dependencies.json")))
         package = json.dumps(pin)
         version = package.split("mempalace==", 1)[1].split('"', 1)[0]
         self.assertIn(version, shim.SUPPORTED_VERSIONS)
@@ -138,7 +138,7 @@ class FastMinePrefixTest(unittest.TestCase):
         stores = _load("stores")
         with _TD() as temporary:
             launcher = Path(temporary) / "mempalace"
-            launcher.write_text(f"#!{sys.executable}\nprint()\n", encoding="utf-8")
+            _wt(launcher, f"#!{sys.executable}\nprint()\n")
             launcher.chmod(launcher.stat().st_mode | stat.S_IEXEC)
             prefix = stores.fast_mine_prefix(str(launcher))
             self.assertEqual(sys.executable, prefix[0])
@@ -149,7 +149,7 @@ class ShimRetirementTripwire6912Test(unittest.TestCase):
     def test_pinned_mempalace_is_a_version_the_shim_knows(self):
         import json
         import re
-        deps = json.loads((manifest_path(ROOT, "dependencies.json")).read_text(encoding="utf-8"))
+        deps = json.loads(_rt(manifest_path(ROOT, "dependencies.json")))
         pins = set(re.findall(r"mempalace==([0-9][0-9.]*)", json.dumps(deps)))
         self.assertTrue(pins, "mempalace pin not found")
         shim = _load("mempalace_fast_mine")
@@ -176,9 +176,9 @@ class ThermalAndConcurrencyGuard801Test(unittest.TestCase):
         with _TD() as td:
             hw = Path(td) / "hwmon0"
             hw.mkdir()
-            (hw / "name").write_text("k10temp\n", encoding="utf-8")
-            (hw / "temp1_label").write_text("Tctl\n", encoding="utf-8")
-            (hw / "temp1_input").write_text("91400\n", encoding="utf-8")
+            _wt(hw / "name", "k10temp\n")
+            _wt(hw / "temp1_label", "Tctl\n")
+            _wt(hw / "temp1_input", "91400\n")
             self.assertAlmostEqual(91.4, shim.read_cpu_temp_c(Path(td)) or 0.0, places=1)
         temps = iter([91.2, 84.0, 77.5])
         slept: list[float] = []
@@ -189,9 +189,9 @@ class ThermalAndConcurrencyGuard801Test(unittest.TestCase):
         import os, types
         s=_load("mempalace_fast_mine")
         with _TD()as td:
-            r=Path(td);g=r/"a.py";g.write_text("x=1\n",encoding="utf-8")
-            m=r/"a.min.js";m.write_text("a=1;",encoding="utf-8")
-            sm=r/"a.js.map";sm.write_text("{}",encoding="utf-8")
+            r=Path(td);g=r/"a.py";_wt(g, "x=1\n")
+            m=r/"a.min.js";_wt(m, "a=1;")
+            sm=r/"a.js.map";_wt(sm, "{}")
             b=r/"d.json";b.write_bytes(b"a"*2048);n=r/"f.txt";n.write_bytes(b"a\x00b")
             self.assertFalse(s.should_skip_mine_file(g,max_bytes=1024))
             for x in(m,sm,b,n):self.assertTrue(s.should_skip_mine_file(x,max_bytes=1024),x.name)

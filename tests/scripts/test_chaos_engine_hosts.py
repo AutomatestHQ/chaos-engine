@@ -449,7 +449,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
     miss=inst/rel;miss.unlink()
     self.assertFalse(m.cached_plugin_matches(str(inst),src),rel);_wt(miss,rel)
  def setUp(self):
-  self.runtime_state=tempfile.TemporaryDirectory()
+  self.runtime_state=_TD()
   self.runtime_environment=mock.patch.dict(os.environ,{"LOCALAPPDATA":self.runtime_state.name,"XDG_DATA_HOME":self.runtime_state.name,"CHAOSENGINE_JAVA":"","CHAOSENGINE_MAVEN_TOOLS_MCP_JAR":"","JAVA_HOME":""},clear=False)
   self.runtime_environment.start()
  def tearDown(self):self.runtime_environment.stop();self.runtime_state.cleanup()
@@ -518,7 +518,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
   module=_hosts()
   with _TmpConsumer()as project:
    _inst1(module,project)
-   text=project.joinpath(".gemini/settings.json").read_text(encoding="utf-8")
+   text=_rt(project.joinpath(".gemini/settings.json"))
    settings=json.loads(text)
    self.assertNotIn("commandWindows",text)
    self.assertNotIn("argsWindows",text)
@@ -529,7 +529,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
     self.assertIn(".chaos-engine/tool.py",server["args"])
    self.assertTrue((project/".agents/skills/chaos-engine/SKILL.md").is_file())
    self.assertFalse((project/".gemini/skills/chaos-engine/SKILL.md").is_file())
-   self.assertIn("commandWindows",project.joinpath(".mcp.json").read_text(encoding="utf-8"))
+   self.assertIn("commandWindows",_rt(project.joinpath(".mcp.json")))
    codex=_rt(project.joinpath(".codex/config.toml"))
    self.assertIn('commandWindows = "py"',codex)
    planted=b"---\nname: chaos-engine\n---\n\nOld gemini skill.\n"
@@ -550,7 +550,7 @@ class ChaosEngineHostsTest(unittest.TestCase):
    upgraded=module.install(project,core_commit="2"*40)
    self.assertFalse(skill.is_file())
    self.assertEqual(".agents/skills/chaos-engine/SKILL.md",upgraded["hosts"]["gemini"])
-   upgraded_text=project.joinpath(".gemini/settings.json").read_text(encoding="utf-8")
+   upgraded_text=_rt(project.joinpath(".gemini/settings.json"))
    self.assertNotIn("commandWindows",upgraded_text)
    self.assertNotIn("argsWindows",upgraded_text)
  def test_host_configs_use_project_relative_local_runtime_launchers(self):
@@ -1271,7 +1271,7 @@ check=True,
 ("mempalace.yaml","arbitrary: value\n","MemPalace configuration"),
 ("mempalace.yaml","wing: project\nrooms:\nexclude_patterns:\n","MemPalace configuration"),
 ):
-   with self.subTest(relative=relative),tempfile.TemporaryDirectory()as temporary:
+   with self.subTest(relative=relative),_TD()as temporary:
     project=Path(temporary)/"consumer"
     project.joinpath(".chaos-engine/skills/chaos-engine").mkdir(parents=True)
     project.joinpath(".chaos-engine/skills/chaos-engine/SKILL.md").write_text("# C\n")
@@ -2131,7 +2131,7 @@ clear=False,
   """#6333: a reader racing the creator's write must not report a lock collision."""
   module=_hosts()
   for partial in(b"",module.MAVEN_TOOLS_CACHE_LOCK_MAGIC[:7]):
-   with self.subTest(partial=partial),tempfile.TemporaryDirectory()as temporary:
+   with self.subTest(partial=partial),_TD()as temporary:
     root=Path(temporary)/"cache"
     root.mkdir()
     lock=root/module.MAVEN_TOOLS_CACHE_LOCK
@@ -2446,7 +2446,7 @@ f'args = ["-jar", {json.dumps(str(old_jar))}, '
   with _TmpConsumer()as project:
    _wj(project.joinpath(".mcp.json"),{"mcpServers":{"other":{"command":"other"}}})
    module.install(project)
-   merged=json.loads(project.joinpath(".mcp.json").read_text(encoding="utf-8"))
+   merged=json.loads(_rt(project.joinpath(".mcp.json")))
    self.assertEqual("other",merged["mcpServers"]["other"]["command"])
    before=project.joinpath(".mcp.json").read_bytes()
    merged["mcpServers"]["chaosengine-memory"]={"command":"user-owned"}
@@ -2590,14 +2590,14 @@ f'args = ["-jar", {json.dumps(str(old_jar))}, '
   assert not f.parent.exists()
   return(e,c,f)
  def test_atomic_write_creates_missing_parent_before_claim(self):
-  with tempfile.TemporaryDirectory()as b:
+  with _TD()as b:
    e,c,f=self._ms(b,'chaos_engine_hosts_missing_parent')
    e.atomic_write(c,f,b'skill\n',None)
    assert b'skill\n'==f.read_bytes()
    a=[g.name for g in f.parent.iterdir()if 'chaos-engine-write-claim' in g.name or g.name.endswith(('.chaos-engine-new','.chaos-engine-old'))]
    assert[]==a
  def test_atomic_remove_missing_parent_raises_value_error(self):
-  with tempfile.TemporaryDirectory()as b:
+  with _TD()as b:
    e,c,f=self._ms(b,'chaos_engine_hosts_remove_missing_parent')
    with self.assertRaises(ValueError)as d:
     e.atomic_remove(c,f,b'skill\n')

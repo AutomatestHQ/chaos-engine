@@ -1,6 +1,6 @@
 """Historical Memory object rewrite (#5845)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _rt, _wt
 import json
 import unittest
 from pathlib import Path
@@ -12,14 +12,14 @@ def _write_minimal_store(project: Path, obj: dict) -> Path:
  (memory / "schema").mkdir(parents=True)
  (memory / "memory").mkdir()
  (memory / "relations").mkdir()
- (memory / "events.jsonl").write_text("", encoding="utf-8")
- (memory / "config.json").write_text(json.dumps({"version": 5, "project": {"id": "project.fixture", "name": "fixture"}, "memory": {"autoIndex": True, "defaultTokenBudget": 6000}, }, indent=2, ) + "\n", encoding="utf-8", )
+ _wt(memory / "events.jsonl", "")
+ _wt(memory / "config.json", json.dumps({"version": 5, "project": {"id": "project.fixture", "name": "fixture"}, "memory": {"autoIndex": True, "defaultTokenBudget": 6000}, }, indent=2, ) + "\n")
  for name in ("config.schema.json", "event.schema.json", "object.schema.json", "patch.schema.json", "relation.schema.json"):
   src = harness_root(ROOT) / "schemas/memory-v5" / name
   (memory / "schema" / name).write_bytes(src.read_bytes())
  path = memory / "memory" / "architecture.json"
- path.write_text(json.dumps(obj, indent=2) + "\n", encoding="utf-8")
- (memory / "memory" / "architecture.md").write_text("# architecture\n", encoding="utf-8")
+ _wt(path, json.dumps(obj, indent=2) + "\n")
+ _wt(memory / "memory" / "architecture.md", "# architecture\n")
  return path
 class MemoryMigrateTests(unittest.TestCase):
  def test_rewrites_extra_fields_and_types_with_backup(self):
@@ -43,25 +43,25 @@ class MemoryMigrateTests(unittest.TestCase):
    }
    path = _write_minimal_store(project, original)
    events = project / ".memory/events.jsonl"
-   events.write_text('{"actor":"agent","event":"memory.updated","id":"architecture.current",' '"timestamp":"2026-07-08T16:41:17+03:00"}\n', encoding="utf-8", )
+   _wt(events, '{"actor":"agent","event":"memory.updated","id":"architecture.current",' '"timestamp":"2026-07-08T16:41:17+03:00"}\n')
    self.assertTrue(hosts.legacy_memory_v5_objects_compatible(project))
    result = hosts.migrate_legacy_memory_store(project)
    self.assertEqual("migrated", result["status"])
    self.assertEqual(1, result["objects"])
    backup = Path(str(result["backup"]))
    self.assertTrue((backup / "memory" / "architecture.json").is_file())
-   migrated = json.loads(path.read_text(encoding="utf-8"))
+   migrated = json.loads(_rt(path))
    self.assertEqual("feature", migrated["type"])
    self.assertEqual("feature.current", migrated["id"])
    self.assertNotIn("scope", migrated)
    self.assertNotIn("facets", migrated)
    self.assertEqual([{"kind": "file", "id": "pom.xml"}, {"kind": "file", "id": "AGENTS.md"}], migrated["evidence"], )
-   expected_hash = hosts._memory_object_content_hash(migrated, (project / ".memory/memory/architecture.md").read_text(encoding="utf-8"), )
+   expected_hash = hosts._memory_object_content_hash(migrated, _rt(project / ".memory/memory/architecture.md"), )
    self.assertEqual(expected_hash, migrated["content_hash"])
    self.assertNotEqual(original["content_hash"], migrated["content_hash"])
    self.assertFalse(hosts.legacy_memory_v5_objects_compatible(project))
-   self.assertIn('"id":"feature.current"', events.read_text(encoding="utf-8"))
-   self.assertNotIn('"id":"architecture.current"', events.read_text(encoding="utf-8"))
+   self.assertIn('"id":"feature.current"', _rt(events))
+   self.assertNotIn('"id":"architecture.current"', _rt(events))
  def test_transform_error_restores_originals(self):
   hosts = load()
   with _TD() as temporary:
@@ -111,8 +111,8 @@ class MemoryMigrateTests(unittest.TestCase):
    second["id"] = "workflow.same"
    second["type"] = "workflow"
    second["title"] = "B"
-   (project / ".memory/memory" / "workflow.json").write_text(json.dumps(second, indent=2) + "\n", encoding="utf-8")
-   (project / ".memory/memory" / "workflow.md").write_text("# w\n", encoding="utf-8")
+   _wt(project / ".memory/memory" / "workflow.json", json.dumps(second, indent=2) + "\n")
+   _wt(project / ".memory/memory" / "workflow.md", "# w\n")
    before = path.read_bytes()
    result = hosts.migrate_legacy_memory_store(project)
    self.assertEqual("failed", result["status"])
@@ -139,7 +139,7 @@ class MemoryMigrateTests(unittest.TestCase):
    path = _write_minimal_store(project, original)
    before = path.read_bytes()
    (project / ".chaos-engine").mkdir()
-   (project / ".chaos-engine/tool.py").write_text("print('noop')\n", encoding="utf-8")
+   _wt(project / ".chaos-engine/tool.py", "print('noop')\n")
    payload = json.dumps({"ok": True, "data": {"valid": False, "errors": [{"code": "MemorySchemaValidationFailed"}]}, "error": {"code": "MemorySchemaValidationFailed"}, })
    completed = type("R", (), {"returncode": 1, "stdout": payload, "stderr": ""})()
    import unittest.mock as mock

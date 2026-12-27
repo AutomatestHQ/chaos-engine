@@ -1,6 +1,6 @@
 """Tip preflight map drift and repo-only command checks (Issue 341)."""
 from __future__ import annotations
-from tests.support import ROOT, load_path_mod as _load, runtime_root, skills_root
+from tests.support import ROOT, load_path_mod as _load, runtime_root, skills_root, _rt, _wt
 import subprocess
 from pathlib import Path
 import pytest
@@ -18,20 +18,20 @@ def _make_repo(tmp_path: Path) -> Path:
  (overlay / "runtime").mkdir(parents=True)
  (overlay / "references").mkdir(parents=True)
  script = overlay / "runtime/harness_map.py"
- script.write_text((runtime_root(ROOT) / "harness_map.py").read_text(encoding="utf-8"), encoding="utf-8")
+ _wt(script, _rt(runtime_root(ROOT) / "harness_map.py"))
  harness_map = _load(script, "ce_test_harness_map_341")
  map_file = overlay / "references/harness-map.md"
- map_file.write_text(harness_map.render(overlay), encoding="utf-8")
- (root / "README.md").write_text("# Test repo\n", encoding="utf-8")
+ _wt(map_file, harness_map.render(overlay))
+ _wt(root / "README.md", "# Test repo\n")
  _git(root, "add", ".")
  _git(root, "commit", "-m", "initial")
  return root
 def _commit_note(root: Path, text: str) -> None:
- (root / "notes.md").write_text(text, encoding="utf-8")
+ _wt(root / "notes.md", text)
  _git(root, "add", "notes.md")
  _git(root, "commit", "-m", "notes baseline")
 def _stage_note(root: Path, text: str) -> None:
- (root / "notes.md").write_text(text, encoding="utf-8")
+ _wt(root / "notes.md", text)
  _git(root, "add", "notes.md")
 def _is_map_failure(failure: str) -> bool:
  return "harness-map.md is stale" in failure and "python3 chaos-engine/runtime/harness_map.py --write" in failure
@@ -41,13 +41,13 @@ class TestMapDrift:
  def test_stale_harness_map_fails_before_push(self, tmp_path):
   root = _make_repo(tmp_path)
   map_file = root / ".chaos-engine/references/harness-map.md"
-  map_file.write_text(map_file.read_text(encoding="utf-8") + "\nunexpected line\n", encoding="utf-8")
+  _wt(map_file, _rt(map_file) + "\nunexpected line\n")
   failures = TIP.preflight_failures(root, [".chaos-engine/references/harness-map.md"])
   assert any(_is_map_failure(f) for f in failures), failures
  def test_runtime_python_touch_checks_the_map(self, tmp_path):
   root = _make_repo(tmp_path)
   map_file = root / ".chaos-engine/references/harness-map.md"
-  map_file.write_text(map_file.read_text(encoding="utf-8") + "\nunexpected line\n", encoding="utf-8")
+  _wt(map_file, _rt(map_file) + "\nunexpected line\n")
   failures = TIP.preflight_failures(root, [".chaos-engine/runtime/harness_map.py"])
   assert any(_is_map_failure(f) for f in failures), failures
  def test_in_sync_map_does_not_fail(self, tmp_path):
@@ -57,14 +57,14 @@ class TestMapDrift:
  def test_map_check_does_not_write_the_map(self, tmp_path):
   root = _make_repo(tmp_path)
   map_file = root / ".chaos-engine/references/harness-map.md"
-  stale = map_file.read_text(encoding="utf-8") + "\nunexpected line\n"
-  map_file.write_text(stale, encoding="utf-8")
+  stale = _rt(map_file) + "\nunexpected line\n"
+  _wt(map_file, stale)
   TIP.preflight_failures(root, [".chaos-engine/references/harness-map.md"])
-  assert map_file.read_text(encoding="utf-8") == stale
+  assert _rt(map_file) == stale
  def test_unrelated_path_does_not_trigger_map_check(self, tmp_path):
   root = _make_repo(tmp_path)
   map_file = root / ".chaos-engine/references/harness-map.md"
-  map_file.write_text(map_file.read_text(encoding="utf-8") + "\nunexpected line\n", encoding="utf-8")
+  _wt(map_file, _rt(map_file) + "\nunexpected line\n")
   failures = TIP.preflight_failures(root, ["notes.txt"])
   assert not [f for f in failures if _is_map_failure(f)], failures
  @pytest.mark.parametrize(
@@ -73,13 +73,13 @@ class TestMapDrift:
  def test_bare_map_paths_trigger_check(self, tmp_path, relative):
   root = _make_repo(tmp_path)
   map_file = root / ".chaos-engine/references/harness-map.md"
-  map_file.write_text(map_file.read_text(encoding="utf-8") + "\nunexpected line\n", encoding="utf-8")
+  _wt(map_file, _rt(map_file) + "\nunexpected line\n")
   failures = TIP.preflight_failures(root, [relative])
   assert any(_is_map_failure(f) for f in failures), failures
 class TestPreservedChecks:
  def test_b607_still_reported(self, tmp_path):
   root = _make_repo(tmp_path)
-  (root / "bare.py").write_text("import subprocess\nsubprocess.run(['echo', 'hello'])\n", encoding="utf-8")
+  _wt(root / "bare.py", "import subprocess\nsubprocess.run(['echo', 'hello'])\n")
   failures = TIP.preflight_failures(root, ["bare.py"])
   assert any("B607" in f for f in failures), failures
 class TestRepoOnlyCommands:
@@ -143,7 +143,7 @@ class TestGitDiffUnavailable:
  def test_missing_git_diff_fails_closed(self, tmp_path):
   root = tmp_path / "plain"
   root.mkdir()
-  (root / "notes.md").write_text("python3 tools/uncached.py\n", encoding="utf-8")
+  _wt(root / "notes.md", "python3 tools/uncached.py\n")
   failures = TIP.preflight_failures(root, ["notes.md"])
   assert any("git diff unavailable" in f for f in failures), failures
 def test_root_layout_inventory_and_skill_catalog_preflight(tmp_path):
@@ -154,8 +154,8 @@ def test_root_layout_inventory_and_skill_catalog_preflight(tmp_path):
  calls = []
  repo = tmp_path / "inv"
  repo.mkdir()
- (repo / "install.py").write_text("# harness\n", encoding="utf-8")
- (repo / "VERSION").write_text("0\n", encoding="utf-8")
+ _wt(repo / "install.py", "# harness\n")
+ _wt(repo / "VERSION", "0\n")
  for p in ("official_self_heal.py", "skills/local-agency/scripts/tip_preflight.py"):
   calls.clear()
   fails = TIP.preflight_failures(repo, [p], inventory_validator=lambda r: calls.append(r) or ["source-derived inventory drift: python-libraries"])
@@ -165,24 +165,24 @@ def test_root_layout_inventory_and_skill_catalog_preflight(tmp_path):
  assert calls == []
  prod = tmp_path / "prod"
  prod.mkdir()
- (prod / "install.py").write_text("# product only\n", encoding="utf-8")
+ _wt(prod / "install.py", "# product only\n")
  TIP.preflight_failures(prod, ["app.py"], inventory_validator=lambda r: calls.append(r) or [])
  assert calls == []
  ov = tmp_path / "ov"
  ov.mkdir()
  assert any("source-derived inventory drift: python-libraries" in i and "--write" in i for i in TIP.preflight_failures(ov, ["chaos-engine/new_module.py"], inventory_validator=lambda _r: ["source-derived inventory drift: python-libraries"]))
  tip_doc = execution_workflows_corpus(ROOT)
- coach = (skills_root(ROOT) / "local-agency/references/coach-loop.md").read_text(encoding="utf-8")
+ coach = _rt(skills_root(ROOT) / "local-agency/references/coach-loop.md")
  for text in (tip_doc, coach):
   assert "install.py" in text and "VERSION" in text and "experiments/" in text
  for indexed, expect_fail in ((False, True), (True, False)):
   cat_repo = tmp_path / f"cat_{indexed}"
   (cat_repo / "references").mkdir(parents=True)
-  (cat_repo / "references" / "level-1-catalog.md").write_text("# Dispositioned\n", encoding="utf-8")
+  _wt(cat_repo / "references" / "level-1-catalog.md", "# Dispositioned\n")
   entries = [{"family": "core", "path": "skills/chaos-engine/SKILL.md"}]
   if indexed:
    entries.append({"family": "on-demand", "path": "skills/explore/SKILL.md"})
-  (cat_repo / "harness-index.json").write_text(json.dumps({"entries": entries}), encoding="utf-8")
+  _wt(cat_repo / "harness-index.json", json.dumps({"entries": entries}))
   if expect_fail:
    assert any("harness-index.json: skills/explore/SKILL.md" in i for i in TIP.preflight_failures(cat_repo, ["skills/explore/SKILL.md"]))
    assert TIP.skill_catalog_failures(cat_repo, ["skills/chaos-engine/SKILL.md"]) == []

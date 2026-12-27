@@ -1,6 +1,7 @@
 """ICM Architect companion integration (#6001)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root, installer_entry, load_path_mod as load, references_root, runtime_root, skills_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, hooks_root, installer_entry, load_path_mod as load, references_root, runtime_root, skills_root, _rt, _wt  # noqa: E402
 import json
 import unittest
 from pathlib import Path
@@ -11,13 +12,13 @@ from runtime.repo_layout import vendor_root  # noqa: E402
 VENDOR = vendor_root(ROOT) / "icm-architect"
 class IcmArchitectVendorTests(unittest.TestCase):
     def test_pin_and_skill_layout(self):
-        pin = json.loads((VENDOR / "PIN.json").read_text(encoding="utf-8"))
+        pin = json.loads(_rt(VENDOR / "PIN.json"))
         self.assertEqual(pin["repository"], "RinDig/icm-architect")
         self.assertEqual(pin["license"], "MIT")
         self.assertTrue(pin["commit"])
         skill = VENDOR / "skills/icm-architect/SKILL.md"
         self.assertTrue(skill.is_file())
-        body = skill.read_text(encoding="utf-8")
+        body = _rt(skill)
         self.assertTrue(body.startswith("---"))
         self.assertIn("name: icm-architect", body)
         self.assertIn("ICM", body)
@@ -66,11 +67,11 @@ class IcmArchitectLifecycleTests(unittest.TestCase):
             root = Path(tmp)
             skill = root / "plugins/icm-architect/skills/icm-architect/SKILL.md"
             skill.parent.mkdir(parents=True)
-            skill.write_text("---\nname: icm-architect\n---\n", encoding="utf-8")
+            _wt(skill, "---\nname: icm-architect\n---\n")
             for name in ("caveman", "ponytail"):
                 path = root / f"plugins/{name}/skills/{name}/SKILL.md"
                 path.parent.mkdir(parents=True)
-                path.write_text(f"---\nname: {name}\n---\n", encoding="utf-8")
+                _wt(path, f"---\nname: {name}\n---\n")
             import os
             previous = os.getcwd()
             try:
@@ -83,18 +84,18 @@ class IcmArchitectLifecycleTests(unittest.TestCase):
         self.assertNotIn("Required companion: read and follow `plugins/icm-architect", context)
 class IcmArchitectPhraseGates(unittest.TestCase):
     def test_readme_and_notices_phrases(self):
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme = _rt(ROOT / "README.md")
         self.assertIn("ICM Architect", readme)
         self.assertIn("--without-icm-architect", readme)
-        notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+        notices = _rt(ROOT / "THIRD_PARTY_NOTICES.md")
         self.assertIn("RinDig/icm-architect", notices)
-        skill = (skills_root(ROOT) / "chaos-engine/SKILL.md").read_text(encoding="utf-8")
-        roles = (references_root(ROOT) / "roles.md").read_text(encoding="utf-8")
-        index_text = (ROOT / "harness/manifests/harness-index.json").read_text(encoding="utf-8")
+        skill = _rt(skills_root(ROOT) / "chaos-engine/SKILL.md")
+        roles = _rt(references_root(ROOT) / "roles.md")
+        index_text = _rt(ROOT / "harness/manifests/harness-index.json")
         self.assertIn("chaos-engine tool brain catalog", skill)
         self.assertIn("design-loop.md", roles)
         self.assertIn("references/design-loop.md", index_text)
-        design = (references_root(ROOT) / "design-loop.md").read_text(encoding="utf-8")
+        design = _rt(references_root(ROOT) / "design-loop.md")
         self.assertIn("ICM Architect", design)
 if __name__ == "__main__":
     unittest.main()

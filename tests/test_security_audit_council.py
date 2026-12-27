@@ -1,4 +1,5 @@
-from tests.support import _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
+from tests.support import _TD, _wt  # noqa: E402
 import importlib.util
 import io
 import json
@@ -90,10 +91,10 @@ class SecurityAuditCouncilTests(unittest.TestCase):
   with _TD() as tmp:
    root = Path(tmp)
    ok_file = root / "guard.py"
-   ok_file.write_text("def ok():\n    return 1\n", encoding="utf-8")
+   _wt(ok_file, "def ok():\n    return 1\n")
    self.assertIn("return 1", review_packet.read_snapshot_file_toctou_safe(ok_file))
    env_file = root / ".env"
-   env_file.write_text("SECRET=1\n", encoding="utf-8")
+   _wt(env_file, "SECRET=1\n")
    with self.assertRaises(ValueError):
     review_packet.read_snapshot_file_toctou_safe(env_file)
    link = root / "link.py"

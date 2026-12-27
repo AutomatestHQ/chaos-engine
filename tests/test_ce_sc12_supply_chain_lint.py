@@ -1,10 +1,11 @@
 """CE-SC12 supply-chain lint regression tests (#1166 #1167 #1169 #1172-#1177 #1179 #1180)."""
 from __future__ import annotations
-from tests.support import _TD
 import json, sys, tempfile, unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "security"))
+from tests.support import _TD, _wt  # noqa: E402
 import ce_sc12_supply_chain_lint as sc12  # noqa: E402
 
 SHA = "a" * 64
@@ -80,8 +81,8 @@ class TestCeSc12(unittest.TestCase):
     def test_mit_gpl_cross_import(self) -> None:
         with _TD() as tmp:
             root = Path(tmp)
-            (root / "gpl_mod.py").write_text("# SPDX-License-Identifier: GPL-3.0\nVALUE = 1\n", encoding="utf-8")
-            (root / "mit_mod.py").write_text("# SPDX-License-Identifier: MIT\nimport gpl_mod\n", encoding="utf-8")
+            _wt(root / "gpl_mod.py", "# SPDX-License-Identifier: GPL-3.0\nVALUE = 1\n")
+            _wt(root / "mit_mod.py", "# SPDX-License-Identifier: MIT\nimport gpl_mod\n")
             found = sc12.scan_paths([root])
             self.assertTrue(any(x.startswith("SC12-MIT-GPL") for x in found), found)
 
@@ -92,9 +93,9 @@ class TestCeSc12(unittest.TestCase):
     def test_cli_scans_tree_and_budget_unchanged(self) -> None:
         with _TD() as tmp:
             root = Path(tmp)
-            (root / "ok.py").write_text("x = 1\n", encoding="utf-8")
+            _wt(root / "ok.py", "x = 1\n")
             self.assertEqual(sc12.main([str(root)]), 0)
-            (root / "bad.sh").write_text("uv pip install --system x\n", encoding="utf-8")
+            _wt(root / "bad.sh", "uv pip install --system x\n")
             self.assertEqual(sc12.main([str(root)]), 1)
         repo = Path(__file__).resolve().parents[1]
         self.assertEqual(json.loads((repo / "harness/manifests/always-loaded-budget.json").read_text())["bytes"], 7083)

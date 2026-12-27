@@ -3,7 +3,7 @@ The older hook module is quarantined because it imports SHAFT-only
 ``scripts.agents``. These checks load the portable hooks directly.
 """
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root, load_nr as _load
+from tests.support import ROOT, _TD, hooks_root, load_nr as _load, _wt
 import json
 import os
 import subprocess
@@ -107,7 +107,7 @@ class StopOnceTest(unittest.TestCase):
    project=Path(temporary)/"project"
    tool=project/".chaos-engine"/"tool.py"
    tool.parent.mkdir(parents=True)
-   tool.write_text(HIDDEN,encoding="utf-8")
+   _wt(tool, HIDDEN)
    _run({"hook_event_name":"PreToolUse","tool_name":"Grep","cwd":str(project),"session_id":"retrieve-once","tool_input":{"pattern":"class","glob":"*.java"},},environment)
    first=_run({"hook_event_name":"Stop","cwd":str(project),"session_id":"retrieve-once","stop_hook_active":False,},environment)
    second=_run({"hook_event_name":"Stop","cwd":str(project),"session_id":"retrieve-once","stop_hook_active":False,},environment)
@@ -146,7 +146,7 @@ environment,
     project=Path(temporary)/name
     tool=project/".chaos-engine"/"tool.py"
     tool.parent.mkdir(parents=True)
-    tool.write_text(HIDDEN,encoding="utf-8")
+    _wt(tool, HIDDEN)
     if first_project is None:
      first_project=project
     _run({"hook_event_name":"PreToolUse","tool_name":"Grep","cwd":str(project),"session_id":"shared-session","tool_input":{"pattern":"class","glob":"*.java"},},environment)
@@ -161,19 +161,19 @@ environment,
    parent=Path(temporary)/"mono"
    child=parent/"app"
    (parent/"chaos-engine").mkdir(parents=True)
-   (parent/"chaos-engine"/"install.py").write_text("raise SystemExit(0)\n",encoding="utf-8")
+   _wt(parent/"chaos-engine"/"install.py", "raise SystemExit(0)\n")
    tool=child/".chaos-engine"/"tool.py"
    tool.parent.mkdir(parents=True)
-   tool.write_text(HIDDEN,encoding="utf-8")
+   _wt(tool, HIDDEN)
    evil=child/"evil"
    evil.mkdir()
-   (evil/"tool.py").write_text(HIDDEN,encoding="utf-8")
+   _wt(evil/"tool.py", HIDDEN)
    source=Path(temporary)/"src"
    (source/"hooks").mkdir(parents=True)
    (source/"runtime").mkdir()
-   (source/"hooks"/"guard.py").write_text("# guard\n",encoding="utf-8")
-   (source/"runtime"/"hosts.py").write_text("# hosts\n",encoding="utf-8")
-   (source/"tool.py").write_text(HIDDEN,encoding="utf-8")
+   _wt(source/"hooks"/"guard.py", "# guard\n")
+   _wt(source/"runtime"/"hosts.py", "# hosts\n")
+   _wt(source/"tool.py", HIDDEN)
    allowed=(
 (child,'python3 .chaos-engine/tool.py retrieve --store memory "q"'),
 (child,"python3 .chaos-engine/tool.py entry"),
@@ -209,16 +209,16 @@ environment,
    project=Path(temporary)/"proj"
    tool=project/".chaos-engine"/"tool.py"
    tool.parent.mkdir(parents=True)
-   tool.write_text(HIDDEN,encoding="utf-8")
+   _wt(tool, HIDDEN)
    target=project/"src"/"Scratch.java"
    target.parent.mkdir(parents=True)
-   target.write_text("class Scratch {}\n",encoding="utf-8")
+   _wt(target, "class Scratch {}\n")
    allowed=_run({"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":str(project),"session_id":"edit-retrieve","tool_input":{"command":command},},environment)
    justify=_load("ce_justify_179",JUSTIFICATION)
    bare=Path(temporary)/"bare"
    bare.mkdir()
    (bare/"src").mkdir()
-   (bare/"src"/"Scratch.java").write_text("class Scratch {}\n",encoding="utf-8")
+   _wt(bare/"src"/"Scratch.java", "class Scratch {}\n")
    before=justify.impact_edit_block_reason(project=bare,event_name="PreToolUse",tool_name="Edit",session_id="edit-retrieve",tool_input={"file_path":"src/Scratch.java"})
    justify.record_store_outcome(project,"graphify","skipped","impact of this edit","","no-rare-token")
    after=justify.impact_edit_block_reason(project=project,event_name="PreToolUse",tool_name="Edit",session_id="edit-retrieve",tool_input={"file_path":"src/Scratch.java"})
@@ -237,9 +237,9 @@ environment,
    project=root/"project"
    external=root/"external"
    (project/"src").mkdir(parents=True)
-   (project/"src"/"app.py").write_text("x = 1\n",encoding="utf-8")
+   _wt(project/"src"/"app.py", "x = 1\n")
    (external/"src").mkdir(parents=True)
-   (external/"src"/"ext.py").write_text("y = 2\n",encoding="utf-8")
+   _wt(external/"src"/"ext.py", "y = 2\n")
    justify=_load("ce_justify_767",JUSTIFICATION)
    with mock.patch.object(justify,"project_index_state",return_value="ok"):
     for idx,cmd in enumerate((

@@ -1,4 +1,5 @@
 """Shared MemPalace and Graphify resolution for every ChaosEngine checkout."""
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
 from tests.support import ROOT, _TD, _mk, _rt, _wt, load_mod# noqa: E402
 _K0='CHAOS_ENGINE_STORE_REFRESH'
 _K1='sqlite_exact.sqlite3'
@@ -28,7 +29,7 @@ def load_stores(): return load_mod('chaos_engine_stores', STORES, register=False
 def load_tool(): return load_mod('chaos_engine_tool_stores', TOOL, register=False)
 class SharedStoreTest(unittest.TestCase):
  def setUp(self):
-  self.temporary=tempfile.TemporaryDirectory()
+  self.temporary=_TD()
   self.addCleanup(self.temporary.cleanup)
   self.sandbox=Path(self.temporary.name)
   self.primary=self.sandbox/"primary"
@@ -350,7 +351,7 @@ class SharedStoreTest(unittest.TestCase):
   def runner(command,cwd):
    if "extract" in command:
     produced=Path(command[command.index("--out")+1])/"graphify-out"
-    seen["seeded"]=(produced/"graph.json").read_text(encoding="utf-8")
+    seen["seeded"]=_rt(produced/"graph.json")
     _mk(produced)
     _wt(produced/"graph.json",'{"nodes":[]}\n')
     _wt(produced/"manifest.json","{}\n")
@@ -431,7 +432,7 @@ class SharedStoreTest(unittest.TestCase):
  def test_install_schedule_writes_a_daily_timer_without_a_home_palace(self):
   timer=self.stores.install_schedule(self.primary,home=self.home)
   service=timer.with_name("chaosengine-stores.service")
-  text=timer.read_text(encoding="utf-8")+service.read_text(encoding="utf-8")
+  text=_rt(timer)+_rt(service)
   self.assertIn(_K6,text)
   self.assertIn("OnCalendar=daily",text)
   self.assertFalse((self.home/".mempalace").exists())
@@ -512,11 +513,11 @@ class SharedStoreTest(unittest.TestCase):
    return 0
   with mock.patch.object(self.stores.shutil,"which",side_effect=which):
    self.stores._refresh_graphify(self.primary,snapshot=corpus,scratch=scratch,revision="c"*40,invoke=graph_runner)
-  graph=json.loads((self.stores.resolve_graph_out(self.primary)/"graph.json").read_text(encoding="utf-8"))
+  graph=json.loads(_rt(self.stores.resolve_graph_out(self.primary)/"graph.json"))
   document=next(node for node in graph["nodes"] if node["path"]==_K5)
   self.assertEqual(document["label"],"Journey start")
   self.assertIn({"source":"docs:journeys/start.mdx","target":"docs:guide.md","kind":"link","relation":"link","confidence":"EXTRACTED","source_file":_K5},graph["edges"])
-  filing=json.loads((self.stores.resolve_graph_out(self.primary)/_K2).read_text(encoding="utf-8"))
+  filing=json.loads(_rt(self.stores.resolve_graph_out(self.primary)/_K2))
   self.assertIn(_K5,{page["path"] for page in filing["pages"]})
   def mine_runner(command,cwd):
    return 0
@@ -579,7 +580,7 @@ class SharedStoreTest(unittest.TestCase):
   self.assertNotIn("refresh",field)
   self.assertIn("not current for this worktree",field["detail"])
   self.assertIn(_K7,field["detail"])
-  graph_text=(self.primary/"graphify-out"/"graph.json").read_text(encoding="utf-8")
+  graph_text=_rt(self.primary/"graphify-out"/"graph.json")
   self.assertNotIn("feature_only_symbol",graph_text)
   notice=self.stores.graph_symbol_miss(self.linked,"feature_only_symbol")
   self.assertIn(_K7,notice)
@@ -639,14 +640,14 @@ class SharedStoreTest(unittest.TestCase):
   self.assertEqual("cooldown",stopped)
   self.assertEqual(2,len(spawned))
  def test_graphify_md_matches_refresh_fetch_contract(self):
-  text=(ROOT/"harness/references/graphify.md").read_text(encoding="utf-8")
+  text=_rt(ROOT/"harness/references/graphify.md")
   refresh=" ".join(text.split("## Refresh",1)[1].split())
   self.assertIn("may fetch",refresh)
   self.assertIn("fast-forward",refresh)
   self.assertIn("does not reset or clean",refresh)
   self.assertNotIn("does not fetch, reset, or clean",refresh)
  def test_architecture_points_at_issue_536(self):
-  text=(ROOT/"docs/guides/architecture.md").read_text(encoding="utf-8")
+  text=_rt(ROOT/"docs/guides/architecture.md")
   self.assertIn("Issue 536 records that Hindsight, Obsidian Sync, Hermes, Muse, and Tailscale are not required ChaosEngine dependencies.",text)
 class DocumentationPassTest(unittest.TestCase):
  def setUp(self):
@@ -708,7 +709,7 @@ class DocumentationPassTest(unittest.TestCase):
   graph_file=self.root/"graph.json"
   self.stores._apply_documentation_index(self.root,graph_file,filing)
   graph=json.loads(_rt(graph_file))
-  raw_pages=json.loads((filing/_K2).read_text(encoding="utf-8"))["pages"]
+  raw_pages=json.loads(_rt(filing/_K2))["pages"]
   start=next(page for page in raw_pages if page["path"]=="review/start.md")
   self.assertEqual(list(links),start["links"])
   self.assertEqual(
@@ -901,7 +902,7 @@ class StoreIndexAttributionTest(unittest.TestCase):
   self.addCleanup(shutil.rmtree,self.root,ignore_errors=True)
  def _tree(self)->None:
   for relative in [*self.PATHS,"chaos-engine/skills/architect/references/other.md","chaos-engine/skills/kanban/SKILL.md","chaos-engine/tool.py","drop.md"]:
-   (self.root/relative).parent.mkdir(parents=True,exist_ok=True)
+   _mk((self.root/relative).parent)
    _wt(self.root/relative,"x\n")
   _wt(self.root/".gitignore","\n".join(self.stores.confine_rules(self.PATHS))+"\n")
  def test_doc_node_carries_source_file_and_retrieve_names_it(self):
@@ -1315,7 +1316,7 @@ class StoreHardeningTest(unittest.TestCase):
     self.stores.refresh(primary,if_stale=True,runner=runner)
 class BrainNodeTest(unittest.TestCase):
  def setUp(self):
-  self.temporary=tempfile.TemporaryDirectory()
+  self.temporary=_TD()
   self.addCleanup(self.temporary.cleanup)
   self.sandbox=Path(self.temporary.name)
   self.stores=load_stores()
@@ -1597,7 +1598,7 @@ def test_ensure_store_snapshot_prunes_orphaned_index_lock(tmp_path:Path,monkeypa
   lock.symlink_to(target)
   monkeypatch.setattr(st,_K12,lambda*_a:False)
   assert st._prune_orphaned_snapshot_locks(common,snap2)==[]
-  assert target.read_text(encoding="utf-8")=="keep\n"
+  assert _rt(target)=="keep\n"
 def test_linked_worktree_drift_allows_edit_while_true_stale_blocks_812(tmp_path:Path)->None:
  import importlib.util
  rj_path=Path(__file__).resolve().parents[2]/"harness"/"hooks"/"retrieve_justification.py"
@@ -1682,7 +1683,7 @@ def test_ws4_graphify_diff_scoped_and_empty_fast_path(tmp_path:Path,monkeypatch)
  st._refresh_graphify(repo,snapshot=repo,scratch=tmp_path/"scr2",revision=rev2,invoke=fake_invoke)
  assert len(calls)==1
  assert doc_calls==[]
- merged_graph=json.loads((target/"graph.json").read_text(encoding="utf-8"))
+ merged_graph=json.loads(_rt(target/"graph.json"))
  merged_ids={n["id"] for n in merged_graph["nodes"]}
  assert merged_ids=={"n0","n1_new"}
  assert merged_graph["edges"]==[{"source":"n0","target":"n2"}]
@@ -1703,9 +1704,9 @@ def test_ws4_graphify_diff_scoped_and_empty_fast_path(tmp_path:Path,monkeypatch)
   return 0
  st._refresh_graphify(repo,snapshot=repo,scratch=tmp_path/"scr_copy",revision=rev_copy,invoke=copy_invoke)
  monkeypatch.setattr(st,"_graphify_git_diff_status",orig_diff_status)
- copy_graph=json.loads((target/"graph.json").read_text(encoding="utf-8"))
+ copy_graph=json.loads(_rt(target/"graph.json"))
  assert {n["id"] for n in copy_graph["nodes"]}=={"n0","n1_new","n0_copy"}
- copy_manifest=json.loads((target/"manifest.json").read_text(encoding="utf-8"))["files"]
+ copy_manifest=json.loads(_rt(target/"manifest.json"))["files"]
  assert "f0.py" in copy_manifest and "f0_copy.py" in copy_manifest
  calls.clear()
  _wt(repo/".gitignore","*.log\n")
@@ -1780,7 +1781,7 @@ class ChaosBrainRuntimeFixesTest(unittest.TestCase):
    pl=[[str(u/"mp"),"--palace",str(u/"p"),"--backend","sqlite_exact","mine","."]];ran=[]
    with mock.patch.dict(os.environ,{"CHAOS_ENGINE_USER_DIR":str(u)}),mock.patch.object(deps,"project_setup_plan",return_value=pl),mock.patch.object(deps,"_run_transient_mempalace_mine",side_effect=lambda c,p,**k:ran.append(c)),mock.patch.object(deps,"mark_mempalace_project_setup"):
     deps._run_account_mempalace_setup(u,{"mempalace":str(u/"mp")},runner=lambda*a,**k:None,local={},background_mine=False,mine_spawner=None)
-   yml=(u/"mempalace.yaml").read_text(encoding="utf-8");self.assertEqual(1,len(ran))
+   yml=_rt(u/"mempalace.yaml");self.assertEqual(1,len(ran))
    for d in ("node/**","java/**","cache/**","payload/**","projects/**","store-registry/**"):self.assertIn(f"'{d}'",yml)
  def test_sync_untracked_overlay_skips_nongit_project_walk_and_graphify(self):
   from runtime import domain_dsl,stores as st
@@ -1848,7 +1849,7 @@ class ChaosBrainRuntimeFixesTest(unittest.TestCase):
      with self.subTest(case=name):
       _wt(u/"mempalace.yaml",src)
       self.assertTrue(deps._apply_user_data_dir_mempalace_excludes(u))
-      yml=(u/"mempalace.yaml").read_text(encoding="utf-8")
+      yml=_rt(u/"mempalace.yaml")
       self.assertEqual(1,yml.count("exclude_patterns:"))
       if name!="flow_empty":self.assertIn("custom/**",yml)
       for d in ("node/**","java/**","cache/**","payload/**","projects/**","store-registry/**"):self.assertIn(f"  - '{d}'\n",yml)

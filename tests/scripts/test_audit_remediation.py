@@ -1,6 +1,6 @@
 """Regression contracts for issue #596 owned-file remediation."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_nr as _load
+from tests.support import ROOT, _TD, load_nr as _load, _rt, _wt
 import ast
 import json
 import sys
@@ -17,8 +17,8 @@ class AuditRemediationTests(unittest.TestCase):
         module = _load("check_undefined_names", ROOT / "scripts/ci/check_undefined_names.py")
         with _TD() as tmp:
             directory = Path(tmp)
-            (directory / "a.py").write_text('"""a"""\n\nfrom __future__ import annotations\n\nX = 1\n', encoding="utf-8", )
-            (directory / "b.py").write_text('"""b"""\n\nfrom __future__ import annotations\n\nY = X + 1\n', encoding="utf-8", )
+            _wt(directory / "a.py", '"""a"""\n\nfrom __future__ import annotations\n\nX = 1\n')
+            _wt(directory / "b.py", '"""b"""\n\nfrom __future__ import annotations\n\nY = X + 1\n')
             source = module._join_parts(sorted(directory.glob("*.py")))
         self.assertEqual(source.count("from __future__ import"), 1)
         self.assertTrue(source.lstrip().startswith("from __future__ import"))
@@ -31,7 +31,7 @@ class AuditRemediationTests(unittest.TestCase):
         directory = ROOT / ".chaos-engine-state" / "audit-596"
         path = directory / target.name
         module.atomic_write_json(path, {"b": 1, "a": 2})
-        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"a": 2, "b": 1})
+        self.assertEqual(json.loads(_rt(path)), {"a": 2, "b": 1})
         self.assertEqual(list(directory.glob("*.tmp")), [])
         original = module._replace
         def boom(source: Path, dest: Path) -> None:
@@ -43,7 +43,7 @@ class AuditRemediationTests(unittest.TestCase):
         finally:
             module._replace = original
         self.assertEqual(list(directory.glob("*.tmp")), [])
-        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"a": 2, "b": 1})
+        self.assertEqual(json.loads(_rt(path)), {"a": 2, "b": 1})
         path.unlink()
     def test_loader_returns_same_module(self) -> None:
         module = _load("ce_loader", ROOT / "harness/runtime/_loader.py")
@@ -53,7 +53,7 @@ class AuditRemediationTests(unittest.TestCase):
         self.assertIs(first, second)
     def test_owned_hooks_pass_timeout(self) -> None:
         for path in OWNED_HOOKS:
-            tree = ast.parse(path.read_text(encoding="utf-8"))
+            tree = ast.parse(_rt(path))
             for node in ast.walk(tree):
                 if not isinstance(node, ast.Call):
                     continue
@@ -68,7 +68,7 @@ class AuditRemediationTests(unittest.TestCase):
         self.assertTrue(topics)
         for topic in topics:
             self.assertLessEqual(topic.stat().st_size, 15 * 1024, topic.name)
-        text = index.read_text(encoding="utf-8")
+        text = _rt(index)
         for topic in topics:
             self.assertIn(topic.name, text)
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
-from tests.support import _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
+from tests.support import _TD, _wt  # noqa: E402
 import json
 import os
 import subprocess
@@ -28,12 +29,12 @@ class SpecContractAndVdcTests(unittest.TestCase):
  def test_vdc_output_identity_and_not_measured_fail_closed(self)->None:
   with _TD()as tmp:
    p=Path(tmp)/"out.txt"
-   p.write_text("hello",encoding="utf-8")
+   _wt(p, "hello")
    ident=vdc_verifier.compute_output_identity(p)
    ok_row=vdc_verifier.verify_expect_identity(p,ident)
    self.assertTrue(ok_row.ok)
    self.assertEqual(ok_row.status,"measured")
-   p.write_text("hello mutated",encoding="utf-8")
+   _wt(p, "hello mutated")
    stale_row=vdc_verifier.verify_expect_identity(p,ident)
    self.assertFalse(stale_row.ok)
    self.assertEqual(stale_row.attribution,"unresolved")

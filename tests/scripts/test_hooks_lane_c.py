@@ -1,12 +1,12 @@
 """Lane C tests: fast_path security, dedupe correctness/perf, daemon caching, launch parity, lifecycle/guard/kernel."""
 from __future__ import annotations
-from tests.support import HARNESS, ROOT, _TD, load_mod as _load
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import HARNESS, ROOT, _TD, load_mod as _load, _mk, _rt, _wt  # noqa: E402
 import json
 import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -17,18 +17,18 @@ class TestFastPathLaneC(unittest.TestCase):
  def setUpClass(cls)->None:
   cls.fp=_load("ce_lane_c_fast_path",HOOKS/"fast_path.py")
  def test_symlink_escape_and_secret_target_rejected(self)->None:
-  with _TD()as outer,tempfile.TemporaryDirectory()as repo_s:
+  with _TD()as outer,_TD()as repo_s:
    repo=Path(repo_s)
    outside=Path(outer)/"outside.txt"
-   outside.write_text("secret outside\n",encoding="utf-8")
+   _wt(outside, "secret outside\n")
    escape_link=repo/"safe.txt"
    escape_link.symlink_to(outside)
    secret=repo/".env"
-   secret.write_text("TOKEN=abc\n",encoding="utf-8")
+   _wt(secret, "TOKEN=abc\n")
    secret_link=repo/"readme_alias.txt"
    secret_link.symlink_to(secret)
    normal=repo/"notes.txt"
-   normal.write_text("hello\n",encoding="utf-8")
+   _wt(normal, "hello\n")
    normal_link=repo/"notes_alias.txt"
    normal_link.symlink_to(normal)
    self.assertFalse(
@@ -50,13 +50,13 @@ cwd=repo,
 )
 )
  def test_in_repo_absolute_path_allowed_and_out_of_repo_rejected(self)->None:
-  with _TD()as outer,tempfile.TemporaryDirectory()as repo_s:
+  with _TD()as outer,_TD()as repo_s:
    repo=Path(repo_s)
    inside=repo/"src"/"app.py"
    inside.parent.mkdir()
-   inside.write_text("x = 1\n",encoding="utf-8")
+   _wt(inside, "x = 1\n")
    outside=Path(outer)/"other.py"
-   outside.write_text("y = 2\n",encoding="utf-8")
+   _wt(outside, "y = 2\n")
    self.assertTrue(
 self.fp.safe_read(
 {"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":str(inside)}},
@@ -72,7 +72,7 @@ cwd=repo,
  def test_event_casefold_includes_beforetool(self)->None:
   with _TD()as repo_s:
    repo=Path(repo_s)
-   (repo/"a.txt").write_text("ok\n",encoding="utf-8")
+   _wt(repo/"a.txt", "ok\n")
    for ev in("PreToolUse","pretooluse","BeforeTool","beforetool","BEFORETOOL"):
     self.assertTrue(
 self.fp.safe_read(
@@ -127,7 +127,7 @@ class TestDedupeLaneC(unittest.TestCase):
    @staticmethod
    def atomic_write_text(path,text,*,encoding="utf-8",fsync=True):
     calls.append({"path":path,"fsync":fsync})
-    Path(path).parent.mkdir(parents=True,exist_ok=True)
+    _mk(Path(path).parent)
     Path(path).write_text(text,encoding=encoding)
    @staticmethod
    def file_lock(path):
@@ -163,12 +163,12 @@ class TestDaemonAndPartLoaderLaneC(unittest.TestCase):
    mod_file=Path(tmp)/"sample_mod.py"
    mod_name="ce_lane_c_mtime_default_test"
    try:
-    mod_file.write_text("X = 1\n",encoding="utf-8")
+    _wt(mod_file, "X = 1\n")
     m1=self.pl.load_module(mod_name,mod_file)
     m2=self.pl.load_module(mod_name,mod_file)
     self.assertIs(m1,m2)
     self.assertEqual(1,m1.X)
-    mod_file.write_text("X = 22\n",encoding="utf-8")
+    _wt(mod_file, "X = 22\n")
     st=mod_file.stat()
     os.utime(mod_file,ns=(st.st_atime_ns,st.st_mtime_ns+5_000_000))
     m3=self.pl.load_module(mod_name,mod_file)
@@ -217,7 +217,7 @@ encoding="utf-8",
    self.assertTrue(json.loads(out3)["ok"])
 class TestLaunchParityLaneC(unittest.TestCase):
  def test_launch_py_bounded_depth2_glob_no_rglob(self)->None:
-  src=(HOOKS/"launch.py").read_text(encoding="utf-8")
+  src=_rt(HOOKS/"launch.py")
   self.assertNotIn("rglob(",src)
   lp=_load("ce_lane_c_launch_py",HOOKS/"launch.py")
   with _TD()as tmp:
@@ -225,11 +225,11 @@ class TestLaunchParityLaneC(unittest.TestCase):
    d1=py_root/"cpython-3.14"/"bin"
    d1.mkdir(parents=True)
    f_depth2=d1/"python3"
-   f_depth2.write_text("#!/bin/sh\n",encoding="utf-8")
+   _wt(f_depth2, "#!/bin/sh\n")
    d3=py_root/"a"/"b"/"c"
    d3.mkdir(parents=True)
    f_depth3=d3/"python3"
-   f_depth3.write_text("#!/bin/sh\n",encoding="utf-8")
+   _wt(f_depth3, "#!/bin/sh\n")
    with mock.patch.dict(os.environ,{"UV_PYTHON_INSTALL_DIR":str(py_root)},clear=False):
     cands=lp._candidate_pythons(Path(tmp))
    self.assertIn(str(f_depth2),cands)
@@ -258,7 +258,7 @@ check=False,
 )
    self.assertEqual(0,res.returncode,res.stderr)
    sentinel=user_dir/"hooks.disabled"
-   sentinel.write_text("1\n",encoding="utf-8")
+   _wt(sentinel, "1\n")
    res2=subprocess.run(
 ["node",str(launch_js),"claude","PreToolUse"],
 input=json.dumps({"hook_event_name":"PreToolUse","tool_name":"Bash"}),
@@ -271,7 +271,7 @@ check=False,
    self.assertEqual(0,res2.returncode,res2.stderr)
    sentinel.unlink()
    (ws/".chaos-engine"/"hooks").mkdir(parents=True)
-   (ws/".chaos-engine"/"hooks"/"launch.py").write_text("# stub\n",encoding="utf-8")
+   _wt(ws/".chaos-engine"/"hooks"/"launch.py", "# stub\n")
    (ws/".opencode"/"plugins").mkdir(parents=True)
    res3=subprocess.run(
 ["node",str(launch_js),"opencode","PreToolUse","--layer","user"],
@@ -302,7 +302,7 @@ check=False,
 class TestLifecycleGuardKernelLaneC(unittest.TestCase):
  def test_load_stamp_avoids_importing_tool_py(self)->None:
   lc=_load("ce_lane_c_lifecycle",HOOKS/"lifecycle.py")
-  src=(HOOKS/"lifecycle.py").read_text(encoding="utf-8")
+  src=_rt(HOOKS/"lifecycle.py")
   self.assertNotIn("_chaos_engine_tool_stamp",src)
   self.assertNotIn("Details: chaos-engine/references/token-budget-modes.md",src)
   self.assertNotIn('"chaos-engine/identity.md"',src)
@@ -310,7 +310,7 @@ class TestLifecycleGuardKernelLaneC(unittest.TestCase):
   with _TD()as tmp:
    overlay=Path(tmp)/".chaos-engine"
    (overlay/"runtime").mkdir(parents=True)
-   (overlay/"identity.md").write_text("# Identity\n",encoding="utf-8")
+   _wt(overlay/"identity.md", "# Identity\n")
    written=ls.write_entry_stamp(overlay,"stop caveman")
    self.assertIsNotNone(written)
    assert written is not None
@@ -324,7 +324,7 @@ class TestLifecycleGuardKernelLaneC(unittest.TestCase):
   with _TD()as iso:
    iso_root=Path(iso)
    iso_proj=iso_root/"proj"
-   iso_proj.mkdir(parents=True,exist_ok=True)
+   _mk(iso_proj)
    iso_env={
 "HOME":str(iso_root/"h"),
 "XDG_DATA_HOME":str(iso_root/"x"),
@@ -401,7 +401,7 @@ class AdversarialHooksReviewTests(unittest.TestCase):
    pdir=root/"demo_parts"
    pdir.mkdir()
    part_f=pdir/"00.py"
-   part_f.write_text("VAL = 1\n",encoding="utf-8")
+   _wt(part_f, "VAL = 1\n")
    main_f.write_text(
 f"from pathlib import Path\nimport sys\nsys.path.insert(0, {str(ROOT / 'harness')!r})\n"
 "from hooks import _part_loader\n"
@@ -410,7 +410,7 @@ encoding="utf-8",
 )
    m1=pl.load_module("ce_adv_demo_mod",main_f)
    self.assertEqual(1,m1.VAL)
-   part_f.write_text("VAL = 2\n",encoding="utf-8")
+   _wt(part_f, "VAL = 2\n")
    st=part_f.stat()
    os.utime(part_f,ns=(st.st_atime_ns,st.st_mtime_ns+5_000_000))
    m2=pl.load_module("ce_adv_demo_mod",main_f)

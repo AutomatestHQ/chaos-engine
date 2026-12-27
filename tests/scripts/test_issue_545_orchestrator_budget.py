@@ -1,6 +1,6 @@
 """Issue 545: read budget, memory card, consultant decision, dead references."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_mod as _load, runtime_root
+from tests.support import ROOT, _TD, load_path_mod as _load, runtime_root, _rt, _wt
 import subprocess
 import sys
 import unittest
@@ -39,7 +39,7 @@ class Issue545OrchestratorBudgetTest(unittest.TestCase):
             topics = Path(temporary) / ".memory" / "topics"
             topics.mkdir(parents=True)
             for index in range(1, 9):
-                (topics / f"{index:02d}-topic.md").write_text(f"# Topic {index}\nbody that must stay off the card\n", encoding="utf-8", )
+                _wt(topics / f"{index:02d}-topic.md", f"# Topic {index}\nbody that must stay off the card\n")
             card = self.budget.session_memory_card(Path(temporary))
         self.assertLessEqual(int(card["listed"]), 5)
         self.assertEqual(5, len(card["titles"]))
@@ -56,7 +56,7 @@ class Issue545OrchestratorBudgetTest(unittest.TestCase):
             tests = root / "tests" / "scripts"
             tests.mkdir(parents=True)
             covering = tests / "test_chaos_engine_bootstrap.py"
-            covering.write_text("def test_rollback():\n    return 1\n", encoding="utf-8")
+            _wt(covering, "def test_rollback():\n    return 1\n")
             named = ("Decision: narrow the prior-install check.\n" "Covering tests: tests/scripts/test_chaos_engine_bootstrap.py\n" "Expected: rollback still fails when only core_install_py is present.\n")
             self.assertIsNone(self.budget.consultant_decision_rejection(named, root))
             missing = named.replace("tests/scripts/test_chaos_engine_bootstrap.py", "tests/scripts/test_missing_rollback.py", )
@@ -64,20 +64,20 @@ class Issue545OrchestratorBudgetTest(unittest.TestCase):
         self.assertIsNotNone(rejected)
         self.assertIn("missing covering test", rejected or "")
     def test_dead_reference_check_fails_until_the_path_exists(self) -> None:
-        workflow = CI.read_text(encoding="utf-8")
+        workflow = _rt(CI)
         self.assertIn("scripts/ci/dead_reference.py", workflow)
         with _TD() as temporary:
             root = Path(temporary)
             skill = root / "harness" / "skills" / "demo"
             skill.mkdir(parents=True)
             skill_file = skill / "SKILL.md"
-            skill_file.write_text("See [consult first](references/consult-first.md).\n", encoding="utf-8", )
+            _wt(skill_file, "See [consult first](references/consult-first.md).\n")
             failed = subprocess.run([sys.executable, str(DEAD_REFERENCE), str(root)], capture_output=True, text=True, check=False, )
             self.assertNotEqual(0, failed.returncode)
             self.assertIn("references/consult-first.md", failed.stderr)
             target = skill / "references" / "consult-first.md"
             target.parent.mkdir(parents=True)
-            target.write_text("# Consult first\n", encoding="utf-8")
+            _wt(target, "# Consult first\n")
             passed = subprocess.run([sys.executable, str(DEAD_REFERENCE), str(root)], capture_output=True, text=True, check=False, )
         self.assertEqual(0, passed.returncode, passed.stderr)
 if __name__ == "__main__":

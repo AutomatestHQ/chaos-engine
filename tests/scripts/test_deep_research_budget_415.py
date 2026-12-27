@@ -1,6 +1,6 @@
 """#415 deep-research per-track budget, slow breadth, and report stub."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod, references_root, runtime_root
+from tests.support import ROOT, _TD, load_mod, references_root, runtime_root, _rt
 import json
 import unittest
 from pathlib import Path
@@ -11,7 +11,7 @@ class DeepResearchBudget415Test(unittest.TestCase):
     def setUpClass(cls):
         cls.mod = load_init()
     def test_reference_states_budget_stall_followup_and_single_fact(self):
-        text = (references_root(ROOT) / "deep-research.md").read_text(encoding="utf-8")
+        text = _rt(references_root(ROOT) / "deep-research.md")
         self.assertIn("Not for single-fact lookups", text)
         self.assertIn("defaulting to 10", text)
         self.assertIn("findings plus its gaps and stops", text)
@@ -31,12 +31,12 @@ class DeepResearchBudget415Test(unittest.TestCase):
             self.assertEqual(10, run["budget"])
             self.assertEqual(4, run["breadth"])
             self.assertEqual(["plan", "research", "verify", "report"], run["phases"])
-            plan = json.loads((out / "plan.json").read_text(encoding="utf-8"))
+            plan = json.loads(_rt(out / "plan.json"))
             self.assertEqual(10, plan["budget"])
             self.assertEqual(4, plan["breadth"])
-            stored = json.loads((out / "run.json").read_text(encoding="utf-8"))
+            stored = json.loads(_rt(out / "run.json"))
             self.assertEqual(plan, stored["plan"])
-            report = (out / "report.md").read_text(encoding="utf-8")
+            report = _rt(out / "report.md")
             opening, _, _tail = report.partition("\n\n")
             sentences = [line for line in opening.splitlines() if line.endswith(".")]
             self.assertEqual(2, len(sentences))

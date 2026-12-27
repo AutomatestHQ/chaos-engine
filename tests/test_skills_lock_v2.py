@@ -1,4 +1,4 @@
-from tests.support import _TD
+from tests.support import _TD, _rt, _wt
 import io
 import json
 import os
@@ -63,8 +63,8 @@ class SkillsLockV2Tests(unittest.TestCase):
    root = Path(tmp)
    sdir = root / ".agents/skills/demo-skill"
    sdir.mkdir(parents=True)
-   (sdir / "SKILL.md").write_text("---\nname: demo-skill\ndescription: Demo testing skill\n---\n", encoding="utf-8")
-   (sdir / "metadata.json").write_text('{"ignored": true}', encoding="utf-8")
+   _wt(sdir / "SKILL.md", "---\nname: demo-skill\ndescription: Demo testing skill\n---\n")
+   _wt(sdir / "metadata.json", '{"ignored": true}')
    sha = "248fea646fa7fdc2ebee05b7c083550047bc884b"
    skills_lock_v2.write_skills_lock_v2(root, source="AutomatestHQ/chaos-engine", source_type="github", commit=sha)
    rec = skills_lock_v2.reconcile_skills_lock_v2(root)
@@ -98,7 +98,7 @@ class SkillsLockV2Tests(unittest.TestCase):
    root = Path(tmp)
    sdir = root / ".agents/skills/demo-skill"
    sdir.mkdir(parents=True)
-   (sdir / "SKILL.md").write_text("---\nname: demo-skill\ndescription: Demo\n---\n", encoding="utf-8")
+   _wt(sdir / "SKILL.md", "---\nname: demo-skill\ndescription: Demo\n---\n")
    h = skills_lock_v2.compute_skill_folder_hash_v2(sdir, boundary_root=root / ".agents/skills")
    (root / "skills-lock.json").write_text(json.dumps({
     "version": 2,
@@ -118,7 +118,7 @@ class SkillsLockV2Tests(unittest.TestCase):
     skills_lock_v2.collect_skill_folder_entries(outside, boundary_root=root / ".agents/skills")
  def test_marketplace_lists_all_live_skills_without_duplicates(self) -> None:
   repo_root = Path(__file__).resolve().parents[1]
-  doc = json.loads((repo_root / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
+  doc = json.loads(_rt(repo_root / ".claude-plugin/marketplace.json"))
   core = next(p for p in doc["plugins"] if p["name"] == "chaos-engine-core")
   addons = next(p for p in doc["plugins"] if p["name"] == "chaos-engine-addons")
   live_core = sorted(f"./{p.name}" for p in (repo_root / "harness/skills").iterdir() if (p / "SKILL.md").is_file())

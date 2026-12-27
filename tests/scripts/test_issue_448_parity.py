@@ -1,6 +1,6 @@
 """#448: host-adapter manifest, parity proofs, git backstop, and bot turn gates."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _rt, _wt
 import json
 import math
 import re
@@ -34,7 +34,7 @@ def load_module(path: Path, name: str): return load_mod(name, path, register=Fal
 def run_tool(*arguments: str, cwd: Path | None = None, env: dict[str, str] | None = None):
  return subprocess.run([sys.executable, str(tool_entry(ROOT)), *arguments], cwd=str(cwd or ROOT), env=env, capture_output=True, text=True, check=False, )
 def read_json(path: Path) -> dict:
- return json.loads(path.read_text(encoding="utf-8"))
+ return json.loads(_rt(path))
 def proof_path(proof: str) -> str:
  parts = proof.split(":", 2)
  return parts[1].strip() if parts[0] == "control" else proof
@@ -125,7 +125,7 @@ def test_entry_bot_paste_is_stable_and_bounded() -> None:
  assert math.ceil(len(first.stdout.encode("utf-8")) / 4) <= 1500
 def test_verify_turn_prints_one_stable_body(tmp_path: Path) -> None:
  fixture = tmp_path / "turn.json"
- fixture.write_text(json.dumps({"entry": True, "retrieve": True, "gates": ["pre-done", "ethics-check"]}), encoding="utf-8", )
+ _wt(fixture, json.dumps({"entry": True, "retrieve": True, "gates": ["pre-done", "ethics-check"]}))
  first = run_tool("verify-turn", "--fixture", str(fixture))
  second = run_tool("verify-turn", "--fixture", str(fixture))
  assert first.returncode == 0, first.stderr
@@ -134,7 +134,7 @@ def test_verify_turn_prints_one_stable_body(tmp_path: Path) -> None:
  assert "verify-turn: PASS" in first.stdout
 def test_verify_turn_fails_a_missing_gate(tmp_path: Path) -> None:
  fixture = tmp_path / "turn.json"
- fixture.write_text(json.dumps({"entry": True, "retrieve": True, "gates": ["pre-done"]}), encoding="utf-8", )
+ _wt(fixture, json.dumps({"entry": True, "retrieve": True, "gates": ["pre-done"]}))
  result = run_tool("verify-turn", "--fixture", str(fixture))
  assert result.returncode == 1
  assert "verify-turn: FAIL" in result.stdout
@@ -156,14 +156,14 @@ def test_shipped_checks_still_have_their_source_proofs() -> None:
   "hooks/kernel_parts/01.py": ("fcntl", "msvcrt"),
   "scripts/ci/env_doctor.py": ("xcode-select", "-p"),
  }.items():
-  text = layout_file(relative).read_text(encoding="utf-8")
+  text = _rt(layout_file(relative))
   for phrase in phrases:
    assert phrase in text, (relative, phrase)
  for relative in ("hooks/launch.js", "hooks/launch.py"):
-  text = layout_file(relative).read_text(encoding="utf-8")
+  text = _rt(layout_file(relative))
   assert text.encode("utf-8").decode("utf-8") == text
   assert "SessionStart" in text or "PostToolUse" in text
- assert "hooks/launch.js" in (installer_root(ROOT) / "install_parts" / "04.py").read_text(encoding="utf-8")
+ assert "hooks/launch.js" in _rt(installer_root(ROOT) / "install_parts" / "04.py")
 def test_posix_stale_lock_timeout_is_pure() -> None:
  git_hooks = load_module(runtime_root(ROOT) / "git_hooks.py", "ce_git_hooks_lock_448")
  assert git_hooks.lock_is_stale(31, limit=30)
@@ -173,7 +173,7 @@ def test_line_endings_rule_is_not_a_new_untracked_file() -> None:
  attributes = ROOT / ".gitattributes"
  tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--error-unmatch", ".gitattributes"], capture_output=True, text=True, check=False, )
  if tracked.returncode == 0:
-  text = attributes.read_text(encoding="utf-8")
+  text = _rt(attributes)
   for suffix in ("sh", "py", "md"):
    assert f"*.{suffix} text eol=lf" in text
  else:
@@ -197,7 +197,7 @@ def test_noisy_tool_output_uses_existing_store_and_returns_a_handle(tmp_path: Pa
    connection.close()
   (store.db_path(tmp_path)).unlink()
 def test_cross_os_core_job_and_windows_timing_gate() -> None:
- text = CI_PATH.read_text(encoding="utf-8")
+ text = _rt(CI_PATH)
  assert "name: Offline structure and syntax checks" in text
  assert "core-cross-os" in text
  for system in ("ubuntu-latest", "windows-latest"):
@@ -207,11 +207,11 @@ def test_cross_os_core_job_and_windows_timing_gate() -> None:
  assert re.search(r"median.*80|80.*median", text, re.IGNORECASE)
  assert "20" in text
 def test_installer_contract_adds_spaces_unicode_and_piped_stdout_cells() -> None:
- text = CONTRACT_PATH.read_text(encoding="utf-8")
+ text = _rt(CONTRACT_PATH)
  assert "spaces-unicode" in text
  assert "piped-non-tty" in text
  assert "--path-case" in text
  assert "--stdout" in text
- cell = (ROOT / "scripts" / "ci" / "installer_contract_cell.py").read_text(encoding="utf-8")
+ cell = _rt(ROOT / "scripts" / "ci" / "installer_contract_cell.py")
  assert '"spaces-unicode"' in cell
  assert '"piped-non-tty"' in cell

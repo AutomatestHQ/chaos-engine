@@ -1,6 +1,7 @@
 """Mechanical done gate (#8051, #8032 R1, #8048 R3/R6). Shipped command and functions."""
 from __future__ import annotations
-from tests.support import ROOT
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _rt, _wt  # noqa: E402
 import json
 import sys
 from pathlib import Path
@@ -25,13 +26,13 @@ def test_clean_fixture_passes():
     assert pre_done_review.mechanical_problems(_clean(pr_create=True, open_pr_count=1)) == []
 def test_gate_cli_fails_when_rule_skipped(tmp_path: Path, capsys):
     path = tmp_path / "obs.json"
-    path.write_text(json.dumps(_clean(pr_create=True)), encoding="utf-8")
+    _wt(path, json.dumps(_clean(pr_create=True)))
     assert pre_done_review.main(["--gate", str(path)]) == 1
     assert "open-PR count skipped before create" in capsys.readouterr().out
 def test_tool_py_pre_done_gate_fails_when_rule_skipped(tmp_path: Path):
     import subprocess
     path = tmp_path / "obs.json"
-    path.write_text(json.dumps(_clean(pr_create=True)), encoding="utf-8")
+    _wt(path, json.dumps(_clean(pr_create=True)))
     completed = subprocess.run([sys.executable, str(tool_entry(ROOT)), "pre-done", "--gate", str(path)], cwd=ROOT, capture_output=True, text=True, check=False, )
     assert completed.returncode == 1
     assert "open-PR count skipped before create" in completed.stdout
@@ -58,13 +59,13 @@ def test_human_pr_is_exempt():
     marked = dod.evaluate({"pr": {"labels": [{"name": "bug"}], "body": "<!-- chaos-engine:agentic -->\n\nFixes #1\n\ndone-gate: pass\n", "files": [], }, "checks": [], })
     assert any(name == "done-gate" and status == "ok" for name, status, _detail in marked)
 def test_bot_entry_catalogue_names_a_command_per_mechanical_row():
-    text = (references_root(ROOT) / "bot-entry.md").read_text(encoding="utf-8")
+    text = _rt(references_root(ROOT) / "bot-entry.md")
     assert "## Mechanical gates" in text
     for command in ("tool.py pre-done --gate", "tool.py dod", "tool.py delete-check", "tool.py resume", ):
         assert command in text
     assert "Judgement stays prose" in text
 def test_bot_entry_ships_hookless_sync_rules():
-    text = (references_root(ROOT) / "bot-entry.md").read_text(encoding="utf-8")
+    text = _rt(references_root(ROOT) / "bot-entry.md")
     for phrase in (
         "Never arm `gh pr merge --auto`",
         "gh pr merge --merge",
@@ -97,7 +98,7 @@ def test_issue_712_git_consolidate_bloat_and_signoff_verify(tmp_path: Path) -> N
     subprocess.run(["git", "-C", str(src), "config", "user.name", "T"], check=True)
     subprocess.run(["git", "-C", str(src), "config", "user.email", "t@example.com"], check=True)
     (src / "big.bin").write_bytes(b"x" * 1024)
-    (src / "cfg.txt").write_text("AKIA" + "0123456789ABCDEF\n", encoding="utf-8")
+    _wt(src / "cfg.txt", "AKIA" + "0123456789ABCDEF\n")
     subprocess.run(["git", "-C", str(src), "add", "."], check=True)
     subprocess.run(["git", "-C", str(src), "commit", "-q", "-m", "seed"], check=True)
     rc_fail, plan = git_consolidate.plan_consolidation([src], target=tmp_path / "mono", max_blob_bytes=512, retire_sources=True, confirm_token="")
@@ -109,22 +110,22 @@ def test_issue_712_git_consolidate_bloat_and_signoff_verify(tmp_path: Path) -> N
     rc_ok, clean_plan = git_consolidate.plan_consolidation([src], target=tmp_path / "mono", max_blob_bytes=2048, retire_sources=True, confirm_token="HUMAN-YES", remote_verified=True)
     assert rc_ok == 0, clean_plan
     art = tmp_path / "deck.md"
-    art.write_text("# Deck v1\n", encoding="utf-8")
+    _wt(art, "# Deck v1\n")
     rec = tmp_path / "signoff.json"
     assert 0 == signoff_verify.main(["--artifact", str(art), "--receipt", str(rec), "--write-template", "--reviewer", "rev-a", "--author", "writer"])
     rc_pass, rep_pass = signoff_verify.verify_signoff([art], rec)
     assert rc_pass == 0, rep_pass
-    art.write_text("# Deck v2\n", encoding="utf-8")
+    _wt(art, "# Deck v2\n")
     rc_tamper, rep_tamper = signoff_verify.verify_signoff([art], rec)
     assert rc_tamper == 2
     assert any("tampered" in e for e in rep_tamper["errors"])
-    art.write_text("# Deck v1\n", encoding="utf-8")
-    rec_doc = json.loads(rec.read_text(encoding="utf-8"))
+    _wt(art, "# Deck v1\n")
+    rec_doc = json.loads(_rt(rec))
     rec_doc["reviewers"] = [{"reviewer": "writer", "status": "PASS"}]
-    rec.write_text(json.dumps(rec_doc), encoding="utf-8")
+    _wt(rec, json.dumps(rec_doc))
     rc_self, rep_self = signoff_verify.verify_signoff([art], rec)
     assert rc_self == 2
     assert any("self-review" in e for e in rep_self["errors"])
-    rec.write_text("{bad json", encoding="utf-8")
+    _wt(rec, "{bad json")
     rc_bad, rep_bad = signoff_verify.verify_signoff([art], rec)
     assert rc_bad == 2 and "invalid signoff receipt" in str(rep_bad.get("error", ""))

@@ -1,9 +1,9 @@
 """Unit tests for Slice 2: memory-edge fault taxonomy, causal KG triples & AST blast-radius join."""
 from __future__ import annotations
-from tests.support import HARNESS, ROOT
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import HARNESS, ROOT, _TD, _wt  # noqa: E402
 import json
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 if str(HARNESS)not in sys.path:
@@ -11,7 +11,7 @@ if str(HARNESS)not in sys.path:
 from runtime import brain_bridge,retro_distill # noqa: E402
 class TestBrainCausalFaultGraph(unittest.TestCase):
  def setUp(self)->None:
-  self._tmp=tempfile.TemporaryDirectory()
+  self._tmp=_TD()
   self.project=Path(self._tmp.name)
  def tearDown(self)->None:
   self._tmp.cleanup()
@@ -116,7 +116,7 @@ room="rca",
 },
 ]
 }
-  graph_path.write_text(json.dumps(graph_data),encoding="utf-8")
+  _wt(graph_path, json.dumps(graph_data))
   db_path=brain_bridge._database(self.project)
   radius=brain_bridge.query_causal_blast_radius(
 db_path,graph_path,"harness/hooks/reflection.py::record_failure",max_hops=2
@@ -159,7 +159,7 @@ self.project,"harness/hooks/reflection.py::record_failure"
   self.assertNotIn("poisoned web payload",dec_objects)
   self.assertNotIn("poisoned marked payload",dec_objects)
   bad_g=self.project/"bad_graph.json"
-  bad_g.write_text(json.dumps({"links":123}),encoding="utf-8")
+  _wt(bad_g, json.dumps({"links":123}))
   self.assertEqual(
 brain_bridge.query_causal_blast_radius(db_path,bad_g,"harness/hooks/reflection.py::record_failure")["neighbors"],
 [],

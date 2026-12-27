@@ -1,6 +1,7 @@
 """Offline unit tests for scripts/intel_watch.py (#1271)."""
 from __future__ import annotations
-from tests.support import _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
+from tests.support import _TD, _rt, _wt  # noqa: E402
 import io, json, os, socket, stat, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
@@ -33,7 +34,7 @@ class _FakeConn:
 class TestIntelWatch(unittest.TestCase):
  def _reg(self, root: Path, sources: list[dict[str, str]] | None = None) -> Path:
   p = root / "reg.json"
-  p.write_text(json.dumps({"schema_version": 1, "sources": sources or [{"id": "s1", "url": "https://example.org/spec", "format": "html", "category": "agent-spec"}]}), encoding="utf-8")
+  _wt(p, json.dumps({"schema_version": 1, "sources": sources or [{"id": "s1", "url": "https://example.org/spec", "format": "html", "category": "agent-spec"}]}))
   return p
  def test_registry_has_nine_valid_sources(self) -> None:
   sources = iw.load_registry(ROOT / "scripts" / "intel-sources.json")
@@ -50,13 +51,13 @@ class TestIntelWatch(unittest.TestCase):
    with mock.patch.object(iw, "fetch_url", return_value=v1):
     self.assertEqual(iw.main(["init", "--registry", str(reg), "--state", str(st), "--report", str(rep)]), 0)
     self.assertEqual(stat.S_IMODE(st.stat().st_mode), 0o600)
-    self.assertNotIn("S1 | Doc", rep.read_text(encoding="utf-8"))
+    self.assertNotIn("S1 | Doc", _rt(rep))
     self.assertEqual(iw.main(["check", "--registry", str(reg), "--state", str(st), "--report", str(rep), "--confirm-delay", "0"]), 0)
    with mock.patch.object(iw, "fetch_url", side_effect=[v2, v1]):
     self.assertEqual(iw.main(["check", "--registry", str(reg), "--state", str(st), "--report", str(rep), "--confirm-delay", "0"]), 0)
    with mock.patch.object(iw, "fetch_url", side_effect=[v2, v2]):
     self.assertEqual(iw.main(["check", "--registry", str(reg), "--state", str(st), "--report", str(rep), "--confirm-delay", "0"]), 2)
-    self.assertIn("Confirmed Drift", rep.read_text(encoding="utf-8"))
+    self.assertIn("Confirmed Drift", _rt(rep))
    with mock.patch.object(iw, "fetch_url", side_effect=iw.FetchError("boom")):
     self.assertEqual(iw.main(["check", "--registry", str(reg), "--state", str(st), "--report", str(rep), "--confirm-delay", "0"]), 1)
  def test_ssrf_url_ip_and_manual_redirects(self) -> None:
@@ -117,7 +118,7 @@ class TestIntelWatch(unittest.TestCase):
    os.symlink(self._reg(d), reg_link)
    with self.assertRaises(iw.UnsafePathError): iw.load_registry(reg_link)
    bad_json = d / "bad.json"
-   bad_json.write_text("{bad", encoding="utf-8")
+   _wt(bad_json, "{bad")
    with self.assertRaises(iw.IntelWatchError): iw.load_registry(bad_json)
    for bad_src in (
     [{"id": "BAD|ID", "url": "https://example.org/", "format": "html"}],
@@ -136,7 +137,7 @@ class TestIntelWatch(unittest.TestCase):
     with self.assertRaises(iw.IntelWatchError): iw.run_init(reg, st, rep, timeout=bad_t)
    for bad_cd in (True, float("nan"), -0.1, 301.0):
     with self.assertRaises(iw.IntelWatchError): iw.run_check(reg, st, rep, confirm_delay=bad_cd)
-   st.write_text(json.dumps({"sources": {"s1": "not-a-dict"}}), encoding="utf-8")
+   _wt(st, json.dumps({"sources": {"s1": "not-a-dict"}}))
    self.assertEqual(iw.run_check(reg, st, rep, confirm_delay=0), 1)
    st.write_bytes(b"\xff\xfe\x00")
    with self.assertRaises(iw.IntelWatchError): iw.read_private_json(st)
@@ -149,7 +150,7 @@ class TestIntelWatch(unittest.TestCase):
   with _TD() as td:
    d = Path(td)
    real = d / "real.json"
-   real.write_text("{}", encoding="utf-8")
+   _wt(real, "{}")
    link = d / "link.json"
    os.symlink(real, link)
    with self.assertRaises(iw.UnsafePathError): iw.atomic_write_private(link, "{}")

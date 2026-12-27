@@ -1,6 +1,7 @@
 """The architect skill is one source every host page reaches (no per-host copies)."""
 from __future__ import annotations
-from tests.support import ROOT, references_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, references_root, _rt  # noqa: E402
 import json
 import sys
 import unittest
@@ -40,7 +41,7 @@ HOST_CONTEXTS = {
 }
 class ArchitectParityTest(unittest.TestCase):
     def test_every_host_reaches_the_skill_and_every_card(self) -> None:
-        data = json.loads((ROOT / "scripts/ci/agent_harness_parity.json").read_text(encoding="utf-8"))
+        data = json.loads(_rt(ROOT / "scripts/ci/agent_harness_parity.json"))
         self.assertEqual(set(data["hosts"]), set(HOST_CONTEXTS))
         for host, contexts in HOST_CONTEXTS.items():
             reached: set[str] = set()
@@ -52,11 +53,11 @@ class ArchitectParityTest(unittest.TestCase):
         copies = [path for path in ROOT.glob("**/architect/SKILL.md") if ".chaos-engine" not in path.parts and ".git" not in path.parts]
         self.assertEqual([ROOT / _tracked(SKILL)], copies)
     def test_parity_row_covers_every_host(self) -> None:
-        data = json.loads((ROOT / "scripts/ci/agent_harness_parity.json").read_text(encoding="utf-8"))
+        data = json.loads(_rt(ROOT / "scripts/ci/agent_harness_parity.json"))
         row = next(item for item in data["capabilities"] if item["id"] == "architect_skill")
         self.assertEqual({SKILL}, {path for host in data["hosts"] for path in row[host]})
     def test_skill_opens_with_both_retrieves(self) -> None:
-        body = (ROOT / _tracked(SKILL)).read_text(encoding="utf-8").split("## Tier", 1)[0]
+        body = _rt(ROOT / _tracked(SKILL)).split("## Tier", 1)[0]
         self.assertIn("--store graphify", body)
         self.assertIn("--store mempalace", body)
 if __name__ == "__main__":

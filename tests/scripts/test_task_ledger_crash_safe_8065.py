@@ -1,6 +1,6 @@
 """Crash-safe, resumable long tasks (ShaftHQ/SHAFT_ENGINE#8065). Offline fixtures."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _mk, _wt
 import subprocess
 import sys
 import time
@@ -18,12 +18,12 @@ def ledger(tmp_path, monkeypatch):
     monkeypatch.delenv("TMPDIR", raising=False)
     (state / "specs").mkdir(parents=True)
     for name in ("t1", "t2", "t3", "old"):
-        (state / "specs" / f"spec-{name}.md").write_text("spec\n", encoding="utf-8")
+        _wt(state / "specs" / f"spec-{name}.md", "spec\n")
     monkeypatch.chdir(tmp_path)
     return _load()
 def _durable(tmp_path: Path, name: str = "work") -> Path:
     path = tmp_path / name
-    path.mkdir(parents=True, exist_ok=True)
+    _mk(path)
     return path
 @pytest.fixture
 def durable(ledger, monkeypatch):
@@ -47,7 +47,7 @@ def test_tmpdir_and_tmpfs_warn_only(durable, tmp_path, monkeypatch):
     assert reason and not refused
     monkeypatch.delenv("TMPDIR")
     mounts = tmp_path / "mounts"
-    mounts.write_text("tmpfs /mnt/ram tmpfs rw 0 0\n/dev/sda1 / ext4 rw 0 0\n", encoding="utf-8")
+    _wt(mounts, "tmpfs /mnt/ram tmpfs rw 0 0\n/dev/sda1 / ext4 rw 0 0\n")
     monkeypatch.setattr(ledger, "VOLATILE_FS_TYPES", frozenset({"tmpfs", "ramfs"}))
     reason, refused = ledger.volatile_reason("/mnt/ram/w", mounts_file=str(mounts))
     assert "tmpfs" in reason and not refused

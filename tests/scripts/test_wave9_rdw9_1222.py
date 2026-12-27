@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Wave-9 RDW9 (#1222): surface_qc 63-rule SARIF 2.1.0, hierarchical DESIGN.md, firewall & architect docs."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _rt, _wt
 import json
 import subprocess
 import sys
@@ -31,7 +31,7 @@ class TestWave9RDW91222(unittest.TestCase):
   self.assertEqual({"P0", "P1", "P2", "P3"}, {r[1] for r in mod.SLOP_RULES})
   with _TD() as td:
    clean = Path(td) / "clean.html"
-   clean.write_text(CLEAN_HTML, encoding="utf-8")
+   _wt(clean, CLEAN_HTML)
    for entry in (SURFACE_QC, DESIGN_QC):
     proc = subprocess.run(
      [sys.executable, str(entry), "detect", str(clean), "--sarif"],
@@ -66,7 +66,7 @@ class TestWave9RDW91222(unittest.TestCase):
   ])
   with _TD() as td:
    bad = Path(td) / "bad.tsx"
-   bad.write_text(dirty, encoding="utf-8")
+   _wt(bad, dirty)
    proc = subprocess.run(
     [sys.executable, str(SURFACE_QC), "detect", str(bad), "--sarif"],
     capture_output=True, text=True, check=False,
@@ -103,7 +103,7 @@ class TestWave9RDW91222(unittest.TestCase):
   mod = _load_surface()
   with _TD() as td:
    root = Path(td)
-   (root / "PRODUCT.md").write_text("# Product\n", encoding="utf-8")
+   _wt(root / "PRODUCT.md", "# Product\n")
    (root / "design-system" / "pages").mkdir(parents=True)
    (root / "design-system" / "MASTER.md").write_text(
     "| --brand-bg | #0b1220 |\n--accent: #38bdf8;\n", encoding="utf-8"
@@ -121,7 +121,7 @@ class TestWave9RDW91222(unittest.TestCase):
    with self.assertRaises(ValueError):
     mod.resolve_design_tokens(root, "../secret")
    clean = root / "index.html"
-   clean.write_text(CLEAN_HTML, encoding="utf-8")
+   _wt(clean, CLEAN_HTML)
    proc = subprocess.run(
     [sys.executable, str(SURFACE_QC), "detect", str(clean), "--design-root", str(root), "--page", "docs", "--sarif"],
     capture_output=True, text=True, check=False,
@@ -132,13 +132,13 @@ class TestWave9RDW91222(unittest.TestCase):
     json.loads(proc.stdout)["runs"][0]["properties"]["designContext"]["tokens"]["--accent"],
    )
  def test_wave9_reference_docs_present_with_contracts(self) -> None:
-  fw = (ROOT / "addons/design-cards/references/web-craft/anti-generic-lint.md").read_text(encoding="utf-8")
+  fw = _rt(ROOT / "addons/design-cards/references/web-craft/anti-generic-lint.md")
   for tok in ("CVE-2026-10688", "GPL-3.0", "9876", "GSAP", "runExpressions: false", "<= 3"):
    self.assertIn(tok, fw)
-  agl = (ROOT / "addons/design-cards/references/web-craft/anti-generic-lint.md").read_text(encoding="utf-8")
+  agl = _rt(ROOT / "addons/design-cards/references/web-craft/anti-generic-lint.md")
   for tok in ("detect <path> --sarif", "MASTER.md", "reflow-heading-nowrap", "License & CVE Firewall Registry"):
    self.assertIn(tok, agl)
-  gr = (ROOT / "harness/skills/architect/references/grill-and-worktree-resume.md").read_text(encoding="utf-8")
+  gr = _rt(ROOT / "harness/skills/architect/references/grill-and-worktree-resume.md")
   for tok in ("/grill", "UNKNOWN_OUTCOME_VERIFY_FIRST", "refuse spawn", "Zero-Telemetry"):
    self.assertIn(tok, gr)
 if __name__ == "__main__":

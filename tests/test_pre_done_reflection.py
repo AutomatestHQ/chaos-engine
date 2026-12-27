@@ -1,4 +1,5 @@
-from tests.support import _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
+from tests.support import _TD, _wt  # noqa: E402
 import sys
 import unittest
 from pathlib import Path
@@ -51,7 +52,7 @@ class PreDoneReflectionAndWorktreeOpsTests(unittest.TestCase):
             wt1, wt2 = root / "wt1", root / "wt2"
             wt1.mkdir(); wt2.mkdir()
             sock1 = root / "w1.sock"
-            sock1.write_text("", encoding="utf-8")
+            _wt(sock1, "")
             worktree_ops.register_worktree_worker(reg, wt1, pid=999999, socket_path=str(sock1))
             worktree_ops.register_worktree_worker(reg, wt2, pid=999998)
             res = worktree_ops.dispose_worktree_workers(reg, wt1, dry_run=True)

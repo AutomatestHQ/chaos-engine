@@ -1,6 +1,7 @@
 """Focused regressions for #257 retrieval receipts and #258 worktree/doctor fallbacks."""
 from __future__ import annotations
-from tests.support import HARNESS as _HARNESS, ROOT, _TD, load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import HARNESS as _HARNESS, ROOT, _TD, load_mod, _mk, _rt, _wt  # noqa: E402
 import subprocess
 import sys
 import unittest
@@ -58,7 +59,7 @@ Unrelated line.
    project=Path(raw)
    target=project/"src"/"main"/"java"/"Foo.java"
    target.parent.mkdir(parents=True)
-   target.write_text("class Foo {}\n",encoding="utf-8")
+   _wt(target, "class Foo {}\n")
    shadow="source/src/main/java/Foo.java"
    bare="src/main/java/Foo.java"
    hits=self.retrieve._normalize_graphify_paths(project,[{"path":shadow,"label":"shadow"},{"path":bare,"label":"shadow"}])
@@ -77,7 +78,7 @@ Unrelated line.
    project=Path(raw)
    target=project/"src"/"Escalation.java"
    target.parent.mkdir(parents=True)
-   target.write_text("class Escalation {}\n",encoding="utf-8")
+   _wt(target, "class Escalation {}\n")
    completed=subprocess.CompletedProcess(["graphify"],0,body,"")
    with (mock.patch.object(self.retrieve,"_mindset",return_value=Mindset()),mock.patch.object(self.retrieve,"_graphify_texts",return_value={})):
     receipt=self.retrieve._store_hit_receipt(project,"graphify","handleEscalation",completed,False)
@@ -96,7 +97,7 @@ Unrelated line.
    project=Path(raw)
    target=project/"src"/"Escalation.java"
    target.parent.mkdir(parents=True)
-   target.write_text("class Escalation {}\n",encoding="utf-8")
+   _wt(target, "class Escalation {}\n")
    completed=subprocess.CompletedProcess(["graphify"],0,body,"")
    with (mock.patch.object(self.retrieve,"_mindset",return_value=Mindset()),mock.patch.object(self.retrieve,"_graphify_texts",return_value={})):
     receipt=self.retrieve._store_hit_receipt(project,"graphify","handleEscalation",completed,False)
@@ -110,8 +111,8 @@ Unrelated line.
    bare="foo/Widget.java"
    for relative in(shadow,bare):
     target=project/relative
-    target.parent.mkdir(parents=True,exist_ok=True)
-    target.write_text("class Widget {}\n",encoding="utf-8")
+    _mk(target.parent)
+    _wt(target, "class Widget {}\n")
    hits=self.retrieve._normalize_graphify_paths(project,[{"path":shadow,"label":"Widget","line":1}])
   self.assertEqual([shadow],[hit["path"]for hit in hits])
  def test_graphify_shadow_before_bare_keeps_bare_line(self):
@@ -132,8 +133,8 @@ Unrelated line.
    bare="foo/Widget.java"
    for relative in(shadow,bare):
     target=project/relative
-    target.parent.mkdir(parents=True,exist_ok=True)
-    target.write_text("class Widget {}\n",encoding="utf-8")
+    _mk(target.parent)
+    _wt(target, "class Widget {}\n")
    hits=self.retrieve._normalize_graphify_paths(project,[{"path":shadow,"label":"Widget","line":1},{"path":bare,"label":"Widget","line":2},])
   self.assertEqual([shadow,bare],[hit["path"]for hit in hits])
  def test_multiword_rg_fallback_tries_rare_tokens_after_literal_miss(self):
@@ -161,16 +162,16 @@ mock.patch.object(self.retrieve,"question_rare_tokens",return_value=["J12","Comp
    worktree=Path(raw)/"delegate"
    overlay=main/".chaos-engine"
    overlay.mkdir(parents=True)
-   (overlay/"install.py").write_text("# install\n",encoding="utf-8")
+   _wt(overlay/"install.py", "# install\n")
    tool_py=overlay/"tool.py"
-   tool_py.write_text("# tool\n",encoding="utf-8")
+   _wt(tool_py, "# tool\n")
    (main/".git").mkdir()
    gitdir=main/".git"/"worktrees"/"delegate"
    gitdir.mkdir(parents=True)
-   (gitdir/"commondir").write_text("../..",encoding="utf-8")
+   _wt(gitdir/"commondir", "../..")
    (worktree/"tools"/"repository-map").mkdir(parents=True)
-   (worktree/"tools"/"repository-map"/"resolve_mempalace.py").write_text("# resolver\n",encoding="utf-8")
-   (worktree / ".git").write_text(f"gitdir: {gitdir}\n", encoding="utf-8")
+   _wt(worktree/"tools"/"repository-map"/"resolve_mempalace.py", "# resolver\n")
+   _wt(worktree / ".git", f"gitdir: {gitdir}\n")
    self.assertEqual(main,self.tool.shared_project_root(worktree))
    self.assertEqual(worktree.resolve(),self.retrieve.project_root(worktree))
    self.assertEqual(tool_py,self.retrieve._tool_py(worktree))
@@ -180,30 +181,30 @@ mock.patch.object(self.retrieve,"question_rare_tokens",return_value=["J12","Comp
    main=base/"main"
    overlay=main/".chaos-engine"
    overlay.mkdir(parents=True)
-   (overlay/"install.py").write_text("# install\n",encoding="utf-8")
+   _wt(overlay/"install.py", "# install\n")
    wt=base/"wt"
    (wt/".chaos-engine").mkdir(parents=True)
-   (wt/".chaos-engine"/"install.py").write_text("# install\n",encoding="utf-8")
-   (wt/".git").write_text("gitdir: elsewhere\n",encoding="utf-8")
+   _wt(wt/".chaos-engine"/"install.py", "# install\n")
+   _wt(wt/".git", "gitdir: elsewhere\n")
    nested=wt/"src"/"nested"
    nested.mkdir(parents=True)
    self.assertEqual(wt.resolve(),self.retrieve.project_root(nested))
    wt2=base/"wt2"
    (wt2/"sub"/".chaos-engine").mkdir(parents=True)
-   (wt2/"sub"/".chaos-engine"/"install.py").write_text("# install\n",encoding="utf-8")
-   (wt2/".git").write_text("gitdir: elsewhere\n",encoding="utf-8")
+   _wt(wt2/"sub"/".chaos-engine"/"install.py", "# install\n")
+   _wt(wt2/".git", "gitdir: elsewhere\n")
    deep=wt2/"sub"/"deep"
    deep.mkdir(parents=True)
    self.assertEqual((wt2/"sub").resolve(),self.retrieve.project_root(deep))
    wt3=base/"wt3"
    wt3.mkdir()
-   (wt3/".git").write_text("gitdir: elsewhere\n",encoding="utf-8")
+   _wt(wt3/".git", "gitdir: elsewhere\n")
    nested3=wt3/"src"/"nested"
    nested3.mkdir(parents=True)
    self.assertEqual(wt3.resolve(),self.retrieve.project_root(nested3))
    wt4=main/"wt4"
    wt4.mkdir()
-   (wt4/".git").write_text("gitdir: elsewhere\n",encoding="utf-8")
+   _wt(wt4/".git", "gitdir: elsewhere\n")
    nested4=wt4/"src"/"nested"
    nested4.mkdir(parents=True)
    self.assertEqual(wt4.resolve(),self.retrieve.project_root(nested4))
@@ -215,16 +216,16 @@ mock.patch.object(self.retrieve,"question_rare_tokens",return_value=["J12","Comp
    _git(main,"init","-q","-b","main")
    _git(main,"config","user.email","retrieve@example.test")
    _git(main,"config","user.name","Retrieve Test")
-   (main/"baseline.txt").write_text("baseline\n",encoding="utf-8")
+   _wt(main/"baseline.txt", "baseline\n")
    _git(main,"add","baseline.txt")
    _git(main,"commit","-qm","baseline")
    overlay=main/".chaos-engine"
    overlay.mkdir()
-   (overlay/"install.py").write_text("# install\n",encoding="utf-8")
-   (overlay/"tool.py").write_text("# tool\n",encoding="utf-8")
+   _wt(overlay/"install.py", "# install\n")
+   _wt(overlay/"tool.py", "# tool\n")
    worktree=base/"worktree"
    _git(main,"worktree","add","-qb","feature",str(worktree))
-   (worktree/"only-in-worktree.txt").write_text("handleEscalation\n",encoding="utf-8")
+   _wt(worktree/"only-in-worktree.txt", "handleEscalation\n")
    _git(worktree,"add","only-in-worktree.txt")
    _git(worktree,"commit","-qm","feature")
    root=self.retrieve.project_root(worktree)
@@ -237,7 +238,7 @@ mock.patch.object(self.retrieve,"question_rare_tokens",return_value=["J12","Comp
      needle=argv[-1]
      lines:list[str]=[]
      for path in sorted(Path(cwd).rglob("*.txt")):
-      for number,line in enumerate(path.read_text(encoding="utf-8").splitlines(),1):
+      for number,line in enumerate(_rt(path).splitlines(),1):
        if needle in line:
         relative=path.relative_to(cwd).as_posix()
         lines.append(f"{relative}:{number}:{line}")
@@ -272,8 +273,8 @@ mock.patch.object(self.retrieve,"question_rare_tokens",return_value=["J12","Comp
    data_dir,payload=base/"user-data",base/"user-data"/"payload"/("a"*40)
    payload.mkdir(parents=True)
    user_tool=payload/"tool.py"
-   user_tool.write_text("# user\n",encoding="utf-8")
-   (data_dir/"user-receipt.json").write_text(json.dumps({"commit":"a"*40}),encoding="utf-8")
+   _wt(user_tool, "# user\n")
+   _wt(data_dir/"user-receipt.json", json.dumps({"commit":"a"*40}))
    repo,nested=base/"consumer-repo",base/"consumer-repo"/"src"/"pkg"
    (repo/".git").mkdir(parents=True)
    nested.mkdir(parents=True)
@@ -285,7 +286,7 @@ mock.patch.object(self.retrieve,"question_rare_tokens",return_value=["J12","Comp
     self.assertEqual(repo.resolve(),self.retrieve.project_root(nested))
     proj_tool=repo/".chaos-engine"/"tool.py"
     proj_tool.parent.mkdir(parents=True)
-    proj_tool.write_text("# proj\n",encoding="utf-8")
+    _wt(proj_tool, "# proj\n")
     self.assertEqual(proj_tool,self.retrieve._tool_py(repo))
     from runtime.repo_layout import resolve_invocation_project
     with mock.patch.dict(os.environ,{"CHAOS_ENGINE_PROJECT_DIR":str(repo)},clear=False):

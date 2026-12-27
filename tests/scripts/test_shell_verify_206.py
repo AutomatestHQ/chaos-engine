@@ -1,6 +1,7 @@
 """Shell-script verification: bash -n and new CR-byte detection (#206)."""
 from __future__ import annotations
-from tests.support import ROOT, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, runtime_root, _mk, _wt  # noqa: E402
 import shutil
 import subprocess
 import sys
@@ -18,7 +19,7 @@ def _init_repo(tmp_path: Path) -> Path:
     return tmp_path
 def _commit_file(repo: Path, rel: str, data: bytes) -> Path:
     target = repo / rel
-    target.parent.mkdir(parents=True, exist_ok=True)
+    _mk(target.parent)
     target.write_bytes(data)
     _git(repo, "add", rel)
     _git(repo, "commit", "-m", f"add {rel}")
@@ -114,7 +115,7 @@ def test_autocrlf_true_stray_cr_fails_with_new_cr_bytes(tmp_path: Path):
     assert pre_done_review.shell_script_problems(repo) == ["NEW CR BYTES scripts/legacy.sh (2 -> 3)"]
 def test_autocrlf_true_eol_lf_still_flags_crlf(tmp_path: Path):
     repo = _init_repo(tmp_path)
-    (repo / ".gitattributes").write_text("*.sh text eol=lf\n", encoding="utf-8")
+    _wt(repo / ".gitattributes", "*.sh text eol=lf\n")
     script = _commit_file(repo, "scripts/legacy.sh", b"#!/bin/sh\necho one\n")
     _git(repo, "add", ".gitattributes")
     _git(repo, "commit", "-m", "attrs")

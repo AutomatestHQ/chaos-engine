@@ -1,6 +1,6 @@
 """Issue 579: Windows filesystem retries and sanitized install diagnostics."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, installer_entry
+from tests.support import ROOT, _TD, installer_entry, _rt, _wt
 import os
 import sys
 import unittest
@@ -14,7 +14,7 @@ class SafeFsTest(unittest.TestCase):
             target = Path(temporary) / "tree"
             target.mkdir()
             locked = target / "locked.txt"
-            locked.write_text("x", encoding="utf-8")
+            _wt(locked, "x")
             os.chmod(locked, 0o444)
             calls = {"n": 0}
             real = __import__("shutil").rmtree
@@ -43,7 +43,7 @@ class SafeFsTest(unittest.TestCase):
         with _TD() as temporary:
             src = Path(temporary) / "src"
             dst = Path(temporary) / "dst"
-            src.write_text("a", encoding="utf-8")
+            _wt(src, "a")
             calls = {"n": 0}
             real = os.replace
             def flaky(source, dest):
@@ -56,12 +56,12 @@ class SafeFsTest(unittest.TestCase):
             with mock.patch("runtime.win_fs.os.replace", flaky):
                 with mock.patch("runtime.win_fs.time.sleep"):
                     safe_replace(src, dst, retries=3)
-            self.assertEqual("a", dst.read_text(encoding="utf-8"))
+            self.assertEqual("a", _rt(dst))
     def test_link_falls_back_when_symlink_privilege_is_missing(self):
         with _TD() as temporary:
             target = Path(temporary) / "payload.txt"
             link = Path(temporary) / "alias.txt"
-            target.write_text("body", encoding="utf-8")
+            _wt(target, "body")
             def denied(*_args, **_kwargs):
                 error = OSError(1, "privilege")
                 error.winerror = 1314
@@ -69,7 +69,7 @@ class SafeFsTest(unittest.TestCase):
             with mock.patch("runtime.win_fs.os.symlink", denied):
                 kind = safe_link(target, link)
             self.assertEqual("copy", kind)
-            self.assertEqual("body", link.read_text(encoding="utf-8"))
+            self.assertEqual("body", _rt(link))
 class FailureDiagnosticTest(unittest.TestCase):
     def test_failure_file_redacts_token_and_profile(self):
         bootstrap = _load("ce_bootstrap_579_win", installer_entry(ROOT, "bootstrap.py"))
@@ -81,7 +81,7 @@ class FailureDiagnosticTest(unittest.TestCase):
             error.winerror = 32
             with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "super-secret-value", "CHAOS_ENGINE_OFFLINE": "1"}, clear=False, ):
                 path = bootstrap.write_last_install_failure(project, error, step="Replace overlay")
-            text = path.read_text(encoding="utf-8")
+            text = _rt(path)
             self.assertNotIn("super-secret-value", text)
             self.assertNotIn(home, text)
             self.assertIn("<USER>", text)

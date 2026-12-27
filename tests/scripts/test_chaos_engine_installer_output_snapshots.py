@@ -1,6 +1,6 @@
 """Test."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, installer_entry, load_mod, runtime_root
+from tests.support import ROOT, _TD, installer_entry, load_mod, runtime_root, _mk, _rt, _wt
 import hashlib
 import io
 import json
@@ -189,10 +189,10 @@ def render(
  if project is None:
   project = project_for(name)
  else:
-  project.mkdir(parents=True, exist_ok=True)
+  _mk(project)
  env = environment(width, mode, no_color, ascii_mode)
- EMPTY_PATH.mkdir(parents=True, exist_ok=True)
- Path("/tmp/ce-golden-home").mkdir(parents=True, exist_ok=True)
+ _mk(EMPTY_PATH)
+ _mk(Path("/tmp/ce-golden-home"))
  def drive(stream) -> None:
   with unittest.mock.patch.dict(os.environ, env, clear=True), unittest.mock.patch("threading.Thread", _SilentThread), unittest.mock.patch.object(
    BOOTSTRAP.InstallReporter, "_enable_windows_vt", return_value=True
@@ -242,7 +242,7 @@ def test_installer_output_semantics(mode, width, no_color, ascii_mode, outcome, 
  if mode == "json" and outcome == "success":
   assert "\x1b[" not in text
   assert receipt_path.is_file()
-  payload = json.loads(receipt_path.read_text(encoding="utf-8"))
+  payload = json.loads(_rt(receipt_path))
   assert isinstance(payload, dict)
   assert "doctorStatus" in payload
   embedded = _json_dict(text)
@@ -252,7 +252,7 @@ def test_installer_output_semantics(mode, width, no_color, ascii_mode, outcome, 
 def test_wrapped_output_stays_within_terminal_width(width):
  if os.name == "nt":
   pytest.skip("plain TTY capture mirrors the POSIX path")
- PROJECT_ROOT.mkdir(parents=True, exist_ok=True)
+ _mk(PROJECT_ROOT)
  env = environment(width, "tty", True, False)
  def drive(stream) -> None:
   with unittest.mock.patch.dict(os.environ, env, clear=True), unittest.mock.patch("threading.Thread", _SilentThread):
@@ -277,11 +277,11 @@ def test_tty_snapshot(mode, width, no_color, ascii_mode, outcome):
  text = render(mode, width, no_color, ascii_mode, outcome)
  path = GOLDEN / f"{case_name(mode, width, no_color, ascii_mode, outcome)}.txt"
  if os.environ.get("UPDATE_GOLDEN") == "1":
-  path.parent.mkdir(parents=True, exist_ok=True)
+  _mk(path.parent)
   path.write_text(text, encoding="utf-8", newline="\n")
   return
  assert path.is_file(), f"missing golden {path.name}; regenerate with UPDATE_GOLDEN=1"
- assert text == path.read_text(encoding="utf-8")
+ assert text == _rt(path)
 def test_quiet_success_emits_fewer_lines_than_log(tmp_path):
  if os.name == "nt":
   pytest.skip("semantic capture is pinned from the Linux pty path")
@@ -313,7 +313,7 @@ def test_plan_prints_bare_tool_names_on_stderr():
   project = Path(tmp)
   git_dir = project / ".git"
   git_dir.mkdir()
-  (git_dir / "config").write_text('[remote "origin"]\n\turl = https://github.com/AutomatestHQ/chaos-engine.git\n', encoding="utf-8", )
+  _wt(git_dir / "config", '[remote "origin"]\n\turl = https://github.com/AutomatestHQ/chaos-engine.git\n')
   stderr = io.StringIO()
   with unittest.mock.patch("sys.stderr", stderr):
    rows = module.plan(project, windows=False, current_mode="report", cache_file=project / "cache.json", )

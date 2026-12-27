@@ -1,6 +1,6 @@
 """Generated host pointers always name the installed overlay (#5727)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_nr as load, runtime_root
+from tests.support import ROOT, _TD, load_path_nr as load, runtime_root, _wt
 import unittest
 from pathlib import Path
 HOSTS = runtime_root(ROOT) / "hosts.py"
@@ -29,23 +29,23 @@ class OverlayOnlyHostPointerTests(unittest.TestCase):
             project = Path(temporary)
             agents = self.hosts.instruction_block()
             copilot = self.hosts.copilot_instruction_block()
-            (project / "AGENTS.md").write_text(agents, encoding="utf-8")
-            (project / "CLAUDE.md").write_text(agents, encoding="utf-8")
-            (project / "GEMINI.md").write_text(agents, encoding="utf-8")
+            _wt(project / "AGENTS.md", agents)
+            _wt(project / "CLAUDE.md", agents)
+            _wt(project / "GEMINI.md", agents)
             github = project / ".github"
             github.mkdir()
-            (github / "copilot-instructions.md").write_text(copilot, encoding="utf-8")
+            _wt(github / "copilot-instructions.md", copilot)
             self.assertEqual([], self.hosts.competing_policy_errors(project))
     def test_desired_content_on_source_checkout_writes_overlay_pointers(self):
         with _TD() as temporary:
             project = Path(temporary)
             skill = project / "chaos-engine/skills/chaos-engine/SKILL.md"
             skill.parent.mkdir(parents=True)
-            skill.write_text("canonical\n", encoding="utf-8")
+            _wt(skill, "canonical\n")
             profile = project / "shaft-skills/ce-pack/entrypoint.md"
             profile.parent.mkdir(parents=True)
-            profile.write_text("profile\n", encoding="utf-8")
-            profile.with_name("profile.json").write_text('{"name": "shaft"}\n', encoding="utf-8")
+            _wt(profile, "profile\n")
+            _wt(profile.with_name("profile.json"), '{"name": "shaft"}\n')
             before = {key: None for key in self.hosts.managed_paths()}
             after = self.hosts.desired_content(before, maven_runtime=None, project_name="probe", project=project, )
             agents = after["AGENTS.md"].decode("utf-8")

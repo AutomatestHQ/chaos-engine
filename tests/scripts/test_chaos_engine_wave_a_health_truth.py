@@ -1,6 +1,6 @@
 """Wave A (#5619/#5620): status ⊆ doctor, activationProof, repair, default bundle."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_mod as load
+from tests.support import ROOT, _TD, load_path_mod as load, _rt
 import unittest
 import unittest.mock as mock
 from pathlib import Path
@@ -12,7 +12,7 @@ class WaveAHealthTruthTests(unittest.TestCase):
     def setUpClass(cls):
         cls.install = load(INSTALL_PATH, "ce_install_wave_a")
     def test_install_docs_cover_status_subset_and_bundle_flags(self):
-        text = INSTALL_MD.read_text(encoding="utf-8")
+        text = _rt(INSTALL_MD)
         self.assertIn("status` ⊆ `doctor", text)
         self.assertIn("activationProof", text)
         self.assertIn("--without-ponytail", text)

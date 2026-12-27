@@ -1,6 +1,6 @@
 """#7242 chunk 5b: a bot's work checkpoint is refused until a retrieve is recorded since entry."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_nr as load
+from tests.support import ROOT, _TD, load_path_nr as load, _wt
 import unittest
 from pathlib import Path
 from runtime.repo_layout import tool_entry  # noqa: E402
@@ -14,16 +14,16 @@ class RetrieveMarkerTests(unittest.TestCase):
         root = tmp / ".chaos-engine"
         (root / "hooks").mkdir(parents=True)
         (root / "runtime").mkdir()
-        (root / "hooks/retrieve_justification.py").write_text(STUB, encoding="utf-8")
-        (root / "runtime/entry-stamp").write_text(f"abc {entry_time}", encoding="utf-8")
+        _wt(root / "hooks/retrieve_justification.py", STUB)
+        _wt(root / "runtime/entry-stamp", f"abc {entry_time}")
         return root
     def test_work_checkpoint_is_owed_without_a_retrieve_since_entry(self):
         with _TD() as tmp:
             root = self._installed(Path(tmp), 1000)
             self.assertTrue(self.tool.retrieve_owed(root, ["TASK", "step"]))
-            (Path(tmp) / "retrieved").write_text("999", encoding="utf-8")
+            _wt(Path(tmp) / "retrieved", "999")
             self.assertTrue(self.tool.retrieve_owed(root, ["TASK", "step"]), "retrieve before entry is stale")
-            (Path(tmp) / "retrieved").write_text("1001", encoding="utf-8")
+            _wt(Path(tmp) / "retrieved", "1001")
             self.assertFalse(self.tool.retrieve_owed(root, ["TASK", "step"]))
     def test_start_budget_and_done_are_never_gated(self):
         with _TD() as tmp:

@@ -1,6 +1,6 @@
 """P0 ce_brief locator-only builder (#6067)."""
 from __future__ import annotations
-from tests.support import ROOT, load_path_mod as load, runtime_root
+from tests.support import ROOT, load_path_mod as load, runtime_root, _rt
 import unittest
 class CeBriefTests(unittest.TestCase):
     @classmethod
@@ -57,13 +57,13 @@ class CeBriefTests(unittest.TestCase):
         for banned in ("token", "password", "api_key", "bearer"):
             self.assertNotIn(banned, blob)
         from runtime.repo_layout import skills_root
-        brief_doc = (skills_root(ROOT) / "local-agency/references/brief-and-preflight.md").read_text(encoding="utf-8")
-        coach_doc = (skills_root(ROOT) / "local-agency/references/coach-loop.md").read_text(encoding="utf-8")
+        brief_doc = _rt(skills_root(ROOT) / "local-agency/references/brief-and-preflight.md")
+        coach_doc = _rt(skills_root(ROOT) / "local-agency/references/coach-loop.md")
         self.assertIn("ce_brief.py", brief_doc)
         self.assertIn("dispatch.py", brief_doc)
         self.assertIn("ce_brief.py", coach_doc)
         for cat in ("level-1-catalog.md", "zero-llm-catalog.md"):
-            text = (references_root(ROOT) / cat).read_text(encoding="utf-8")  # router-index
+            text = _rt(references_root(ROOT) / cat)  # router-index
             self.assertIn("tool.py catalog", text)
 
 class CeBriefEvalFixturesTest(unittest.TestCase):
@@ -71,7 +71,7 @@ class CeBriefEvalFixturesTest(unittest.TestCase):
     def setUpClass(cls):
         import json as _json
         cls.mod = load(runtime_root(ROOT) / "ce_brief.py", "ce_brief_eval")
-        cls.document = _json.loads((ROOT / "evals/ce-brief-unit-fixtures.json").read_text(encoding="utf-8"))
+        cls.document = _json.loads(_rt(ROOT / "evals/ce-brief-unit-fixtures.json"))
     def test_fixture_document_thresholds_not_weakened(self):
         self.assertEqual(self.document.get("schema_version"), 1)
         self.assertEqual(self.document.get("package"), "chaos-engine")

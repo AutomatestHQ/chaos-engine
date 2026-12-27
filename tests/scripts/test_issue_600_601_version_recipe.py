@@ -1,6 +1,6 @@
 """#600 doc-split first push and #601 VERSION bump recipe."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_nr as _load
+from tests.support import ROOT, _TD, load_nr as _load, _rt, _wt
 import unittest
 from pathlib import Path
 RECIPE = ("python3 scripts/ci/ce_version.py sync  # repo-only\n" "python3 scripts/ci/build_bootstrap.py  # repo-only\n" "python3 scripts/docs/gen_reference.py --check  # repo-only\n" "python3 scripts/ci/ce_version.py check  # repo-only\n")
@@ -18,8 +18,8 @@ class VersionRecipe600601Test(unittest.TestCase):
   cls.mod = _load("ce_version_600", ROOT / "scripts/ci/ce_version.py")
   cls.overlay = _load("overlay_pre_push_600", ROOT / "scripts/ci/overlay_pre_push.py")
  def test_recipe_order_names_gen_reference_check(self) -> None:
-  roles = ROLES.read_text(encoding="utf-8")
-  playbook = PLAYBOOK.read_text(encoding="utf-8")
+  roles = _rt(ROLES)
+  playbook = _rt(PLAYBOOK)
   self.assertIn(RECIPE, roles)
   self.assertIn("gen_reference.py --check", roles)
   self.assertLess(roles.index("ce_version.py sync"), roles.index("build_bootstrap.py"))
@@ -30,13 +30,13 @@ class VersionRecipe600601Test(unittest.TestCase):
  def test_embed_mismatch_fails_check(self) -> None:
   with _TD() as tmp:
    root = Path(tmp)
-   (root / "VERSION").write_text("1.20260101.0\n", encoding="utf-8")
-   (root / "bootstrap.py").write_text('_EMBEDDED_VERSION = "1.20260101.1"\n', encoding="utf-8", )
+   _wt(root / "VERSION", "1.20260101.0\n")
+   _wt(root / "bootstrap.py", '_EMBEDDED_VERSION = "1.20260101.1"\n')
    with self.assertRaises(ValueError) as raised:
     self.mod.check_tree(root)
    self.assertIn("_EMBEDDED_VERSION", str(raised.exception))
    self.assertNotEqual(0, self.mod.main(["check", "--root", str(root)]))
-   (root / "bootstrap.py").write_text('_EMBEDDED_VERSION = "1.20260101.0"\n', encoding="utf-8", )
+   _wt(root / "bootstrap.py", '_EMBEDDED_VERSION = "1.20260101.0"\n')
    self.assertEqual("1.20260101.0", self.mod.check_tree(root))
    self.assertEqual(0, self.mod.main(["check", "--root", str(root)]))
  def test_pre_push_embed_gate_fails_on_mismatch(self) -> None:
@@ -44,16 +44,16 @@ class VersionRecipe600601Test(unittest.TestCase):
    root = Path(tmp)
    script_dir = root / "scripts" / "ci"
    script_dir.mkdir(parents=True)
-   (root / "VERSION").write_text("1.20260101.0\n", encoding="utf-8")
-   (script_dir / "ce_version.py").write_text("def check_tree(root):\n" "    raise ValueError(\"_EMBEDDED_VERSION '1.20260101.1' != VERSION '1.20260101.0'\")\n", encoding="utf-8", )
+   _wt(root / "VERSION", "1.20260101.0\n")
+   _wt(script_dir / "ce_version.py", "def check_tree(root):\n" "    raise ValueError(\"_EMBEDDED_VERSION '1.20260101.1' != VERSION '1.20260101.0'\")\n")
    failures = self.overlay.ce_version_embed_failures(root, ["VERSION"])
    self.assertEqual(1, len(failures))
    self.assertIn("ce-version-embed", failures[0])
    self.assertEqual([], self.overlay.ce_version_embed_failures(root, ["README.md"]))
  def test_doc_split_checklist_requires_harness_receipt(self) -> None:
-  skill = SKILL.read_text(encoding="utf-8")
-  playbook = PLAYBOOK.read_text(encoding="utf-8")
-  kanban = KANBAN.read_text(encoding="utf-8")
+  skill = _rt(SKILL)
+  playbook = _rt(PLAYBOOK)
+  kanban = _rt(KANBAN)
   for text in (skill, playbook, kanban):
    self.assertTrue(doc_split_receipt_present(text))
    self.assertIn("mass-fail", text)

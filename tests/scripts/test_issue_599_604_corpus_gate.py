@@ -1,6 +1,6 @@
 """Corpus helper and thin-router content-pin gate (#599, #604)."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _rt
 import unittest
 from pathlib import Path
 from runtime.repo_layout import (  # noqa: E402
@@ -62,12 +62,12 @@ class CorpusGateTests(unittest.TestCase):
     def test_live_tree_has_no_router_content_pin(self):
         self.assertEqual([], GATE.scan_tree(ROOT))
     def test_docs_state_co_landing_rule(self):
-        text = (ROOT / "harness/references/docs-follow-change.md").read_text(encoding="utf-8")
+        text = _rt(ROOT / "harness/references/docs-follow-change.md")
         self.assertIn("check_thin_router.py", text)
         self.assertIn("docs_drift", text)
         self.assertIn("do not prove", text)
     def test_taxonomy_names_thin_router_class(self):
-        text = (ROOT / "harness/references/test-design.md").read_text(encoding="utf-8")
+        text = _rt(ROOT / "harness/references/test-design.md")
         self.assertIn("Thin-router content pin", text)
         self.assertIn("check_thin_router.py", text)
 if __name__ == "__main__":

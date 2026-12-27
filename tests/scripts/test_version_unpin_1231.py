@@ -1,6 +1,6 @@
 """Regression tests for #1231: remove 2.0.0 launch-pin short-circuits."""
 from __future__ import annotations
-from tests.support import ROOT, _TD
+from tests.support import ROOT, _TD, _mk, _rt, _wt
 import json
 import os
 import shutil
@@ -17,7 +17,7 @@ def _load_bootstrap_from_parts(tmp: Path):
   """Assemble installer/bootstrap_parts/*.py into a temp file without modifying the repo."""
   parts = sorted((installer_root(ROOT) / "bootstrap_parts").glob("*.py"))
   out = tmp / "bootstrap_parts_assembled.py"
-  out.write_text("".join(part.read_text(encoding="utf-8") for part in parts), encoding="utf-8")
+  _wt(out, "".join(_rt(part) for part in parts))
   return _load(f"ce_bootstrap_parts_1231_{id(tmp)}", out)
 def _git(repo: Path, *args: str, when: str | None = None) -> str:
   env = {**os.environ, "GIT_AUTHOR_NAME": "Test User", "GIT_AUTHOR_EMAIL": "test@example.invalid", "GIT_COMMITTER_NAME": "Test User", "GIT_COMMITTER_EMAIL": "test@example.invalid"}
@@ -27,14 +27,14 @@ def _git(repo: Path, *args: str, when: str | None = None) -> str:
   completed = subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True, env=env,)
   return completed.stdout.strip()
 def _commit(repo: Path, when: str, label: str) -> str:
-  (repo / "revision").write_text(label + "\n", encoding="utf-8")
+  _wt(repo / "revision", label + "\n")
   _git(repo, "add", "revision")
   _git(repo, "commit", "-qm", label, when=when)
   return _git(repo, "rev-parse", "HEAD")
 def _init_pinned_repo(repo: Path, version: str = "2.0.0") -> tuple[str, str]:
-  repo.mkdir(parents=True, exist_ok=True)
+  _mk(repo)
   _git(repo, "init", "-q", "-b", "main")
-  (repo / "VERSION").write_text(f"{version}\n", encoding="utf-8")
+  _wt(repo / "VERSION", f"{version}\n")
   _git(repo, "add", "VERSION")
   first = _commit(repo, "2026-12-23T01:00:00Z", "first")
   second = _commit(repo, "2026-12-23T02:00:00Z", "second")
@@ -43,7 +43,7 @@ def _minimal_source(root: Path, version: str = "2.0.0") -> tuple[Path, str]:
   source = root / "chaos-engine"
   source.mkdir(parents=True)
   shutil.copy2(installer_entry(ROOT, "install.py"), source / "install.py")
-  (source / "VERSION").write_text(f"{version}\n", encoding="utf-8")
+  _wt(source / "VERSION", f"{version}\n")
   shutil.copy2(manifest_path(ROOT, "distributions.json"), source / "distributions.json")
   shutil.copy2(manifest_path(ROOT, "dependencies.json"), source / "dependencies.json")
   copies = {"profiles/portable": harness_root(ROOT) / "profiles" / "portable", "runtime": runtime_root(ROOT), "hooks": hooks_root(ROOT), "skills/chaos-engine": skills_root(ROOT) / "chaos-engine"}
@@ -85,15 +85,15 @@ class VersionUnpin1231Test(unittest.TestCase):
       self.assertEqual(("2.20261223.1", "local-git", False), tuple(local))
       plain = root / "plain"
       plain.mkdir()
-      (plain / "VERSION").write_text("2.0.0\n", encoding="utf-8")
+      _wt(plain / "VERSION", "2.0.0\n")
       with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "2.20261223.9", "CHAOS_ENGINE_OFFLINE": "1"}):
         self.assertEqual(("2.20261223.9", "override", False), tuple(resolve_version(plain)))
-      (plain / "manifest.json").write_text(json.dumps({"source": {"version": "2.20261223.5"}}), encoding="utf-8")
+      _wt(plain / "manifest.json", json.dumps({"source": {"version": "2.20261223.5"}}))
       with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "", "CHAOS_ENGINE_OFFLINE": "1"}):
         self.assertEqual(("2.20261223.5", "manifest", False), tuple(resolve_version(plain)))
       remote_only = root / "remote-only"
       remote_only.mkdir()
-      (remote_only / "VERSION").write_text("2.0.0\n", encoding="utf-8")
+      _wt(remote_only / "VERSION", "2.0.0\n")
       fetcher = _remote_fetcher("a" * 40, "2026-12-23T01:00:00Z")
       with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "", "CHAOS_ENGINE_OFFLINE": ""}):
         resolved = resolve_version(remote_only, allow_remote=True, fetcher=fetcher)
@@ -103,7 +103,7 @@ class VersionUnpin1231Test(unittest.TestCase):
         self.assertEqual(("2.0.0", "offline-fallback", True), tuple(resolve_version(remote_only)))
       legacy = root / "legacy"
       legacy.mkdir()
-      (legacy / "VERSION").write_text("0.4.20261115.5\n", encoding="utf-8")
+      _wt(legacy / "VERSION", "0.4.20261115.5\n")
       with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "", "CHAOS_ENGINE_OFFLINE": "1"}):
         self.assertEqual(("0.4.20261115.5", "legacy-pin", False), tuple(resolve_version(legacy)))
       no_ver = root / "no-ver"
@@ -122,20 +122,20 @@ class VersionUnpin1231Test(unittest.TestCase):
         self.assertEqual(("2.20261223.1", False), bootstrap.product_version_info(repo))
       overlay = root / "overlay"
       overlay.mkdir()
-      (overlay / "VERSION").write_text("2.0.0\n", encoding="utf-8")
+      _wt(overlay / "VERSION", "2.0.0\n")
       with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "2.20261223.9"}):
         self.assertEqual(("2.20261223.9", False), bootstrap.product_version_info(overlay))
-      (overlay / "manifest.json").write_text(json.dumps({"source": {"version": "2.20261223.5"}}), encoding="utf-8")
+      _wt(overlay / "manifest.json", json.dumps({"source": {"version": "2.20261223.5"}}))
       with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": ""}):
         self.assertEqual(("2.20261223.5", False), bootstrap.product_version_info(overlay))
       bare = root / "bare"
       bare.mkdir()
-      (bare / "VERSION").write_text("2.0.0\n", encoding="utf-8")
+      _wt(bare / "VERSION", "2.0.0\n")
       with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": ""}):
         self.assertEqual(("2.0.0", True), bootstrap.product_version_info(bare))
       legacy = root / "legacy"
       legacy.mkdir()
-      (legacy / "VERSION").write_text("0.4.20261115.5\n", encoding="utf-8")
+      _wt(legacy / "VERSION", "0.4.20261115.5\n")
       with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": "2.20261223.9"}):
         self.assertEqual(("0.4.20261115.5", False), bootstrap.product_version_info(legacy))
       self.assertEqual("2.20261223.0", bootstrap.derive_remote_commit_version("AutomatestHQ/chaos-engine", "a" * 40, fetcher=_remote_fetcher("a" * 40, "2026-12-23T01:00:00Z")),)
@@ -149,9 +149,9 @@ class VersionUnpin1231Test(unittest.TestCase):
         self.assertEqual("2.20261223.1", self.install.source_version(source))
         self.assertEqual("2.20261223.1", self.install.resolved_source_version(source))
         overlay = self.install.install(project, source, head)
-        manifest = json.loads((overlay / "manifest.json").read_text(encoding="utf-8"))
+        manifest = json.loads(_rt(overlay / "manifest.json"))
         self.assertEqual("2.20261223.1", manifest["source"]["version"])
-        self.assertEqual("2.0.0", (overlay / "VERSION").read_text(encoding="utf-8").strip())
+        self.assertEqual("2.0.0", _rt(overlay / "VERSION").strip())
         self.assertEqual("2.20261223.1", self.install.overlay_release_version(overlay))
         self.assertEqual("2.20261223.1", self.install.overlay_release_display(overlay))
         report = self.install.format_health_report({"kind": "doctor", "status": "healthy", "commit": head}, release_root=overlay,)
@@ -159,7 +159,7 @@ class VersionUnpin1231Test(unittest.TestCase):
       self.assertNotIn("release: 2.0.0", report)
       bare = root / "bare-overlay"
       bare.mkdir()
-      (bare / "VERSION").write_text("2.0.0\n", encoding="utf-8")
+      _wt(bare / "VERSION", "2.0.0\n")
       with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": ""}):
         self.assertEqual("2.0.0 (offline-fallback)", self.install.overlay_release_display(bare))
 if __name__ == "__main__":

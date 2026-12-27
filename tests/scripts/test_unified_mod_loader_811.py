@@ -1,6 +1,6 @@
 """#811: unified dynamic importlib loader, sys.modules rollback, CE_HOOK_TRACE diagnostics, and bare_exec_module AST check."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod as _load
+from tests.support import ROOT, load_mod as _load, _rt, _wt
 import importlib.util
 import os
 import sys
@@ -28,7 +28,7 @@ def test_dataclass_modules_load_cleanly_811() -> None:
   sys.modules.pop("ce_811_cached_cfg", None)
 def test_failure_rollback_and_ce_hook_trace_811(tmp_path: Path, monkeypatch, capsys) -> None:
  broken = tmp_path / "broken_mod.py"
- broken.write_text("def boom():\n    raise RuntimeError('secret_value')\nboom()\n", encoding="utf-8")
+ _wt(broken, "def boom():\n    raise RuntimeError('secret_value')\nboom()\n")
  mod_name = "ce_811_broken_test"
  sys.modules.pop(mod_name, None)
  monkeypatch.delenv("CE_HOOK_TRACE", raising=False)
@@ -47,23 +47,23 @@ def test_failure_rollback_and_ce_hook_trace_811(tmp_path: Path, monkeypatch, cap
   assert PART_LOADER.load_optional(mod_name, tmp_path / "absent.py") is None
  finally:
   sys.modules.pop(mod_name, None)
- lines = trace.read_text(encoding="utf-8").splitlines()
+ lines = _rt(trace).splitlines()
  assert len(lines) == 1
  assert "load_error" in lines[0] and mod_name in lines[0] and "RuntimeError" in lines[0]
 def test_mtime_cache_reloads_when_updated_811(tmp_path: Path) -> None:
  mod_file = tmp_path / "dynamic_ver.py"
  mod_name = "ce_811_mtime_mod"
  try:
-  mod_file.write_text("VALUE = 1\n", encoding="utf-8")
+  _wt(mod_file, "VALUE = 1\n")
   first = PART_LOADER.load_module(mod_name, mod_file, cache=True, check_mtime=True)
   assert first.VALUE == 1
   assert PART_LOADER.load_module(mod_name, mod_file, cache=True, check_mtime=True) is first
-  mod_file.write_text("VALUE = 2\n", encoding="utf-8")
+  _wt(mod_file, "VALUE = 2\n")
   st = mod_file.stat()
   os.utime(mod_file, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000))
   second = PART_LOADER.load_module(mod_name, mod_file, cache=True, check_mtime=True)
   assert second is not first and second.VALUE == 2
-  mod_file.write_text("VALUE = 3\n", encoding="utf-8")
+  _wt(mod_file, "VALUE = 3\n")
   os.utime(mod_file, ns=(st.st_atime_ns, st.st_mtime_ns + 10_000_000))
   third = PART_LOADER.load_module(mod_name, mod_file, cache=False, check_mtime=False)
   assert third is not second and third.VALUE == 3
@@ -148,18 +148,18 @@ def test_tool_bundle_and_loop_runner_shim_811(tmp_path: Path) -> None:
  bundle = tool_mod.entry_bundle(ROOT / "harness")
  assert "token" in bundle.casefold() and "receipt" in bundle.casefold() or "retrieve" in bundle.casefold()
  loop_mod._install_git_boundary_shim(tmp_path, "/usr/bin/git")
- shim_text = (tmp_path / "git").read_text(encoding="utf-8")
+ shim_text = _rt(tmp_path / "git")
  assert str((ROOT / "harness").resolve()) in shim_text
  assert "parents[1]" not in shim_text
 def test_ce_ui_standalone_fallback_without_hooks_811(tmp_path: Path, monkeypatch) -> None:
  isolated = tmp_path / "ce_ui_isolated.py"
- isolated.write_text((ROOT / "harness" / "runtime" / "ce_ui.py").read_text(encoding="utf-8"), encoding="utf-8")
+ _wt(isolated, _rt(ROOT / "harness" / "runtime" / "ce_ui.py"))
  helper = tmp_path / "helper_mod.py"
- helper.write_text("VALUE = 42\n", encoding="utf-8")
+ _wt(helper, "VALUE = 42\n")
  boom_ki = tmp_path / "boom_ki.py"
- boom_ki.write_text("raise KeyboardInterrupt('stop')\n", encoding="utf-8")
+ _wt(boom_ki, "raise KeyboardInterrupt('stop')\n")
  boom_imp = tmp_path / "boom_imp.py"
- boom_imp.write_text("raise ImportError('missing dep')\n", encoding="utf-8")
+ _wt(boom_imp, "raise ImportError('missing dep')\n")
  monkeypatch.setattr(sys, "path", [str(tmp_path)])
  for key in [k for k in sys.modules if k == "hooks" or k.startswith("hooks.")]:
   monkeypatch.delitem(sys.modules, key, raising=False)
@@ -184,17 +184,17 @@ def test_ce_ui_standalone_fallback_without_hooks_811(tmp_path: Path, monkeypatch
 def test_bootstrap_baseexception_rollback_1012(tmp_path: Path) -> None:
  """Verify bootstrap.py BaseException rollback (holder + mod_name) and nested try/except."""
  boom_ki = tmp_path / "boom_ki.py"
- boom_ki.write_text("raise KeyboardInterrupt('stop')\n", encoding="utf-8")
+ _wt(boom_ki, "raise KeyboardInterrupt('stop')\n")
  boom_imp = tmp_path / "boom_imp.py"
- boom_imp.write_text("raise ImportError('missing dep')\n", encoding="utf-8")
+ _wt(boom_imp, "raise ImportError('missing dep')\n")
  bs_mod = _load("ce_test_bootstrap_1012", ROOT / "installer" / "bootstrap.py")
  proj = tmp_path / "proj"
  hosts_py = proj / ".chaos-engine" / "runtime" / "hosts.py"
  hosts_py.parent.mkdir(parents=True)
- hosts_py.write_text(boom_imp.read_text(encoding="utf-8"), encoding="utf-8")
+ _wt(hosts_py, _rt(boom_imp))
  pack_py = proj / ".chaos-engine" / "packs" / "engine_skills" / "boom_pack.py"
  pack_py.parent.mkdir(parents=True)
- pack_py.write_text(boom_ki.read_text(encoding="utf-8"), encoding="utf-8")
+ _wt(pack_py, _rt(boom_ki))
  prev_bs = object()
  prev_pack = object()
  prev_probe = object()
@@ -216,7 +216,7 @@ def test_bootstrap_baseexception_rollback_1012(tmp_path: Path) -> None:
   sys.modules["ce_install_host_probes"] = prev_probe  # type: ignore[assignment]
   assert bs_mod.installed_host_probes(proj) == {}
   assert sys.modules.get("ce_install_host_probes") is prev_probe
-  hosts_py.write_text(boom_ki.read_text(encoding="utf-8"), encoding="utf-8")
+  _wt(hosts_py, _rt(boom_ki))
   with pytest.raises(KeyboardInterrupt):
    bs_mod.installed_host_probes(proj)
   assert sys.modules.get("ce_install_host_probes") is prev_probe

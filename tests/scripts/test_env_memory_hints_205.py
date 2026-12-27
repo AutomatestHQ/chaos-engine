@@ -1,6 +1,6 @@
 """Pre-task OS/shell/tools memory index matching (#205)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _wt
 import os
 import re
 import subprocess
@@ -66,7 +66,7 @@ class EnvMemoryHintsTests(unittest.TestCase):
    project=Path(tmp)
    mem_dir=project/".memory"
    mem_dir.mkdir()
-   (mem_dir/"MEMORY.md").write_text(WINDOWS_MEMORY_INDEX,encoding="utf-8")
+   _wt(mem_dir/"MEMORY.md", WINDOWS_MEMORY_INDEX)
    hints=self.wake.env_memory_hints(project,env=self._windows_git_bash_env())
    self.assertTrue(hints,"expected Windows/MSYS hints on Windows + Git Bash")
    self.assertIn("Windows local mock run",hints)
@@ -78,7 +78,7 @@ class EnvMemoryHintsTests(unittest.TestCase):
    project=Path(tmp)
    mem_dir=project/".memory"
    mem_dir.mkdir()
-   (mem_dir/"MEMORY.md").write_text(WINDOWS_MEMORY_INDEX,encoding="utf-8")
+   _wt(mem_dir/"MEMORY.md", WINDOWS_MEMORY_INDEX)
    hints=self.wake.env_memory_hints(project,env=self._clean_linux_env(),system_name="Linux")
    self.assertEqual("",hints)
    self.assertEqual(0,len(hints.encode("utf-8")))
@@ -96,7 +96,7 @@ class EnvMemoryHintsTests(unittest.TestCase):
    project=Path(tmp)
    mem_dir=project/".memory"
    mem_dir.mkdir()
-   (mem_dir/"MEMORY.md").write_text(WINDOWS_MEMORY_INDEX,encoding="utf-8")
+   _wt(mem_dir/"MEMORY.md", WINDOWS_MEMORY_INDEX)
    hints=self.wake.env_memory_hints(project,env=self._clean_linux_env(),system_name="Linux",tools=("appium","gradle"))
    self.assertIn("Appium server",hints)
    self.assertIn("Gradle wrapper",hints)
@@ -124,7 +124,7 @@ class EnvMemoryHintsTests(unittest.TestCase):
    mem_dir=project/".memory"
    mem_dir.mkdir()
    lines="\n".join(f"- [Win entry {i}](w{i}.md) — Windows MSYS detail {'x'*60}" for i in range(12))
-   (mem_dir/"MEMORY.md").write_text(lines+"\n",encoding="utf-8")
+   _wt(mem_dir/"MEMORY.md", lines+"\n")
    self.assertEqual("",self.wake.env_memory_hints(project,env=self._windows_git_bash_env(),max_lines=0))
    self.assertEqual("",self.wake.env_memory_hints(project,env=self._windows_git_bash_env(),max_bytes=0))
    capped_lines=self.wake.env_memory_hints(project,env=self._windows_git_bash_env(),max_lines=2,max_bytes=1000)
@@ -137,7 +137,7 @@ class EnvMemoryHintsTests(unittest.TestCase):
   with _TD()as tmp:
    mem_dir=Path(tmp)/"mem"
    mem_dir.mkdir()
-   (mem_dir/"MEMORY.md").write_text(WINDOWS_MEMORY_INDEX,encoding="utf-8")
+   _wt(mem_dir/"MEMORY.md", WINDOWS_MEMORY_INDEX)
    win_env={"PATH":os.environ.get("PATH",""),"OS":"Windows_NT","MSYSTEM":"MINGW64","SHELL":"/usr/bin/bash",}
    win_proc=subprocess.run([sys.executable,str(tool_entry(ROOT)),"env-memory","--memory-dir",str(mem_dir)],cwd=tmp,env=win_env,capture_output=True,text=True,check=False)
    self.assertEqual(0,win_proc.returncode,win_proc.stderr)
@@ -160,9 +160,9 @@ class EnvMemoryHintsTests(unittest.TestCase):
    project=Path(tmp)
    installed=project/".chaos-engine"
    installed.mkdir()
-   (installed/"identity.md").write_text("# Identity\n- Truth\n",encoding="utf-8")
+   _wt(installed/"identity.md", "# Identity\n- Truth\n")
    (project/".memory").mkdir()
-   (project/".memory"/"MEMORY.md").write_text(WINDOWS_MEMORY_INDEX,encoding="utf-8")
+   _wt(project/".memory"/"MEMORY.md", WINDOWS_MEMORY_INDEX)
    with mock.patch.dict(os.environ,self._clean_linux_env(),clear=True):
     with mock.patch("platform.system",return_value="Linux"):
      linux_out=self.tool.entry_output(installed,full=True)

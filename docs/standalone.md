@@ -16,11 +16,11 @@ tree lives at repository root (`install.ps1`, `install.sh`, `bootstrap.py`,
 The public one-liner becomes:
 
 ```powershell
-irm "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.ps1" | iex
+irm "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1" | iex
 ```
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh" | bash -s -- "https://raw.githubusercontent.com/ShaftHQ/chaos-engine/main/install.sh"
+curl -fsSL "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh" | bash -s -- "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh"
 ```
 
 Wrappers already derive owner/repository and the sibling `bootstrap.py` from that

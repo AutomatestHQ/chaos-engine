@@ -1,7 +1,7 @@
 """Tests for thin video_restore_relight chaos://chaos-cut delegation (#1221)."""
 # assert-justified: issue #1221 deduplicates retired ArtCraft relight CLI to chaos://chaos-cut delegation; tests updated to cover the new delegator contract.
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _rt, _wt
 import io, json, sys, tempfile, unittest
 from contextlib import redirect_stderr
 from pathlib import Path
@@ -15,7 +15,7 @@ class VideoRestoreRelightTests(unittest.TestCase):
   mod = _load()
   with _TD() as td:
    target = Path(td) / "restore_and_relight_presenter.py"
-   target.write_text("import sys; raise SystemExit(0 if sys.argv[1:] == ['--check'] else 3)\n", encoding="utf-8")
+   _wt(target, "import sys; raise SystemExit(0 if sys.argv[1:] == ['--check'] else 3)\n")
    with mock.patch.object(skill_overlay, "resolve_chaos_uri", create=True, return_value={"status": "RESOLVED", "path": str(target)}):
     self.assertEqual(0, mod.main(["--check"]))
     self.assertEqual(3, mod.main(["--other"]))
@@ -39,7 +39,7 @@ class VideoRestoreRelightTests(unittest.TestCase):
   ref = AD / "references" / "video-restore-relight-pipeline.md"
   self.assertTrue(sk.is_file() and ref.is_file())
   self.assertLess(sk.stat().st_size, 2000)
-  self.assertIn("chaos://chaos-cut/skills/presenter-plate-cleanup/SKILL.md", sk.read_text(encoding="utf-8"))
+  self.assertIn("chaos://chaos-cut/skills/presenter-plate-cleanup/SKILL.md", _rt(sk))
   for upstream in ("lightcraft", "filmcraft", "effectcraft", "photocraft"):
    self.assertFalse((AD / "skills" / upstream).exists())
   self.assertEqual([], harness_index.verify_skill_entrypoints_and_links(ROOT))

@@ -1,6 +1,6 @@
 """#495 REQ-2 & REQ-3: Decompose-First Gate, Single Ledger PDCA & Working-Tree Freshness."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _wt
 import json
 import os
 import subprocess
@@ -36,8 +36,8 @@ class LedgerPDCA495Test(unittest.TestCase):
   subprocess.run(["git","init","-q",str(repo)],check=True)
   subprocess.run(["git","-C",str(repo),"config","user.name","Tester"],check=True)
   subprocess.run(["git","-C",str(repo),"config","user.email","t@example.com"],check=True)
-  (repo/"a.py").write_text("x = 1\n",encoding="utf-8")
-  (repo/"b.py").write_text("y = 1\n",encoding="utf-8")
+  _wt(repo/"a.py", "x = 1\n")
+  _wt(repo/"b.py", "y = 1\n")
   subprocess.run(["git","-C",str(repo),"add","."],check=True)
   subprocess.run(["git","-C",str(repo),"commit","-q","-m","init"],check=True)
   return repo
@@ -46,10 +46,10 @@ class LedgerPDCA495Test(unittest.TestCase):
    root=Path(td)
    repo=self._init_repo(root)
    (repo/".chaos-engine").mkdir(exist_ok=True)
-   (repo/".chaos-engine"/"install.py").write_text("# marker\n",encoding="utf-8")
+   _wt(repo/".chaos-engine"/"install.py", "# marker\n")
    state=repo/".chaos-engine-state"
    state.mkdir(exist_ok=True)
-   (state/"research-receipt.md").write_text("retrieve: used\n",encoding="utf-8")
+   _wt(state/"research-receipt.md", "retrieve: used\n")
    env=self._env(root,CHAOS_ENGINE_CONTEXT_WINDOW="60000")
    receipt=subprocess.run(
 [sys.executable,str(hooks_root(ROOT)/"delegation_gate.py"),"record","--root",str(repo),"--rung","direct","--effort","low","--free","not-applicable","--why","unit test direct fixture",],
@@ -76,7 +76,7 @@ check=False,
    root=Path(td)
    repo=self._init_repo(root)
    env=self._env(root)
-   (repo/"a.py").write_text("x = 2\n",encoding="utf-8")
+   _wt(repo/"a.py", "x = 2\n")
    bad=self._run_tool("check","t-check","--workdir",str(repo),cwd=repo,env=env)
    self.assertNotEqual(0,bad.returncode)
    self.assertIn("no items",bad.stderr)
@@ -85,7 +85,7 @@ check=False,
    root=Path(td)
    repo=self._init_repo(root)
    spec=root/"spec.md"
-   spec.write_text("# spec\n",encoding="utf-8")
+   _wt(spec, "# spec\n")
    env=self._env(root,CHAOS_ENGINE_CONTEXT_WINDOW="60000")
    refused=self._run_tool("checkpoint","t-next","step1","--start","--workdir",str(repo),"--allow-volatile","--spec",str(spec),cwd=repo,env=env)
    self.assertEqual(2,refused.returncode)
@@ -95,7 +95,7 @@ check=False,
    root=Path(td)
    repo=self._init_repo(root)
    spec=root/"spec.md"
-   spec.write_text("# spec\n",encoding="utf-8")
+   _wt(spec, "# spec\n")
    env=self._env(root,CHAOS_ENGINE_CONTEXT_WINDOW="60000")
    too_many=self._run_tool("checkpoint","t-pdca","--item","I1","--files","a.py,b.py,c.py,d.py","--goal","g","--check","true","--workdir",str(repo),cwd=repo,env=env)
    self.assertNotEqual(0,too_many.returncode)
@@ -126,9 +126,9 @@ self._run_tool(
    res_split2=self._run_tool("checkpoint","t-pdca","--item","I1.1.1","--split","I1.1","--files","a.py","--goal","too deep","--check","true","--workdir",str(repo),cwd=repo,env=env)
    self.assertEqual(0,res_split2.returncode,res_split2.stderr)
    self.assertIn("blocked: needs-orchestrator",res_split2.stdout)
-   (repo/"a.py").write_text("x = 2\n",encoding="utf-8")
+   _wt(repo/"a.py", "x = 2\n")
    self.assertEqual(0,self._run_tool("checkpoint","t-pdca","--item","I1","--run-check","--workdir",str(repo),cwd=repo,env=env).returncode)
-   (repo/"a.py").write_text("x = 2\n# uncommitted edit after check\n",encoding="utf-8")
+   _wt(repo/"a.py", "x = 2\n# uncommitted edit after check\n")
    stale_done=self._run_tool("checkpoint","t-pdca","--item","I1","--status","done","--workdir",str(repo),cwd=repo,env=env)
    self.assertNotEqual(0,stale_done.returncode)
    self.assertIn("stale",stale_done.stderr)

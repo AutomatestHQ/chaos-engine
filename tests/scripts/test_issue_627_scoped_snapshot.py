@@ -19,7 +19,7 @@ install.sh
 - never delete .chaos-engine-state diagnostics on restore
 """
 from __future__ import annotations
-from tests.support import ROOT, _TD
+from tests.support import ROOT, _TD, _rt, _wt
 import re
 import shutil
 import subprocess
@@ -32,7 +32,7 @@ CE_SURFACE_MARK = ".chaos-engine"
 CE_STATE_DIR = ".chaos-engine-state"
 PWSH = shutil.which("pwsh") or shutil.which("powershell")
 def _read(path: Path) -> str:
- return path.read_text(encoding="utf-8")
+ return _rt(path)
 def _extract_sh_python(script: str, func_name: str) -> str:
  """Pull the embedded `python -c '...'` body out of a shell function."""
  match = re.search(func_name + r"\(\) \{.*?-c '\n(.*?)\n' ", script, re.S)
@@ -122,10 +122,10 @@ class PowerShellSnapshotBehaviorTest(unittest.TestCase):
    (proj / ".chaos-engine" / "harness").mkdir(parents=True)
    snap = Path(td) / "snap"
    snap.mkdir()
-   (proj / ".chaos-engine" / "harness" / "x.txt").write_text("a", encoding="utf-8")
-   (proj / "AGENTS.md").write_text("user", encoding="utf-8")
+   _wt(proj / ".chaos-engine" / "harness" / "x.txt", "a")
+   _wt(proj / "AGENTS.md", "user")
    (proj / CE_STATE_DIR).mkdir()
-   (proj / CE_STATE_DIR / "install-trace.json").write_text("trace", encoding="utf-8")
+   _wt(proj / CE_STATE_DIR / "install-trace.json", "trace")
    script = block + r"""
 Save-ChaosEngineProjectBytes -Project $args[0] -Snap $args[1]
 Set-Content -LiteralPath (Join-Path $args[0] ".chaos-engine/harness/x.txt") -Value "b"
@@ -135,14 +135,14 @@ Set-Content -LiteralPath (Join-Path $args[0] ".chaos-engine-state/new-diag.txt")
 Restore-ChaosEngineProjectBytes -Project $args[0] -Snap $args[1]
 """
    sp = Path(td) / "t.ps1"
-   sp.write_text(script, encoding="utf-8")
+   _wt(sp, script)
    result = subprocess.run([PWSH, "-NoProfile", "-File", str(sp), str(proj), str(snap)], capture_output=True, text=True, )
    self.assertEqual(0, result.returncode, result.stderr)
-   self.assertEqual("a", (proj / ".chaos-engine" / "harness" / "x.txt").read_text(encoding="utf-8"))
+   self.assertEqual("a", _rt(proj / ".chaos-engine" / "harness" / "x.txt"))
    self.assertFalse((proj / ".chaos-engine" / "extra.txt").exists())
-   self.assertEqual("changed", (proj / "AGENTS.md").read_text(encoding="utf-8").strip())
-   self.assertEqual("trace", (proj / CE_STATE_DIR / "install-trace.json").read_text(encoding="utf-8"))
-   self.assertEqual("diag", (proj / CE_STATE_DIR / "new-diag.txt").read_text(encoding="utf-8").strip())
+   self.assertEqual("changed", _rt(proj / "AGENTS.md").strip())
+   self.assertEqual("trace", _rt(proj / CE_STATE_DIR / "install-trace.json"))
+   self.assertEqual("diag", _rt(proj / CE_STATE_DIR / "new-diag.txt").strip())
    snap_names = [p.name for p in snap.rglob("*")]
    self.assertIn("x.txt", snap_names)
    self.assertNotIn("AGENTS.md", snap_names)
@@ -215,25 +215,25 @@ class ShellSnapshotBehaviorTest(unittest.TestCase):
    (proj / ".chaos-engine" / "harness").mkdir(parents=True)
    snap = Path(td) / "snap"
    snap.mkdir()
-   (proj / ".chaos-engine" / "harness" / "x.txt").write_text("a", encoding="utf-8")
-   (proj / "AGENTS.md").write_text("user", encoding="utf-8")
+   _wt(proj / ".chaos-engine" / "harness" / "x.txt", "a")
+   _wt(proj / "AGENTS.md", "user")
    (proj / CE_STATE_DIR).mkdir()
-   (proj / CE_STATE_DIR / "install-trace.json").write_text("trace", encoding="utf-8")
+   _wt(proj / CE_STATE_DIR / "install-trace.json", "trace")
    subprocess.run([sys.executable, "-c", self.snap_body, str(proj), str(snap)], check=True)
    snap_names = [p.name for p in snap.rglob("*")]
    self.assertIn("x.txt", snap_names)
    self.assertNotIn("AGENTS.md", snap_names)
    self.assertNotIn("install-trace.json", snap_names)
-   (proj / ".chaos-engine" / "harness" / "x.txt").write_text("b", encoding="utf-8")
-   (proj / ".chaos-engine" / "extra.txt").write_text("x", encoding="utf-8")
-   (proj / "AGENTS.md").write_text("changed", encoding="utf-8")
-   (proj / CE_STATE_DIR / "new-diag.txt").write_text("diag", encoding="utf-8")
+   _wt(proj / ".chaos-engine" / "harness" / "x.txt", "b")
+   _wt(proj / ".chaos-engine" / "extra.txt", "x")
+   _wt(proj / "AGENTS.md", "changed")
+   _wt(proj / CE_STATE_DIR / "new-diag.txt", "diag")
    subprocess.run([sys.executable, "-c", self.restore_body, str(proj), str(snap)], check=True)
-   self.assertEqual("a", (proj / ".chaos-engine" / "harness" / "x.txt").read_text(encoding="utf-8"))
+   self.assertEqual("a", _rt(proj / ".chaos-engine" / "harness" / "x.txt"))
    self.assertFalse((proj / ".chaos-engine" / "extra.txt").exists())
-   self.assertEqual("changed", (proj / "AGENTS.md").read_text(encoding="utf-8"))
-   self.assertEqual("trace", (proj / CE_STATE_DIR / "install-trace.json").read_text(encoding="utf-8"))
-   self.assertEqual("diag", (proj / CE_STATE_DIR / "new-diag.txt").read_text(encoding="utf-8"))
+   self.assertEqual("changed", _rt(proj / "AGENTS.md"))
+   self.assertEqual("trace", _rt(proj / CE_STATE_DIR / "install-trace.json"))
+   self.assertEqual("diag", _rt(proj / CE_STATE_DIR / "new-diag.txt"))
 class ShellSyntaxTest(unittest.TestCase):
  def test_posix_sh_parse(self):
   sh = shutil.which("sh")

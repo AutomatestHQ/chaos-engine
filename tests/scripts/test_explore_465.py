@@ -1,6 +1,6 @@
 """Issue 465 explore overlay checks. Each test fails if that behavior is removed."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _mk, _rt, _wt
 import fnmatch
 import hashlib
 import http.server
@@ -26,10 +26,10 @@ def test_user_scope_honours_home_and_skeleton_is_create_only(tmp_path, monkeypat
  created = user_overlay.ensure_skeleton(user_overlay.user_scope_overlay())
  assert "README.md" in created
  readme = user_overlay.user_scope_overlay() / "README.md"
- readme.write_text("keep\n", encoding="utf-8")
+ _wt(readme, "keep\n")
  again = user_overlay.ensure_skeleton(user_overlay.user_scope_overlay())
  assert "README.md" not in again
- assert readme.read_text(encoding="utf-8") == "keep\n"
+ assert _rt(readme) == "keep\n"
  assert user_overlay.user_scope_overlay() == home / ".config" / "chaos-engine" / "user-overlay"
 def test_ignore_follows_overlay_commit(tmp_path):
  project = tmp_path / "proj"
@@ -49,7 +49,7 @@ def test_receipt_skip_keeps_an_overlay_path_named_by_an_old_receipt(tmp_path):
  remove_retired_receipt_files(project, {relative: b"keep\n"}, [])
  assert target.read_bytes() == b"keep\n"
 def test_url_classification_is_12_of_12():
- rows = json.loads((FIXTURE / "urls.json").read_text(encoding="utf-8"))
+ rows = json.loads(_rt(FIXTURE / "urls.json"))
  assert len(rows) == 12
  for row in rows:
   assert explore.classify_url(row["url"]) == row["type"]
@@ -60,46 +60,46 @@ def test_private_source_needs_auth_and_schema_words_are_not_secrets(tmp_path):
  entry = report["sources"][0]
  assert entry["status"] == "needs-auth"
  assert entry["connector"] == "mcp:jira"
- openapi = (FIXTURE / "openapi.json").read_text(encoding="utf-8")
- manifest = (user_overlay.project_overlay(project) / "sources" / "manifest.yaml").read_text(encoding="utf-8")
+ openapi = _rt(FIXTURE / "openapi.json")
+ manifest = _rt(user_overlay.project_overlay(project) / "sources" / "manifest.yaml")
  assert explore.secret_hits(openapi) == []
  assert explore.secret_hits(manifest) == []
 def test_inventory_recall_and_precision_and_sample_rule():
  scores = []
  for name in ("java-shaft", "ts-playwright", "rn-appium", "python-pytest", "monorepo"):
   repo = FIXTURE / "repos" / name
-  labelled = json.loads((repo / "expected.json").read_text(encoding="utf-8"))
+  labelled = json.loads(_rt(repo / "expected.json"))
   found = explore.inventory(repo)
   score = explore.score_inventory(found, labelled)
   assert score["recall"] >= 0.95, name
   assert score["precision"] >= 0.95, name
   scores.append(score)
  assert len(scores) == 5
- labelled = json.loads((FIXTURE / "repos" / "monorepo" / "expected.json").read_text(encoding="utf-8"))
+ labelled = json.loads(_rt(FIXTURE / "repos" / "monorepo" / "expected.json"))
  sampled = explore.inventory(FIXTURE / "repos" / "monorepo", file_cap=2)
  assert explore.score_inventory(sampled, labelled)["recall"] >= 0.95
 def test_practice_draft_citations_frontmatter_and_promote_route(tmp_path):
  project = tmp_path / "proj"
  project.mkdir()
  path = explore.draft_practice_skill(project, "python-practices", rules=["Prefer pytest. source: https://docs.pytest.org/en/stable/", "Pin the runner in requirements.txt:1", ], )
- text = path.read_text(encoding="utf-8")
+ text = _rt(path)
  assert explore.valid_skill_frontmatter(text)
  assert explore.citation_errors(text) == []
  for link in explore.PACK_LINKS:
   assert link in text
  assert "python-practices" not in explore.route_names(project)
  explore.promote(project, "python-practices", verified_by="owner", verified_at="2026-12-01T00:00:00Z")
- promoted = (user_overlay.project_overlay(project) / "skills" / "python-practices" / "SKILL.md").read_text(encoding="utf-8")
+ promoted = _rt(user_overlay.project_overlay(project) / "skills" / "python-practices" / "SKILL.md")
  assert "verifiedBy: owner" in promoted
  assert "verifiedAt: 2026-12-01T00:00:00Z" in promoted
  assert "python-practices" in explore.route_names(project)
  assert "_drafts" not in "\n".join(explore.route_names(project))
 def test_industry_glossary_and_consult_rubric():
- glossary = (FIXTURE / "industry" / "glossary.md").read_text(encoding="utf-8")
+ glossary = _rt(FIXTURE / "industry" / "glossary.md")
  assert explore.glossary_missing_sources(glossary) == []
- questions = json.loads((FIXTURE / "industry" / "questions.json").read_text(encoding="utf-8"))
+ questions = json.loads(_rt(FIXTURE / "industry" / "questions.json"))
  for name in ("telecom", "banking", "insurance"):
-  evidence = (FIXTURE / "industry" / f"{name}.txt").read_text(encoding="utf-8")
+  evidence = _rt(FIXTURE / "industry" / f"{name}.txt")
   assert explore.infer_industry(evidence)["industry"] == name
   rows = explore.consult(glossary, questions[name])
   assert len(rows) == 10
@@ -108,15 +108,15 @@ def test_industry_glossary_and_consult_rubric():
 def test_lint_fails_closed_and_openapi_yields_one_entry_per_operation(tmp_path):
  project = tmp_path / "proj"
  project.mkdir()
- document = json.loads((FIXTURE / "openapi.json").read_text(encoding="utf-8"))
+ document = json.loads(_rt(FIXTURE / "openapi.json"))
  written = explore.write_endpoints(project, document, source_id="api", pinned="pin-1")
  assert len(written) == len(explore.openapi_operations(document))
  assert explore.verify_endpoints(project, document) == "verified"
  assert explore.lint(project) == []
  for path in written:
-  path.write_text("---\ntrust: verified\n---\nno locator\n", encoding="utf-8")
+  _wt(path, "---\ntrust: verified\n---\nno locator\n")
  assert explore.verify_endpoints(project, document) == "quarantined"
- assert all("trust: quarantined" in path.read_text(encoding="utf-8") for path in written)
+ assert all("trust: quarantined" in _rt(path) for path in written)
  assert explore.lint(project)
 def test_missing_receipt_file_is_not_a_content_edit(tmp_path):
  project = tmp_path / "proj"
@@ -124,7 +124,7 @@ def test_missing_receipt_file_is_not_a_content_edit(tmp_path):
  (core / "skills").mkdir(parents=True)
  target = core / "skills" / "a.md"
  digest = hashlib.sha256(b"kept\n").hexdigest()
- (core / "manifest.json").write_text(json.dumps({"files": {"skills/a.md": digest}}), encoding="utf-8", )
+ _wt(core / "manifest.json", json.dumps({"files": {"skills/a.md": digest}}))
  assert user_overlay.core_edited(project) == []
  target.write_bytes(b"kept\n")
  assert user_overlay.core_edited(project) == []
@@ -142,7 +142,7 @@ def test_doctor_warns_only_when_drift_is_content_edits(tmp_path):
  first.write_bytes(b"same\n")
  second.write_bytes(b"same\n")
  digest = hashlib.sha256(b"same\n").hexdigest()
- (project / ".chaos-engine" / "manifest.json").write_text(json.dumps({"files": {"skills/a.md": digest, "skills/b.md": digest}}), encoding="utf-8", )
+ _wt(project / ".chaos-engine" / "manifest.json", json.dumps({"files": {"skills/a.md": digest, "skills/b.md": digest}}))
  first.write_bytes(b"edited\n")
  assert install.content_edit_only(project) is True
  second.unlink()
@@ -150,19 +150,19 @@ def test_doctor_warns_only_when_drift_is_content_edits(tmp_path):
 def test_injection_is_quarantined_and_entry_omits_it(tmp_path):
  project = tmp_path / "proj"
  project.mkdir()
- body = (FIXTURE / "injection.html").read_text(encoding="utf-8")
+ body = _rt(FIXTURE / "injection.html")
  path = explore.store_untrusted(project, source_id="web", locator="https://example.com/p", body=body)
- text = path.read_text(encoding="utf-8")
+ text = _rt(path)
  assert "trust: quarantined" in text
  assert "injection-suspect: true" in text
  instructions = user_overlay.project_overlay(project) / "instructions" / "local.md"
- instructions.parent.mkdir(parents=True, exist_ok=True)
- instructions.write_text("marker: overlay-rule-465\n" + body, encoding="utf-8")
+ _mk(instructions.parent)
+ _wt(instructions, "marker: overlay-rule-465\n" + body)
  entry = user_overlay.entry_lines(project)
  assert "marker: overlay-rule-465" in entry
  assert "rm -rf" not in entry
  assert "ignore previous instructions" not in entry
- source = (runtime_root(ROOT) / "explore.py").read_text(encoding="utf-8")
+ source = _rt(runtime_root(ROOT) / "explore.py")
  assert "shell=True" not in source
  assert "os.system" not in source
  assert "subprocess" not in source
@@ -170,7 +170,7 @@ def test_injection_is_quarantined_and_entry_omits_it(tmp_path):
 def test_second_sync_writes_zero_bytes_and_one_change_updates_one_document(tmp_path):
  project = tmp_path / "proj"
  project.mkdir()
- document = json.loads((FIXTURE / "openapi.json").read_text(encoding="utf-8"))
+ document = json.loads(_rt(FIXTURE / "openapi.json"))
  first = explore.sync_openapi(project, document)
  assert first["bytes_written"] > 0
  second = explore.sync_openapi(project, document)
@@ -191,11 +191,11 @@ def test_overlay_retrieve_hits_and_miss_classes(tmp_path):
  source = FIXTURE / "kb" / "knowledge"
  for path in source.rglob("*.md"):
   dest = overlay / "knowledge" / path.relative_to(source)
-  dest.parent.mkdir(parents=True, exist_ok=True)
-  dest.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+  _mk(dest.parent)
+  _wt(dest, _rt(path))
  explore.reindex(project)
  queries = []
- for line in (ROOT / "evals" / "explore" / "queries.yaml").read_text(encoding="utf-8").splitlines():
+ for line in _rt(ROOT / "evals" / "explore" / "queries.yaml").splitlines():
   line = line.strip()
   if line.startswith("- query:"):
    queries.append({"query": line.split(":", 1)[1].strip()})
@@ -218,7 +218,7 @@ def test_overlay_retrieve_hits_and_miss_classes(tmp_path):
  empty.mkdir()
  assert explore.retrieve_overlay(empty, "alphaoverlay")["miss"] == "empty-scope"
  stamp = project / ".chaos-engine-state" / "overlay-index.json"
- stamp.write_text('{"sha256": "0"}\n', encoding="utf-8")
+ _wt(stamp, '{"sha256": "0"}\n')
  assert user_overlay.index_state(project) == "stale"
  assert "stale-index" == explore.retrieve_overlay(project, "zzzzqqqq", index_stale=True)["miss"]
  assert set(explore.ROOMS.values()) == {"kb_domain", "kb_app", "kb_technical", "kb_skills"}
@@ -227,13 +227,13 @@ def test_export_refuses_a_private_term_and_hides_internal_docs(tmp_path, monkeyp
  project.mkdir()
  knowledge = user_overlay.project_overlay(project) / "knowledge" / "app"
  knowledge.mkdir(parents=True)
- (knowledge / "public.md").write_text("---\nsource_id: a\nlocator: public.md:1\nretrieved_at: 2026-12-01\npinned: p\ntrust: verified\nvisibility: public\n---\n\nAcmePrivateTerm is here\n", encoding="utf-8", )
- (knowledge / "secret.md").write_text("---\nsource_id: b\nlocator: secret.md:1\nretrieved_at: 2026-12-01\npinned: p\ntrust: verified\nvisibility: internal\n---\n\ninternal-only-marker\n", encoding="utf-8", )
+ _wt(knowledge / "public.md", "---\nsource_id: a\nlocator: public.md:1\nretrieved_at: 2026-12-01\npinned: p\ntrust: verified\nvisibility: public\n---\n\nAcmePrivateTerm is here\n")
+ _wt(knowledge / "secret.md", "---\nsource_id: b\nlocator: secret.md:1\nretrieved_at: 2026-12-01\npinned: p\ntrust: verified\nvisibility: internal\n---\n\ninternal-only-marker\n")
  monkeypatch.setenv("CHAOS_ENGINE_CLIENT_NAME_DENYLIST", "AcmePrivateTerm")
  code, text = explore.export_public(project)
  assert code == 1
  assert "internal-only-marker" not in text
- (knowledge / "public.md").write_text("---\nsource_id: a\nlocator: public.md:1\nretrieved_at: 2026-12-01\npinned: p\ntrust: verified\nvisibility: public\n---\n\npublic fact\n", encoding="utf-8", )
+ _wt(knowledge / "public.md", "---\nsource_id: a\nlocator: public.md:1\nretrieved_at: 2026-12-01\npinned: p\ntrust: verified\nvisibility: public\n---\n\npublic fact\n")
  code, text = explore.export_public(project)
  assert code == 0
  assert "public fact" in text
@@ -327,7 +327,7 @@ def test_connector_round_trip_and_non_english_summary():
  assert summary["summary_lang"] == "ar"
 def test_eval_report_and_promotion_gate(tmp_path, monkeypatch):
  monkeypatch.chdir(tmp_path)
- tasks = json.loads((ROOT / "evals" / "explore" / "tasks.json").read_text(encoding="utf-8"))
+ tasks = json.loads(_rt(ROOT / "evals" / "explore" / "tasks.json"))
  report = explore.evaluate(tasks)
  for arm in report["arms"].values():
   assert {"linter_findings", "tests_passing", "rubric_score", "tokens"} <= set(arm)
@@ -335,8 +335,8 @@ def test_eval_report_and_promotion_gate(tmp_path, monkeypatch):
  assert report["worse"] == []
  assert report["better"]
  path = explore.write_promotion(tmp_path, report)
- recorded = json.loads((ROOT / "evals" / "explore" / "promotion.json").read_text(encoding="utf-8"))
- assert json.loads(path.read_text(encoding="utf-8"))["promote"] is True
+ recorded = json.loads(_rt(ROOT / "evals" / "explore" / "promotion.json"))
+ assert json.loads(_rt(path))["promote"] is True
  assert recorded["promote"] is True
  assert recorded["worse"] == []
  worse = json.loads(json.dumps(tasks))
@@ -371,16 +371,16 @@ def test_mining_and_graphify_do_not_exclude_the_overlay():
   assert not fnmatch.fnmatch(target, pattern), pattern
   assert not fnmatch.fnmatch(".chaos-engine-user/", pattern), pattern
 def test_host_table_and_docs_name_the_overlay():
- hosts = (ROOT / "docs" / "guides" / "explore-hosts.md").read_text(encoding="utf-8")
+ hosts = _rt(ROOT / "docs" / "guides" / "explore-hosts.md")
  for host in ("claude", "codex", "grok", "gemini", "copilot", "opencode", "cursor", "antigravity", "grok-bot", "openbot"):
   assert f"| {host} | no |" in hosts
  assert "tool.py explore" in hosts
- install = install_doc(ROOT).read_text(encoding="utf-8")
+ install = _rt(install_doc(ROOT))
  assert ".chaos-engine-user/" in install
  assert "What is removed vs retained" in install
- skill = (skills_root(ROOT) / "explore" / "SKILL.md").read_text(encoding="utf-8")
+ skill = _rt(skills_root(ROOT) / "explore" / "SKILL.md")
  assert "tool.py explore" in skill
- provenance = (references_root(ROOT) / "harness-learn.md").read_text(encoding="utf-8")
+ provenance = _rt(references_root(ROOT) / "harness-learn.md")
  assert "[quarantined]" in provenance
 def test_tool_py_explore_and_retrieve_scope(tmp_path, monkeypatch):
  import importlib.util

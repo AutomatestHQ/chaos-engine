@@ -1,6 +1,7 @@
 """#7251: the delete guard refuses deletes of work that exists nowhere else."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_nr as load
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, load_nr as load, _mk  # noqa: E402
 _K0='Path(t).unlink(missing_ok=True)'
 _K1='.chaos-engine-state'
 _K2='computed command head'
@@ -45,7 +46,7 @@ def _origin_repo(base:Path,repo_name:str,files:dict[str,str],sym_head:bool=False
  _run_git("clone","-q",str(origin),str(repo))
  git(repo,"checkout","-q","-B","main")
  for rel,body in files.items():
-  t=repo/rel;t.parent.mkdir(parents=True,exist_ok=True);_w(t,body)
+  t=repo/rel;_mk(t.parent);_w(t,body)
  git(repo,"add","-A");git(repo,"commit","-qm","base");git(repo,"push","-q","-u","origin","main")
  if sym_head:git(repo,"symbolic-ref","refs/remotes/origin/HEAD","refs/remotes/origin/main")
  else:git(repo,"remote","set-head","origin","main")
@@ -53,7 +54,7 @@ def _origin_repo(base:Path,repo_name:str,files:dict[str,str],sym_head:bool=False
 def _wt_add(repo:Path,branch:str,wt:Path,start:str="origin/main")->None:
  git(repo,"worktree","add","-q","-b",branch,str(wt),start)
 def _setup_guard(tc:unittest.TestCase,repo:bool=False)->None:
- tc.temp=tempfile.TemporaryDirectory();tc.base=Path(tc.temp.name).resolve()
+ tc.temp=_TD();tc.base=Path(tc.temp.name).resolve()
  home=tc.base/"home";home.mkdir()
  tc.addCleanup(tc.temp.cleanup)
  for p in (_PO(G,"DEFAULT_ALLOW",()),_PD(os.environ,{"HOME":str(home),"XDG_STATE_HOME":str(home/"state")})):
@@ -122,7 +123,7 @@ class DeleteGuardTest(unittest.TestCase):
   self.assertEqual("never-touch `**/.ssh/**`",G.never_touch(Path("D:\\Code\\proj\\.ssh\\id_rsa")))
   self.assertEqual("never-touch `**/.env`",G.never_touch(Path("D:\\Code\\proj\\.env")))
   self.assertEqual("",G.never_touch(Path("D:\\Code\\proj\\src\\Scratch.java")))
-  nf=Path.home()/".config"/"chaos-engine"/"never-delete.txt";nf.parent.mkdir(parents=True,exist_ok=True)
+  nf=Path.home()/".config"/"chaos-engine"/"never-delete.txt";_mk(nf.parent)
   for pattern in ("**/secrets/key.pem","**\\secrets\\key.pem"):
    _w(nf,pattern+"\n")
    self.assertIn("never-touch",G.never_touch(Path("D:\\Code\\proj\\secrets\\key.pem")),pattern)
@@ -174,7 +175,7 @@ class DeleteGuardTest(unittest.TestCase):
    self.assertEqual("",G.check(f"rm -rf {target}",self.base,self.base,code)[0])
  def _sha(self,path:Path)->str:return hashlib.sha256(path.read_bytes()).hexdigest()
  def _write_allow(self,allow:Path,lines:list[str])->None:
-  allow.parent.mkdir(parents=True,exist_ok=True);_w(allow,"\n".join(lines)+"\n");allow.chmod(0o600)
+  _mk(allow.parent);_w(allow,"\n".join(lines)+"\n");allow.chmod(0o600)
  def test_yt_verified_d1_d2_d3_proof_containment_and_env(self):
   """#7525: sha256+oEmbed verification, containment, owner-only env; injected verifier."""
   yt=self.base/"yt";(yt/"meta").mkdir(parents=True);(yt/"src").mkdir(parents=True)
@@ -470,7 +471,7 @@ class SymlinkFollowDeleteGuardTest(unittest.TestCase):
 class SessionCloseWorktreeCleanupTests(unittest.TestCase):
  """#489: verified-merged temporary worktrees & branches remove cleanly; unmerged/dirty refuse."""
  def setUp(self):
-  self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+  self.temp=_TD();self.addCleanup(self.temp.cleanup)
   self.base=Path(self.temp.name);self.origin=self.base/"origin.git"
   self.repo=_origin_repo(self.base,"repo",{"a.txt":"base\n"})
  def test_merged_clean_worktree_remove_allowed_and_unmerged_or_dirty_refused(self):
@@ -479,7 +480,7 @@ class SessionCloseWorktreeCleanupTests(unittest.TestCase):
   self.assertEqual("",G.block_reason(f"git worktree remove {merged_wt}",r,r))
   self.assertEqual("",G.block_reason("git branch -d feat-merged",r,r))
   for rel,body in (("src/main/resources/properties/custom.properties","executionAddress=local\n"),("target/out.txt","ok\n"),(".remotion/bundle/chunk.js","ok\n")):
-   p=merged_wt/rel;p.parent.mkdir(parents=True,exist_ok=True);_w(p,body)
+   p=merged_wt/rel;_mk(p.parent);_w(p,body)
   (merged_wt/"renders").mkdir(exist_ok=True);(merged_wt/"renders"/"preview.mp4").write_bytes(b"mp4")
   self.assertEqual("",G.block_reason(f"git worktree remove --force {merged_wt}",r,r))
   tracked_wt=self.base/"wt-tracked-ephemeral";_wt_add(r,"feat-tracked-eph",tracked_wt)
@@ -787,7 +788,7 @@ class ConsolidatedDeleteGuard237_240_251Test(_RepoGuardBase):
   with _TD() as raw:
    primary=_origin_repo(Path(raw),"repo",{"README.md":"base\n"})
    for rel,body in ((".chaos-engine/skills/chaos-engine/SKILL.md","# CE\n"),(".chaos-engine/VERSION","1.20261206.15\n"),(".grok/rules/companions.md","# companions\n"),(".claude/skills/chaos-engine/SKILL.md","# claude\n"),(".agents/skills/chaos-engine/SKILL.md","# agents\n")):
-    t=primary/rel;t.parent.mkdir(parents=True,exist_ok=True);_w(t,body)
+    t=primary/rel;_mk(t.parent);_w(t,body)
    wt=primary/_K1/"worktrees"/"epic-652";wt.parent.mkdir(parents=True);_wt_add(primary,"epic-652",wt)
    wo.materialize(primary,wt,transactional=True)
    cmds=("rm -rf .chaos-engine-state/worktrees/epic-652","rm -rf .chaos-engine-state/worktrees/epic-652/.grok",f"git worktree remove {wt}")
@@ -964,7 +965,7 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
    self.assertEqual("",G._branch_force_delete_reason(Path("."),"feature/done"))
  def test_bash_conditional_runner_flags_and_conform_only_allowed(self):
   """#7251: bash [[ ... && "$CONFORM_ONLY" ... ]] conditionals do not trigger computed head false positives."""
-  with _PO(G,"DEFAULT_ALLOW",()),tempfile.TemporaryDirectory() as td:
+  with _PO(G,"DEFAULT_ALLOW",()),_TD() as td:
    repo=Path(td);git(repo,"init","-q","-b","main");_w(repo/"precious.txt","only\n")
    script=repo/"render_short.sh"
    _w(script,'#!/usr/bin/env bash\nAUDIO_REMUX=0\nCONFORM_ONLY=0\nSKIP_PREFLIGHT=0\nif [[ "$AUDIO_REMUX" -eq 0 && "$CONFORM_ONLY" -eq 0 && "$SKIP_PREFLIGHT" -eq 0 ]]; then\n  echo ok\nfi\n')
@@ -974,7 +975,7 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
    self.assertIn("precious.txt",G.block_reason('if [[ -f $(rm -f precious.txt) ]]; then echo ok; fi',repo,repo))
    self.assertNotEqual("",G.block_reason('if [[ (-f precious.txt)]]; then git branch -D main; fi',repo,repo))
  def test_972_override_catch22_temp_unlink_and_var_python(self):
-  with _PO(G,"DEFAULT_ALLOW",()),tempfile.TemporaryDirectory() as td:
+  with _PO(G,"DEFAULT_ALLOW",()),_TD() as td:
    d=Path(td).resolve();h=d/"h";h.mkdir();(d/"loose").mkdir()
    for n,b in (("install.sh",'rm -rf "$TARGET"\n'),("safe.py","print(1)\n"),("del.py","import os; os.unlink('x')\n")):_w(d/n,b)
    with _PD(os.environ,{"HOME":str(h),"XDG_STATE_HOME":str(h/"s")}),_PO(G.Path,"cwd",return_value=d):
@@ -1035,7 +1036,7 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
    with self.assertRaises(G.Unsure,msg=bad):G._python_entries(P+bad)
  def test_1006_flag_gated_fresh_branch_bash_and_direct_parity(self):
   """#1006: unreached --fresh mv branch is skipped when flag absent; reachable/bypass cases still fail closed."""
-  with _PO(G,"DEFAULT_ALLOW",()),tempfile.TemporaryDirectory() as td:
+  with _PO(G,"DEFAULT_ALLOW",()),_TD() as td:
    repo=Path(td).resolve();git(repo,"init","-q","-b","main");_w(repo/"precious.txt","only\n")
    narration=repo/"run_narration.sh"
    _w(
@@ -1105,7 +1106,7 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
     _w(p,"#!/usr/bin/env bash\n"+body)
     self.assertNotEqual("",G.block_reason(f"bash {p} {args}",repo,repo),fname)
  def test_stale_git_index_lock_allow_and_refusals(self):
-  with _PO(G,"DEFAULT_ALLOW",()),tempfile.TemporaryDirectory() as td:
+  with _PO(G,"DEFAULT_ALLOW",()),_TD() as td:
    base=Path(td).resolve()
    repo=base/"repo"
    repo.mkdir()
@@ -1407,8 +1408,16 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
     ["env","-iC","/other","gh","pr","merge","1"],
     ["env","-S","-C /other gh pr merge 1"],
     ["env","-S","GH_REPO=other/repo gh pr merge 1"],
+    ["env","-S","GH_REPO=o/$r gh pr merge 1"],
    ):
     self.assertEqual((False,True),G._is_gh_pr_merge_no_auto(merge_cmd),str(merge_cmd))
+   if os.name!="nt" and hasattr(os,"symlink"):
+    import tempfile
+    with tempfile.TemporaryDirectory(dir="/tmp") as td:
+     lnk=Path(td)/"esc"
+     lnk.symlink_to("/etc")
+     self.assertFalse(G._is_abs_temp_root(str(lnk)))
+     self.assertFalse(G._is_abs_temp_root(str(lnk/"sub")))
    for rejected_args in (
     ["-n","-"],["--noexec","install"],["--login","-n","install"],["-n","+n","install"],
     ["-n","-o","errexit","install"],["-nc","echo"],["-n","$(rm)"],["-n","{+n,danger.sh}"],

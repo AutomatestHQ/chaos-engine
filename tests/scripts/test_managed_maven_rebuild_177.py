@@ -1,6 +1,6 @@
 """Issue 177: an invalid managed Maven directory is removed and reprovisioned."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod, runtime_root
+from tests.support import ROOT, _TD, load_mod, runtime_root, _wt
 import hashlib
 import io
 import os
@@ -23,13 +23,13 @@ def _jdk(root:Path)->Path:
  home=root/"jdk"
  java=home/"bin"/"java"
  java.parent.mkdir(parents=True)
- java.write_text("#!/bin/sh\n",encoding="utf-8")
+ _wt(java, "#!/bin/sh\n")
  java.chmod(0o755)
  return home
 def _extract(_archive,transaction:Path)->None:
  binary=transaction/"bin"/"mvn"
  binary.parent.mkdir(parents=True)
- binary.write_text("#!/bin/sh\necho 'Apache Maven 3.9.12'\n",encoding="utf-8")
+ _wt(binary, "#!/bin/sh\necho 'Apache Maven 3.9.12'\n")
  binary.chmod(0o755)
 class ManagedMavenRebuild177Tests(unittest.TestCase):
  def test_invalid_managed_directory_is_rebuilt(self):

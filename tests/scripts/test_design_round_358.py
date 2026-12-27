@@ -1,6 +1,7 @@
 """Design-round labels (#358). Four labels, no round-cap change."""
 from __future__ import annotations
-from tests.support import ROOT, references_root, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, references_root, runtime_root, _rt  # noqa: E402
 import sys
 sys.path.insert(0, str(runtime_root(ROOT)))
 sys.path.insert(0, str(ROOT / "addons" / "design-qc" / "scripts"))
@@ -49,7 +50,7 @@ def test_missing_tool_stays_unchecked_and_is_not_a_pass():
     assert label == "unchecked"
     assert label != "improved"
 def test_design_loop_names_four_labels_and_keeps_the_round_cap():
-    text = (references_root(ROOT) / "design-loop.md").read_text(encoding="utf-8")
+    text = _rt(references_root(ROOT) / "design-loop.md")
     assert "cap **2 fix rounds**" in text
     for name in ("rejected", "unverified", "improved", "cycle"):
         assert name in text

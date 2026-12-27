@@ -1,7 +1,6 @@
 """Standalone self-improve skill — activation + learning.py wrap (#5613)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod, load_path_mod as load
-import tempfile
+from tests.support import ROOT, _TD, load_mod, load_path_mod as load, _rt, _wt
 import unittest
 from pathlib import Path
 from runtime.repo_layout import ( # noqa: E402
@@ -21,12 +20,12 @@ def _layout_file(relative:str)->Path:
 def _layout_text(relative:str)->str:
  if relative=="references/execution-workflows.md":
   return execution_workflows_corpus(ROOT)
- return _layout_file(relative).read_text(encoding="utf-8")
+ return _rt(_layout_file(relative))
 def _module_text(path:Path)->str:
  parts = path.parent / f"{path.stem}_parts"
- chunks=[path.read_text(encoding="utf-8")]
+ chunks=[_rt(path)]
  if parts.is_dir():
-  chunks.extend(item.read_text(encoding="utf-8")for item in sorted(parts.glob("*.py")))
+  chunks.extend(_rt(item)for item in sorted(parts.glob("*.py")))
  return "".join(chunks)
 SKILL=skills_root(ROOT)/"self-improve/SKILL.md"
 RESEARCH=skills_root(ROOT)/"self-improve/references/research-adopt-reject.md"
@@ -42,10 +41,10 @@ class SelfImproveSkillTests(unittest.TestCase):
   cls.lifecycle=load(hooks_root(ROOT)/"lifecycle.py","ce_lifecycle_si")
   cls.learning=load(LEARNING,"ce_learning_si")
  def test_retrospective_files_actionable_items_remotely(self):
-  skill=SKILL.read_text(encoding="utf-8")
-  activation=ACTIVATION.read_text(encoding="utf-8")
-  checkpoints=(references_root(ROOT)/"harness-learn.md").read_text(encoding="utf-8")
-  owner=(references_root(ROOT)/"process-owner-scrum-master.md").read_text(encoding="utf-8")
+  skill=_rt(SKILL)
+  activation=_rt(ACTIVATION)
+  checkpoints=_rt(references_root(ROOT)/"harness-learn.md")
+  owner=_rt(references_root(ROOT)/"process-owner-scrum-master.md")
   for text in(skill,activation,checkpoints,owner):
    flat=" ".join(text.split())
    self.assertIn("configured upstream",flat)
@@ -56,15 +55,15 @@ class SelfImproveSkillTests(unittest.TestCase):
  def test_skill_surface_and_attribution(self):
   for path in(SKILL,RESEARCH,TAXONOMY,ACTIVATION,UPSTREAM,LICENSE):
    self.assertTrue(path.is_file(),path)
-  skill=SKILL.read_text(encoding="utf-8")
+  skill=_rt(SKILL)
   self.assertIn("name: self-improve",skill)
   self.assertIn("dual track",skill.casefold())
   self.assertIn("learning.py",skill)
   self.assertNotIn("shaft",skill.casefold())
-  research=RESEARCH.read_text(encoding="utf-8")
+  research=_rt(RESEARCH)
   self.assertIn("Adopted",research)
   self.assertIn("Rejected",research)
-  notices=NOTICES.read_text(encoding="utf-8")
+  notices=_rt(NOTICES)
   self.assertIn("Task Observer",notices)
   self.assertIn("CC BY 4.0",notices)
   self.assertIn("Eoghan Henn",notices)
@@ -101,30 +100,30 @@ class SelfImproveSkillTests(unittest.TestCase):
    self.assertEqual("queued",second["status"])
    document=self.learning.queue_document(state)
    self.assertEqual(1,len(document["items"]))
-   raw=(state/"queue.json").read_text(encoding="utf-8")
+   raw=_rt(state/"queue.json")
    self.assertNotIn("/home/",raw)
    self.assertNotIn("password",raw.casefold())
  def test_router_skill_points_at_self_improve(self):
   import json
   from runtime import harness_index
   from runtime.repo_layout import manifest_path
-  router=(skills_root(ROOT)/"chaos-engine/SKILL.md").read_text(encoding="utf-8")
+  router=_rt(skills_root(ROOT)/"chaos-engine/SKILL.md")
   self.assertIn("chaos-engine tool brain catalog",router)
   self.assertIn("learning session after every final delivery",router.casefold())
-  catalog=harness_index.render_brain_catalog(json.loads(manifest_path(ROOT,"harness-index.json").read_text(encoding="utf-8")))
+  catalog=harness_index.render_brain_catalog(json.loads(_rt(manifest_path(ROOT,"harness-index.json"))))
   self.assertIn("skills/self-improve/SKILL.md",catalog)
  def test_activation_forbids_ce_untouched_skip(self):
-  activation=ACTIVATION.read_text(encoding="utf-8")
+  activation=_rt(ACTIVATION)
   self.assertIn("learning session after every final delivery",activation.casefold())
   self.assertIn("harness parity",activation.casefold())
   self.assertIn("hooks own",activation.casefold())
   self.assertIn("learning session",activation.casefold())
-  router=(skills_root(ROOT)/"chaos-engine/SKILL.md").read_text(encoding="utf-8")
+  router=_rt(skills_root(ROOT)/"chaos-engine/SKILL.md")
   self.assertIn("learning session after every final delivery",router.casefold())
   self.assertNotIn("only on trigger",router.casefold())
-  decisions=(references_root(ROOT)/"preserved-decisions.md").read_text(encoding="utf-8")
+  decisions=_rt(references_root(ROOT)/"preserved-decisions.md")
   self.assertIn("never local queues",decisions.casefold())
-  life=(references_root(ROOT)/"lifecycle-hooks.md").read_text(encoding="utf-8")
+  life=_rt(references_root(ROOT)/"lifecycle-hooks.md")
   self.assertIn("gh pr merge",life)
   self.assertIn("learning session after every final delivery",life.casefold())
  def test_portable_guard_marks_pr_merge_as_confirmed_delivery(self):
@@ -156,7 +155,7 @@ class SelfImproveSkillTests(unittest.TestCase):
     self.assertIn("Learning Session after every final delivery",text)
     self.assertNotIn("only when a trigger fired",text)
     self.assertNotIn("only on trigger",text)
-  cycle=" ".join((references_root(ROOT)/"delivery-cycle.md").read_text(encoding="utf-8").split())
+  cycle=" ".join(_rt(references_root(ROOT)/"delivery-cycle.md").split())
   for rule in("the owner approves a deliverable","a publish (release, deploy, upload) completes",
 "the final pull request of a task merges","without the owner asking",
 "File one spec issue","Open ONE pull request","`skip-release-notes`",
@@ -232,7 +231,7 @@ def test_enhancements_nested_evidence_pack_and_wrapped_prefixes():
  assert guard._learning_paid_by_note({"last_assistant_message":confirm_note})is True
 class TestSelfImproveYieldAndExposure(unittest.TestCase):
  def setUp(self)->None:
-  self._tmp=tempfile.TemporaryDirectory()
+  self._tmp=_TD()
   self.project=Path(self._tmp.name)
  def tearDown(self)->None:
   self._tmp.cleanup()
@@ -331,7 +330,7 @@ class TestSelfImproveYieldAndExposure(unittest.TestCase):
   import json
   from runtime import heuristics,learn_traces_mrv,meta_optimize
   (self.project/"harness").mkdir()
-  (self.project/"harness"/"tool.py").write_text("# stub\n",encoding="utf-8")
+  _wt(self.project/"harness"/"tool.py", "# stub\n")
   heuristics.add_heuristic("Validate schema before commit.",source="learning-session",origin="owner",project=self.project,task_key="dev-1")
   ys=meta_optimize.review(self.project)["yieldSummary"]
   self.assertEqual(ys["status"],"unavailable")
@@ -340,12 +339,12 @@ class TestSelfImproveYieldAndExposure(unittest.TestCase):
   run_dir=self.project/"lt-run"
   verify_dir=run_dir/"verify"
   verify_dir.mkdir(parents=True)
-  (run_dir/"manifest.json").write_text(json.dumps({"sessions_kept":2}),encoding="utf-8")
-  (verify_dir/"verdict.json").write_text(json.dumps({"kept":[],"sessionsCited":["s1","s2"],"confusion":{"tp":8,"fp": -5,"fn":1,"tn":10,"distinctFailedTasks":3}}),encoding="utf-8")
+  _wt(run_dir/"manifest.json", json.dumps({"sessions_kept":2}))
+  _wt(verify_dir/"verdict.json", json.dumps({"kept":[],"sessionsCited":["s1","s2"],"confusion":{"tp":8,"fp": -5,"fn":1,"tn":10,"distinctFailedTasks":3}}))
   bad_doc=learn_traces_mrv.finalize(run_dir)
   self.assertEqual(bad_doc["yieldSummary"]["status"],"unavailable")
   self.assertTrue(bad_doc["yieldSummary"]["confusionInvalid"])
-  (verify_dir/"verdict.json").write_text(json.dumps({"kept":[],"sessionsCited":["s1","s2"],"confusion":{"tp":8,"fp":0,"fn":1,"tn":10,"distinctFailedTasks":3}}),encoding="utf-8")
+  _wt(verify_dir/"verdict.json", json.dumps({"kept":[],"sessionsCited":["s1","s2"],"confusion":{"tp":8,"fp":0,"fn":1,"tn":10,"distinctFailedTasks":3}}))
   self.assertEqual(learn_traces_mrv.finalize(run_dir)["yieldSummary"]["tier"],"GOOD")
 if __name__=="__main__":
  unittest.main()

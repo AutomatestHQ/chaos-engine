@@ -1,6 +1,7 @@
 """Worker entry stays small, and a micro-worker brief must name it."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod as _load
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, load_mod as _load, _mk, _wt  # noqa: E402
 import json
 import os
 import subprocess
@@ -60,7 +61,7 @@ GATE.ESSENTIAL_SUBAGENT_PILLARS,
   with _TD()as temporary:
    root=Path(temporary)
    (root/"skills"/"chaos-engine").mkdir(parents=True)
-   (root/"skills"/"chaos-engine"/"SKILL.md").write_text("x",encoding="utf-8")
+   _wt(root/"skills"/"chaos-engine"/"SKILL.md", "x")
    self._paid(root)
    reason=GATE.writer_block("Task",{"subagent_type":"worker","prompt":prompt},(),root,now=1_000.0,)
    self.assertIn("entry --worker",reason or "")
@@ -85,7 +86,7 @@ GATE.ESSENTIAL_SUBAGENT_PILLARS,
   with _TD()as temporary:
    root=Path(temporary)
    (root/"skills"/"chaos-engine").mkdir(parents=True)
-   (root/"skills"/"chaos-engine"/"SKILL.md").write_text("x",encoding="utf-8")
+   _wt(root/"skills"/"chaos-engine"/"SKILL.md", "x")
    self._paid(root)
    reason=GATE.writer_block("Task",{"subagent_type":"chaos-engine-reviewer","prompt":prompt},(),root,now=1_000.0,)
    self.assertIsNone(reason)
@@ -105,7 +106,7 @@ GATE.ESSENTIAL_SUBAGENT_PILLARS,
 "recorded_at":1_000.0,
 }
   path=GATE.receipt_path(root)
-  path.parent.mkdir(parents=True,exist_ok=True)
-  path.write_text(json.dumps(payload),encoding="utf-8")
+  _mk(path.parent)
+  _wt(path, json.dumps(payload))
 if __name__=="__main__":
  unittest.main()

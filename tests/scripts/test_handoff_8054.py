@@ -1,6 +1,7 @@
 """One handoff object (#8054, #8032 R2, #8048 R5). Resume reads the receipt."""
 from __future__ import annotations
-from tests.support import ROOT, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, runtime_root, _rt, _wt  # noqa: E402
 import json
 import sys
 from pathlib import Path
@@ -29,10 +30,10 @@ def test_resume_from_receipt_alone(tmp_path: Path):
     assert "verification: passed" in text
     outcome_lines = [line for line in text.splitlines() if line.startswith("outcome:")]
     assert outcome_lines == ["outcome: shipped the honesty gate for the harness"]
-    stored = json.loads(path.read_text(encoding="utf-8"))
+    stored = json.loads(_rt(path))
     assert stored["usageRef"] == "sess-1"
     assert "totals" not in stored
-    assert "promptTokens" not in path.read_text(encoding="utf-8")
+    assert "promptTokens" not in _rt(path)
 def test_partial_coverage_and_unknowns_stay_unknown(tmp_path: Path):
     receipt = handoff_receipt.build(
         task="gate",
@@ -58,7 +59,7 @@ def test_planted_secret_in_command_argument_is_not_stored(tmp_path: Path):
         outcome="unknown",
     )
     path = handoff_receipt.write(tmp_path, "gate", receipt)
-    text = path.read_text(encoding="utf-8")
+    text = _rt(path)
     assert "sk-plantedsecret99" not in text
     assert "arguments" not in text
 def test_resume_cli_prints_receipt_without_ledger(tmp_path: Path, monkeypatch, capsys):
@@ -74,7 +75,7 @@ def test_checkpoint_resume_prints_recorded_sha(tmp_path: Path, monkeypatch, caps
     monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path / "tasks"))
     monkeypatch.setenv("CHAOS_ENGINE_SPEC_DIR", str(tmp_path / "specs"))
     (tmp_path / "specs").mkdir()
-    (tmp_path / "specs" / "spec-t1.md").write_text("spec\n", encoding="utf-8")
+    _wt(tmp_path / "specs" / "spec-t1.md", "spec\n")
     monkeypatch.setattr(task_ledger, "REFUSED_VOLATILE_ROOTS", ("/nonexistent-volatile-root",))
     monkeypatch.setattr(task_ledger, "VOLATILE_FS_TYPES", frozenset())
     work = tmp_path / "work"
@@ -86,7 +87,7 @@ def test_checkpoint_resume_prints_recorded_sha(tmp_path: Path, monkeypatch, caps
     assert out.startswith("Resume at: run the suite")
     assert "deadbeef1234" in out
     assert "verification: unknown" in out
-    stored = json.loads((tmp_path / "tasks" / "t1.handoff.json").read_text(encoding="utf-8"))
+    stored = json.loads(_rt(tmp_path / "tasks" / "t1.handoff.json"))
     assert stored["usageRef"] == ""
     assert "localPromptTokens" not in stored
 def test_atomic_io_nofollow_fifo_and_dir_fsync_976(tmp_path: Path, monkeypatch):
@@ -94,7 +95,7 @@ def test_atomic_io_nofollow_fifo_and_dir_fsync_976(tmp_path: Path, monkeypatch):
     import pytest
     import atomic_io
     real = tmp_path / "real.txt"
-    real.write_text("secret", encoding="utf-8")
+    _wt(real, "secret")
     if hasattr(os, "symlink") and os.name == "posix":
         link = tmp_path / "link.txt"
         link.symlink_to(real)
@@ -113,7 +114,7 @@ def test_atomic_io_nofollow_fifo_and_dir_fsync_976(tmp_path: Path, monkeypatch):
         monkeypatch.setattr(atomic_io, "_fsync_dir", lambda d: fsynced.append(Path(d)))
     out = tmp_path / "sub" / "state.json"
     atomic_io.atomic_write_json(out, {"ok": True}, seal_ancestors=True)
-    assert json.loads(out.read_text(encoding="utf-8")) == {"ok": True}
+    assert json.loads(_rt(out)) == {"ok": True}
     if os.name == "posix":
         assert out.parent in fsynced and tmp_path in fsynced
 def test_handoff_delivery_and_placeholder_evidence_976():
@@ -152,7 +153,7 @@ def test_atomic_io_seal_dirs_errno_and_honesty_nofollow_984(tmp_path: Path, monk
             atomic_io._seal_dirs(tmp_path, seal_ancestors=False)
         assert exc.value.errno == errno.EIO
         real = tmp_path / "r.json"
-        real.write_text('{"schemaVersion":2}\n', encoding="utf-8")
+        _wt(real, '{"schemaVersion":2}\n')
         link = tmp_path / "l.json"
         link.symlink_to(real)
         with pytest.raises(OSError):
@@ -173,8 +174,8 @@ def test_atomic_io_seal_dirs_errno_and_honesty_nofollow_984(tmp_path: Path, monk
     with pytest.raises(ValueError, match="limit"):
         honesty.save(big, {"schemaVersion": 1, "coverage": "complete", "checks": []})
     victim = tmp_path / f".out.txt.{os.getpid()}.{threading.get_ident()}.0.tmp"
-    victim.write_text("keep", encoding="utf-8")
+    _wt(victim, "keep")
     monkeypatch.setattr(atomic_io, "_NONCE", iter([0]))
     with pytest.raises(FileExistsError):
         atomic_io.atomic_write_text(tmp_path / "out.txt", "x")
-    assert victim.read_text(encoding="utf-8") == "keep"
+    assert _rt(victim) == "keep"

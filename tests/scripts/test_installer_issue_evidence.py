@@ -1,6 +1,6 @@
 """Filed installer issues carry the redacted evidence. TLS retries the OS store."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, installer_entry, load_mod
+from tests.support import ROOT, _TD, installer_entry, load_mod, _wt
 import io
 import json
 import ssl
@@ -19,7 +19,7 @@ class IssueEvidenceTest(unittest.TestCase):
             state.mkdir(parents=True)
             secret = "/home/person/project token=super-secret"
             trace = {"result": {"status": "failed"}, "trace": [[1.0, secret], [2.0, "FAIL Resolve source"]]}
-            (state / "install-trace.json").write_text(json.dumps(trace), encoding="utf-8")
+            _wt(state / "install-trace.json", json.dumps(trace))
             fields = module.installer_issue_fields(
                 "CE-INSTALL-FAILED",
                 urllib.error.URLError("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: " "unable to get local issuer certificate"),

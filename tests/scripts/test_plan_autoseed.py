@@ -1,7 +1,8 @@
 from __future__ import annotations
 import json
-from harness.runtime import plan_autoseed, plan_model
-from tests.support import load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from harness.runtime import plan_autoseed, plan_model  # noqa: E402
+from tests.support import load_mod, _mk, _rt, _wt  # noqa: E402
 def _iso_env(tmp_path, monkeypatch):
  root = tmp_path / "tasks"
  monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(root))
@@ -58,7 +59,7 @@ def test_mirror_todo_tool_covers_native_names_and_merges(tmp_path, monkeypatch):
  src = Path(__file__).resolve().parents[2] / "harness" / "hooks" / "kernel_parts" / "01.py"
  spec = importlib.util.spec_from_file_location("kernel_01", src)
  mod = importlib.util.module_from_spec(spec)
- text = src.read_text(encoding="utf-8")
+ text = _rt(src)
  for name in ["TodoWrite", "TaskCreate", "TaskUpdate", "update_plan", "todowrite", "write_todos", "manage_todo_list", "update_todos", "plan", "session/update", ]:
   assert name in text
  payload = {"todos": [{"id": "s1", "content": "Session started", "status": "completed"}]}
@@ -80,11 +81,11 @@ def test_reset_plan_epoch_clears_json_sticky_and_ledger_projection(tmp_path, mon
  p = plan_model.fresh_plan("reset-job", [plan_model.blank_step("s1", "Old work", "done"), plan_model.blank_step("s2", "Extra", "done")], goal="Old goal", now=10.0, )
  plan_model.save(p)
  plan_model.seed_ledger(p, now=10.0)
- assert (tmp_path / ".chaos-engine-state" / "active-checklist.md").read_text(encoding="utf-8") != ""
+ assert _rt(tmp_path / ".chaos-engine-state" / "active-checklist.md") != ""
  plan_model.reset_plan("reset-job", root=tmp_path, now=20.0)
  assert not plan_model.plan_path("reset-job").exists()
- assert (tmp_path / ".chaos-engine-state" / "active-checklist.md").read_text(encoding="utf-8") == ""
- assert (tmp_path / ".chaos-engine-state" / "active-checklist.txt").read_text(encoding="utf-8") == ""
+ assert _rt(tmp_path / ".chaos-engine-state" / "active-checklist.md") == ""
+ assert _rt(tmp_path / ".chaos-engine-state" / "active-checklist.txt") == ""
  fresh = plan_model.fresh_plan("reset-job", [plan_model.blank_step("s1", "Brand new", "pending")], now=30.0)
  plan_model.save(fresh)
  loaded = plan_model.load("reset-job")
@@ -112,8 +113,8 @@ def test_plan_cli_replace_terminal_autoreset_and_clear(tmp_path, monkeypatch):
  monkeypatch.chdir(tmp_path)
  md1 = tmp_path / "one.md"
  md2 = tmp_path / "two.md"
- md1.write_text("- [ ] Open step\n", encoding="utf-8")
- md2.write_text("- [ ] Replaced step\n", encoding="utf-8")
+ _wt(md1, "- [ ] Open step\n")
+ _wt(md2, "- [ ] Replaced step\n")
  assert plan_cli.main(["new", "cli-job", "--from-md", str(md1)]) == 0
  assert plan_cli.main(["new", "cli-job", "--from-md", str(md2)]) == 1
  assert plan_cli.main(["new", "cli-job", "--from-md", str(md2), "--replace"]) == 0
@@ -269,9 +270,9 @@ def test_rc01_rc02_rc03_rc04_prompt_autoseed_consult_subagent_unwrapping_and_che
  assert titles[:2] == ["Patch plan_autoseed", "Verify TUI borders"]
  assert len([s for s in folded_plan["steps"] if s["id"].startswith("dlg-") and s["status"] == "done"]) == 2
  spec_dir = tasks_dir / "specs"
- spec_dir.mkdir(parents=True, exist_ok=True)
+ _mk(spec_dir)
  spec_file = spec_dir / "spec-ckpt-bridge.md"
- spec_file.write_text("# Spec\n- Goal: bridge checkpoint\n", encoding="utf-8")
+ _wt(spec_file, "# Spec\n- Goal: bridge checkpoint\n")
  assert task_ledger.main(["ckpt-bridge", "--item", "I1", "--files", "a.py", "--goal", "Wire checkpoint item I1", "--status", "in-progress", "--workdir", str(proj), "--session-id", sid]) == 0
  assert plan_cli.latest_active_task(root=proj, terminal_key="tmux:%42") == "ckpt-bridge"
  cp_plan = plan_model.load("ckpt-bridge")
@@ -298,7 +299,7 @@ def test_838_cross_repo_filtering_and_tab_delegation_isolation(tmp_path: Path, m
  assert task_a and task_a.startswith("session-sid-tab-a")
  assert plan_cli.latest_active_task(root=repo_b, session_id="sid-other", terminal_key="tmux:%202") is None
  step_dir = repo_a / ".chaos-engine-state" / "delegation-steps"
- step_dir.mkdir(parents=True, exist_ok=True)
+ _mk(step_dir)
  (step_dir / "call-a.json").write_text(
   '{"step":"dlg-a","task":"' + task_a + '","sessionId":"sid-tab-a","terminalKey":"tmux:%101"}\n',
   encoding="utf-8",
@@ -323,7 +324,7 @@ def test_838_named_terminal_plan_protection_and_owner_sidecar(tmp_path: Path, mo
  assert (tasks / ".owners" / "named-shipped.json").is_file()
  assert plan_model.normalize(plan_model.load("named-shipped"))["task"] == "named-shipped"
  plan_model.save(plan_model.load("named-shipped"))
- owner_doc = json.loads((tasks / ".owners" / "named-shipped.json").read_text(encoding="utf-8"))
+ owner_doc = json.loads(_rt(tasks / ".owners" / "named-shipped.json"))
  assert owner_doc.get("sessionId") == "sid-named" and owner_doc.get("terminalKey") == "tmux:%55"
  other_repo = tmp_path / "other-repo"
  other_repo.mkdir()
@@ -331,7 +332,7 @@ def test_838_named_terminal_plan_protection_and_owner_sidecar(tmp_path: Path, mo
  assert plan_model.read_active_session(root=other_repo, terminal_key="tmux:%55") is None
  assert not plan_model.has_foreign_terminal_binding(root=other_repo, terminal_key="tmux:%99", session_id="other-sid")
  dstep_dir = ws / ".chaos-engine-state" / "delegation-steps"
- dstep_dir.mkdir(parents=True, exist_ok=True)
+ _mk(dstep_dir)
  (dstep_dir / "desk.json").write_text(
   '{"step":"dlg-d","task":"named-shipped","sessionId":"sid-a","terminalKey":"desktop::0:abc"}\n',
   encoding="utf-8",

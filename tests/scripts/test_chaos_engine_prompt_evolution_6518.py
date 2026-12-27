@@ -1,6 +1,6 @@
 """#6518: accept prompt or skill text only after a passing harness eval report."""
 from __future__ import annotations
-from tests.support import _TD, load_path_nr as load, references_root, runtime_root
+from tests.support import _TD, load_path_nr as load, references_root, runtime_root, _rt, _wt
 import contextlib
 import io
 import json
@@ -26,7 +26,7 @@ class PromptEvolutionTest(unittest.TestCase):
     def _project(self, tmp: str) -> pathlib.Path:
         project = pathlib.Path(tmp)
         (project / ".chaos-engine").mkdir()
-        (project / ".chaos-engine" / "install.py").write_text("# probe\n", encoding="utf-8")
+        _wt(project / ".chaos-engine" / "install.py", "# probe\n")
         return project
     def _cli(self, argv: list[str]):
         buffer = io.StringIO()
@@ -36,10 +36,10 @@ class PromptEvolutionTest(unittest.TestCase):
         return json.loads(buffer.getvalue())
     def test_reference_and_permanent_rule(self):
         refs = references_root(ROOT)
-        text = (refs / "harness-learn.md").read_text(encoding="utf-8")
+        text = _rt(refs / "harness-learn.md")
         self.assertIn("2507.19457", text)
         self.assertIn("reg-prompt-evolution-6518", text)
-        permanent = (refs / "permanent-rules.md").read_text(encoding="utf-8")
+        permanent = _rt(refs / "permanent-rules.md")
         self.assertIn("harness-learn.md#prompt-and-skill-evolution-eval-scored", permanent)
     def test_accept_requires_a_passing_suite_report(self):
         with _TD() as tmp:
@@ -51,15 +51,15 @@ class PromptEvolutionTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.mod.accept_candidate(candidate_id, project=project, eval_manifest=pathlib.Path(manifest))
             failed = pathlib.Path(tmp) / "failed.json"
-            failed.write_text(json.dumps(suite_report(task_passed=False, suite_passed=False, required=self.required)), encoding="utf-8", )
+            _wt(failed, json.dumps(suite_report(task_passed=False, suite_passed=False, required=self.required)))
             with self.assertRaises(ValueError):
                 self.mod.main(["score", "--id", candidate_id, "--report", str(failed), "--eval-manifest", manifest, *base])
             passed = pathlib.Path(tmp) / "passed.json"
-            passed.write_text(json.dumps(suite_report(task_passed=True, suite_passed=True, required=self.required)), encoding="utf-8", )
+            _wt(passed, json.dumps(suite_report(task_passed=True, suite_passed=True, required=self.required)))
             scored = self._cli(["score", "--id", candidate_id, "--report", str(passed), "--eval-manifest", manifest, *base])
             self.assertTrue(scored["score"]["passed"])
             accepted = self._cli(["accept", "--id", candidate_id, "--eval-manifest", manifest, *base])
-            body = pathlib.Path(accepted["path"]).read_text(encoding="utf-8")
+            body = _rt(pathlib.Path(accepted["path"]))
             self.assertIn("Register a new harness test", body)
             self.assertTrue(accepted["path"].endswith(f"accepted/{candidate_id}.md"))
             report = self._cli(["summary", *base])
@@ -69,7 +69,7 @@ class PromptEvolutionTest(unittest.TestCase):
         with _TD() as tmp:
             project = self._project(tmp)
             closed = pathlib.Path(tmp) / "closed.json"
-            closed.write_text('{"tasks": []}\n', encoding="utf-8")
+            _wt(closed, '{"tasks": []}\n')
             with self.assertRaises(ValueError):
                 self.mod.propose("note", "x", "text", project=project)
             with self.assertRaises(ValueError):

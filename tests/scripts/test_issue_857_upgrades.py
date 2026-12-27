@@ -1,6 +1,7 @@
 """Tests for #857: U1-U11 upgrade safety, manifest/report, idempotent merges, and UX."""
 from __future__ import annotations
-from tests.support import HARNESS, ROOT, load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import HARNESS, ROOT, load_mod, _mk, _rt, _wt  # noqa: E402
 import json
 import os
 import sys
@@ -20,7 +21,7 @@ def _iso_env(monkeypatch,tmp_path:Path)->dict[str,Path]:
  state=home/".local"/"state"/"chaos-engine"
  cfg=home/".config"/"chaos-engine"
  for p in(home,data,state,cfg):
-  p.mkdir(parents=True,exist_ok=True)
+  _mk(p)
  monkeypatch.setenv("HOME",str(home))
  monkeypatch.setenv("USERPROFILE",str(home))
  monkeypatch.setenv("CHAOS_ENGINE_USER_HOME",str(home))
@@ -31,17 +32,17 @@ def _iso_env(monkeypatch,tmp_path:Path)->dict[str,Path]:
 def _seed_core(proj:Path,*,version:str="")->Path:
  core=proj/".chaos-engine"
  skill=core/"skills"/"chaos-engine"/"SKILL.md"
- skill.parent.mkdir(parents=True,exist_ok=True)
- skill.write_text("# ChaosEngine\n",encoding="utf-8")
+ _mk(skill.parent)
+ _wt(skill, "# ChaosEngine\n")
  if version:
-  (core/"VERSION").write_text(version+"\n",encoding="utf-8")
+  _wt(core/"VERSION", version+"\n")
  return core
 @pytest.mark.parametrize("prior_ver",["0.4.20261115.5","1.20261209.9","1.20261211.5",""])
 def test_upgrade_fixtures_keep_edits_by_default_and_write_report(tmp_path,monkeypatch,prior_ver):
  _iso_env(monkeypatch,tmp_path)
  proj=tmp_path/"proj"
  proj.mkdir()
- (proj/"package.json").write_text("{}\n",encoding="utf-8")
+ _wt(proj/"package.json", "{}\n")
  _seed_core(proj,version=prior_ver)
  r1=hosts.install(proj,core_commit="1"*40)
  assert r1
@@ -57,19 +58,19 @@ and row.get("path")!=".agents/skills/README.md"
 and(proj/str(row["path"])).is_file()
 )
  owned_file=proj/owned_rel
- owned_file.write_text("# customized by developer\n",encoding="utf-8")
+ _wt(owned_file, "# customized by developer\n")
  hosts.install(proj,core_commit="2"*40,keep_edits=True)
- assert "# customized by developer" in owned_file.read_text(encoding="utf-8")
- report=(proj/".chaos-engine-state"/"upgrade-report.md").read_text(encoding="utf-8")
+ assert "# customized by developer" in _rt(owned_file)
+ report=_rt(proj/".chaos-engine-state"/"upgrade-report.md")
  assert "ChaosEngine Upgrade Report" in report
  assert upgrade_manifest.project_manifest_path(proj).is_file()
  hosts.install(proj,core_commit="3"*40,keep_edits=False)
- assert "# customized by developer" not in owned_file.read_text(encoding="utf-8")
+ assert "# customized by developer" not in _rt(owned_file)
 def test_zero_write_idempotent_merges_preserve_formatting_and_fail_loudly_on_bad_json(tmp_path,monkeypatch):
  _iso_env(monkeypatch,tmp_path)
  proj=tmp_path/"proj"
  proj.mkdir()
- (proj/"package.json").write_text("{}\n",encoding="utf-8")
+ _wt(proj/"package.json", "{}\n")
  _seed_core(proj)
  settings=proj/".claude"/"settings.json"
  settings.parent.mkdir(parents=True)
@@ -90,13 +91,13 @@ def test_zero_write_idempotent_merges_preserve_formatting_and_fail_loudly_on_bad
 encoding="utf-8",
 )
  hosts.install(proj,core_commit="a"*40)
- merged_once=settings.read_text(encoding="utf-8")
+ merged_once=_rt(settings)
  assert merged_once.index('"customTopKey"')<merged_once.index('"hooks"')
  assert '    "customTopKey"' in merged_once
  assert "echo foreign-hook" in merged_once
  mtime_1=settings.stat().st_mtime_ns
  hosts.install(proj,core_commit="a"*40)
- assert settings.read_text(encoding="utf-8")==merged_once
+ assert _rt(settings)==merged_once
  assert settings.stat().st_mtime_ns==mtime_1
  dup_md="user top\n<!-- CHAOSENGINE:START -->\nold1\n<!-- CHAOSENGINE:END -->\nmid\n<!-- CHAOSENGINE:START -->\nold2\n<!-- CHAOSENGINE:END -->\n"
  m_res=upgrade_manifest.merge_marker_block_idempotent(
@@ -110,17 +111,17 @@ end_marker="<!-- CHAOSENGINE:END -->",
  assert healed_md.count("<!-- CHAOSENGINE:START -->")==1
  assert "user top" in healed_md and "mid" in healed_md
  bad_json='{"hooks": {'
- settings.write_text(bad_json,encoding="utf-8")
+ _wt(settings, bad_json)
  with pytest.raises((ValueError,json.JSONDecodeError)):
   upgrade_manifest.merge_json_hooks_preserving_format(
 settings,desired_by_event={"SessionStart":[]},is_ce_command=lambda _c:False
 )
- assert settings.read_text(encoding="utf-8")==bad_json
+ assert _rt(settings)==bad_json
 def test_retired_files_and_unselected_user_host_cleanup(tmp_path,monkeypatch):
  paths=_iso_env(monkeypatch,tmp_path)
  proj=tmp_path/"proj"
  proj.mkdir()
- (proj/"package.json").write_text("{}\n",encoding="utf-8")
+ _wt(proj/"package.json", "{}\n")
  _seed_core(proj)
  hosts.install(proj,core_commit="1"*40)
  prev_after={
@@ -129,7 +130,7 @@ def test_retired_files_and_unselected_user_host_cleanup(tmp_path,monkeypatch):
 }
  obsolete=proj/".claude"/"agents"/"obsolete-857.md"
  edited_obsolete=proj/".claude"/"agents"/"edited-obsolete-857.md"
- obsolete.parent.mkdir(parents=True,exist_ok=True)
+ _mk(obsolete.parent)
  obsolete.write_bytes(b"old")
  edited_obsolete.write_bytes(b"user-edited")
  removed_list:list[tuple[str,bytes]]=[]
@@ -141,8 +142,8 @@ def test_retired_files_and_unselected_user_host_cleanup(tmp_path,monkeypatch):
  unmodified=paths["home"]/".cursor"/"rules"/"old.mdc"
  modified=paths["home"]/".cursor"/"rules"/"edited.mdc"
  unmodified.parent.mkdir(parents=True)
- unmodified.write_text("ce",encoding="utf-8")
- modified.write_text("custom",encoding="utf-8")
+ _wt(unmodified, "ce")
+ _wt(modified, "custom")
  prev_map={
 str(unmodified):{"path":str(unmodified),"kind":"owned-file","sha256":upgrade_manifest.sha256_bytes(b"ce")},
 str(modified):{"path":str(modified),"kind":"owned-file","sha256":upgrade_manifest.sha256_bytes(b"ce")},
@@ -157,7 +158,7 @@ def test_atomic_user_receipt_staged_probe_failure_and_deferred_finalize(tmp_path
  paths=_iso_env(monkeypatch,tmp_path)
  proj=tmp_path/"proj"
  proj.mkdir()
- (proj/"package.json").write_text("{}\n",encoding="utf-8")
+ _wt(proj/"package.json", "{}\n")
  res1=user_layer.install_user_layer(home=paths["home"],project=proj,source=ROOT,commit="1"*40,hosts=("grok",),defer_cleanup=True)
  assert(paths["data"]/"user-receipt.json").is_file()
  assert upgrade_manifest.user_manifest_path(paths["data"]).is_file()
@@ -175,11 +176,11 @@ def test_atomic_user_receipt_staged_probe_failure_and_deferred_finalize(tmp_path
   assert claude_md.read_bytes()==claude_before
  proj2=tmp_path/"proj2"
  proj2.mkdir()
- (proj2/"package.json").write_text("{}\n",encoding="utf-8")
+ _wt(proj2/"package.json", "{}\n")
  res2=user_layer.install_user_layer(home=paths["home"],project=proj2,source=ROOT,commit="2"*40,hosts=("grok",),defer_cleanup=True)
  res3=user_layer.install_user_layer(home=paths["home"],project=proj2,source=ROOT,commit="3"*40,hosts=("grok",),defer_cleanup=True)
  assert res3.get("deferred_finalize")is True
- assert json.loads((paths["data"]/"user-receipt.json").read_text(encoding="utf-8"))["commit"]=="3"*40
+ assert json.loads(_rt(paths["data"]/"user-receipt.json"))["commit"]=="3"*40
  user_layer.finalize_user_layer_upgrade(
 home=paths["home"],
 data_root=Path(res3["dataRoot"]),
@@ -192,10 +193,10 @@ def test_downgrade_refusal_dual_layer_skew_and_optimize_post_verify(tmp_path,mon
  paths=_iso_env(monkeypatch,tmp_path)
  proj=tmp_path/"proj"
  proj.mkdir()
- (proj/"package.json").write_text("{}\n",encoding="utf-8")
+ _wt(proj/"package.json", "{}\n")
  (proj/".chaos-engine").mkdir()
- (proj/".chaos-engine"/"VERSION").write_text("1.20261211.5\n",encoding="utf-8")
- (proj/".chaos-engine"/"manifest.json").write_text(json.dumps({"source":{"commit":"a"*40}}),encoding="utf-8")
+ _wt(proj/".chaos-engine"/"VERSION", "1.20261211.5\n")
+ _wt(proj/".chaos-engine"/"manifest.json", json.dumps({"source":{"commit":"a"*40}}))
  assert upgrade_manifest.compare_versions("1.20261211.5","0.4.20261115.5")==1
  assert upgrade_manifest.compare_versions("1.20261209.9","1.20261211.5")== -1
  with pytest.raises(install_backup.ProjectCheckError)as err:
@@ -209,7 +210,7 @@ def test_downgrade_refusal_dual_layer_skew_and_optimize_post_verify(tmp_path,mon
  assert "fixNext" in doc["components"]["dual-layer"]
  debris=proj/".chaos-engine-runtime.backup"
  debris.mkdir()
- (debris/"x.txt").write_text("stale",encoding="utf-8")
+ _wt(debris/"x.txt", "stale")
  setup_optimizer.heal_upgrade_debris(proj,home=paths["home"],backup_dir=tmp_path/"opt-bak",post_verify=False)
  assert debris.exists()
  setup_optimizer.heal_upgrade_debris(proj,home=paths["home"],backup_dir=tmp_path/"opt-bak",post_verify=True)
@@ -222,27 +223,27 @@ def test_installer_upgrade_keeps_edits_by_default_and_legacy_synthesis(tmp_path,
  boot = load_mod('ce_boot_upg_857', ROOT / 'installer' / 'bootstrap.py')
  proj=tmp_path/"proj-upg"
  proj.mkdir()
- (proj/"package.json").write_text("{}\n",encoding="utf-8")
+ _wt(proj/"package.json", "{}\n")
  _seed_core(proj,version="0.4.20261115.5")
  hosts.install(proj,core_commit="1"*40)
  manifest_p=upgrade_manifest.project_manifest_path(proj)
  if manifest_p.is_file():
   manifest_p.unlink()
  owned_rel=next(rel for rel in hosts.managed_paths()if rel.endswith(".md")and rel not in set(hosts.MARKER_POLICY_FILES)and rel!=".agents/skills/README.md" and(proj/rel).is_file())
- (proj/owned_rel).write_text("# developer custom edit\n",encoding="utf-8")
+ _wt(proj/owned_rel, "# developer custom edit\n")
  monkeypatch.delenv("CHAOS_ENGINE_OVERWRITE_EDITS",raising=False)
  monkeypatch.setenv("CHAOS_ENGINE_SKIP_TOOLS","1")
  import types
  args=types.SimpleNamespace(_resolved_scope="project",allow_non_project=False,allow_downgrade=False,keep_backup=False,overwrite_edits=False,skip_pack_post_install=True,_resolved_hosts=None,_user_scope=False,_user_scope_also=False)
  with mock.patch.object(boot,"resolve_latest",return_value=("2"*40,"main")),mock.patch.object(boot,"download_source",return_value=ROOT):
   boot.install_latest(proj,repository="ShaftHQ/chaos-engine",branch="main",skip_tools=True,opener=mock.Mock(),reporter=boot.InstallReporter(stream=io.StringIO()),install_args=args,check_project=True)
- assert "# developer custom edit" in(proj/owned_rel).read_text(encoding="utf-8")
+ assert "# developer custom edit" in _rt(proj/owned_rel)
  assert(proj/".chaos-engine-state"/"upgrade-report.md").is_file()
  monkeypatch.setenv("CHAOS_ENGINE_OVERWRITE_EDITS","1")
  args.overwrite_edits=True
  with mock.patch.object(boot,"resolve_latest",return_value=("3"*40,"main")),mock.patch.object(boot,"download_source",return_value=ROOT):
   boot.install_latest(proj,repository="ShaftHQ/chaos-engine",branch="main",skip_tools=True,opener=mock.Mock(),reporter=boot.InstallReporter(stream=io.StringIO()),install_args=args,check_project=True)
- assert "# developer custom edit" not in(proj/owned_rel).read_text(encoding="utf-8")
+ assert "# developer custom edit" not in _rt(proj/owned_rel)
 def test_step_ux_16char_labels_substeps_and_header_dedup():
  boot=_load_boot()
  for skip_tools in(False,True):
@@ -269,13 +270,13 @@ def test_default_scope_refuses_empty_dir_and_optimizer_no_rewrite_when_unchanged
  assert proc.returncode==2
  assert list(empty_proj.iterdir())==[]
  mcp_cfg=paths["home"]/".cursor"/"mcp.json"
- mcp_cfg.parent.mkdir(parents=True,exist_ok=True)
+ _mk(mcp_cfg.parent)
  raw='{"mcpServers": {"custom-oauth": {"url": "https://example.com", "auth": "oauth"}}}\n'
- mcp_cfg.write_text(raw,encoding="utf-8")
+ _wt(mcp_cfg, raw)
  bak_opt=tmp_path/"opt-nochange"
  res=setup_optimizer.convert_host_mcps_to_cli(empty_proj,home=paths["home"],scope="user",backup_dir=bak_opt)
  assert not res["converted"]and not res["backups"]
- assert mcp_cfg.read_text(encoding="utf-8")==raw
+ assert _rt(mcp_cfg)==raw
 def test_logo_mark_renders_with_header_shown_and_suppresses_with_brand_shown():
  import io
  boot=_load_boot()
@@ -312,19 +313,19 @@ def test_session_scoped_absolute_paths_cleanup_and_readonly_backup(tmp_path,monk
  project=tmp_path/"my project"
  project.mkdir()
  user_doc=project/"README.md"
- user_doc.write_text("user content\n",encoding="utf-8")
+ _wt(user_doc, "user content\n")
  palace_dir=project/".git"/"chaos-engine"/"mempalace"
  palace_dir.mkdir(parents=True)
  (palace_dir/"sqlite_exact.sqlite3").write_bytes(b"sqlite")
  stale_prev=project/".git"/"chaos-engine"/"mempalace.previous-20261201000000"
  stale_prev.mkdir()
- (stale_prev/"old.txt").write_text("stale\n",encoding="utf-8")
+ _wt(stale_prev/"old.txt", "stale\n")
  stale_core_bak=project/".chaos-engine.backup.old"
  stale_core_bak.mkdir()
- (stale_core_bak/"old.py").write_text("old\n",encoding="utf-8")
+ _wt(stale_core_bak/"old.py", "old\n")
  valid_rollback_bak=project/".chaos-engine.backup"
  valid_rollback_bak.mkdir()
- (valid_rollback_bak/"manifest.json").write_text('{"files":{}}\n',encoding="utf-8")
+ _wt(valid_rollback_bak/"manifest.json", '{"files":{}}\n')
  sids=[]
  for idx in(1,2):
   stderr=io.StringIO()
@@ -361,19 +362,19 @@ state / "logs" / f"install-{sid}.log",
  ro_backup=project/".chaos-engine-state"/"install-backups"/"20261215T000000Z-bak"
  ro_backup.mkdir(parents=True)
  ro_file=ro_backup/"locked.txt"
- ro_file.write_text("readonly\n",encoding="utf-8")
+ _wt(ro_file, "readonly\n")
  os.chmod(ro_file,stat.S_IREAD)
  assert install_backup.cleanup_install_backup(ro_backup,keep_backup=False)
  assert not ro_backup.exists()
  if os.name!="nt" and hasattr(os,"symlink"):
   broken_sym=project/".chaos-engine-state"/"install-backups"/"broken-sym"
-  broken_sym.parent.mkdir(parents=True,exist_ok=True)
+  _mk(broken_sym.parent)
   os.symlink(project/"nonexistent-target",broken_sym)
   assert install_backup.cleanup_install_backup(broken_sym,keep_backup=False)
   assert not broken_sym.is_symlink()
  another_bak=project/".chaos-engine-state"/"install-backups"/"stale-bak"
  another_bak.mkdir(parents=True)
- (another_bak/"f.txt").write_text("x\n",encoding="utf-8")
+ _wt(another_bak/"f.txt", "x\n")
  rep=boot.InstallReporter(stream=io.StringIO())
  boot._finish_cleanup(project,{},None,rep,lambda _s:())
  state=project/".chaos-engine-state"
@@ -388,5 +389,5 @@ state / "logs" / f"install-{sid}.log",
  assert not stale_core_bak.exists()
  assert(valid_rollback_bak/"manifest.json").is_file()
  assert not stale_prev.exists()
- assert user_doc.read_text(encoding="utf-8")=="user content\n"
+ assert _rt(user_doc)=="user content\n"
  assert(palace_dir/"sqlite_exact.sqlite3").is_file()

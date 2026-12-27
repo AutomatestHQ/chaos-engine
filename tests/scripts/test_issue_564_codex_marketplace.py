@@ -1,6 +1,6 @@
 """Issue 564: Codex marketplace source paths must exist beside each manifest."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod, runtime_root
+from tests.support import ROOT, _TD, load_mod, runtime_root, _rt, _wt
 import json
 import ntpath
 import os
@@ -26,8 +26,8 @@ def seed_plugins(project: Path) -> None:
   plugin = project / "plugins" / name
   manifest = plugin / ".codex-plugin" / "plugin.json"
   manifest.parent.mkdir(parents=True)
-  manifest.write_text(json.dumps({"name": name, "version": "1.2.3"}) + "\n", encoding="utf-8", )
-  (plugin / "marker.txt").write_text(name + "\n", encoding="utf-8")
+  _wt(manifest, json.dumps({"name": name, "version": "1.2.3"}) + "\n")
+  _wt(plugin / "marker.txt", name + "\n")
 def tree_files(path: Path) -> dict[str, bytes]:
  files: dict[str, bytes] = {}
  for item in path.rglob("*"):
@@ -61,9 +61,9 @@ class CodexMarketplaceSourceTests(unittest.TestCase):
      sibling = manifest_dir / "plugins" / name
      self.assertTrue(sibling.is_dir(), sibling)
      self.assertFalse(sibling.is_symlink(), sibling)
-   codex = json.loads((codex_manifest / "marketplace.json").read_text(encoding="utf-8"))
-   agents = json.loads((agents_manifest / "marketplace.json").read_text(encoding="utf-8"))
-   claude = json.loads((bundle / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+   codex = json.loads(_rt(codex_manifest / "marketplace.json"))
+   agents = json.loads(_rt(agents_manifest / "marketplace.json"))
+   claude = json.loads(_rt(bundle / ".claude-plugin" / "marketplace.json"))
    for document in (codex, agents):
     for item in document["plugins"]:
      self.assertEqual(f"./plugins/{item['name']}", item["source"]["path"])
@@ -115,7 +115,7 @@ class CodexMarketplaceSourceTests(unittest.TestCase):
     project = root_dir / f"consumer_{scenario}"
     skill = project / ".chaos-engine/skills/chaos-engine/SKILL.md"
     skill.parent.mkdir(parents=True)
-    skill.write_text("# ChaosEngine\n", encoding="utf-8")
+    _wt(skill, "# ChaosEngine\n")
     seed_plugins(project)
     module.install(project, core_commit="1" * 40)
     install_py = project / ".chaos-engine" / "install.py"
@@ -140,7 +140,7 @@ class CodexMarketplaceSourceTests(unittest.TestCase):
       recs = []
       if scenario == "already_added" and state["path"]:
        for p in PLUGIN_NAMES:
-        ver = json.loads((project / "plugins" / p / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+        ver = json.loads(_rt(project / "plugins" / p / ".codex-plugin" / "plugin.json"))["version"]
         recs.append({"pluginId": f"{p}@{state['name']}", "version": ver, "installed": True, "enabled": True, "source": {"path": str(Path(state["path"]) / f"plugins/{p}")}})
       return mock.Mock(returncode=0, stdout=json.dumps({"installed": recs, "available": []}), stderr="")
      if "plugin add" in joined:

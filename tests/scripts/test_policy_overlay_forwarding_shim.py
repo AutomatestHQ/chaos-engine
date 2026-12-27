@@ -1,21 +1,21 @@
 """A forwarding shim named chaos-engine/ is not policy SOURCE."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod as _load_mod, runtime_root
+from tests.support import ROOT, _TD, load_mod as _load_mod, runtime_root, _wt
 import unittest
 from pathlib import Path
 load = lambda name: _load_mod(name.replace(".", "_"), p if (p := ROOT / name).is_file() else runtime_root(ROOT) / name)
 def plant_overlay(project: Path, skill: str) -> None:
     overlay = project / ".chaos-engine"
     (overlay / "skills/chaos-engine").mkdir(parents=True)
-    (overlay / "skills/chaos-engine/SKILL.md").write_text(skill, encoding="utf-8")
+    _wt(overlay / "skills/chaos-engine/SKILL.md", skill)
     (overlay / "hooks").mkdir()
-    (overlay / "hooks/guard.py").write_text("hook\n", encoding="utf-8")
-    (overlay / "identity.md").write_text("identity\n", encoding="utf-8")
+    _wt(overlay / "hooks/guard.py", "hook\n")
+    _wt(overlay / "identity.md", "identity\n")
 def plant_shim(project: Path) -> None:
     shim = project / "chaos-engine"
     shim.mkdir()
-    (shim / "README.md").write_text("moved\n", encoding="utf-8")
-    (shim / "install.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+    _wt(shim / "README.md", "moved\n")
+    _wt(shim / "install.sh", "#!/bin/sh\n")
     cache = shim / "skills/local-runtimes/scripts/colibri/__pycache__"
     cache.mkdir(parents=True)
     (cache / "probe.cpython-312.pyc").write_bytes(b"pyc")
@@ -46,7 +46,7 @@ class PolicyOverlayForwardingShimTest(unittest.TestCase):
             plant_overlay(project, "portable router\n")
             source_skill = project / "chaos-engine/skills/chaos-engine"
             source_skill.mkdir(parents=True)
-            (source_skill / "SKILL.md").write_text("older router\n", encoding="utf-8")
+            _wt(source_skill / "SKILL.md", "older router\n")
             result = {"status": "healthy", "components": {}}
             self.overlay.apply_policy_hash_doctor(result, project)
             self.assertEqual("recovery-required", result["status"])
@@ -69,10 +69,10 @@ class PolicyOverlayForwardingShimTest(unittest.TestCase):
             plant_overlay(project, "portable router\n")
             nested = project / ".chaos-engine/.chaos-engine/skills/chaos-engine"
             nested.mkdir(parents=True)
-            (nested / "SKILL.md").write_text("stale router\n", encoding="utf-8")
-            (project / ".chaos-engine/identity.md").write_text("identity\n", encoding="utf-8")
+            _wt(nested / "SKILL.md", "stale router\n")
+            _wt(project / ".chaos-engine/identity.md", "identity\n")
             nested_identity = project / ".chaos-engine/.chaos-engine/identity.md"
-            nested_identity.write_text("other identity\n", encoding="utf-8")
+            _wt(nested_identity, "other identity\n")
             result = {"status": "healthy", "components": {}}
             self.overlay.apply_policy_hash_doctor(result, project)
             self.assertEqual("recovery-required", result["status"])

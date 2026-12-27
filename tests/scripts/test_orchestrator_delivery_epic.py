@@ -1,13 +1,13 @@
 """Tests for #634 W2-W4: Adv R1 auto on mega-PR push docs/helpers, full-scope CI fanout event, mid-cycle barrier state."""
 from __future__ import annotations
-from tests.support import ROOT, _TD
+from tests.support import ROOT, _TD, _rt
 import json
 import importlib
 from pathlib import Path
 def test_delivery_cycle_has_adv_r1_mega_pr_push() -> None:
  """Acceptance 1: delivery-cycle.md has Adv R1 parallel with CI on mega-PR push."""
  path = ROOT / "harness" / "references" / "delivery-cycle.md"
- text = path.read_text(encoding="utf-8")
+ text = _rt(path)
  assert "Adv R1" in text, "delivery-cycle.md must contain Adv R1"
  assert "mega-PR push" in text, "delivery-cycle.md must mention mega-PR push"
  assert "wait barrier" in text, "delivery-cycle.md must have wait barrier"

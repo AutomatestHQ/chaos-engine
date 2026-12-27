@@ -1,6 +1,6 @@
 """#8041-#8044: open-PR advisory recognizes -R, pages past 30, and loud-fails bad UTF-8."""
 from __future__ import annotations
-from tests.support import _TD, load_path_nr as load
+from tests.support import _TD, load_path_nr as load, _rt, _wt
 import json
 import subprocess
 import sys
@@ -74,11 +74,11 @@ class OpenPrAdvisoryTests(unittest.TestCase):
             self.assertEqual(2, cap)
             config = root / "chaos-engine" / "hooks" / "open-pr-advisory.json"
             config.parent.mkdir(parents=True)
-            config.write_text(json.dumps({"reviewWip": 2, "streams": 2}), encoding="utf-8")
+            _wt(config, json.dumps({"reviewWip": 2, "streams": 2}))
             raised, raised_problem = self.guard._open_pr_cap(root)
         self.assertEqual("", raised_problem)
         self.assertEqual(4, raised)
-        kanban = (skills_root(ROOT) / "kanban" / "SKILL.md").read_text(encoding="utf-8")
+        kanban = _rt(skills_root(ROOT) / "kanban" / "SKILL.md")
         self.assertIn("default stays one stream", kanban)
 if __name__ == "__main__":
     unittest.main()

@@ -10,7 +10,6 @@ import json
 import os
 from pathlib import Path
 import sys
-import tempfile
 import unittest
 
 MOD_PATH = (
@@ -30,7 +29,7 @@ _SPEC.loader.exec_module(vrg)
 
 class VoiceStudioRuntimeGovernorTests(unittest.TestCase):
     def test_skills_lock_manifest_enforces_40hex_sha256_and_no_implicit_merge(self) -> None:
-        with _TD() as td, tempfile.TemporaryDirectory() as ext:
+        with _TD() as td, _TD() as ext:
             root = Path(td)
             sdir = root / "fastapi-python"
             sdir.mkdir()

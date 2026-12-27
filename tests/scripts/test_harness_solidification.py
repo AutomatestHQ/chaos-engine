@@ -1,6 +1,7 @@
 """Regression checks for issue #844 harness solidification."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod as _load
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, load_mod as _load, _rt, _wt  # noqa: E402
 import json
 import re
 import sys
@@ -8,9 +9,9 @@ import unittest
 from pathlib import Path
 class HarnessSolidificationTests(unittest.TestCase):
  def test_ten_host_parity_symmetry(self) -> None:
-  agb = json.loads((ROOT / "scripts/ci/agent_guidance_budget.json").read_text(encoding="utf-8"))
-  par = json.loads((ROOT / "scripts/ci/agent_harness_parity.json").read_text(encoding="utf-8"))
-  idx = json.loads((ROOT / "harness/manifests/harness-index.json").read_text(encoding="utf-8"))
+  agb = json.loads(_rt(ROOT / "scripts/ci/agent_guidance_budget.json"))
+  par = json.loads(_rt(ROOT / "scripts/ci/agent_harness_parity.json"))
+  idx = json.loads(_rt(ROOT / "harness/manifests/harness-index.json"))
   globs_hosts = set(agb["host_skill_metadata_globs"].keys())
   mandated_hosts = set(agb["mandated_chain"]["hosts"])
   parity_hosts = set(par["hosts"])
@@ -19,13 +20,13 @@ class HarnessSolidificationTests(unittest.TestCase):
   self.assertEqual(globs_hosts, mandated_hosts)
   self.assertEqual(globs_hosts, parity_hosts)
   self.assertEqual(globs_hosts, index_hosts)
-  explore_hosts = (ROOT / "docs/guides/explore-hosts.md").read_text(encoding="utf-8")
+  explore_hosts = _rt(ROOT / "docs/guides/explore-hosts.md")
   self.assertIn("| openbot | no |", explore_hosts)
   intake_cap = next(c for c in par["capabilities"] if c["id"] == "user_prompt_architect_intake")
   for hook_host in idx["hookHosts"]:
    self.assertEqual(intake_cap[hook_host], ["harness/runtime/architect_intake.py"], hook_host)
   guard = _load("test_solid_guard", ROOT / "harness/hooks/guard.py")
-  boot03 = (ROOT / "installer/bootstrap_parts/03.py").read_text(encoding="utf-8")
+  boot03 = _rt(ROOT / "installer/bootstrap_parts/03.py")
   m_ids = re.search(r"INSTALL_HOST_IDS\s*=\s*\((.*?)\)", boot03, re.S)
   self.assertIsNotNone(m_ids)
   installer_hosts = set(re.findall(r'"([a-z-]+)"', m_ids.group(1)))
@@ -36,8 +37,8 @@ class HarnessSolidificationTests(unittest.TestCase):
  def test_route_table_covers_every_harness_routes_skill(self) -> None:
   harness_idx = _load("test_solid_harness_index", ROOT / "harness/runtime/harness_index.py")
   self.assertEqual([], harness_idx.route_surface_findings(ROOT / "harness"))
-  router = (ROOT / "harness/skills/chaos-engine/SKILL.md").read_text(encoding="utf-8")
-  route_table = (ROOT / "harness/skills/chaos-engine/route-table.md").read_text(encoding="utf-8")
+  router = _rt(ROOT / "harness/skills/chaos-engine/SKILL.md")
+  route_table = _rt(ROOT / "harness/skills/chaos-engine/route-table.md")
   self.assertNotIn("HARNESS-ROUTES", router)
   self.assertIn("brain skill", router)
   self.assertIn("brain catalog", router)
@@ -51,7 +52,7 @@ class HarnessSolidificationTests(unittest.TestCase):
     router + "\n<!-- HARNESS-ROUTES:START --><!-- HARNESS-ROUTES:END -->\n",
     encoding="utf-8",
    )
-   (hcopy / "skills/chaos-engine/route-table.md").write_text(route_table, encoding="utf-8")
+   _wt(hcopy / "skills/chaos-engine/route-table.md", route_table)
    findings = harness_idx.route_surface_findings(hcopy)
    self.assertTrue(findings, "Expected route_surface_findings to flag static HARNESS-ROUTES regression")
  def test_active_references_reachable_and_explore_has_no_escape_links(self) -> None:
@@ -70,21 +71,21 @@ class HarnessSolidificationTests(unittest.TestCase):
   ):
    self.assertTrue((ROOT / expected).is_file(), expected)
    self.assertIn(expected, tracked, f"{expected} missing from harness_map.entries")
-  explore_text = (ROOT / "harness/skills/explore/SKILL.md").read_text(encoding="utf-8")
+  explore_text = _rt(ROOT / "harness/skills/explore/SKILL.md")
   self.assertNotIn("../../../docs/guides/", explore_text)
-  route_table_text = (ROOT / "harness/skills/chaos-engine/route-table.md").read_text(encoding="utf-8")
+  route_table_text = _rt(ROOT / "harness/skills/chaos-engine/route-table.md")
   self.assertNotIn("../../../docs/guides/", route_table_text)
  def test_incident_rca_matches_two_strike_law(self) -> None:
-  rca = (ROOT / "harness/skills/incident-rca/SKILL.md").read_text(encoding="utf-8")
+  rca = _rt(ROOT / "harness/skills/incident-rca/SKILL.md")
   self.assertNotIn("3 failed fixes", rca)
   self.assertIn("Two-Strike: 2 failed hotfixes", rca)
  def test_skill_listing_budget_and_session_start_tightened(self) -> None:
   vag = _load("test_solid_vag", ROOT / "scripts/ci/validate_agent_guidance.py")
-  agb = json.loads((ROOT / "scripts/ci/agent_guidance_budget.json").read_text(encoding="utf-8"))
+  agb = json.loads(_rt(ROOT / "scripts/ci/agent_guidance_budget.json"))
   for host, globs in agb["host_skill_metadata_globs"].items():
    chars = vag.skill_listing_chars(ROOT, globs)
    self.assertLessEqual(chars, 3265, f"Listing budget grew back on {host}: {chars}")
-  always = json.loads((ROOT / "harness/manifests/always-loaded-budget.json").read_text(encoding="utf-8"))
+  always = json.loads(_rt(ROOT / "harness/manifests/always-loaded-budget.json"))
   self.assertLessEqual(always["bytes"], 8825)
   if str(ROOT / "harness") not in sys.path:
    sys.path.insert(0, str(ROOT / "harness"))
@@ -95,7 +96,7 @@ class HarnessSolidificationTests(unittest.TestCase):
   self.assertEqual(vag.skill_listing_chars(ROOT, ["harness/skills/does-not-exist-*/SKILL.md"]), 0)
  def test_domain_skills_route_to_valid_brain_cli_subcommands(self) -> None:
   valid_brain_cmds = {"map", "kg-query", "kg-add", "tunnel", "explain"}
-  brain_src = (ROOT / "harness/runtime/brain_bridge.py").read_text(encoding="utf-8")
+  brain_src = _rt(ROOT / "harness/runtime/brain_bridge.py")
   for cmd in valid_brain_cmds:
    self.assertIn(f'command == "{cmd}"', brain_src)
   expected_tokens = {
@@ -110,7 +111,7 @@ class HarnessSolidificationTests(unittest.TestCase):
    "self-improve/SKILL.md": ("memory save --stdin", "brain kg-add|tunnel", "Graphify"),
   }
   for skill_rel, tokens in expected_tokens.items():
-   body = (ROOT / "harness" / "skills" / skill_rel).read_text(encoding="utf-8")
+   body = _rt(ROOT / "harness" / "skills" / skill_rel)
    for tok in tokens:
     self.assertIn(tok, body, f"{skill_rel} missing Brain token {tok!r}")
    for match in re.finditer(r"tool\.py brain ([a-z|-]+)", body):

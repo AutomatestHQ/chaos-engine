@@ -1,4 +1,5 @@
-from tests.support import ROOT
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _wt  # noqa: E402
 import copy
 import json
 import sys
@@ -65,7 +66,7 @@ lambda s:s["stages"].append({"id":"a","cost":"cheap","gates":[gate("a2","input")
  for _,_,g in sg.events(spec):
   g["check"]={"command":f"{sys.executable} -c pass"}
  spec_path=tmp_path/"ok.stage-gates.json"
- spec_path.write_text(json.dumps(spec),encoding="utf-8")
+ _wt(spec_path, json.dumps(spec))
  log_dir=tmp_path/"logs"
  assert sg.main(["validate",str(spec_path),"--coverage"])==0
  assert sg.main(["run",str(spec_path),"--cwd",str(tmp_path),"--log-dir",str(log_dir)])==0
@@ -78,7 +79,7 @@ lambda s:s["stages"].append({"id":"a","cost":"cheap","gates":[gate("a2","input")
  import unittest.mock as mock
  with mock.patch.object(sg.subprocess,"run",side_effect=sg.subprocess.TimeoutExpired(["x"],30)):
   assert sg.run(timeout_spec,tmp_path)["stopped"]["status"]=="fail"
- (tmp_path/"broken.stage-gates.json").write_text("{bad json",encoding="utf-8")
+ _wt(tmp_path/"broken.stage-gates.json", "{bad json")
  assert sg.main(["scan",str(tmp_path)])==1
  from scripts.ci import check_stage_gates
  assert check_stage_gates.main([str(ROOT)])==0
@@ -99,7 +100,7 @@ def test_run_stops_early_and_pauses_on_manual(tmp_path):
  spec["stages"][1]["gates"][0]["check"]={"manual":{"how":"look","evidence":"grab"}}
  assert sg.run(spec,tmp_path)["stopped"]["status"]=="manual" and sg.run(spec,tmp_path,{"b1"})["ok"]
 def test_scan_flags_bad_file(tmp_path):
- (tmp_path/"x.stage-gates.json").write_text(json.dumps({**BASE,"final_gate":{}}),encoding="utf-8")
+ _wt(tmp_path/"x.stage-gates.json", json.dumps({**BASE,"final_gate":{}}))
  assert sg.main(["scan",str(tmp_path)])==1
 def test_audit_qa_tree_tool_dispatch_and_pre_done_review(tmp_path,capsys):
  skills=tmp_path/"skills"
@@ -128,7 +129,7 @@ def test_audit_qa_tree_tool_dispatch_and_pre_done_review(tmp_path,capsys):
 encoding="utf-8",
 )
  (skills/"broken-skill").mkdir(parents=True)
- (skills/"broken-skill"/"qa.yml").write_text("items:\n\tbad: true\n",encoding="utf-8")
+ _wt(skills/"broken-skill"/"qa.yml", "items:\n\tbad: true\n")
  rep,text=sg.audit_qa_tree(tmp_path)
  assert len(rep["files"])==2
  assert len(rep["errors"])==1
@@ -145,13 +146,13 @@ encoding="utf-8",
  assert sg.main(["audit",str(tmp_path),"--strict"])==1
  capsys.readouterr()
  (skills/"empty-skill").mkdir(parents=True)
- (skills/"empty-skill"/"qa.yaml").write_text("skill: empty-skill\nitems: []\n",encoding="utf-8")
+ _wt(skills/"empty-skill"/"qa.yaml", "skill: empty-skill\nitems: []\n")
  assert any(g["skill"]=="empty-skill" and g["flags"]==["no-mechanical-item","one-layer"]for g in sg.audit_qa_tree(tmp_path)[0]["gaps"])
  sys.path.insert(0,str(ROOT/"harness"))
  import tool as harness_tool # noqa: E402
  assert harness_tool.SCRIPT_TOOLS["stage-gates"]=="stage_gates.py"
  spec_file=tmp_path/"t.stage-gates.json"
- spec_file.write_text(json.dumps(BASE),encoding="utf-8")
+ _wt(spec_file, json.dumps(BASE))
  assert harness_tool.script_tool(ROOT/"harness","stage-gates",["validate",str(spec_file)])==0
  assert harness_tool.script_tool(ROOT/"harness","stage-gates",["audit",str(tmp_path),"--strict"])==1
  capsys.readouterr()
@@ -161,7 +162,7 @@ encoding="utf-8",
  assert any("did not pass" in p for p in pdr.mechanical_problems({**base_obs,"workflow":"t","stage_gates_result":"fail"}))
  assert pdr.mechanical_problems({**base_obs,"workflow":"t","stage_gates_result":"pass"})==[]
  bad_spec=tmp_path/"bad.stage-gates.json"
- bad_spec.write_text("{bad",encoding="utf-8")
+ _wt(bad_spec, "{bad")
  assert any("unreadable JSON" in p for p in pdr.mechanical_problems({**base_obs,"stage_gates_spec":str(bad_spec),"stage_gates_result":"pass"}))
  assert any("cannot bypass" in p for p in pdr.mechanical_problems({**base_obs,"stage_gates":False,"workflow":"t","stage_gates_result":"pass"}))
  assert any("did not pass" in p for p in pdr.mechanical_problems({**base_obs,"workflow":"t"}))
@@ -169,7 +170,7 @@ encoding="utf-8",
  assert any("non-empty" in p for p in pdr.mechanical_problems({**base_obs,"workflow":""}))
  assert any("non-empty" in p for p in pdr.mechanical_problems({**base_obs,"stage_gates_spec":123}))
  outside=tmp_path.parent/"outside.stage-gates.json"
- outside.write_text(json.dumps(BASE),encoding="utf-8")
+ _wt(outside, json.dumps(BASE))
  try:
   assert any("escapes" in p for p in pdr.mechanical_problems({**base_obs,"stage_gates_spec":"../outside.stage-gates.json","stage_gates_result":"pass"}))
  finally:
@@ -177,7 +178,7 @@ encoding="utf-8",
  assert sg.main(["audit",str(tmp_path/"nonexistent-820")])==1
  bad_items=tmp_path/"skills"/"bad-items"
  bad_items.mkdir(parents=True)
- (bad_items/"qa.yaml").write_text("skill: bad-items\nitems: not-a-list\n",encoding="utf-8")
+ _wt(bad_items/"qa.yaml", "skill: bad-items\nitems: not-a-list\n")
  assert sg.main(["audit",str(tmp_path)])==1
  (bad_items/"qa.yaml").unlink()
  prose=sg._parse_yaml_lite("\ufeffskill: demo\nitems:\n  - id: p1\n    kind: mechanical\n    layer: unit\n    stage: lint\n    note: don't warn # cmt\n    quoted: 'it''s # ok'\n    flow: ['it''s, a']\n    check: |\n      \techo \"unclosed\n\n      line two # kept\n")

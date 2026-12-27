@@ -1,6 +1,6 @@
 """Issue 448 phase 1: prompt bytes, style card, delegate entry, architect intake."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _rt, _wt
 import json
 import os
 import re
@@ -56,10 +56,10 @@ def _entry(*args: str, env: dict[str, str]) -> str:
  return completed.stdout
 def _seed(project: Path) -> None:
  (project / ".chaos-engine").mkdir()
- (project / ".chaos-engine" / "install.py").write_text("# marker\n", encoding="utf-8")
+ _wt(project / ".chaos-engine" / "install.py", "# marker\n")
  state = project / ".chaos-engine-state"
  state.mkdir()
- (state / "research-receipt.md").write_text("retrieve: used\n", encoding="utf-8")
+ _wt(state / "research-receipt.md", "retrieve: used\n")
  payload = {
   "rung": "direct",
   "effort": "low",
@@ -74,7 +74,7 @@ def _seed(project: Path) -> None:
   "root": project.resolve().as_posix(),
   "recorded_at": time.time(),
  }
- (state / "delegation-receipt.json").write_text(json.dumps(payload) + "\n", encoding="utf-8")
+ _wt(state / "delegation-receipt.json", json.dumps(payload) + "\n")
 def _hook(env: dict[str, str], project: Path, event: dict) -> subprocess.CompletedProcess[str]:
  payload = {"cwd": str(project), **event}
  return subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), text=True, capture_output=True, cwd=project, env=env, check=False, )
@@ -121,19 +121,19 @@ def test_always_loaded_sum_routes_and_self_accept(tmp_path: Path) -> None:
  env = _isolated_env(tmp_path)
  entry = _entry("--full", env=env).encode("utf-8")
  bot = (references_root(ROOT) / "bot-entry.md").read_bytes()
- agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+ agents = _rt(ROOT / "AGENTS.md")
  measured = len(entry) + len(bot) + len(agents.encode("utf-8"))
- budget = json.loads((manifest_path(ROOT, "always-loaded-budget.json")).read_text(encoding="utf-8"))
+ budget = json.loads(_rt(manifest_path(ROOT, "always-loaded-budget.json")))
  assert measured <= 7200
  assert budget["bytes"] == measured
  assert "not a target" in budget["note"]
- assert "26635" in (manifest_path(ROOT, "always-loaded-budget.json")).read_text(encoding="utf-8")
- skill = (skills_root(ROOT) / "chaos-engine/SKILL.md").read_text(encoding="utf-8")
+ assert "26635" in _rt(manifest_path(ROOT, "always-loaded-budget.json"))
+ skill = _rt(skills_root(ROOT) / "chaos-engine/SKILL.md")
  assert "HARNESS-ROUTES" not in skill
  assert "brain skill" in skill
  assert "brain catalog" in skill
  from runtime import harness_index as hi
- body = hi.render_brain_catalog(json.loads((manifest_path(ROOT, "harness-index.json")).read_text(encoding="utf-8")))
+ body = hi.render_brain_catalog(json.loads(_rt(manifest_path(ROOT, "harness-index.json"))))
  for target in ROUTES:
   resolved = (skills_root(ROOT) / "chaos-engine" / target).resolve()
   assert resolved.is_file()
@@ -188,13 +188,13 @@ def test_job_search_checkers_are_not_copies_and_channels_stay_split() -> None:
  addon = ROOT / "addons/job-search"
  checkers = sorted(addon.rglob("check_abstraction.py")) + sorted(addon.rglob("check_abstraction.sh"))
  assert checkers == [addon / "scripts" / "check_abstraction.py"]
- shared = checkers[0].read_text(encoding="utf-8")
+ shared = _rt(checkers[0])
  assert "ISO_DATE" in shared
  assert "CE_NEUTRAL_TERMS_FILE" in shared
  for name in ("gate.md", "lessons.md"):
   copies = sorted(addon.rglob(name))
   assert copies == [addon / "references" / name]
- skill = (addon / "SKILL.md").read_text(encoding="utf-8")
+ skill = _rt(addon / "SKILL.md")
  folded = skill.casefold()
  for word in ("email", "linkedin", "ats"):
   assert word in folded
@@ -275,7 +275,7 @@ def test_tier1_scoped_prompt_is_logged_and_does_not_block(tmp_path: Path) -> Non
  assert write.returncode == 0, write.stdout + write.stderr
  assert "Architect intake" not in write.stderr
  tree = project / ".chaos-engine-state" / "architect-intake"
- lines = [line for path in tree.rglob("*") if path.is_file() for line in path.read_text(encoding="utf-8").splitlines() if "tier1" in line]
+ lines = [line for path in tree.rglob("*") if path.is_file() for line in _rt(path).splitlines() if "tier1" in line]
  assert len(lines) == 1
 def test_hook_denies_a_vague_write_until_the_stored_plan_is_approved(tmp_path: Path) -> None:
  env = _isolated_env(tmp_path)

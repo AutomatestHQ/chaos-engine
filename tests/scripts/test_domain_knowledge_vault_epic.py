@@ -1,6 +1,6 @@
 """Offline epic verification suite for #635: Obsidian-compatible raw/ + wiki/ domain vault."""
 from __future__ import annotations
-from tests.support import ROOT, load_path_mod as _load
+from tests.support import ROOT, load_path_mod as _load, _rt, _wt
 import json
 import subprocess
 import sys
@@ -22,12 +22,12 @@ def test_vault_skeleton_external_path_and_non_destructive_lifecycle(tmp_path: Pa
  created = user_overlay.ensure_skeleton(overlay)
  for expected in ("raw/", "raw/assets/", "wiki/", "wiki/domain/", "wiki/entities/", "wiki/concepts/", "wiki/decisions/", "wiki/index.md", "wiki/log.md"):
   assert expected in created
- (overlay / "wiki" / "index.md").write_text("# Custom Index\n", encoding="utf-8")
+ _wt(overlay / "wiki" / "index.md", "# Custom Index\n")
  assert "wiki/index.md" not in user_overlay.ensure_skeleton(overlay)
- assert (overlay / "wiki" / "index.md").read_text(encoding="utf-8") == "# Custom Index\n"
+ assert _rt(overlay / "wiki" / "index.md") == "# Custom Index\n"
  ext_vault = tmp_path / "ext-obsidian-vault"
  monkeypatch.setenv("HOME", str(tmp_path))
- (proj / ".chaos-engine.toml").write_text('[overlay]\npath = "~/ext-obsidian-vault"\nvault_mode = true\n', encoding="utf-8")
+ _wt(proj / ".chaos-engine.toml", '[overlay]\npath = "~/ext-obsidian-vault"\nvault_mode = true\n')
  assert user_overlay.project_overlay(proj) == ext_vault.resolve()
  assert user_overlay.vault_mode(proj) is True
  user_overlay.ensure_skeleton(ext_vault)
@@ -38,7 +38,7 @@ def test_raw_immutability_guard_blocks_edits_and_allows_reads_and_new_ingest(tmp
  overlay = user_overlay.project_overlay(proj)
  user_overlay.ensure_skeleton(overlay)
  raw_doc = overlay / "raw" / "prd.md"
- raw_doc.write_text("# Immutable PRD\n", encoding="utf-8")
+ _wt(raw_doc, "# Immutable PRD\n")
  guard = _load(hooks_root(ROOT) / "guard.py", "ce_guard_635")
  for tool_name, tool_input, cmds in (
    ("Edit", {"file_path": str(raw_doc)}, ()),
@@ -62,7 +62,7 @@ def test_vault_engine_lint_file_back_retrieval_and_sessionstart_indicator(tmp_pa
  proj.mkdir()
  overlay = user_overlay.project_overlay(proj)
  user_overlay.ensure_skeleton(overlay)
- (overlay / "raw" / "pricing.md").write_text("# Raw Pricing PRD\n", encoding="utf-8")
+ _wt(overlay / "raw" / "pricing.md", "# Raw Pricing PRD\n")
  assert domain_vault.scan_raw(proj)["unprocessed"] == ["raw/pricing.md"]
  fb = domain_vault.file_back(
    proj,
@@ -75,9 +75,9 @@ def test_vault_engine_lint_file_back_retrieval_and_sessionstart_indicator(tmp_pa
  )
  assert Path(fb["path"]).is_file()
  assert domain_vault.scan_raw(proj)["unprocessed"] == []
- index_text = (overlay / "wiki" / "index.md").read_text(encoding="utf-8")
+ index_text = _rt(overlay / "wiki" / "index.md")
  assert "[[domain/checkout-pricing-rules]]" in index_text
- assert "file-back" in (overlay / "wiki" / "log.md").read_text(encoding="utf-8")
+ assert "file-back" in _rt(overlay / "wiki" / "log.md")
  assert explore.ROOMS["wiki/domain"] == "kb_domain" and explore.ROOMS["wiki/decisions"] == "kb_app"
  assert (proj / ".chaos-engine-state" / "overlay-index.json").is_file()
  kg_page = brain_bridge.kg_query(proj, "checkout-pricing-rules")
@@ -98,7 +98,7 @@ def test_vault_engine_lint_file_back_retrieval_and_sessionstart_indicator(tmp_pa
    + "\n",
    encoding="utf-8",
  )
- (overlay / "wiki" / "entities" / "bad.md").write_text("# No frontmatter and one word.\nMinimum basket uses project overlay vault lookup.\n", encoding="utf-8")
+ _wt(overlay / "wiki" / "entities" / "bad.md", "# No frontmatter and one word.\nMinimum basket uses project overlay vault lookup.\n")
  (overlay / "wiki" / "entities" / "dup.md").write_text(
    "---\ntitle: Dup\ntype: entity\ntags: []\nsources: []\nupdated_at: 2026-12-08\nverified_by: x\nstatus: active\n---\nMinimum basket uses project overlay vault lookup for domain pricing rules and notes today.\n[[index]] [[pricing-glossary]]\n",
    encoding="utf-8",
@@ -130,7 +130,7 @@ def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monke
    "    return total\n",
    encoding="utf-8",
  )
- (proj / "tests" / "test_pricing.py").write_text("def test_quote_total():\n    assert True\n", encoding="utf-8")
+ _wt(proj / "tests" / "test_pricing.py", "def test_quote_total():\n    assert True\n")
  assert intake.parse_work_item_ref("https://acme.atlassian.net/browse/PAY-42")["provider"] == "jira"
  assert intake.parse_work_item_ref("AB#99")["provider"] == "azure-boards"
  assert intake.parse_work_item_ref("ShaftHQ/chaos-engine#698")["provider"] == "github"
@@ -166,7 +166,7 @@ def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monke
    plan_task="pay-42",
  )
  assert jira_res["status"] == "ok" and jira_res["seeded_plan"] == "pay-42"
- assert fake_tok not in Path(jira_res["raw_path"]).read_text(encoding="utf-8")
+ assert fake_tok not in _rt(Path(jira_res["raw_path"]))
  assert any("AC-1" == ac["id"] for ac in jira_res["acceptance_criteria"])
  assert any("ambiguous" in q.casefold() or "clean" in q.casefold() for q in jira_res["open_questions"])
  assert (proj / ".chaos-engine-state" / "plans" / "pay-42.json").is_file() or plan_model.load("pay-42") is not None
@@ -216,7 +216,7 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
  subprocess.run(["git", "init"], cwd=mono, check=True, capture_output=True)
  subprocess.run(["git", "config", "user.email", "dev@example.com"], cwd=mono, check=True)
  subprocess.run(["git", "config", "user.name", "Dev"], cwd=mono, check=True)
- (mono / ".gitignore").write_text("node_modules/\n", encoding="utf-8")
+ _wt(mono / ".gitignore", "node_modules/\n")
  (mono / "package.json").write_text(
    json.dumps({"name": "acme-monorepo", "workspaces": ["packages/*"]}),
    encoding="utf-8",
@@ -318,12 +318,12 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
  assert boot["reconciliation"]["planned-unimplemented"] >= 1
  overlay = user_overlay.project_overlay(mono)
  syl_path = overlay / "wiki" / "business" / "learning-syllabus.json"
- syl_doc = json.loads(syl_path.read_text(encoding="utf-8"))
+ syl_doc = json.loads(_rt(syl_path))
  assert syl_doc["schema"] == "ce-learning-syllabus/v1"
  assert syl_doc["scoutPolicy"]["taintIsolation"] == "scout-web-only"
  first_track = syl_doc["domains"][0]["tracks"][0]["track_id"]
  scout_prompt = overlay / "raw" / "research-runs" / first_track / "scout-prompt.md"
- assert scout_prompt.is_file() and "Scout taint firewall" in scout_prompt.read_text(encoding="utf-8")
+ assert scout_prompt.is_file() and "Scout taint firewall" in _rt(scout_prompt)
  try:
   domain_layers.ingest_scout_report(
     mono,
@@ -342,12 +342,12 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
  )
  assert ing["status"] == "verified"
  spec_path = overlay / "wiki" / "dsl" / "spec.json"
- spec_doc = json.loads(spec_path.read_text(encoding="utf-8"))
+ spec_doc = json.loads(_rt(spec_path))
  for ctx_entry in spec_doc["contexts"]:
   if ctx_entry["id"] == "fulfillment":
    ctx_entry["avoid_aliases"] = ["Invoice"]
    ctx_entry["forbid_patterns"] = ["raw_sql_execute"]
- spec_path.write_text(json.dumps(spec_doc, indent=2) + "\n", encoding="utf-8")
+ _wt(spec_path, json.dumps(spec_doc, indent=2) + "\n")
  domain_layers.build_dsl(mono)
  bad_test = fulfill / "test_bad_bypass.py"
  bad_test.write_text(
@@ -361,7 +361,7 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
  bad_test.unlink()
  assert domain_layers.lint_dsl(mono)["ok"] is True
  graph_json = Path(boot["store_bridges"]["stores"]["graph_json"])
- g_doc = json.loads(graph_json.read_text(encoding="utf-8"))
+ g_doc = json.loads(_rt(graph_json))
  doc_ids = {n.get("id") for n in g_doc.get("nodes", []) if isinstance(n, dict)}
  assert any("product/l0-product-map.md" in str(did) for did in doc_ids)
  assert any("business/l0-domain-landscape.md" in str(did) for did in doc_ids)
@@ -401,12 +401,12 @@ def test_scout_web_only_runtime_profile_and_pretooluse_firewall(tmp_path: Path, 
  assert 'sandbox_mode = "read-only"' in hosts.role_adapter_desired(".codex/agents/chaos-engine-scout.toml").decode("utf-8")
  deep_research = _load(runtime_root(ROOT) / "deep_research.py", "ce_scout_dr")
  syl = tmp_path / "syl.json"
- syl.write_text(json.dumps({"domains": [{"tracks": [{"track_id": "t1", "topic": "ISO", "queries": ["ISO 20022"], "brief": {"constraints": ["Scout taint firewall: web search/browse ONLY"]}}]}]}), encoding="utf-8")
+ _wt(syl, json.dumps({"domains": [{"tracks": [{"track_id": "t1", "topic": "ISO", "queries": ["ISO 20022"], "brief": {"constraints": ["Scout taint firewall: web search/browse ONLY"]}}]}]}))
  out_dir = tmp_path / "runs"
  deep_research.from_syllabus(syl, out_dir, breadth=2)
- run_doc = json.loads((out_dir / "t1" / "run.json").read_text(encoding="utf-8"))
+ run_doc = json.loads(_rt(out_dir / "t1" / "run.json"))
  assert run_doc["taintIsolation"] == "scout-web-only" and run_doc["subagent_type"] == "chaos-engine-scout"
- assert "chaos-engine-scout" in (out_dir / "t1" / "scout-prompt.md").read_text(encoding="utf-8")
+ assert "chaos-engine-scout" in _rt(out_dir / "t1" / "scout-prompt.md")
  monkeypatch.setenv("CHAOS_ENGINE_HOOK_ENFORCE", "1")
  guard = _load(hooks_root(ROOT) / "guard.py", "ce_scout_guard")
  kernel = _load(hooks_root(ROOT) / "kernel.py", "ce_scout_kernel")

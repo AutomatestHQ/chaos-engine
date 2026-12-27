@@ -1,6 +1,7 @@
 """The technical-presentations skill is one on-demand source every host page reaches."""
 from __future__ import annotations
-from tests.support import ROOT
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _rt  # noqa: E402
 import json
 import sys
 import unittest
@@ -35,10 +36,10 @@ def _reached(path: str) -> str:
 def _text(path: str) -> str:
     parts = Path(path).parts
     if parts and parts[0] == "skills":
-        return (skills_root(ROOT).joinpath(*parts[1:])).read_text(encoding="utf-8")
+        return _rt(skills_root(ROOT).joinpath(*parts[1:]))
     if parts and parts[0] == "references":
-        return (references_root(ROOT).joinpath(*parts[1:])).read_text(encoding="utf-8")
-    return (ROOT / path).read_text(encoding="utf-8")
+        return _rt(references_root(ROOT).joinpath(*parts[1:]))
+    return _rt(ROOT / path)
 class TechnicalPresentationsParityTest(unittest.TestCase):
     def test_every_host_reaches_the_skill_and_every_card(self) -> None:
         data = json.loads(_text("scripts/ci/agent_harness_parity.json"))
@@ -58,8 +59,8 @@ class TechnicalPresentationsParityTest(unittest.TestCase):
         row = next(item for item in data["capabilities"] if item["id"] == "technical_presentations_skill")
         self.assertEqual({SKILL}, {path for host in data["hosts"] for path in row[host]})
     def test_on_demand_only_never_in_the_always_loaded_router(self) -> None:
-        self.assertNotIn("technical-presentations", ROUTER.read_text(encoding="utf-8"))
-        entries = json.loads((ROOT / "harness/manifests/harness-index.json").read_text(encoding="utf-8"))["entries"]
+        self.assertNotIn("technical-presentations", _rt(ROUTER))
+        entries = json.loads(_rt(ROOT / "harness/manifests/harness-index.json"))["entries"]
         row = next(e for e in entries if e["name"] == "technical-presentations")
         self.assertEqual("on-demand", row["family"])
         self.assertEqual("skills/technical-presentations/SKILL.md", row["path"])

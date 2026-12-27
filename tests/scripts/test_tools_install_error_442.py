@@ -1,6 +1,6 @@
 """Tool install failures name timeout, exit code, or stderr (#442)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _rt
 import json
 import os
 import subprocess
@@ -15,7 +15,7 @@ class ToolsInstallError442Test(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.module = _load()
-        cls.specification = json.loads((manifest_path(ROOT, "dependencies.json")).read_text(encoding="utf-8"))
+        cls.specification = json.loads(_rt(manifest_path(ROOT, "dependencies.json")))
     def test_timeout_default_is_longer_than_300_and_configurable(self) -> None:
         module = self.module
         with mock.patch.dict(os.environ, {}, clear=False):

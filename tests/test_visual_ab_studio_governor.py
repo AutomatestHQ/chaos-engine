@@ -85,7 +85,7 @@ class VisualAbStudioGovernorTests(unittest.TestCase):
             self.gov.format_owner_ab_ballot(pairs, {1: "A"})
         ballot = self.gov.format_owner_ab_ballot(pairs, {1: "A", 2: "2B"})
         self.assertEqual(self.gov.parse_owner_ab_ballot("Picks -> " + ballot), {1: "1A", 2: "2B"})
-        for bad in ("Pair 1: 2A", "Pair 1: 1AB", "Pair 0: 0A", "Pair 1: 1A, Pair 1: 1B"):
+        for bad in ("Pair 1: 2A", "Pair 1: 1AB", "Pair 0: 0A", "Pair 1: 1A, Pair 1: 1B", "Pair 1: 1A extra", "Pair 1 (a(b)): 1A", "a -> b -> Pair 1: 1A"):
             with self.assertRaises(ValueError, msg=bad):
                 self.gov.parse_owner_ab_ballot(bad)
 
@@ -93,6 +93,9 @@ class VisualAbStudioGovernorTests(unittest.TestCase):
         doc = self.gov.render_visual_ab_studio_html({"title": "Chaos Engine Visual Studio", "product_line": "chaos-engine", "pairs": self._sample_pairs()})
         self.assertIn('data-label="Night-Navy&#x27;s Tactical Cinema"', doc)
         self.assertIn("Content-Security-Policy", doc)
+        self.assertIn("async function copyBallot()", doc)
+        self.assertIn("await navigator.clipboard.writeText(t)", doc)
+        self.assertIn("max-height:78vh", doc)
         self.assertTrue(self.gov.audit_visual_ab_studio_html(doc, product_line="chaos-engine")["ok"])
         for bad_frag in (
             "<img src=https://evil.com/a.png>",

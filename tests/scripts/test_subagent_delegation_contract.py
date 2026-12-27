@@ -1,4 +1,4 @@
-from tests.support import load_mod
+from tests.support import load_mod, _wt
 def _load_preflight_for_subagent_contract():
  import importlib.util
  from pathlib import Path
@@ -49,7 +49,7 @@ def test_subagent_contract_structured_validator_and_cli_roundtrip(tmp_path):
   check=True,
  )
  brief_file = tmp_path / "brief.md"
- brief_file.write_text(emit_proc.stdout, encoding="utf-8")
+ _wt(brief_file, emit_proc.stdout)
  check_proc = subprocess.run(
   [sys.executable, str(script_path), "--check-subagent-brief", str(brief_file)],
   capture_output=True,

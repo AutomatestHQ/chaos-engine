@@ -1,6 +1,6 @@
 """Install-verify health vs host-environment advisory (#5699)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_mod as load
+from tests.support import ROOT, _TD, load_path_mod as load, _wt
 import json
 import os
 import shutil
@@ -20,7 +20,7 @@ _HERMETIC_ENV=None
 _HERMETIC_WHICH=None
 def setUpModule()->None: # noqa: N802 - isolate host CLIs & home in eval runner (#714).
  global _HERMETIC_TMP,_HERMETIC_ENV,_HERMETIC_WHICH
- _HERMETIC_TMP=tempfile.TemporaryDirectory()
+ _HERMETIC_TMP=_TD()
  home=Path(_HERMETIC_TMP.name)
  _HERMETIC_ENV=mock.patch.dict(os.environ,{"HOME":str(home),"USERPROFILE":str(home),"XDG_DATA_HOME":str(home/".local"/"share"),"XDG_CONFIG_HOME":str(home/".config"),"XDG_STATE_HOME":str(home/".local"/"state"),"LOCALAPPDATA":str(home/"AppData"/"Local")})
  _HERMETIC_ENV.start()
@@ -51,7 +51,7 @@ class AccountDependencyController:
 "components":{name:{"status":"healthy","action":"reused"}for name in("uv","python","node","java","mempalace","graphify","memory","context7",)},
 "commands":{name:str(Path(sys.executable).resolve())for name in("python3","node","memory-mcp","mempalace-mcp")},
 }
-  project.joinpath(".chaos-engine-dependencies.json").write_text(json.dumps(receipt),encoding="utf-8")
+  _wt(project.joinpath(".chaos-engine-dependencies.json"), json.dumps(receipt))
   return receipt
 class InstallVerifyHealth5699Tests(unittest.TestCase):
  def _install_portable(self,project:Path)->None:
@@ -86,7 +86,7 @@ hosts,"grok_runtime_status",return_value={"status":"not-detected"}
    project.mkdir()
    home.mkdir()
    self._install_portable(project)
-   (home/".claude.json").write_text(json.dumps({"mcpServers":{"github":{"command":"npx"},"github-gh":{"command":"npx"},}}),encoding="utf-8",)
+   _wt(home/".claude.json", json.dumps({"mcpServers":{"github":{"command":"npx"},"github-gh":{"command":"npx"},}}))
    doctor=self._doctor_with_probes(project,hook_healthy=False,home=home)
    hooks=doctor["components"]["hooks"]
    mcps=doctor["components"]["mcps"]
@@ -122,7 +122,7 @@ hosts,"grok_runtime_status",return_value={"status":"not-detected"}
  def test_project_level_github_mcp_is_left_unchanged_and_does_not_fail_doctor(self):
   with _TD()as temporary:
    project=Path(temporary)
-   (project/".mcp.json").write_text(json.dumps({"mcpServers":{"github":{"command":"npx"},"github-gh":{"command":"npx"},"maven-tools-mcp":{"command":"java"},}}),encoding="utf-8",)
+   _wt(project/".mcp.json", json.dumps({"mcpServers":{"github":{"command":"npx"},"github-gh":{"command":"npx"},"maven-tools-mcp":{"command":"java"},}}))
    self.assertIsNone(POLICY.project_mcp_policy_error(project))
    doctor={"status":"healthy","components":{"mcps":{"status":"healthy","taskImpact":"required"},},}
    INSTALL.apply_mcp_policy_doctor(doctor,doctor["components"],project,POLICY)

@@ -4,7 +4,7 @@ the portable-core check rejects. The installer flags stay in the origin-only
 reference. This file does not install or run that installer.
 """
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _rt
 import unittest
 from pathlib import Path
 from runtime.repo_layout import installer_entry, packs_root, references_root, skills_root  # noqa: E402
@@ -19,9 +19,9 @@ def load_installer(): return load_mod('chaos_engine_installer_shaft_on_demand_33
 class ShaftOnDemand333Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.reference = REFERENCE.read_text(encoding="utf-8")
-        cls.skill = SKILL.read_text(encoding="utf-8")
-        cls.routing = ROUTING.read_text(encoding="utf-8")
+        cls.reference = _rt(REFERENCE)
+        cls.skill = _rt(SKILL)
+        cls.routing = _rt(ROUTING)
     def route_block(self) -> str:
         self.assertIn("# ChaosEngine", self.skill)
         self.assertNotIn(ROUTE_START, self.skill)
@@ -82,7 +82,7 @@ class ShaftOnDemand333Tests(unittest.TestCase):
         self.assertNotIn(RELATIVE, block)
         from runtime import harness_map as _hm
         harness_map_entries = "\n".join(p for _, p in _hm.mapped_files(ROOT / "harness"))
-        self.assertIn("harness-index.json", HARNESS_MAP.read_text(encoding="utf-8"))
+        self.assertIn("harness-index.json", _rt(HARNESS_MAP))
         self.assertNotIn("shaft-on-demand", harness_map_entries)
         self.assertNotIn("automation-on-demand", harness_map_entries)
     def test_reference_stays_out_of_the_portable_payload(self):

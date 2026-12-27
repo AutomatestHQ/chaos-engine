@@ -1,6 +1,6 @@
 """Issue #627 residuals: SAC shims, policy degrade, uv sentinel, macOS, Linux."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod, runtime_root
+from tests.support import ROOT, _TD, load_mod, runtime_root, _rt, _wt
 import os
 import subprocess
 import unittest
@@ -18,7 +18,7 @@ class ResidualDepsTest(unittest.TestCase):
             launcher = scripts / "graphify.exe"
             cmd = scripts / "graphify.cmd"
             launcher.write_bytes(b"")
-            cmd.write_text("@echo off\r\n", encoding="utf-8")
+            _wt(cmd, "@echo off\r\n")
             def run(argv, **kwargs):
                 if argv[0] == str(launcher):
                     error = OSError("blocked")
@@ -37,7 +37,7 @@ class ResidualDepsTest(unittest.TestCase):
             python.write_bytes(b"")
             shim = module.write_optional_store_cmd_shim(str(launcher), str(python))
             self.assertEqual(str(launcher.with_suffix(".cmd")), shim)
-            self.assertIn("-m mempalace", Path(shim).read_text(encoding="utf-8"))
+            self.assertIn("-m mempalace", _rt(Path(shim)))
     def test_policy_block_is_degraded_and_nonfatal(self):
         module = self.module
         local = {"mempalace": {"healthy": False, "classification": "code-integrity-blocked", "sacFallbackExhausted": True, }}

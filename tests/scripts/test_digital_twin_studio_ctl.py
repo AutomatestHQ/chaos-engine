@@ -1,6 +1,6 @@
 """Unit and CLI tests for commercial-safe <5 GB VRAM digital twin lip-sync, 6x6 optics & studio director (#778)."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _rt
 import json
 import subprocess
 import sys
@@ -88,7 +88,7 @@ class DigitalTwinStudioCtlTests(unittest.TestCase):
             self.assertTrue(bcast["ok"])
             self.assertEqual(5, len(bcast["live_scope_hud"]["steps"]))
             self.assertFalse(bcast["mini_presenter_dock"]["overlaps_hud"])
-        skill_md = (AD / "skills" / "digital-twin-lipsync" / "SKILL.md").read_text(encoding="utf-8")
+        skill_md = _rt(AD / "skills" / "digital-twin-lipsync" / "SKILL.md")
         self.assertLess(len(skill_md.encode("utf-8")), 2000)
         desc = next(line.split(":", 1)[1].strip() for line in skill_md.splitlines() if line.startswith("description:"))
         self.assertLessEqual(len(desc), 140)

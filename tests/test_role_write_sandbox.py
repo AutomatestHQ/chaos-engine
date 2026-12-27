@@ -1,6 +1,7 @@
 """Tests for role-scoped fileRegex write sandbox & IDE/git sink firewall (#1173)."""
 from __future__ import annotations
-from tests.support import _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
+from tests.support import _TD, _wt  # noqa: E402
 
 import importlib.util
 import sys
@@ -54,8 +55,8 @@ class RoleWriteSandboxTests(unittest.TestCase):
             outside = Path(tmp) / "outside.md"
             (root / "docs").mkdir(parents=True)
             (root / ".vscode").mkdir()
-            (root / ".vscode" / "settings.json").write_text("{}", encoding="utf-8")
-            outside.write_text("secret", encoding="utf-8")
+            _wt(root / ".vscode" / "settings.json", "{}")
+            _wt(outside, "secret")
             (root / "docs" / "link_outside.md").symlink_to(outside)
             (root / "docs" / "link_sink.md").symlink_to(root / ".vscode" / "settings.json")
 

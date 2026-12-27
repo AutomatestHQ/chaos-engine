@@ -1,4 +1,5 @@
-from tests.support import _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
+from tests.support import _TD, _rt  # noqa: E402
 import json
 import sys
 import unittest
@@ -27,16 +28,16 @@ class PluginManifestParityTests(unittest.TestCase):
                 "gemini-extension.json",
                 "server.json",
             ):
-                doc = json.loads((pkg / rel).read_text(encoding="utf-8"))
+                doc = json.loads(_rt(pkg / rel))
                 self.assertEqual(doc["version"], version, rel)
 
-            claude_mkt = json.loads((pkg / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
+            claude_mkt = json.loads(_rt(pkg / ".claude-plugin/marketplace.json"))
             self.assertEqual(claude_mkt["plugins"][0]["source"], "./")
 
-            agents_mkt = json.loads((pkg / ".agents/plugins/marketplace.json").read_text(encoding="utf-8"))
+            agents_mkt = json.loads(_rt(pkg / ".agents/plugins/marketplace.json"))
             self.assertEqual(agents_mkt["plugins"][0]["name"], "chaos-engine")
 
-            srv = json.loads((pkg / "server.json").read_text(encoding="utf-8"))
+            srv = json.loads(_rt(pkg / "server.json"))
             self.assertIn("2025-12-11", srv["$schema"])
             self.assertEqual(srv["packages"][0]["transport"]["type"], "stdio")
             self.assertEqual(srv["packages"][0]["identifier"], "chaos-gate-mcp")

@@ -1,6 +1,6 @@
 """SessionStart identity, locators, and progressive disclosure parity (#5580)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _rt
 import io
 import json
 import os
@@ -56,8 +56,8 @@ class SessionStartLocatorParityTests(unittest.TestCase):
  def setUpClass(cls):
   cls.kernel = load_module("ce_kernel_ss", "hooks/kernel.py")
   cls.lifecycle = load_module("ce_lifecycle_ss", "hooks/lifecycle.py")
-  cls.caveman = (vendor_root(ROOT) / "caveman/skills/caveman/SKILL.md").read_text(encoding="utf-8")
-  cls.ponytail = (vendor_root(ROOT) / "ponytail/skills/ponytail/SKILL.md").read_text(encoding="utf-8")
+  cls.caveman = _rt(vendor_root(ROOT) / "caveman/skills/caveman/SKILL.md")
+  cls.ponytail = _rt(vendor_root(ROOT) / "ponytail/skills/ponytail/SKILL.md")
  def test_builder_stays_under_byte_budget_and_omits_skill_bodies(self):
   context = self.lifecycle.session_start_context("token-fixture", "activation")
   encoded = context.encode("utf-8")
@@ -200,7 +200,7 @@ class SessionStartLocatorParityTests(unittest.TestCase):
   after = {path.relative_to(ROOT) for path in (ROOT / ".grok").rglob("*") if path.is_file()} if (ROOT / ".grok").exists() else set()
   self.assertEqual(before, after)
  def test_matrix_sessionstart_row_is_green(self):
-  text = MATRIX.read_text(encoding="utf-8")
+  text = _rt(MATRIX)
   self.assertIn("| SessionStart identity and locators / progressive disclosure | A | A | A | A | A |", text, )
   self.assertNotIn("SessionStart locator-only", text)
   self.assertNotIn("locator-only SessionStart", text)

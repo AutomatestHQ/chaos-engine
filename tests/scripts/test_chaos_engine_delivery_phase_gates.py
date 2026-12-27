@@ -1,6 +1,6 @@
 """Delivery phase gates + opt-in research-before-mutation (#5583)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root, load_mod, references_root
+from tests.support import ROOT, _TD, hooks_root, load_mod, references_root, _rt
 import json
 import os
 import subprocess  # nosec B404 - fixed interpreter and hook.
@@ -20,7 +20,7 @@ class DeliveryPhaseGatesTests(unittest.TestCase):
  def setUpClass(cls):
   cls.reflection = load_module("ce_reflection_gates", "hooks/reflection.py")
  def test_documentation_maps_phases_and_enforcement_env(self):
-  text = DOC.read_text(encoding="utf-8")
+  text = _rt(DOC)
   self.assertIn("Research receipt", text)
   self.assertIn("CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT", text)
   self.assertIn("research-preflight", text)

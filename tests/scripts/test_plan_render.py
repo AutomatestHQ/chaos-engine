@@ -1,6 +1,7 @@
 """Golden renders and inert plan text."""
 from __future__ import annotations
-from tests.support import ROOT, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, runtime_root, _rt, _wt  # noqa: E402
 import html.parser
 import json
 import sys
@@ -9,15 +10,15 @@ import plan_model  # noqa: E402
 import plan_render  # noqa: E402
 FIXTURE = ROOT / "tests" / "fixtures" / "plan"
 def _golden_plan() -> dict:
- return plan_model.normalize(json.loads((FIXTURE / "all-status.plan.json").read_text(encoding="utf-8")))
+ return plan_model.normalize(json.loads(_rt(FIXTURE / "all-status.plan.json")))
 def test_golden_formats_match_bytes():
  plan = _golden_plan()
  caps = plan_render.fixed_caps(unicode=True, width=80, tty=True)
- assert plan_render.render_term(plan, caps) == (FIXTURE / "all-status.term").read_text(encoding="utf-8")
- assert plan_render.render_md(plan) == (FIXTURE / "all-status.md").read_text(encoding="utf-8")
- assert plan_render.render_mermaid(plan) == (FIXTURE / "all-status.mermaid").read_text(encoding="utf-8")
- assert plan_render.render_html(plan) == (FIXTURE / "all-status.html").read_text(encoding="utf-8")
- assert plan_render.render_walkthrough_md(plan, FIXTURE) == (FIXTURE / "all-status.walkthrough.md").read_text(encoding="utf-8")
+ assert plan_render.render_term(plan, caps) == _rt(FIXTURE / "all-status.term")
+ assert plan_render.render_md(plan) == _rt(FIXTURE / "all-status.md")
+ assert plan_render.render_mermaid(plan) == _rt(FIXTURE / "all-status.mermaid")
+ assert plan_render.render_html(plan) == _rt(FIXTURE / "all-status.html")
+ assert plan_render.render_walkthrough_md(plan, FIXTURE) == _rt(FIXTURE / "all-status.walkthrough.md")
 def test_seven_step_header_and_ascii():
  steps = [
   plan_model.blank_step("s1", "One", "done"),
@@ -77,12 +78,12 @@ def test_mermaid_uses_depends_on_edges():
  assert "s2 --> s3" not in chart
 def test_changed_and_missing_evidence(tmp_path):
  log = tmp_path / "log.txt"
- log.write_text("ok\nexit: 0\n", encoding="utf-8")
+ _wt(log, "ok\nexit: 0\n")
  step = plan_model.blank_step("s1", "Check", "done")
  step["evidence"] = [plan_model.build_evidence(f"test:{log.name}", tmp_path)]
  plan = plan_model.fresh_plan("ev", [step], goal="Check", now=0)
  assert "exit 0" in plan_render.render_walkthrough_md(plan, tmp_path)
- log.write_text("changed\nexit: 1\n", encoding="utf-8")
+ _wt(log, "changed\nexit: 1\n")
  assert "changed (sha mismatch)" in plan_render.render_walkthrough_md(plan, tmp_path)
  log.unlink()
  assert "missing" in plan_render.render_walkthrough_md(plan, tmp_path)

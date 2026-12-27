@@ -1,6 +1,6 @@
 """#183: Durable jobs idle-timeout stall detection, watch-log activity, and resume recovery."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod, runtime_root
+from tests.support import ROOT, _TD, load_mod, runtime_root, _wt
 import io
 import json
 import sys
@@ -98,7 +98,7 @@ class DurableJobsIdleStallTest(unittest.TestCase):
    refuse_code, refuse_out, _ = self._run(root, "resume", "recoverable")
    self.assertEqual(4, refuse_code)
    self.assertIn("needs a human", refuse_out)
-   flag.write_text("ok\n", encoding="utf-8")
+   _wt(flag, "ok\n")
    force_code, force_out, _ = self._run(root, "resume", "recoverable", "--force")
    self.assertEqual(0, force_code, force_out)
    wait_code, _, _ = self._run(root, "wait", "recoverable", "--timeout", "10")

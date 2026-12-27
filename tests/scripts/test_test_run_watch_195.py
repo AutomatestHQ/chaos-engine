@@ -1,6 +1,7 @@
 """Test-run checkpoint next line and Surefire classified skips (issue 195)."""
 from __future__ import annotations
-from tests.support import ROOT, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, runtime_root, _wt  # noqa: E402
 import sys
 from pathlib import Path
 sys.path.insert(0, str(runtime_root(ROOT)))
@@ -17,7 +18,7 @@ def _isolate(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("CHAOS_ENGINE_SPEC_DIR", str(tmp_path / "specs"))
     specs = tmp_path / "specs"
     specs.mkdir()
-    (specs / "spec-t1.md").write_text("spec\n", encoding="utf-8")
+    _wt(specs / "spec-t1.md", "spec\n")
     monkeypatch.setattr(task_ledger, "REFUSED_VOLATILE_ROOTS", ("/nonexistent-volatile-root",))
     monkeypatch.setattr(task_ledger, "VOLATILE_FS_TYPES", frozenset())
 def test_classified_skip_is_not_failed():

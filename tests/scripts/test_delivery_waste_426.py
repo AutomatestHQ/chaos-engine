@@ -1,6 +1,6 @@
 """Test."""
 from __future__ import annotations
-from tests.support import ROOT, hooks_root, load_nr as _load, skills_root
+from tests.support import ROOT, hooks_root, load_nr as _load, skills_root, _rt, _wt
 import io
 import json
 import os
@@ -62,7 +62,7 @@ class DeliveryWaste426(unittest.TestCase):
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir()
         script = folder / "launch.py"
-        script.write_text("import subprocess\ncmd = ['echo', 'ok']\nsubprocess.run(cmd)\nnote = 'rm -rf /'\n", encoding="utf-8", )
+        _wt(script, "import subprocess\ncmd = ['echo', 'ok']\nsubprocess.run(cmd)\nnote = 'rm -rf /'\n")
         command = f"python3 {script}"
         inspected, found = self.guard._inspect_command_text((command,), folder)
         reason = self.guard._destructive_scope_reason(inspected, folder, False, found=found)
@@ -70,15 +70,15 @@ class DeliveryWaste426(unittest.TestCase):
         self.assertIn("rm -rf /", reason)
         self.assertIn(str(script), reason)
         safe = folder / "safe.py"
-        safe.write_text("import subprocess\nsubprocess.run(['echo', 'ok'])\n", encoding="utf-8")
+        _wt(safe, "import subprocess\nsubprocess.run(['echo', 'ok'])\n")
         safe_command = f"python3 {safe}"
         safe_inspected, safe_found = self.guard._inspect_command_text((safe_command,), folder)
         self.assertEqual("", self.guard._destructive_scope_reason(safe_inspected, folder, False, found=safe_found), )
     def test_read_only_review_is_not_a_stall(self) -> None:
-        skill = SKILL.read_text(encoding="utf-8")
+        skill = _rt(SKILL)
         self.assertEqual(1, skill.count("no product-file change"))
         self.assertEqual(1, skill.count("delegate-log progress"))
-        decisions = (SKILL.parent.parent.parent / "references" / "preserved-decisions.md").read_text(encoding="utf-8")
+        decisions = _rt(SKILL.parent.parent.parent / "references" / "preserved-decisions.md")
         self.assertIn("a read-only review that is still producing a report is not a stall", decisions, )
         self.assertIn("Reading, when reading is the work, is progress", decisions)
         self.assertIn("An exited process with no report is a stall", decisions)

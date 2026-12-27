@@ -4,7 +4,7 @@ A stub checker that always fails must deny plain ``git push`` and
 is the repository being pushed.
 """
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root, load_mod
+from tests.support import ROOT, _TD, hooks_root, load_mod, _rt, _wt
 import os
 import shutil
 import subprocess
@@ -42,14 +42,14 @@ class ShiftLeftPush541Test(unittest.TestCase):
    sentinel=work/"seen.txt"
    script=work/"scripts"/"ci"/"overlay_pre_push.py"
    script.parent.mkdir(parents=True)
-   script.write_text(STUB.format(sentinel=str(sentinel)),encoding="utf-8")
+   _wt(script, STUB.format(sentinel=str(sentinel)))
    try:
     os.chdir(work)
     plain=self.reason("git push",work)
    finally:
     os.chdir(previous)
    self.assertIn(DENIAL,plain)
-   self.assertEqual(Path(sentinel.read_text(encoding="utf-8")),work.resolve())
+   self.assertEqual(Path(_rt(sentinel)),work.resolve())
    sentinel.unlink()
    os.chdir(ROOT)
    try:
@@ -57,7 +57,7 @@ class ShiftLeftPush541Test(unittest.TestCase):
    finally:
     os.chdir(previous)
    self.assertIn(DENIAL,dashed)
-   self.assertEqual(Path(sentinel.read_text(encoding="utf-8")),work.resolve())
+   self.assertEqual(Path(_rt(sentinel)),work.resolve())
  def test_git_dir_and_work_tree_resolve_the_pushed_repository(self)->None:
   previous=Path.cwd()
   with tempfile.TemporaryDirectory(prefix="ce541b-")as raw:
@@ -66,7 +66,7 @@ class ShiftLeftPush541Test(unittest.TestCase):
    sentinel=work/"seen.txt"
    script=work/"scripts"/"ci"/"overlay_pre_push.py"
    script.parent.mkdir(parents=True)
-   script.write_text(STUB.format(sentinel=str(sentinel)),encoding="utf-8")
+   _wt(script, STUB.format(sentinel=str(sentinel)))
    git_dir=work/".git"
    try:
     os.chdir(ROOT)
@@ -74,7 +74,7 @@ class ShiftLeftPush541Test(unittest.TestCase):
    finally:
     os.chdir(previous)
    self.assertIn(DENIAL,reason)
-   recorded=Path(sentinel.read_text(encoding="utf-8"))
+   recorded=Path(_rt(sentinel))
    self.assertEqual(recorded,work.resolve())
    self.assertNotEqual(recorded,ROOT.resolve())
  def test_push_denies_bootstrap_only_when_bytes_differ(self)->None:
@@ -89,10 +89,10 @@ class ShiftLeftPush541Test(unittest.TestCase):
    script=work/"scripts"/"ci"/"overlay_pre_push.py"
    script.parent.mkdir(parents=True)
    shutil.copy(ROOT/"scripts"/"ci"/"overlay_pre_push.py",script)
-   (work/"scripts"/"ci"/"build_bootstrap.py").write_text("def bundle_bytes():\n    return b'generated\\n'\n",encoding="utf-8",)
+   _wt(work/"scripts"/"ci"/"build_bootstrap.py", "def bundle_bytes():\n    return b'generated\\n'\n")
    state=work/".chaos-engine-state"
    state.mkdir()
-   (state/"no-version-bump").write_text("x",encoding="utf-8")
+   _wt(state/"no-version-bump", "x")
    bundle=work/"installer"/"bootstrap.py"
    bundle.parent.mkdir()
    bundle.write_bytes(b"edited\n")
@@ -123,7 +123,7 @@ class ShiftLeftPush541Test(unittest.TestCase):
    shutil.copy(ROOT/"scripts"/"ci"/"overlay_pre_push.py",script)
    harness=work/"harness"/"hooks"/"guard_parts"/"00.py"
    harness.parent.mkdir(parents=True)
-   harness.write_text("HOOK = 'changed'\n",encoding="utf-8")
+   _wt(harness, "HOOK = 'changed'\n")
    git(work,"add","-A")
    git(work,"-c","user.name=t","-c","user.email=t@example.invalid","-c","commit.gpgsign=false","commit","-m","harness only",)
    found=self.guard._git_push_context(["-C",str(work),"push","origin","HEAD"])
@@ -169,7 +169,7 @@ class ShiftLeftOffline541Test(unittest.TestCase):
   at_cap=self.overlay.overlay_pre_push_failures(ROOT,file_count=1400,file_cap=1400)
   self.assertFalse(any(item.startswith("file cap ")for item in at_cap))
   self.assertFalse(any(item.startswith("ce-version-bump:")for item in at_cap))
-  hygiene=(ROOT/"scripts"/"ci"/"check_repo_hygiene.py").read_text(encoding="utf-8")
+  hygiene=_rt(ROOT/"scripts"/"ci"/"check_repo_hygiene.py")
   self.assertNotIn("FILE_CAP",hygiene)
   self.assertIn("LINE_CEILING",hygiene)
   self.assertIn("BUNDLE_CAP",hygiene)
@@ -187,7 +187,7 @@ class ShiftLeftOffline541Test(unittest.TestCase):
    self.overlay._file_cap_failures=original
   self.assertEqual(calls,[(None,None)])
  def test_offline_registry_matches_workflow_and_caches_hygiene(self)->None:
-  workflow=(ROOT/".github"/"workflows"/"ci.yml").read_text(encoding="utf-8")
+  workflow=_rt(ROOT/".github"/"workflows"/"ci.yml")
   names=_offline_run_steps(workflow)
   self.assertGreaterEqual(len(names),8)
   missing=[name for name in names if name not in self.overlay.OFFLINE_RUN_REGISTRY]
@@ -223,7 +223,7 @@ class ShiftLeftOffline541Test(unittest.TestCase):
    root=Path(raw)
    (root/"runtime").mkdir()
    (root/"scripts"/"ci").mkdir(parents=True)
-   (root/"runtime"/"ce_ui.py").write_text("VALUE = 1\n",encoding="utf-8")
+   _wt(root/"runtime"/"ce_ui.py", "VALUE = 1\n")
    try:
     failures=self.overlay.overlay_pre_push_failures(root,["runtime/ce_ui.py"])
    except FileNotFoundError as exc:

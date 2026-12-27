@@ -1,6 +1,6 @@
 """#139: evidence-close a nightly tracker when the cause is already on main."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _rt
 import re
 import unittest
 from runtime.repo_layout import ensure_import_path, references_root, runtime_root  # noqa: E402
@@ -70,7 +70,7 @@ class NightlyEvidenceCloseTest(unittest.TestCase):
         self.assertEqual("leave-open", closed["action"])
         self.assertEqual([], self.calls)
     def test_later_red_nightly_is_not_blocked(self):
-        text = re.sub(r"\s+", " ", (references_root(ROOT) / "installer-program.md").read_text(encoding="utf-8"), )
+        text = re.sub(r"\s+", " ", _rt(references_root(ROOT) / "installer-program.md"), )
         self.assertIn("jobs=all", text)
         self.assertIn("Related to #N", text)
         self.assertIn("A partial `jobs=` dispatch is not recovery.", text)

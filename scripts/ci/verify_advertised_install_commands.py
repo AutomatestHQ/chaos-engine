@@ -25,7 +25,7 @@ _CURL_RE = re.compile(rf"(?:^|[\s;&(<\"'])(?:/usr/bin/|/bin/)?{_CW}\b", re.I)
 _SH_RE = re.compile(r"^\s*(?:sudo\s+)?(?:(?:/usr/bin/|/bin/)?env\s+)?(?:/usr/bin/|/bin/)?(?:ba)?sh\b", re.I)
 _PS_RE = re.compile(rf"(?:^|[\s;&(]){_PM}\b", re.I)
 _IEX_RE = re.compile(r"^\s*(?:iex|Invoke-Expression)\b", re.I)
-_SB_RE = re.compile(rf"scriptblock\]::Create\(\(\s*{_PM}\b[^)]*\)(?:\.Content)?\)", re.I)
+_SB_HEAD_RE = re.compile(rf"scriptblock\]::Create\(\(\s*{_PM}\b", re.I)
 _WRAP_RE = re.compile(rf"(?:(?:iex|Invoke-Expression)\s*\(\s*{_PM}\b[^)]*\)|(?:ba)?sh\s+<\(\s*{_CW}\b[^)]*\)|(?:ba)?sh\s+-c\s+[\"']?\$\(\s*{_CW}\b[^)]*\))", re.I)
 _MAX_B = 2_097_152
 
@@ -43,8 +43,22 @@ def _qsplit(s: str, pipe: bool = False) -> list[str]:
     return out
 
 
+def _sb_urls(line: str) -> list[str]:
+    out: list[str] = []
+    pos = 0
+    while (m := _SB_HEAD_RE.search(line, pos)) is not None:
+        end = line.find(")", m.end())
+        if end == -1:
+            break
+        tail = line[end + 1 :]
+        if tail.startswith(")") or tail.lower().startswith(".content)"):
+            out.extend(_URL_RE.findall(line[m.start() : end + 1]))
+        pos = end + 1
+    return out
+
+
 def _line_urls(line: str) -> list[str]:
-    out = [u for r in (_SB_RE, _WRAP_RE) for m in r.finditer(line) for u in _URL_RE.findall(m.group(0))]
+    out = _sb_urls(line) + [u for m in _WRAP_RE.finditer(line) for u in _URL_RE.findall(m.group(0))]
     for grp in _qsplit(line):
         segs = _qsplit(grp, True)
         for i, s in enumerate(segs):
@@ -54,10 +68,30 @@ def _line_urls(line: str) -> list[str]:
     return out
 
 
+def _join_continuations(text: str) -> list[tuple[int, str]]:
+    lines = (text or "").splitlines()
+    out: list[tuple[int, str]] = []
+    i = 0
+    while i < len(lines):
+        start_ln = i + 1
+        buf = lines[i]
+        while i + 1 < len(lines):
+            bs = len(buf) - len(buf.rstrip("\\"))
+            bt = len(buf) - len(buf.rstrip("`"))
+            if (bs % 2 == 1) or (bt % 2 == 1):
+                buf = buf[:-1] + " " + lines[i + 1].lstrip()
+                i += 1
+            else:
+                break
+        out.append((start_ln, buf))
+        i += 1
+    return out
+
+
 def extract_advertised_install_urls(text: str) -> list[str]:
     seen: list[str] = []
-    for ln in re.sub(r"\\\r?\n", " ", text or "").splitlines():
-        for u in (x.rstrip(".,;:") for x in _line_urls(ln)):
+    for _ln, line in _join_continuations(text):
+        for u in (x.rstrip(".,;:") for x in _line_urls(line)):
             if u and u not in seen:
                 seen.append(u)
     return seen
@@ -75,11 +109,12 @@ def validate_script_payload(url: str, body_text: str, content_type: str = "text/
     if not st:
         return {"ok": False, "url": url, "sha256": sha, "problems": ["empty"]}
     pr = []
-    if _HTML_RE.search(st[:512]):
+    is_ps1 = urllib.parse.urlparse(url).path.lower().endswith(".ps1")
+    if _HTML_RE.search(st if is_ps1 else st[:512]):
         pr.append("HTML payload")
     if (content_type or "").split(";", 1)[0].strip().lower() not in ALLOWED_CONTENT_TYPES:
         pr.append(f"unsafe Content-Type {content_type!r}")
-    if urllib.parse.urlparse(url).path.lower().endswith(".ps1"):
+    if is_ps1:
         if not any(k in st for k in ("$ErrorActionPreference", "ChaosEngine", "Chaos Engine")) or "404 Not Found" in st:
             pr.append("missing PS signature")
     elif st.splitlines()[0].strip() not in _POSIX_SHEBANGS:
@@ -95,7 +130,7 @@ def scan_files_for_unverified_urls(paths: list[Path], *, verified_portal_urls: s
         if not p.is_file():
             continue
         sc += 1
-        for ln, line in enumerate(re.sub(r"\\\r?\n", " ", p.read_text(encoding="utf-8", errors="replace")).splitlines(), 1):
+        for ln, line in _join_continuations(p.read_text(encoding="utf-8", errors="replace")):
             for u in (x.rstrip(".,;:") for x in _line_urls(line)):
                 if u not in allowed:
                     rsn = "http downgrade" if u.lower().startswith("http://") else "portal URL needs 200+CT+parity (#1320/#1447)" if u in PORTAL_GATED_URLS else "unallowlisted URL"

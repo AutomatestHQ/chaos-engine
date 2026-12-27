@@ -1,6 +1,7 @@
 """Test."""
 from __future__ import annotations
-from tests.support import ROOT, _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, _rt  # noqa: E402
 import json
 import re
 import shutil
@@ -25,7 +26,7 @@ HEAL = references_root(SOURCE) / "heal-route.md"
 UI_MAX_BYTES = 4096
 VIEWPORTS = ("390x844", "768x1024", "1440x900", "2560x1440", "3840x2160")
 def compact(path: Path) -> str:
-  return re.sub(r"\s+", " ", path.read_text(encoding="utf-8"))
+  return re.sub(r"\s+", " ", _rt(path))
 def section(text: str, heading: str) -> str:
   match = re.search(rf"(?ms)^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", text)
   if match is None:
@@ -33,20 +34,20 @@ def section(text: str, heading: str) -> str:
   return re.sub(r"\s+", " ", match.group(1))
 class UiDeliveryRoutingTests(unittest.TestCase):
   def test_router_routes_ui_work_to_the_reference(self):
-    self.assertIn("harness-index.json", ROUTER.read_text(encoding="utf-8"))
-    entries = {entry["name"]: entry for entry in json.loads(INDEX.read_text(encoding="utf-8"))["entries"]}
+    self.assertIn("harness-index.json", _rt(ROUTER))
+    entries = {entry["name"]: entry for entry in json.loads(_rt(INDEX))["entries"]}
     self.assertEqual("route", entries["ui-delivery"]["kind"])
     self.assertEqual("references/ui-delivery.md", entries["ui-delivery"]["path"])
     self.assertIn("user-visible UI", entries["ui-delivery"]["description"])
     self.assertTrue(UI.is_file())
   def test_level1_index_and_portable_profile_reach_the_reference(self):
-    self.assertIn("harness-index.json", LEVEL1.read_text(encoding="utf-8"))
-    self.assertIn("brain catalog", LEVEL1.read_text(encoding="utf-8"))
-    entries = {entry["name"]: entry for entry in json.loads(INDEX.read_text(encoding="utf-8"))["entries"]}
+    self.assertIn("harness-index.json", _rt(LEVEL1))
+    self.assertIn("brain catalog", _rt(LEVEL1))
+    entries = {entry["name"]: entry for entry in json.loads(_rt(INDEX))["entries"]}
     self.assertEqual("route", entries["ui-delivery"]["kind"])
     self.assertEqual("references/ui-delivery.md", entries["ui-delivery"]["path"])
     self.assertIn("user-visible UI", compact(PORTABLE_ROUTING))
-    self.assertIn("(../../../references/ui-delivery.md)", PORTABLE_ROUTING.read_text(encoding="utf-8"))
+    self.assertIn("(../../../references/ui-delivery.md)", _rt(PORTABLE_ROUTING))
   def test_plugin_mirror_ships_the_reference(self):
     sys.path.insert(0, str(ROOT))
     from scripts.ci.assemble_chaos_engine_plugin import assemble
@@ -57,7 +58,7 @@ class UiDeliveryRoutingTests(unittest.TestCase):
 class UiDeliveryLessonTests(unittest.TestCase):
   @classmethod
   def setUpClass(cls):
-    cls.raw = UI.read_text(encoding="utf-8")
+    cls.raw = _rt(UI)
     cls.text = compact(UI)
   def test_reference_stays_lean(self):
     self.assertLessEqual(len(UI.read_bytes()), UI_MAX_BYTES)
@@ -180,7 +181,7 @@ def bare_unclosed_tags(text: str) -> list[tuple[int, str]]:
   return found
 def agnix_staged_markdown() -> list[Path]:
   """Markdown under the pinned agnix staging paths, minus its exclusions."""
-  contract = json.loads(AGNIX_CONTRACT.read_text(encoding="utf-8"))
+  contract = json.loads(_rt(AGNIX_CONTRACT))
   excluded = [ROOT / item["path"] for item in contract.get("staging_exclusions", [])]
   files: list[Path] = []
   for relative in contract["staging_paths"]:
@@ -246,17 +247,17 @@ class GuideVideoFlowTests(unittest.TestCase):
           script_res = guide_video.run_flow(flow_file, out_dir=out_script, script_only=True)
           self.assertEqual("script-only", script_res["status"])
           self.assertTrue(Path(script_res["script_path"]).is_file())
-          self.assertIn('data-geometry="caliber-v1"', Path(script_res["intro_slate"]).read_text(encoding="utf-8"))
+          self.assertIn('data-geometry="caliber-v1"', _rt(Path(script_res["intro_slate"])))
           out_full = root / "out-full"
           edited_script = out_script / "narration-script.json"
           res = guide_video.run_flow(flow_file, out_dir=out_full, script_path=edited_script, driver=guide_video._http_fallback_driver(f"http://127.0.0.1:{port}"), )
           self.assertEqual("ok", res["status"])
           self.assertEqual(2, res["steps_completed"])
           self.assertIn("-16", " ".join(res["mux_command"]))
-          cue_text = Path(res["cue_sheet"]).read_text(encoding="utf-8")
-          vtt_text = Path(res["vtt"]).read_text(encoding="utf-8")
-          srt_text = Path(res["srt"]).read_text(encoding="utf-8")
-          guide_text = Path(res["guide"]).read_text(encoding="utf-8")
+          cue_text = _rt(Path(res["cue_sheet"]))
+          vtt_text = _rt(Path(res["vtt"]))
+          srt_text = _rt(Path(res["srt"]))
+          guide_text = _rt(Path(res["guide"]))
           for txt in (cue_text, vtt_text, srt_text, guide_text):
             self.assertNotIn("SuperSecretToken_998877", txt)
             self.assertNotIn("alice@example.com", txt)

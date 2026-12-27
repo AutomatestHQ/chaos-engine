@@ -1,6 +1,6 @@
 """Tip-hygiene contract sync for #613: markers, budget, registry, publish pattern."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod
+from tests.support import ROOT, load_mod, _rt
 import unittest
 def _overlay():
  path = ROOT / "scripts" / "ci" / "overlay_pre_push.py"
@@ -11,12 +11,12 @@ class Issue613ContractSyncTest(unittest.TestCase):
   overlay = _overlay()
   self.assertIn("Skill-doc contract", overlay.OFFLINE_RUN_REGISTRY)
   self.assertEqual([], overlay.skill_doc_contract_failures(ROOT))
-  workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+  workflow = _rt(ROOT / ".github/workflows/ci.yml")
   self.assertIn("Skill-doc contract", workflow)
   self.assertIn("overlay_pre_push.py --skill-doc", workflow)
-  roles = (ROOT / "harness/references/roles.md").read_text(encoding="utf-8")
+  roles = _rt(ROOT / "harness/references/roles.md")
   self.assertIn("Skill-doc contract", roles)
-  playbook = (ROOT / "harness/skills/ci-cd/references/ci-cd-playbook.md").read_text(encoding="utf-8")
+  playbook = _rt(ROOT / "harness/skills/ci-cd/references/ci-cd-playbook.md")
   self.assertIn("/tmp/ce-publish.sh", playbook)
   self.assertIn("verb=pus", playbook)
   self.assertNotIn("git push", playbook)

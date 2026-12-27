@@ -1,6 +1,6 @@
 """CLI over MCP, user-home skill collisions, portable learn/deep-research runners."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_path_mod as load, references_root, runtime_root, skills_root
+from tests.support import ROOT, _TD, load_path_mod as load, references_root, runtime_root, skills_root, _rt, _wt
 import json
 import unittest
 from pathlib import Path
@@ -19,7 +19,7 @@ class CliOverMcpTests(unittest.TestCase):
             home = Path(temporary)
             target = home / ".claude" / "skills" / "graphify"
             target.mkdir(parents=True)
-            (target / "SKILL.md").write_text("x\n", encoding="utf-8")
+            _wt(target / "SKILL.md", "x\n")
             error = self.policy.user_skill_collision_error(home)
             self.assertIsNotNone(error)
             self.assertIn("graphify", error)
@@ -53,16 +53,16 @@ class CliOverMcpTests(unittest.TestCase):
     def test_router_lists_prefer_cli_and_runners(self):
         from runtime import harness_index
         from runtime.repo_layout import manifest_path
-        skill = (skills_root(ROOT) / "chaos-engine/SKILL.md").read_text(encoding="utf-8")
-        catalog = harness_index.render_brain_catalog(json.loads(manifest_path(ROOT, "harness-index.json").read_text(encoding="utf-8")))
+        skill = _rt(skills_root(ROOT) / "chaos-engine/SKILL.md")
+        catalog = harness_index.render_brain_catalog(json.loads(_rt(manifest_path(ROOT, "harness-index.json"))))
         self.assertIn("chaos-engine tool brain catalog", skill)
         self.assertIn("prefer-cli-over-mcp.md", catalog)
         self.assertTrue((references_root(ROOT) / "prefer-cli-over-mcp.md").is_file())
-        learn = (references_root(ROOT) / "learn-traces.md").read_text(encoding="utf-8")
+        learn = _rt(references_root(ROOT) / "learn-traces.md")
         self.assertIn("learn_traces.py", learn)
         self.assertIn("learn --out", learn)
         self.assertIn("actions.json", learn)
-        research = (references_root(ROOT) / "deep-research.md").read_text(encoding="utf-8")
+        research = _rt(references_root(ROOT) / "deep-research.md")
         self.assertIn("deep_research.py", research)
     def test_nine_hosts_and_report_only_tool_bytes(self):
         hosts = {"claude", "codex", "grok", "gemini", "copilot", "opencode", "cursor", "antigravity", "grok-bot", }
@@ -80,7 +80,7 @@ class CliOverMcpTests(unittest.TestCase):
             project = Path(temporary) / "proj"
             settings = project / ".gemini" / "settings.json"
             settings.parent.mkdir(parents=True)
-            settings.write_text(json.dumps({"mcpServers": {"mempalace": {"env": {"MEMPALACE_BACKEND": "chroma"}, "tools": [{"name": "palace_query"}], }}}), encoding="utf-8", )
+            _wt(settings, json.dumps({"mcpServers": {"mempalace": {"env": {"MEMPALACE_BACKEND": "chroma"}, "tools": [{"name": "palace_query"}], }}}))
             overlay = load(runtime_root(ROOT) / "overlay_match.py", "ce_overlay_cli_ws3")
             mismatches = overlay.host_backend_mismatches(project)
             self.assertTrue(any(".gemini/settings.json" in item and "chroma" in item for item in mismatches))

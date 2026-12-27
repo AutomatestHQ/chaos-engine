@@ -1,8 +1,7 @@
 """Host directory ownership drift false positives (#627 W7)."""
 from __future__ import annotations
-from tests.support import HARNESS as _HARNESS, ROOT, installer_entry, load_path_mod as load
+from tests.support import HARNESS as _HARNESS, ROOT, installer_entry, load_path_mod as load, _TD, _wt
 import os
-import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
@@ -14,7 +13,7 @@ class HostDirectoryDriftTest(unittest.TestCase):
         cls.hosts = load(HOSTS, "ce_issue_627_hosts")
         cls.install = load(INSTALLER, "ce_issue_627_install")
     def setUp(self):
-        self._temporary = tempfile.TemporaryDirectory()
+        self._temporary = _TD()
         self.addCleanup(self._temporary.cleanup)
         self.project = Path(self._temporary.name) / "consumer"
         self.project.joinpath(".chaos-engine/skills/chaos-engine").mkdir(parents=True)
@@ -34,7 +33,7 @@ class HostDirectoryDriftTest(unittest.TestCase):
         self.hosts.prepare_uninstall(self.project)
         owned = self._owned_directory()
         for name in ("desktop.ini", "Thumbs.db", ".DS_Store"):
-            owned.joinpath(name).write_text("os metadata\n", encoding="utf-8")
+            _wt(owned.joinpath(name), "os metadata\n")
         self.hosts.finalize_uninstall(self.project)
         self.assertFalse(owned.exists())
     def test_missing_marker_with_only_owned_files_is_restamped(self):
@@ -47,7 +46,7 @@ class HostDirectoryDriftTest(unittest.TestCase):
     def test_missing_marker_with_foreign_file_still_collides(self):
         owned = self._owned_directory()
         (owned / self.hosts.DIRECTORY_MARKER).unlink()
-        owned.joinpath("foreign.txt").write_text("user\n", encoding="utf-8")
+        _wt(owned.joinpath("foreign.txt"), "user\n")
         with self.assertRaisesRegex(ValueError, "directory claim collision"):
             self.hosts.prepare_created_directories(self.project, self.receipt)
     def test_verify_missing_marker_with_owned_files_is_healable_drift(self):

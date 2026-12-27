@@ -1,19 +1,18 @@
 """Plugin CHANGELOG and COMPATIBILITY must name the harness VERSION."""
 from __future__ import annotations
-from tests.support import ROOT
-import tempfile
+from tests.support import ROOT, _TD, _rt, _wt
 import unittest
 from pathlib import Path
 from scripts.ci.check_plugin_changelog_version import defects, engine_version, main
 class PluginChangelogVersionTest(unittest.TestCase):
  def fixture(self, version: str, changelog: str, compatibility: str) -> Path:
-  root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-  (root / "VERSION").write_text(version + "\n", encoding="utf-8")
+  root = Path(self.enterContext(_TD()))
+  _wt(root / "VERSION", version + "\n")
   plugin = root / "agent-plugins/chaos-engine"
   plugin.mkdir(parents=True)
-  (plugin / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
-  (plugin / "COMPATIBILITY.md").write_text(compatibility, encoding="utf-8")
-  (root / "pom.xml").write_text("<project><version>0.0.0</version></project>\n", encoding="utf-8")
+  _wt(plugin / "CHANGELOG.md", changelog)
+  _wt(plugin / "COMPATIBILITY.md", compatibility)
+  _wt(root / "pom.xml", "<project><version>0.0.0</version></project>\n")
   return root
  def test_version_file_not_pom_is_the_plugin_version(self) -> None:
   root = self.fixture("9.9.9", "# Changelog\n\n## 9.9.9 - 2026-11-15\n\n- x\n", "Evidence for 9.9.9.\n", )
@@ -32,7 +31,7 @@ class PluginChangelogVersionTest(unittest.TestCase):
   self.assertTrue(defects(root))
  def test_repository_version_file_is_covered(self) -> None:
   version = engine_version(ROOT)
-  self.assertEqual((ROOT / "VERSION").read_text(encoding="utf-8").strip(), version)
+  self.assertEqual(_rt(ROOT / "VERSION").strip(), version)
   self.assertNotEqual("", version)
   self.assertEqual([], defects(ROOT))
   self.assertEqual(0, main(["--root", str(ROOT)]))

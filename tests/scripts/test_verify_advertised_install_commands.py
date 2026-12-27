@@ -58,7 +58,17 @@ class VerifyAdvertisedInstallCommandsTests(unittest.TestCase):
     def test_linear_time_on_repeated_curl_tokens(self) -> None:
         t0 = time.monotonic()
         self.assertEqual(self.mod.extract_advertised_install_urls("curl " * 4000 + "https://evil.example/x"), [])
+        self.assertEqual(self.mod.extract_advertised_install_urls("scriptblock]::Create((irm " * 2000), [])
         self.assertLess(time.monotonic() - t0, 0.25)
+
+    def test_ps1_html_beyond_512_and_continuation_lines(self) -> None:
+        ps = "$ErrorActionPreference='Stop'\n# " + ("x" * 600) + "\n<html>bad</html>\n"
+        self.assertIn("HTML payload", self.mod.validate_script_payload("https://x/i.ps1", ps)["problems"])
+        with tempfile.TemporaryDirectory() as td:
+            md = Path(td) / "t.md"
+            md.write_text("intro\ncurl -fsSL \\\n  https://a.example/i.sh | sh\nirm `\n  https://b.example/i.ps1 | iex\n", encoding="utf-8")
+            fd = self.mod.scan_files_for_unverified_urls([md])["findings"]
+            self.assertEqual([(f["line"], f["url"]) for f in fd], [(2, "https://a.example/i.sh"), (4, "https://b.example/i.ps1")])
 
     def test_rejects_disallowed_content_types_html_comment_and_bad_shebang(self) -> None:
         for ct in ("", "application/octet-stream", "text/html", "text/xml", "application/json", "application/javascript"):

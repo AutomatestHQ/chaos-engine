@@ -1,6 +1,6 @@
 """#6518: self-modify only behind the eval suite, and archive the previous body."""
 from __future__ import annotations
-from tests.support import _TD, load_path_nr as load, references_root, runtime_root
+from tests.support import _TD, load_path_nr as load, references_root, runtime_root, _rt, _wt
 import contextlib
 import io
 import json
@@ -26,7 +26,7 @@ class SelfModifyTest(unittest.TestCase):
     def _project(self, tmp: str) -> pathlib.Path:
         project = pathlib.Path(tmp)
         (project / ".chaos-engine").mkdir()
-        (project / ".chaos-engine" / "install.py").write_text("# probe\n", encoding="utf-8")
+        _wt(project / ".chaos-engine" / "install.py", "# probe\n")
         return project
     def _cli(self, argv: list[str]):
         buffer = io.StringIO()
@@ -36,10 +36,10 @@ class SelfModifyTest(unittest.TestCase):
         return json.loads(buffer.getvalue())
     def test_reference_and_permanent_rule(self):
         refs = references_root(ROOT)
-        text = (refs / "harness-learn.md").read_text(encoding="utf-8")
+        text = _rt(refs / "harness-learn.md")
         self.assertIn("2505.22954", text)
         self.assertIn("2504.15228", text)
-        permanent = (refs / "permanent-rules.md").read_text(encoding="utf-8")
+        permanent = _rt(refs / "permanent-rules.md")
         self.assertIn("harness-learn.md#harness-self-modification-with-an-archive", permanent)
     def test_apply_archives_the_previous_body_and_rollback_restores_it(self):
         with _TD() as tmp:
@@ -51,26 +51,26 @@ class SelfModifyTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.mod.apply_candidate(first["id"], project=project, eval_manifest=pathlib.Path(manifest))
             passed = pathlib.Path(tmp) / "passed.json"
-            passed.write_text(json.dumps(suite_report(task_passed=True, suite_passed=True, required=self.required)), encoding="utf-8", )
+            _wt(passed, json.dumps(suite_report(task_passed=True, suite_passed=True, required=self.required)))
             self._cli(["score", "--id", first["id"], "--report", str(passed), "--eval-manifest", manifest, *base])
             self._cli(["score", "--id", second["id"], "--report", str(passed), "--eval-manifest", manifest, *base])
             applied = self._cli(["apply", "--id", first["id"], "--eval-manifest", manifest, *base])
             self.assertEqual(applied["archiveCount"], 0)
-            self.assertEqual(pathlib.Path(applied["path"]).read_text(encoding="utf-8").strip(), "Keep the old body")
+            self.assertEqual(_rt(pathlib.Path(applied["path"])).strip(), "Keep the old body")
             replaced = self._cli(["apply", "--id", second["id"], "--eval-manifest", manifest, *base])
             self.assertEqual(replaced["archiveCount"], 1)
-            self.assertEqual(pathlib.Path(replaced["path"]).read_text(encoding="utf-8").strip(), "Keep the new body")
+            self.assertEqual(_rt(pathlib.Path(replaced["path"])).strip(), "Keep the new body")
             archive_id = self.mod.load_index(project)["archive"][0]["id"]
             restored = self._cli(["rollback", "--archive-id", archive_id, *base])
-            self.assertEqual(pathlib.Path(restored["path"]).read_text(encoding="utf-8").strip(), "Keep the old body")
+            self.assertEqual(_rt(pathlib.Path(restored["path"])).strip(), "Keep the old body")
             self.assertGreaterEqual(restored["archiveCount"], 2)
             shipped = runtime_root(ROOT) / "self_modify.py"
-            self.assertNotIn("Keep the new body", shipped.read_text(encoding="utf-8"))
+            self.assertNotIn("Keep the new body", _rt(shipped))
     def test_closed_gate_bad_label_and_private_text_are_refused(self):
         with _TD() as tmp:
             project = self._project(tmp)
             closed = pathlib.Path(tmp) / "closed.json"
-            closed.write_text('{"tasks": []}\n', encoding="utf-8")
+            _wt(closed, '{"tasks": []}\n')
             with self.assertRaises(ValueError):
                 self.mod.propose("../escape", "body", project=project)
             with self.assertRaises(ValueError):

@@ -1,7 +1,8 @@
 """Tests for #1019 Slice 2: honest wall-clock pacing & structured env blockers."""
 
 from __future__ import annotations
-from tests.support import ROOT
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _rt  # noqa: E402
 
 import json
 import sys
@@ -47,7 +48,7 @@ def test_env_blocker_redacts_secrets_and_meta_optimize_prioritizes_infra(tmp_pat
     )
     assert "ghp_" not in row2["detail"] and "hunter2" not in row2["detail"] and "[REDACTED]" in row2["detail"]
     log = tmp_path / ".chaos-engine-state" / "env-blockers.jsonl"
-    assert json.loads(log.read_text(encoding="utf-8").splitlines()[0])["kind"] == "bad_credential"
+    assert json.loads(_rt(log).splitlines()[0])["kind"] == "bad_credential"
     doc = meta_optimize.review(tmp_path)
     assert doc["envBlockers"]["count"] == 2
     assert doc["issueCandidates"][0]["source"] == "env-blockers"

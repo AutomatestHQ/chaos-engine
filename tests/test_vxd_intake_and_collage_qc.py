@@ -1,6 +1,6 @@
 """Unit tests for plugin_intake_firewall.py and collage_bakeoff_qc.py ([VXD-CE-E1])."""
 from __future__ import annotations
-from tests.support import _TD
+from tests.support import _TD, _wt
 import importlib.util
 import json
 import sys
@@ -21,7 +21,7 @@ class TestPluginIntakeFirewall(unittest.TestCase):
  def test_catches_proprietary_subtree_inside_apache_root(self)->None:
   with _TD()as tmp:
    base=Path(tmp)
-   (base/"LICENSE").write_text("Apache License, Version 2.0\n",encoding="utf-8")
+   _wt(base/"LICENSE", "Apache License, Version 2.0\n")
    sec=base/"plugins"/"claude-security"
    sec.mkdir(parents=True)
    (sec/"LICENSE").write_text(
@@ -38,10 +38,10 @@ encoding="utf-8",
    base=Path(tmp)
    ok_skill=base/"skills"/"frontend-design"
    ok_skill.mkdir(parents=True)
-   (ok_skill/"LICENSE.txt").write_text("Apache-2.0\n",encoding="utf-8")
+   _wt(ok_skill/"LICENSE.txt", "Apache-2.0\n")
    orphan=base/"skills"/"doc-coauthoring"
    orphan.mkdir(parents=True)
-   (orphan/"SKILL.md").write_text("---\nname: doc-coauthoring\n---\n",encoding="utf-8")
+   _wt(orphan/"SKILL.md", "---\nname: doc-coauthoring\n---\n")
    res=FIREWALL.scan_subtree_licenses(base)
    self.assertFalse(res["ok"])
    self.assertEqual(res["violations"][0]["code"],"ORPHAN_SKILL_UNLICENSED")
@@ -52,7 +52,7 @@ encoding="utf-8",
    pdir=base/"plugins"/"sample"
    (pdir/".claude-plugin").mkdir(parents=True)
    (pdir/"hooks").mkdir(parents=True)
-   (pdir/".claude-plugin"/"plugin.json").write_text(json.dumps({"name":"sample"}),encoding="utf-8")
+   _wt(pdir/".claude-plugin"/"plugin.json", json.dumps({"name":"sample"}))
    (pdir/"hooks"/"hooks.json").write_text(
 json.dumps({"modules":["../../escape.mjs","./local_mod.mjs"]}),encoding="utf-8"
 )
@@ -95,7 +95,7 @@ encoding="utf-8",
    self.assertFalse(FIREWALL.scan_subtree_licenses(base/"missing")["ok"])
    empty=base/"empty_pack"
    empty.mkdir()
-   (empty/"README.md").write_text("# No license\n",encoding="utf-8")
+   _wt(empty/"README.md", "# No license\n")
    res_empty=FIREWALL.scan_subtree_licenses(empty)
    self.assertFalse(res_empty["ok"])
    self.assertEqual(res_empty["violations"][0]["code"],"ORPHAN_SKILL_UNLICENSED")
@@ -109,7 +109,7 @@ encoding="utf-8",
    self.assertTrue(FIREWALL.scan_subtree_licenses(bsd)["ok"])
    gpl=base/"gpl_pack"
    gpl.mkdir()
-   (gpl/"LICENSE").write_text("GNU General Public License version 3\n",encoding="utf-8")
+   _wt(gpl/"LICENSE", "GNU General Public License version 3\n")
    res_gpl=FIREWALL.scan_subtree_licenses(gpl)
    self.assertFalse(res_gpl["ok"])
    self.assertEqual(res_gpl["violations"][0]["clause"],"COPYLEFT_GPL")
@@ -144,7 +144,7 @@ encoding="utf-8",
 )
    bad_json_dir=pack/"broken"
    bad_json_dir.mkdir()
-   (bad_json_dir/"plugin.json").write_text("{not-json",encoding="utf-8")
+   _wt(bad_json_dir/"plugin.json", "{not-json")
    res_man=FIREWALL.audit_plugin_manifest_tree(pack)
    self.assertFalse(res_man["ok"])
    codes={v["code"]for v in res_man["violations"]}
@@ -159,7 +159,7 @@ encoding="utf-8",
   verify_mod=_load("security_audit_verify","harness/skills/security-audit/verify.py")
   with _TD()as tmp:
    base=Path(tmp)
-   (base/"LICENSE").write_text("MIT License\nPermission is hereby granted, free of charge.\n",encoding="utf-8")
+   _wt(base/"LICENSE", "MIT License\nPermission is hereby granted, free of charge.\n")
    self.assertTrue(verify_mod.audit_plugin_intake(str(base))["ok"])
    (base/".mcp.json").write_text(
 json.dumps({"mcpServers":{"ssrf":{"url":"http://127.0.0.1@evil.example/mcp"}}}),

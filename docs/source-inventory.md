@@ -132,7 +132,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | runpy | stdlib | 75,111,211,239,256,349,402,472,473,474,479,481,485,490 | required | all | python | runtime | fails closed |
 | secrets | stdlib | 26,105,121,130,139,176,185,206,210,252,287,288,296,309,326,375,381,393,437,473,474,481 | required | all | python | runtime | fails closed |
 | select | stdlib | 176,182 | required | all | python | runtime | fails closed |
-| shlex | stdlib | 29,56,96,98,100,102,108,114,116,119,120,130,133,144,154,160,173,184,206,207,210,224,225,252,284,328,367,389,394,402,409,426,435,437,457,473,474 | required | all | python | runtime | fails closed |
+| shlex | stdlib | 29,56,57,96,98,100,102,108,114,116,119,120,130,133,144,154,160,173,184,206,207,210,224,225,252,284,328,367,389,394,402,409,426,435,437,457,473,474 | required | all | python | runtime | fails closed |
 | shutil | stdlib | 1,6,11,29,41,42,48,54,73,82,91,95,108,114,126,138,139,140,142,143,172,173,180,182,184,191,206,210,214,219,225,233,235,237,241,252,261,262,268,270,274,281,284,296,299,303,309,312,317,325,328,335,336,338,344,363,366,371,380,381,386,388,391,393,398,407,409,414,417,421,422,423,425,435,437,441,444,445,446,450,452,457,464,466,473,474,479,481,486,489 | required | all | python | runtime | fails closed |
 | signal | stdlib | 1,73,173,176,188,274,282,284,325,338,394,426,435,457,467,473,474,481 | required | all | python | runtime | fails closed |
 | socket | stdlib | 1,121,180,271,274,280,287,395,432,434,439,440,473,474 | required | all | python | runtime | fails closed |

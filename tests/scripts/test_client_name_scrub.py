@@ -1,6 +1,7 @@
 """Client-name scrub gate (synthetic placeholders only — no real client markers)."""
 from __future__ import annotations
-from tests.support import ROOT, _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, _TD, _rt, _wt  # noqa: E402
 import ast
 import sys
 import unittest
@@ -23,7 +24,7 @@ class LoadDenylistTest(unittest.TestCase):
    root = Path(tmp)
    path = root / client_name_scrub.STATE_REL
    path.parent.mkdir(parents=True)
-   path.write_text(f"# comment\n{PLACEHOLDER}\n\n", encoding="utf-8")
+   _wt(path, f"# comment\n{PLACEHOLDER}\n\n")
    self.assertEqual((PLACEHOLDER,), client_name_scrub.load_denylist(root, environ={}), )
 class ScrubSurfacesTest(unittest.TestCase):
  def test_unconfigured_is_noop(self) -> None:
@@ -87,16 +88,16 @@ class LessonAndWiringTest(unittest.TestCase):
   self.assertIn("CHAOS_ENGINE_CLIENT_NAME_DENYLIST", lesson)
   self.assertTrue("fail closed" in lesson.casefold() or "fails closed" in lesson.casefold())
   self.assertIn("added lines", lesson.casefold())
-  harness_map_text = (references_root(ROOT) / "harness-map.md").read_text(encoding="utf-8")
+  harness_map_text = _rt(references_root(ROOT) / "harness-map.md")
   self.assertIn("harness-index.json", harness_map_text)
   import harness_map as _hm
   tracked = {p for _, p in _hm.mapped_files(ROOT / "harness")}
   self.assertIn("references/execution-workflows.md", tracked)
   self.assertIn("runtime/client_name_scrub.py", tracked)
-  playbook = (references_root(ROOT) / "work-github-playbook.md").read_text(encoding="utf-8")
+  playbook = _rt(references_root(ROOT) / "work-github-playbook.md")
   self.assertIn("workflows/12-windows-mobile-start.md#client-name-scrub-public-repos", playbook)
  def test_overlay_calls_client_name_scrub_failures(self) -> None:
-  src = (ROOT / "scripts/ci/overlay_pre_push.py").read_text(encoding="utf-8")
+  src = _rt(ROOT / "scripts/ci/overlay_pre_push.py")
   tree = ast.parse(src)
   calls: list[str] = []
   class Visitor(ast.NodeVisitor):
@@ -121,10 +122,10 @@ class LessonAndWiringTest(unittest.TestCase):
     root = Path(tmp)
     path = root / relative
     path.parent.mkdir(parents=True)
-    path.write_text(helper, encoding="utf-8")
+    _wt(path, helper)
     shim = root / "chaos-engine"
     shim.mkdir(exist_ok=True)
-    (shim / "install.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+    _wt(shim / "install.sh", "#!/bin/sh\n")
     found = overlay_pre_push.client_name_scrub_failures(root, environ={})
     self.assertEqual(["runtime-helper"], found, relative)
     self.assertNotIn("ChaosEngine moved", "\n".join(found))

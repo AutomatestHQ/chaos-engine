@@ -1,6 +1,7 @@
 """API pack routing, security posture, and skill boundaries (#220)."""
 from __future__ import annotations
-from tests.support import ROOT, load_nr as _load
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, load_nr as _load, _rt  # noqa: E402
 import difflib
 import re
 import unittest
@@ -17,7 +18,7 @@ PYRAMID_MAX = int(4.5 * 1024)
 VERIFY = _load("ce_security_verify_220", SECURITY / "verify.py")
 ROUTE = _load("ce_api_route_220", TEST_ENG / "route.py")
 def _description(path: Path) -> str:
- text = path.read_text(encoding="utf-8")
+ text = _rt(path)
  match = re.search(r"(?ms)^---\n.*?^description:\s*(.+?)\n(?:[a-z_-]+:|---)", text)
  if match is None:
   return ""
@@ -25,7 +26,7 @@ def _description(path: Path) -> str:
  return " ".join(value.strip("\"'").split())
 class ClassifyTests(unittest.TestCase):
  def test_signature_is_unchanged(self) -> None:
-  source = (SECURITY / "verify.py").read_text(encoding="utf-8")
+  source = _rt(SECURITY / "verify.py")
   self.assertIn("def classify(repo_owned: bool, verifier_is_writer: bool, second_pass_verified: bool) -> str:", source, )
  def test_unowned_repository_stops(self) -> None:
   for writer in (False, True):
@@ -104,7 +105,7 @@ class SkillBoundaryTests(unittest.TestCase):
   self.assertNotIn("route()", security)
  def test_frontmatter_has_no_permissions_block(self) -> None:
   for path in (TEST_ENG / "SKILL.md", SECURITY / "SKILL.md"):
-   text = path.read_text(encoding="utf-8")
+   text = _rt(path)
    block = text.split("---", 2)[1]
    self.assertNotIn("permissions:", block)
    self.assertIn("license: MIT", block)
@@ -121,10 +122,10 @@ class SkillBoundaryTests(unittest.TestCase):
      self.assertNotIn(token.encode("utf-8"), payload, f"{path} contains {token}")
   self.assertGreaterEqual(seen, 8)
  def test_routers_name_their_modes_and_references(self) -> None:
-  api = API_REF.read_text(encoding="utf-8")
-  security = (SECURITY / "SKILL.md").read_text(encoding="utf-8")
-  pyramid = (SECURITY / "references" / "security-pyramid.md").read_text(encoding="utf-8")
-  routing = (packs_root(ROOT) / "shaft" / "routing.md").read_text(encoding="utf-8")
+  api = _rt(API_REF)
+  security = _rt(SECURITY / "SKILL.md")
+  pyramid = _rt(SECURITY / "references" / "security-pyramid.md")
+  routing = _rt(packs_root(ROOT) / "shaft" / "routing.md")
   self.assertIn("route(pack_kind, addon_present, denied)", api)
   for name in ("protocols.md", "coverage-matrix.md", "environments.md", "tooling.md"):
    self.assertIn(name, api)

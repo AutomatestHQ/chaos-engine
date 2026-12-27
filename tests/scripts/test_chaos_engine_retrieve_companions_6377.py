@@ -1,5 +1,6 @@
 """#6377: retrieve-first and companions are concrete; Grok Bot loads the core card."""
-from tests.support import _TD, load_mod
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import _TD, load_mod, _mk, _rt, _wt  # noqa: E402
 import contextlib
 import io
 import json
@@ -22,13 +23,13 @@ if str(ROOT) not in sys.path:
 from runtime.repo_layout import harness_root, references_root, runtime_root, skills_root  # noqa: E402
 SOURCE = ROOT
 BOT_ENTRY = "chaos-engine/references/bot-entry.md"
-CORE = (skills_root(SOURCE) / "chaos-engine/SKILL.md").read_text(encoding="utf-8")
+CORE = _rt(skills_root(SOURCE) / "chaos-engine/SKILL.md")
 def module_source(path: Path) -> str:
  """Loader text plus ordered part files when the module is split."""
  parts = path.parent / f"{path.stem}_parts"
- chunks = [path.read_text(encoding="utf-8")]
+ chunks = [_rt(path)]
  if parts.is_dir():
-  chunks.extend(item.read_text(encoding="utf-8") for item in sorted(parts.glob("*.py")))
+  chunks.extend(_rt(item) for item in sorted(parts.glob("*.py")))
  return "".join(chunks)
 def _load(name: str):
  path = SOURCE / f"{name}.py"
@@ -57,7 +58,7 @@ class GrokBotTest(unittest.TestCase):
   overlay = _load("worktree_overlay")
   self.assertEqual((BOT_ENTRY,), overlay.HOST_FILES["grok-bot"])
  def test_bot_entry_names_every_startup_step(self):
-  body = (references_root(ROOT) / "bot-entry.md").read_text(encoding="utf-8")
+  body = _rt(references_root(ROOT) / "bot-entry.md")
   for needle in ("tool.py entry", "skills/chaos-engine/SKILL.md", "companions/style-card.md", "retrieve-first.md", "Grok Bot", "GPT"):
    self.assertIn(needle, body)
  def test_entry_bundle_carries_core_and_companions(self):
@@ -126,14 +127,14 @@ class GrokBotTest(unittest.TestCase):
    self.assertIn("entry --full", again)
    self.assertIn("context summary", again)
    self.assertIn("# ChaosEngine", tool.entry_output(installed, full=True))
-   (installed / "companions/style-card.md").write_text("changed", encoding="utf-8")
+   _wt(installed / "companions/style-card.md", "changed")
    self.assertIn("changed", tool.entry_output(installed))
  def test_source_tree_entry_always_prints_the_bundle(self):
   tool = _load("tool")
   self.assertIn("# ChaosEngine", tool.entry_output(SOURCE))
   self.assertIn("# ChaosEngine", tool.entry_output(SOURCE))
  def test_matrix_row_does_not_claim_agents_md(self):
-  matrix = (references_root(SOURCE) / "host-parity-matrix.md").read_text(encoding="utf-8")
+  matrix = _rt(references_root(SOURCE) / "host-parity-matrix.md")
   row = next(line for line in matrix.splitlines() if line.startswith("| GAP-GROKBOT-HOOKS"))
   self.assertNotIn("reads `AGENTS.md`", row)
   self.assertIn("core card", row)
@@ -167,10 +168,10 @@ class StallWatchdogTest(unittest.TestCase):
   bot = hosts.INSTRUCTION_ONLY_HOSTS["independent-bot"]["instructions"]
   self.assertEqual(hosts.INSTRUCTION_ONLY_HOSTS["grok-bot"]["instructions"], bot)
   self.assertEqual((bot,), overlay.HOST_FILES["grok-bot"])
-  matrix = (references_root(SOURCE) / "host-parity-matrix.md").read_text(encoding="utf-8")
+  matrix = _rt(references_root(SOURCE) / "host-parity-matrix.md")
   self.assertIn("GAP-BOT-ENTRY", matrix)
   self.assertIn("bot-entry.md", matrix)
-  parity = (ROOT / "scripts/ci/agent_harness_parity.json").read_text(encoding="utf-8")
+  parity = _rt(ROOT / "scripts/ci/agent_harness_parity.json")
   self.assertIn(bot.removeprefix("chaos-engine/"), parity)
  def test_stall_window_env_override(self):
   with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STALL_SECONDS": "7"}):
@@ -210,7 +211,7 @@ class EmptyPalaceTest(unittest.TestCase):
   with mock.patch.dict(self.stores._component_current.__globals__, {"resolve_palace": lambda _cwd: full}):
    self.assertFalse(self.stores._component_current(self.tmp, "mempalace"))
   revision = "ab" * 20
-  (full / self.stores.GENERIC_MARKER).write_text(json.dumps({"schema_version": 1, "indexed_revision": revision}) + "\n", encoding="utf-8")
+  _wt(full / self.stores.GENERIC_MARKER, json.dumps({"schema_version": 1, "indexed_revision": revision}) + "\n")
   with mock.patch.dict(self.stores._component_current.__globals__, {"resolve_palace": lambda _cwd: full, "is_git_work_tree": lambda _cwd: True, "default_branch_commit": lambda _cwd: revision, }):
    self.assertTrue(self.stores._component_current(self.tmp, "mempalace"))
   with mock.patch.dict(self.stores._component_current.__globals__, {"resolve_palace": lambda _cwd: full, "is_git_work_tree": lambda _cwd: True, "default_branch_commit": lambda _cwd: "cd" * 20, }):
@@ -285,8 +286,8 @@ class MaintainTest(unittest.TestCase):
   for repo in (self.work,):
    _git(repo, "config", "user.email", "t@example.invalid")
    _git(repo, "config", "user.name", "t")
-  (self.work / "a.txt").write_text("one\n", encoding="utf-8")
-  (self.work / "b.txt").write_text("keep\n", encoding="utf-8")
+  _wt(self.work / "a.txt", "one\n")
+  _wt(self.work / "b.txt", "keep\n")
   _git(self.work, "add", ".")
   _git(self.work, "commit", "-q", "-m", "one")
   _git(self.work, "push", "-q", "origin", "main")
@@ -294,16 +295,16 @@ class MaintainTest(unittest.TestCase):
   _git(self.tmp, "clone", "-q", str(self.origin), str(other))
   _git(other, "config", "user.email", "t@example.invalid")
   _git(other, "config", "user.name", "t")
-  (other / "a.txt").write_text("two\n", encoding="utf-8")
+  _wt(other / "a.txt", "two\n")
   _git(other, "commit", "-qam", "two")
   _git(other, "push", "-q", "origin", "main")
  def test_fast_forwards_and_keeps_tracked_edits(self):
-  (self.work / "b.txt").write_text("local edit\n", encoding="utf-8")
+  _wt(self.work / "b.txt", "local edit\n")
   ok, summary = self.tool.maintain_sync(self.work)
   self.assertTrue(ok, summary)
   self.assertIn("fast-forwarded 1", summary)
-  self.assertEqual("two\n", (self.work / "a.txt").read_text(encoding="utf-8"))
-  self.assertEqual("local edit\n", (self.work / "b.txt").read_text(encoding="utf-8"))
+  self.assertEqual("two\n", _rt(self.work / "a.txt"))
+  self.assertEqual("local edit\n", _rt(self.work / "b.txt"))
  def test_skips_off_default_branch(self):
   _git(self.work, "checkout", "-q", "-b", "feature")
   ok, summary = self.tool.maintain_sync(self.work)
@@ -312,7 +313,7 @@ class MaintainTest(unittest.TestCase):
  def test_reinstall_uses_recorded_source(self):
   root = self.tmp / "core"
   root.mkdir()
-  (root / "manifest.json").write_text('{"source": {"repository": "o/r", "branch": "main"}, "distribution": {"id": "portable"}}', encoding="utf-8")
+  _wt(root / "manifest.json", '{"source": {"repository": "o/r", "branch": "main"}, "distribution": {"id": "portable"}}')
   commands = self.tool.maintain_commands(root, self.work)
   self.assertIn("o/r", commands[0])
   self.assertNotIn("--distribution", commands[0])
@@ -323,7 +324,7 @@ class MaintainTest(unittest.TestCase):
   """A rerun reidentifies. Maintain must not pin a stale distribution id."""
   root = self.tmp / "repo-dist-core"
   root.mkdir()
-  (root / "manifest.json").write_text('{"source": {"repository": "o/r", "branch": "main"}, "distribution": {"id": "repository"}}', encoding="utf-8")
+  _wt(root / "manifest.json", '{"source": {"repository": "o/r", "branch": "main"}, "distribution": {"id": "repository"}}')
   reinstall = self.tool.maintain_commands(root, self.work)[0]
   self.assertNotIn("--distribution", reinstall)
   self.assertNotIn("repository", reinstall)
@@ -332,7 +333,7 @@ class MaintainTest(unittest.TestCase):
   root = self.tmp / "digest-core"
   root.mkdir(exist_ok=True)
   source = {"commit": "0" * 40, "kind": "git-digest", "repositorySha256": hashlib.sha256(repository.casefold().encode()).hexdigest(), "branchSha256": hashlib.sha256(branch.encode()).hexdigest()}
-  (root / "manifest.json").write_text(json.dumps({"source": source, "distribution": {"id": "portable"}}), encoding="utf-8")
+  _wt(root / "manifest.json", json.dumps({"source": source, "distribution": {"id": "portable"}}))
   _git(self.work, "remote", "set-url", "origin", "https://github.com/Acme/Widget.git")
   return root
  def test_digest_install_recovers_repository_and_branch_6664(self):
@@ -353,25 +354,25 @@ class MaintainTest(unittest.TestCase):
    with self.assertRaisesRegex(ValueError, "install one-liner"):
     self.tool.maintain_commands(root, self.work)
    record = self.work / self.tool.INSTALL_SOURCE_RECORD
-   record.parent.mkdir(parents=True, exist_ok=True)
-   record.write_text('{"repository": "Harness/Source", "branch": "main"}', encoding="utf-8")
+   _mk(record.parent)
+   _wt(record, '{"repository": "Harness/Source", "branch": "main"}')
    reinstall = self.tool.maintain_commands(root, self.work)[0]
    self.assertEqual(["--repository", "Harness/Source"], reinstall[4:6])
-   record.write_text('{"repository": "Other/Repo"}', encoding="utf-8")
+   _wt(record, '{"repository": "Other/Repo"}')
    with self.assertRaisesRegex(ValueError, "install one-liner"):
     self.tool.maintain_commands(root, self.work)
  def _local_manifest(self) -> Path:
   root = self.tmp / "local-core"
   root.mkdir(exist_ok=True)
-  (root / "manifest.json").write_text(json.dumps({"source": {"commit": "0" * 40, "kind": "local"}, "distribution": {"id": "portable"}}), encoding="utf-8")
+  _wt(root / "manifest.json", json.dumps({"source": {"commit": "0" * 40, "kind": "local"}, "distribution": {"id": "portable"}}))
   return root
  def test_local_install_reinstalls_from_source_snapshot_6757(self):
   source = self.work / "chaos-engine"
   source.mkdir()
-  (source / "install.py").write_text("# stub\n", encoding="utf-8")
+  _wt(source / "install.py", "# stub\n")
   pack = self.work / "demo-pack" / "ce-pack"
   pack.mkdir(parents=True)
-  (pack / "profile.json").write_text("{}\n", encoding="utf-8")
+  _wt(pack / "profile.json", "{}\n")
   reinstall = self.tool.maintain_commands(self._local_manifest(), self.work)[0]
   snapshot = Path(reinstall[reinstall.index("--source") + 1])
   self.assertEqual("install", reinstall[2])
@@ -389,7 +390,7 @@ class MaintainTest(unittest.TestCase):
   root = self._digest_manifest("Other/Repo", "main")
   with self.assertRaisesRegex(ValueError, "install one-liner"):
    self.tool.maintain_commands(root, self.work)
-  (root / "bootstrap.py").write_text("raise SystemExit(0)\n", encoding="utf-8")
+  _wt(root / "bootstrap.py", "raise SystemExit(0)\n")
   calls = []
   with mock.patch.object(self.tool, "shared_project_root", return_value=self.work), \
   mock.patch.object(self.tool, "maintain_sync", return_value=(True, "sync: current")):
@@ -399,11 +400,11 @@ class MaintainTest(unittest.TestCase):
  def test_maintain_restarts_refresh_running_superseded_code(self):
   root = self.tmp / "core-superseded"
   root.mkdir()
-  (root / "manifest.json").write_text('{"source": {"repository": "o/r", "branch": "main"}}', encoding="utf-8")
-  (root / "stores.py").write_text("# reinstalled\n", encoding="utf-8")
+  _wt(root / "manifest.json", '{"source": {"repository": "o/r", "branch": "main"}}')
+  _wt(root / "stores.py", "# reinstalled\n")
   lease = self.work / ".chaos-engine-state/jobs/stores-refresh/lease.json"
   lease.parent.mkdir(parents=True)
-  lease.write_text('{"state": "running", "started_at": 1}', encoding="utf-8")
+  _wt(lease, '{"state": "running", "started_at": 1}')
   self.assertTrue(self.tool.refresh_runs_superseded_code(root, self.work))
   calls = []
   def runner(command, **_):
@@ -417,12 +418,12 @@ class MaintainTest(unittest.TestCase):
   starts = [index for index, command in enumerate(calls) if "start" in command and "stores-refresh" in command]
   self.assertEqual(1, len(stops))
   self.assertLess(stops[0], starts[0])
-  lease.write_text('{"state": "done", "started_at": 1}', encoding="utf-8")
+  _wt(lease, '{"state": "done", "started_at": 1}')
   self.assertFalse(self.tool.refresh_runs_superseded_code(root, self.work))
  def test_background_refresh_failure_only_warns_6849(self):
   root = self.tmp / "core-6849"
   root.mkdir()
-  (root / "manifest.json").write_text('{"source": {"repository": "o/r", "branch": "main"}}', encoding="utf-8")
+  _wt(root / "manifest.json", '{"source": {"repository": "o/r", "branch": "main"}}')
   def runner(command, **_):
    failed = "stores-refresh" in command
    return mock.Mock(returncode=7 if failed else 0)
@@ -433,7 +434,7 @@ class MaintainTest(unittest.TestCase):
   self.assertEqual(0, code)
   self.assertIn("job status stores-refresh", err.getvalue())
  def test_kanban_dod_runs_maintain(self):
-  kanban = (skills_root(SOURCE) / "kanban/SKILL.md").read_text(encoding="utf-8")
+  kanban = _rt(skills_root(SOURCE) / "kanban/SKILL.md")
   self.assertTrue("tool.py maintain" in kanban or "tool maintain" in kanban, kanban)
  def test_maintain_from_source_harness_root_uses_installed_overlay(self):
   repo = self.tmp / "dual-repo"
@@ -441,11 +442,11 @@ class MaintainTest(unittest.TestCase):
   source_harness.mkdir(parents=True)
   overlay = repo / ".chaos-engine"
   overlay.mkdir()
-  (overlay / "manifest.json").write_text(json.dumps({"source": {"repository": "o/r", "branch": "main"}}), encoding="utf-8")
-  (overlay / "stores.py").write_text("# reinstalled\n", encoding="utf-8")
+  _wt(overlay / "manifest.json", json.dumps({"source": {"repository": "o/r", "branch": "main"}}))
+  _wt(overlay / "stores.py", "# reinstalled\n")
   lease = repo / ".chaos-engine-state/jobs/stores-refresh/lease.json"
   lease.parent.mkdir(parents=True)
-  lease.write_text('{"state": "running", "started_at": 1}', encoding="utf-8")
+  _wt(lease, '{"state": "running", "started_at": 1}')
   calls = []
   def runner(command, **_):
    calls.append(command)
@@ -470,8 +471,8 @@ class MaintainTest(unittest.TestCase):
   source_harness.mkdir(parents=True)
   overlay = repo / ".chaos-engine"
   overlay.mkdir()
-  (overlay / "bootstrap.py").write_text("# boot\n", encoding="utf-8")
-  (overlay / "manifest.json").write_text(json.dumps({"source": {"repository": "custom/org", "branch": "release"}}), encoding="utf-8")
+  _wt(overlay / "bootstrap.py", "# boot\n")
+  _wt(overlay / "manifest.json", json.dumps({"source": {"repository": "custom/org", "branch": "release"}}))
   seen = []
   def runner(command, **_):
    seen.append(command)
@@ -488,18 +489,18 @@ class MaintainTest(unittest.TestCase):
   repo.mkdir(parents=True)
   _git(repo, "init", "-q")
   (repo / "harness" / "runtime").mkdir(parents=True)
-  (repo / "harness" / "identity.md").write_text("# id\n", encoding="utf-8")
+  _wt(repo / "harness" / "identity.md", "# id\n")
   (repo / "installer").mkdir()
-  (repo / "installer" / "install.py").write_text("# installer\n", encoding="utf-8")
-  (repo / "install.py").write_text("# entry\n", encoding="utf-8")
-  (repo / "VERSION").write_text("1.20261211.1\n", encoding="utf-8")
+  _wt(repo / "installer" / "install.py", "# installer\n")
+  _wt(repo / "install.py", "# entry\n")
+  _wt(repo / "VERSION", "1.20261211.1\n")
   (repo / "tests").mkdir()
-  (repo / "tests" / "secret.py").write_text("# ignored\n", encoding="utf-8")
+  _wt(repo / "tests" / "secret.py", "# ignored\n")
   _git(repo, "add", "install.py", "VERSION", "harness/identity.md", "installer/install.py")
   _git(repo, "-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-q", "-m", "init")
   overlay = repo / ".chaos-engine"
   overlay.mkdir()
-  (overlay / "manifest.json").write_text(json.dumps({"source": {"commit": "0" * 40, "kind": "local"}}), encoding="utf-8")
+  _wt(overlay / "manifest.json", json.dumps({"source": {"commit": "0" * 40, "kind": "local"}}))
   reinstall = self.tool.maintain_commands(overlay, repo)[0]
   snapshot = Path(reinstall[reinstall.index("--source") + 1])
   try:
@@ -519,16 +520,16 @@ class MaintainTest(unittest.TestCase):
   legacy_repo = self.tmp / "legacy-noise"
   legacy_src = legacy_repo / "chaos-engine"
   (legacy_src / ".git").mkdir(parents=True)
-  (legacy_src / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+  _wt(legacy_src / ".git" / "HEAD", "ref: refs/heads/main\n")
   (legacy_src / ".chaos-engine").mkdir()
-  (legacy_src / ".chaos-engine" / "manifest.json").write_text("{}\n", encoding="utf-8")
+  _wt(legacy_src / ".chaos-engine" / "manifest.json", "{}\n")
   (legacy_src / ".chaos-engine-state").mkdir()
   (legacy_src / ".chaos-engine-state" / "tasks").mkdir()
   (legacy_src / "tests").mkdir()
-  (legacy_src / "tests" / "test_x.py").write_text("# skip top-level tests\n", encoding="utf-8")
+  _wt(legacy_src / "tests" / "test_x.py", "# skip top-level tests\n")
   (legacy_src / "evals" / "live-tasks" / "t1" / "tests").mkdir(parents=True)
-  (legacy_src / "evals" / "live-tasks" / "t1" / "tests" / "check.py").write_text("# keep nested eval tests\n", encoding="utf-8")
-  (legacy_src / "install.py").write_text("# legacy\n", encoding="utf-8")
+  _wt(legacy_src / "evals" / "live-tasks" / "t1" / "tests" / "check.py", "# keep nested eval tests\n")
+  _wt(legacy_src / "install.py", "# legacy\n")
   if hasattr(os, "symlink"):
    os.symlink("/nonexistent-ce-target", legacy_src / "dangling-link")
    os.symlink(str(legacy_src), legacy_src / "loop-link")
@@ -556,7 +557,7 @@ class MaintainTest(unittest.TestCase):
   repo = self.tmp / "no-manifest-repo"
   source_harness = repo / "harness"
   source_harness.mkdir(parents=True)
-  (repo / "bootstrap.py").write_text("# root bootstrap\n", encoding="utf-8")
+  _wt(repo / "bootstrap.py", "# root bootstrap\n")
   with mock.patch.object(self.tool, "shared_project_root", return_value=repo), \
   mock.patch.object(self.tool, "maintain_sync", return_value=(True, "sync: current")), \
   contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):

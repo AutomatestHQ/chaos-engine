@@ -1,6 +1,6 @@
 """#609 companions, plan defaults, host parity, install docs."""
 from __future__ import annotations
-from tests.support import ROOT, hooks_root, runtime_root
+from tests.support import ROOT, hooks_root, runtime_root, _rt
 HOSTS = ("Claude Code", "Codex", "Grok CLI / Grok Build", "GitHub Copilot CLI", "OpenCode", "Antigravity", "Cursor", "Gemini CLI")
 from hooks._part_loader import load_module as _lm
 _load=lambda p,n:_lm(n,p)
@@ -11,7 +11,7 @@ def test_worker_entry_companions_under_900():
  folded = text.casefold()
  assert "caveman ultra" in folded and "ponytail ultra" in folded and "radio silence" in folded
 def test_style_card_radio_silence():
- text = (ROOT / "harness/companions/style-card.md").read_text(encoding="utf-8").casefold()
+ text = _rt(ROOT / "harness/companions/style-card.md").casefold()
  assert "radio silence" in text and "verbose mode" in text and "stop radio silence" in text
 def test_opt_out_phrases():
  lifecycle = _load(hooks_root(ROOT) / "lifecycle.py", "ce_lifecycle_609")
@@ -21,7 +21,7 @@ def test_plan_defaults_on():
  assert options.BY_KEY["plan.sticky_checklist"].default is True
  assert options.BY_KEY["plan.auto_pane"].default is True
 def test_hook_dedupe_still_wired():
- text = (hooks_root(ROOT) / "lifecycle.py").read_text(encoding="utf-8")
+ text = _rt(hooks_root(ROOT) / "lifecycle.py")
  assert "hook_dedupe.py" in text and "maybe_launch_watch_pane" in text
 def test_session_start_launches_plan_pane(monkeypatch, tmp_path):
  lifecycle = _load(hooks_root(ROOT) / "lifecycle.py", "ce_lifecycle_609b")
@@ -31,12 +31,12 @@ def test_session_start_launches_plan_pane(monkeypatch, tmp_path):
  lifecycle.session_start_context("token", "activation", project=tmp_path)
  assert seen == [tmp_path]
 def test_host_roster_and_docs():
- skill = (ROOT / "harness/skills/chaos-engine/SKILL.md").read_text(encoding="utf-8")
+ skill = _rt(ROOT / "harness/skills/chaos-engine/SKILL.md")
  roster = next(line for line in skill.splitlines() if line.startswith("Hosts:"))
- matrix = (ROOT / "harness/references/host-parity-matrix.md").read_text(encoding="utf-8")
- readme = (ROOT / "README.md").read_text(encoding="utf-8")
- llms = (ROOT / "llms.txt").read_text(encoding="utf-8")
- block = (ROOT / "harness/runtime/hosts_parts/02.py").read_text(encoding="utf-8")
+ matrix = _rt(ROOT / "harness/references/host-parity-matrix.md")
+ readme = _rt(ROOT / "README.md")
+ llms = _rt(ROOT / "llms.txt")
+ block = _rt(ROOT / "harness/runtime/hosts_parts/02.py")
  assert "plan.sticky_checklist" in block and "plan.auto_pane" in block
  assert "8 hook-integrated hosts" in matrix
  assert "Ask Your AI Agent to Install ChaosEngine" in readme

@@ -36,6 +36,8 @@ class TestKidGameStudioGovernor(unittest.TestCase):
         report = gov.evaluate_game_spec(_valid_spec())
         self.assertTrue(report.ok, report.violations)
         self.assertEqual(len(gov.TEN_REPO_SPDX_LEDGER), 11)
+        for row in gov.TEN_REPO_SPDX_LEDGER:
+            self.assertEqual(set(row), {"repo", "ref", "spdx", "sub_asset_guard"})
 
     def test_blocks_cc_by_sa_materialmaker_graph(self) -> None:
         spec = _valid_spec()
@@ -45,12 +47,16 @@ class TestKidGameStudioGovernor(unittest.TestCase):
         self.assertTrue(any("SPDX_FIREWALL_BLOCK" in v for v in report.violations))
 
     def test_blocks_fbx2ozz_proprietary_converter(self) -> None:
-        for tool in ("fbx2ozz", "/usr/bin/fbx2ozz", "fbx2ozz.exe", "--export-material"):
+        for tool in ("fbx2ozz", "/usr/bin/fbx2ozz", "fbx2ozz.exe", "--export-material", "material-maker --export-material=foo.ptex", "fbx2ozz -i a.fbx", ["tool", "--export-material=x"]):
             spec = _valid_spec()
             spec["dependencies"].append({"name": "hero_rig", "spdx": "MIT", "converter_tool": tool})
             report = gov.evaluate_game_spec(spec)
             self.assertFalse(report.ok, tool)
             self.assertTrue(any("PROPRIETARY_TOOL_BLOCK" in v for v in report.violations), tool)
+        sd = _valid_spec(); sd["dependencies"].append({"name": "fx", "spdx": "MIT", "uses_dxlib_sample": True})
+        self.assertTrue(any("DXLIB_SAMPLE_BLOCK" in v for v in gov.evaluate_game_spec(sd).violations))
+        sh = _valid_spec(); sh["dependencies"].append({"name": "mm", "spdx": "MIT", "requires_display_export": True})
+        self.assertTrue(any("HEADLESS_EXPORT_BLOCK" in v for v in gov.evaluate_game_spec(sh).violations))
 
     def test_blocks_meshopt_version_1(self) -> None:
         for bad_ver in (1, 0.0, -0.0, True):
@@ -75,6 +81,10 @@ class TestKidGameStudioGovernor(unittest.TestCase):
         report = gov.evaluate_game_spec(spec)
         self.assertFalse(report.ok)
         self.assertTrue(any("PEDAGOGY_BLOCK" in v for v in report.violations))
+        s_ok = _valid_spec()
+        s_ok["fsrs"]["review_count"] = 1000
+        s_ok["fsrs"]["personal_fitting_enabled"] = True
+        self.assertTrue(gov.evaluate_game_spec(s_ok).ok)
         s2 = _valid_spec()
         s2["evidence_rules"] = []
         self.assertTrue(any("ECD_MISSING_EVIDENCE_RULES" in v for v in gov.evaluate_game_spec(s2).violations))
@@ -86,6 +96,10 @@ class TestKidGameStudioGovernor(unittest.TestCase):
         report = gov.evaluate_game_spec(spec)
         self.assertFalse(report.ok)
         self.assertTrue(any("FSRS_COLD_START_LOCK" in v for v in report.violations))
+        s_ok = _valid_spec()
+        s_ok["fsrs"]["review_count"] = 1000
+        s_ok["fsrs"]["personal_fitting_enabled"] = True
+        self.assertTrue(gov.evaluate_game_spec(s_ok).ok)
         s2 = _valid_spec()
         s2["fsrs"]["daily_new_cap"] = None
         self.assertTrue(any("FSRS_DAILY_CAP_EXCEEDED" in v for v in gov.evaluate_game_spec(s2).violations))
@@ -104,6 +118,10 @@ class TestKidGameStudioGovernor(unittest.TestCase):
         report = gov.evaluate_game_spec(spec)
         self.assertFalse(report.ok)
         self.assertTrue(any("MOTOR_TARGET_TOO_SMALL" in v for v in report.violations))
+        s_ok = _valid_spec()
+        s_ok["fsrs"]["review_count"] = 1000
+        s_ok["fsrs"]["personal_fitting_enabled"] = True
+        self.assertTrue(gov.evaluate_game_spec(s_ok).ok)
         s2 = _valid_spec()
         s2["min_touch_gap_px"] = 8
         s2["has_icon_audio_cues"] = "false"

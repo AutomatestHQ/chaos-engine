@@ -1,6 +1,6 @@
 """#6986: gh pr create/edit bodies are checked for the riskiest-assumption section."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, hooks_root, load_mod
+from tests.support import ROOT, _TD, hooks_root, load_mod, _wt
 import unittest
 from pathlib import Path
 def _load_guard(): return load_mod('ce_guard_6986', hooks_root(ROOT) / 'guard.py', register=False)
@@ -10,7 +10,7 @@ class PrBodyPreflightTest(unittest.TestCase):
     def test_body_file_without_targeted_test_is_blocked(self) -> None:
         with _TD() as temporary:
             body = Path(temporary, "body.md")
-            body.write_text("Fixes things\n\n## Riskiest assumption\nThat it works.\n", encoding="utf-8")
+            _wt(body, "Fixes things\n\n## Riskiest assumption\nThat it works.\n")
             reason = self.guard._pr_body_block((f"gh pr create --title t --body-file {body}",))
         self.assertIn("PR body would fail the CI PR Body guard", reason)
         self.assertIn("targeted test", reason)
@@ -20,7 +20,7 @@ class PrBodyPreflightTest(unittest.TestCase):
     def test_valid_bodies_and_other_commands_pass(self) -> None:
         with _TD() as temporary:
             body = Path(temporary, "good.md")
-            body.write_text("<!-- chaos-engine:agentic -->\nx\n\n## Plan\nspec-x.md\n\n## Scope\n- harness/\n\nretrieve: mempalace used\nretrieve: graphify skipped index is stale\n\n" "## Riskiest assumption\nThat y. Targeted test: `test_y`.\n", encoding="utf-8")
+            _wt(body, "<!-- chaos-engine:agentic -->\nx\n\n## Plan\nspec-x.md\n\n## Scope\n- harness/\n\nretrieve: mempalace used\nretrieve: graphify skipped index is stale\n\n" "## Riskiest assumption\nThat y. Targeted test: `test_y`.\n")
             self.assertEqual("", self.guard._pr_body_block((f"gh pr create --head ChaosEngine/example --body-file {body}",)))
         self.assertEqual("", self.guard._pr_body_block(("gh pr create --head ChaosEngine/example --body " "'<!-- chaos-engine:agentic -->\n## Plan\nsteps\n## Scope\n- harness/\nretrieve: mempalace used\n\n## Riskiest assumption\nN/A'", )))
     def test_agentic_create_rejects_foreign_head(self) -> None:
@@ -86,7 +86,7 @@ class PrBodyPreflightTest(unittest.TestCase):
         valid = ("<!-- chaos-engine:agentic -->\n\n## Plan\nsteps\n\n" "retrieve: mempalace used\n\n## Riskiest assumption\nN/A\n")
         with _TD() as temporary:
             body = Path(temporary, "body.md")
-            body.write_text(valid, encoding="utf-8")
+            _wt(body, valid)
             for separator in ("&&", "||", ";"):
                 command = f"gh pr edit 1 --body-file {body} {separator} gh pr comment 1 --body note"
                 self.assertEqual("", self.guard._pr_body_block((command,)), separator)

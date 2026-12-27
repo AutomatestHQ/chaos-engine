@@ -1,6 +1,7 @@
 """Assumption rows on the handoff resume text (#352)."""
 from __future__ import annotations
-from tests.support import ROOT, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, runtime_root  # noqa: E402
 import sys
 sys.path.insert(0, str(runtime_root(ROOT)))
 import handoff_receipt  # noqa: E402

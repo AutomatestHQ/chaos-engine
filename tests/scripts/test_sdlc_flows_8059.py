@@ -1,6 +1,7 @@
 """Role SDLC gates (#8059) and cited capability caps (#8053)."""
 from __future__ import annotations
-from tests.support import ROOT, references_root, runtime_root
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[2]))  # noqa: E402,E702
+from tests.support import ROOT, references_root, runtime_root, _rt  # noqa: E402
 import sys
 import unittest
 sys.path.insert(0, str(runtime_root(ROOT)))
@@ -80,7 +81,7 @@ class SdlcFlowsTest(unittest.TestCase):
         self.assertTrue(unknown["fits"])
         self.assertEqual(unknown["mode"], "triage-defaults")
     def test_shipped_profile_numbers_are_cited_or_unknown(self):
-        full = (references_root(ROOT) / "installer-program.md").read_text(encoding="utf-8")
+        full = _rt(references_root(ROOT) / "installer-program.md")
         text = full.split("\n## Capability profiles\n", 1)[1].split("\n## ", 1)[0]
         self.assertEqual([], capability_profile.unsourced_numbers(text))
         for host in ("claude", "codex", "grok", "gemini", "copilot", "opencode", "cursor", "grok-bot", ):

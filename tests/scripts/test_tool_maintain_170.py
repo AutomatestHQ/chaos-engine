@@ -1,6 +1,6 @@
 """#170: tool.py maintain help must not install."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _wt
 import io
 import json
 import subprocess
@@ -111,8 +111,8 @@ class UpgradeCommandTest(unittest.TestCase):
    installed=project/".chaos-engine"
    installed.mkdir()
    bootstrap=installed/"bootstrap.py"
-   bootstrap.write_text("#!/usr/bin/env python3\n",encoding="utf-8")
-   (installed/"manifest.json").write_text(json.dumps({"source":{"repository":"ShaftHQ/chaos-engine","branch":"dev"}}),encoding="utf-8")
+   _wt(bootstrap, "#!/usr/bin/env python3\n")
+   _wt(installed/"manifest.json", json.dumps({"source":{"repository":"ShaftHQ/chaos-engine","branch":"dev"}}))
    runner=mock.Mock(return_value=subprocess.CompletedProcess(args=[],returncode=7))
    code=self.tool.upgrade(installed,["--branch","main","--yes","--allow-dirty"],runner=runner)
    self.assertEqual(7,code)
@@ -127,8 +127,8 @@ check=False,
    installed=project/".chaos-engine"
    installed.mkdir()
    bootstrap=installed/"bootstrap.py"
-   bootstrap.write_text("#!/usr/bin/env python3\n",encoding="utf-8")
-   (installed/"manifest.json").write_text(json.dumps({"source":{"repository":"Acme/custom-harness","branch":"release"}}),encoding="utf-8")
+   _wt(bootstrap, "#!/usr/bin/env python3\n")
+   _wt(installed/"manifest.json", json.dumps({"source":{"repository":"Acme/custom-harness","branch":"release"}}))
    runner=mock.Mock(return_value=subprocess.CompletedProcess(args=[],returncode=0))
    code=self.tool.upgrade(installed,["--yes"],runner=runner)
    self.assertEqual(0,code)
@@ -138,7 +138,7 @@ check=False,
    installed=project/".chaos-engine"
    installed.mkdir()
    bootstrap=installed/"bootstrap.py"
-   bootstrap.write_text("#!/usr/bin/env python3\n",encoding="utf-8")
+   _wt(bootstrap, "#!/usr/bin/env python3\n")
    runner=mock.Mock(return_value=subprocess.CompletedProcess(args=[],returncode=0))
    with mock.patch.dict(self.tool.os.environ,{},clear=False):
     self.tool.os.environ.pop("CHAOS_ENGINE_REPOSITORY",None)

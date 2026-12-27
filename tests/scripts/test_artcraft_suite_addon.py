@@ -1,6 +1,6 @@
 """Tests for addons/artcraft-suite, artcraft_ctl.py, skill sync, confinement, and trademarks."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod
+from tests.support import ROOT, _TD, load_mod, _rt, _wt
 _K0='craft-anything-cli'
 import hashlib, io, json, os, stat, subprocess, sys, tarfile, tempfile, tomllib, unittest
 from pathlib import Path
@@ -15,7 +15,7 @@ def _ctl():
 class ArtCraftSuiteAddonTests(unittest.TestCase):
  def test_manifest_router_zero_duplication_trademarks_and_upstream_pointers(self)->None:
   self.assertIn("artcraft-suite",addon_catalog.discover(ROOT))
-  rt,ctl=(AD/"SKILL.md").read_text(encoding="utf-8"),_ctl()
+  rt,ctl=_rt(AD/"SKILL.md"),_ctl()
   self.assertIn("name: artcraft-suite\n",rt)
   self.assertEqual(len(ctl.TOOL_REGISTRY),29)
   self.assertEqual(len(ctl.LOCAL_SKILL_IDS),3)
@@ -34,7 +34,7 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
    self.assertIn(f"]({base}/{uid}/SKILL.md)",rt)
    self.assertFalse((AD/"skills"/uid).exists(),f"upstream skill duplicated locally: {uid}")
   for md in AD.rglob("*.md"):
-   self.assertEqual(ctl.find_banned_trademarks(md.read_text(encoding="utf-8")),[],str(md))
+   self.assertEqual(ctl.find_banned_trademarks(_rt(md)),[],str(md))
   self.assertEqual(len(ctl.find_banned_trademarks(f"Import {ctl.BANNED_TRADEMARKS[0]} or {ctl.BANNED_TRADEMARKS[10]}")),2)
   self.assertEqual(ctl.find_banned_trademarks("Create a sketch from a vector path with realistic material substance."),[])
   self.assertEqual(harness_index.verify_skill_entrypoints_and_links(ROOT),[])
@@ -63,11 +63,11 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
   self.assertEqual([Path(p).name for p in ac_plan["symlinks"]],["autocraft-server","craft-auto"])
   with _TD() as td:
    tp=Path(td);md,rd,wd,cfg=tp/"mcp",tp/"in",tp/"out",tp/"config.toml"
-   rd.mkdir();wd.mkdir();cfg.write_text('[model]\nname = "gpt-5"\n',encoding="utf-8")
+   rd.mkdir();wd.mkdir();_wt(cfg, '[model]\nname = "gpt-5"\n')
    out=run("mcp-setup","--headless","--apps","photocraft,materialcraft,texturecraft,craft-anything","--read-root",str(rd),"--write-root",str(wd),"--host-format","codex-toml","--write-host-config",str(cfg),"--json",env={**os.environ,"CRAFT_MCP_DIR":str(md)})
    ap=Path(out["apps_json_path"])
    if os.name!="nt":self.assertEqual((stat.S_IMODE(ap.stat().st_mode),stat.S_IMODE(md.stat().st_mode)),(0o600,0o700))
-   by={a["id"]:a["args"] for a in json.loads(ap.read_text(encoding="utf-8"))["apps"]}
+   by={a["id"]:a["args"] for a in json.loads(_rt(ap))["apps"]}
    rr,wr=str(rd.resolve()),str(wd.resolve());std=["mcp",_UP[0],_UP[1],rr,_UP[2],wr]
    self.assertEqual(by["photocraft"],std)
    self.assertEqual(by["materialcraft"],std)
@@ -78,24 +78,24 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
    else:
     self.assertEqual(by["craft-anything"],["mcp","--restricted","--project",wr])
     self.assertTrue(any("weaker than file-root confinement" in w for w in out.get("confinement_warnings",[])),out)
-   self.assertEqual(tomllib.loads(cfg.read_text(encoding="utf-8"))["mcp_servers"]["ArtCraft"]["args"],["--stdio"])
+   self.assertEqual(tomllib.loads(_rt(cfg))["mcp_servers"]["ArtCraft"]["args"],["--stdio"])
    udir,bdir=tp/"opt",tp/"bin"
    (udir/"autocraft"/"src").mkdir(parents=True);(udir/"autocraft"/".git").mkdir()
-   (udir/"autocraft"/"src"/"cli.ts").write_text("// stub\n",encoding="utf-8")
+   _wt(udir/"autocraft"/"src"/"cli.ts", "// stub\n")
    run("install","autocraft","--user-dir",str(udir),"--bin-dir",str(bdir),"--json",env={**os.environ,"PATH":"/usr/bin:/bin"})
    for sname in ("autocraft-server","craft-auto"):
     shim=bdir/sname
     self.assertTrue(shim.is_file() and os.access(shim,os.X_OK),sname)
-    self.assertIn("src/cli.ts",shim.read_text(encoding="utf-8"))
+    self.assertIn("src/cli.ts",_rt(shim))
    src,cache=tp/"upstream-skills",tp/"cache"
-   (src/"artcraft-suite").mkdir(parents=True);(src/"README.md").write_text("# Skills\n",encoding="utf-8")
-   (src/"artcraft-suite"/"SKILL.md").write_text("---\nname: artcraft-suite\n---\n",encoding="utf-8")
+   (src/"artcraft-suite").mkdir(parents=True);_wt(src/"README.md", "# Skills\n")
+   _wt(src/"artcraft-suite"/"SKILL.md", "---\nname: artcraft-suite\n---\n")
    single={"pdfcraft":"--root <D>","mailcraft":"--files <D>","notecraft":"--notebooks <D>","solidcraft":"--allow-path <D>"}
    for uid in ctl.UPSTREAM_SKILL_IDS:
     (src/uid).mkdir()
     fl="--read-root <D> --write-root <D>" if uid=="texturecraft" else single.get(uid,f"--headless {' '.join(_UP[1:])}".replace("root","root <D>"))
     cmd="" if uid in ctl.NON_MCP_APP_CLI_SKILLS else f"- `{uid}-cli mcp {fl}`\n"
-    (src/uid/"SKILL.md").write_text(f"---\nname: {uid}\n---\n# {uid}\n{cmd}",encoding="utf-8")
+    _wt(src/uid/"SKILL.md", f"---\nname: {uid}\n---\n# {uid}\n{cmd}")
    synced=run("sync-skills","--verify","--source-dir",str(src),"--dest",str(cache),"--json")
    self.assertEqual((synced["count"],synced["verified"]),(28,True))
    self.assertIn("# materialcraft",run("skill","materialcraft","--dest",str(cache),"--json")["content"])
@@ -105,8 +105,8 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
   with _TD() as td:
    fx=Path(td);ad=fx/"addons/sample"
    (ad/"skills/ok").mkdir(parents=True);(ad/"skills/orphan").mkdir(parents=True)
-   (ad/"SKILL.md").write_text("[ok](skills/ok/SKILL.md) [bad](skills/no/SKILL.md)\n",encoding="utf-8")
-   (ad/"skills/ok/SKILL.md").write_text("[x](nope.md)\n",encoding="utf-8")
+   _wt(ad/"SKILL.md", "[ok](skills/ok/SKILL.md) [bad](skills/no/SKILL.md)\n")
+   _wt(ad/"skills/ok/SKILL.md", "[x](nope.md)\n")
    pr=harness_index.verify_skill_entrypoints_and_links(fx)
    self.assertTrue(any("orphan-nested-skill-dir" in p for p in pr) and any("skills/no/SKILL.md" in p for p in pr) and any("nope.md" in p for p in pr),pr)
  def test_github_release_fallback_parses_sha256sums_txt(self)->None:
@@ -145,7 +145,7 @@ class ArtCraftSuiteAddonTests(unittest.TestCase):
   self.assertEqual(af,["mcp","--headless","--restricted",_UP[1],"/in",_UP[2],"/out"]);self.assertIsNone(wf)
   with _TD() as td:
    stub=Path(td)/_K0
-   stub.write_text(f"#!{sys.executable}\nimport sys\nH={v070!r}\nA=set(H.split())\na=sys.argv[1:]\nif a==['mcp','--help']:print(H);raise SystemExit(0)\nraise SystemExit(2 if any(x.startswith('--') and x not in A for x in a) else 0)\n",encoding="utf-8")
+   _wt(stub, f"#!{sys.executable}\nimport sys\nH={v070!r}\nA=set(H.split())\na=sys.argv[1:]\nif a==['mcp','--help']:print(H);raise SystemExit(0)\nraise SystemExit(2 if any(x.startswith('--') and x not in A for x in a) else 0)\n")
    stub.chmod(0o755)
    built,ws=ctl.craft_anything_mcp_args("/in","/out",headless=True,binary=str(stub),project_dir=td)
    self.assertEqual(built,["mcp","--restricted","--project",td]);self.assertIsNotNone(ws)

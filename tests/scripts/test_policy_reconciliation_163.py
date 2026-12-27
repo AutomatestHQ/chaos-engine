@@ -1,6 +1,6 @@
 """#163 C1–C9: policy files must not contradict each other again."""
 from __future__ import annotations
-from tests.support import ROOT
+from tests.support import ROOT, _rt, _wt
 import json
 import os
 import re
@@ -11,12 +11,12 @@ from runtime.repo_layout import harness_root, manifest_path, references_root, sk
 def _read(relative: str) -> str:
     parts = Path(relative).parts
     if parts and parts[0] == "references":
-        return (references_root(ROOT).joinpath(*parts[1:])).read_text(encoding="utf-8")
+        return _rt(references_root(ROOT).joinpath(*parts[1:]))
     if parts and parts[0] == "skills":
-        return (skills_root(ROOT).joinpath(*parts[1:])).read_text(encoding="utf-8")
+        return _rt(skills_root(ROOT).joinpath(*parts[1:]))
     if relative == "identity.md" or (parts and parts[0] == "companions"):
-        return (harness_root(ROOT).joinpath(*parts)).read_text(encoding="utf-8")
-    return (ROOT / relative).read_text(encoding="utf-8")
+        return _rt(harness_root(ROOT).joinpath(*parts))
+    return _rt(ROOT / relative)
 def test_c1_routine_work_proceeds_and_irreversible_work_needs_approval():
     rules = _read("references/permanent-rules.md")
     assert "never for approval" not in rules
@@ -131,10 +131,10 @@ def test_always_loaded_budget_matches_the_measured_sum_and_ceiling(tmp_path: Pat
     bot = (references_root(ROOT) / "bot-entry.md").read_bytes()
     agents = (ROOT / "AGENTS.md").read_bytes()
     measured = len(entry) + len(bot) + len(agents)
-    budget = json.loads((manifest_path(ROOT, "always-loaded-budget.json")).read_text(encoding="utf-8"))
+    budget = json.loads(_rt(manifest_path(ROOT, "always-loaded-budget.json")))
     assert budget["bytes"] == measured
     assert "not a target" in budget["note"]
-    assert "26635" in (manifest_path(ROOT, "always-loaded-budget.json")).read_text(encoding="utf-8")
+    assert "26635" in _rt(manifest_path(ROOT, "always-loaded-budget.json"))
 _AUTO_MERGE_PHRASES = ("arming auto-merge", "arm auto-merge", "auto-merges", "confirm auto-merge", )
 def _negates_auto_merge(sentence: str) -> bool:
     """A sentence that forbids the arm, including 'not a reason to arm'."""
@@ -144,7 +144,7 @@ def test_auto_merge_arming_language_is_explicitly_negated():
     hits: list[str] = []
     for folder in ("references", "skills", "addons"):
         for path in (ROOT / folder).rglob("*.md"):
-            flat = re.sub(r"\s+", " ", path.read_text(encoding="utf-8"))
+            flat = re.sub(r"\s+", " ", _rt(path))
             for sentence in re.split(r"(?<=[.!?])\s+", flat):
                 lowered = sentence.casefold()
                 if not any(phrase in lowered for phrase in _AUTO_MERGE_PHRASES):
@@ -179,6 +179,6 @@ def test_user_overlay_env_isolates_domain_vault_line(tmp_path: Path, monkeypatch
     import runtime.user_overlay as user_overlay
     proj = tmp_path / "proj"
     (proj / ".chaos-engine-user" / "wiki").mkdir(parents=True)
-    (proj / ".chaos-engine-user" / "wiki" / "index.md").write_text("# Wiki\n", encoding="utf-8")
+    _wt(proj / ".chaos-engine-user" / "wiki" / "index.md", "# Wiki\n")
     monkeypatch.setenv("CHAOS_ENGINE_USER_OVERLAY", str(tmp_path / "isolated-empty-overlay"))
     assert "Domain vault:" not in user_overlay.entry_lines(proj)

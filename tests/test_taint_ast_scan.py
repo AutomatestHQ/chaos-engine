@@ -1,4 +1,5 @@
-from tests.support import _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
+from tests.support import _TD, _wt  # noqa: E402
 import sys
 import unittest
 from pathlib import Path
@@ -67,7 +68,7 @@ class TaintAstScanTests(unittest.TestCase):
         with _TD() as tmp:
             rdir = Path(tmp) / "rules"
             rdir.mkdir()
-            (rdir / "LICENSE").write_text("Semgrep Rules License v1.0\n", encoding="utf-8")
+            _wt(rdir / "LICENSE", "Semgrep Rules License v1.0\n")
             res = taint_ast_scan.run_opengrep_subprocess(Path(tmp), rdir, env={})
             self.assertFalse(res["ok"])
             self.assertTrue(res["blocked"])
@@ -75,7 +76,7 @@ class TaintAstScanTests(unittest.TestCase):
 
             clean_dir = Path(tmp) / "mit-rules"
             clean_dir.mkdir()
-            (clean_dir / "rule.yaml").write_text("# MIT\nrules: []\n", encoding="utf-8")
+            _wt(clean_dir / "rule.yaml", "# MIT\nrules: []\n")
             res_tok = taint_ast_scan.run_opengrep_subprocess(Path(tmp), clean_dir, env={"SEMGREP_APP_TOKEN": "tok"})
             self.assertFalse(res_tok["ok"])
             self.assertIn("DENY_SEMGREP_CLOUD_TOKEN", res_tok["reasons"])

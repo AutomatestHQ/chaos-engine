@@ -1,4 +1,5 @@
-from tests.support import _TD
+import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
+from tests.support import _TD, _wt  # noqa: E402
 import sys
 import unittest
 from pathlib import Path
@@ -39,7 +40,7 @@ class SecretSandboxGuard19GHSATests(unittest.TestCase):
             self.assertIsNone(guard.check_protected_worktree_write(root, root / "src/app.py", "print('ok')"))
 
             real = root / "real.txt"
-            real.write_text("ok", encoding="utf-8")
+            _wt(real, "ok")
             link = root / "link.txt"
             link.symlink_to(real)
             self.assertIn("DENY_SYMLINK_TARGET", guard.check_protected_worktree_write(root, link) or "")

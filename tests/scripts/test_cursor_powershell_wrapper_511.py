@@ -1,6 +1,6 @@
 """#511 — Cursor Windows preToolUse PowerShell wrapper pipeline safety."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, load_mod, runtime_root
+from tests.support import ROOT, _TD, load_mod, runtime_root, _rt, _wt
 import os
 import shutil
 import subprocess
@@ -28,7 +28,7 @@ class CursorPowerShellWrapperTest(unittest.TestCase):
         with _TD() as td:
             hooks_json = Path(td) / ".cursor" / "hooks.json"
             hooks_json.parent.mkdir(parents=True)
-            hooks_json.write_text('{"hooks":{"preToolUse":[{"command":"$a=\'.chaos-engine/hooks/launch.py\',\'cursor\',\'preToolUse\'"}]}}', encoding="utf-8", )
+            _wt(hooks_json, '{"hooks":{"preToolUse":[{"command":"$a=\'.chaos-engine/hooks/launch.py\',\'cursor\',\'preToolUse\'"}]}}')
             findings = hosts.installed_hook_drift(Path(td))
         kinds = [f.get("kind") for f in findings]
         self.assertIn("cursor-powershell-parse", kinds)
@@ -54,10 +54,10 @@ class CursorPowerShellWrapperTest(unittest.TestCase):
                 encoding="utf-8",
             )
             hook_json = td_path / "hook.json"
-            hook_json.write_text('{"tool_name":"Read"}', encoding="utf-8")
+            _wt(hook_json, '{"tool_name":"Read"}')
             result = subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", f"-Command", f'Get-Content -LiteralPath "{hook_json}" -Raw -Encoding UTF8 | & {{ $input | {cmd} }}'], cwd=td, capture_output=True, text=True, timeout=30, )
             self.assertEqual(0, result.returncode, f"stderr: {result.stderr}")
-            marker = (td_path / "marker.txt").read_text(encoding="utf-8")
+            marker = _rt(td_path / "marker.txt")
             self.assertIn("cursor", marker)
             self.assertIn("preToolUse", marker)
             self.assertIn("Read", marker)

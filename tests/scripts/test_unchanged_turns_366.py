@@ -1,12 +1,12 @@
 """Two unchanged implement turns stop. Check-only turns do not count."""
 from __future__ import annotations
-from tests.support import ROOT, load_mod as load, runtime_root
+from tests.support import ROOT, load_mod as load, runtime_root, _rt, _wt
 from pathlib import Path
 import pytest
 TURNS = load("ce_unchanged_turns_366", runtime_root(ROOT) / "unchanged_turns.py")
 def _touch(root: Path, name: str, text: str) -> str:
     path = root / name
-    path.write_text(text, encoding="utf-8")
+    _wt(path, text)
     fingerprint = TURNS.fingerprint(root)
     assert fingerprint
     return fingerprint
@@ -14,12 +14,12 @@ def test_fingerprint_ignores_caches_and_git_metadata(tmp_path: Path) -> None:
     before = _touch(tmp_path, "src.py", "print(1)\n")
     git = tmp_path / ".git" / "objects"
     git.mkdir(parents=True)
-    (git / "ab").write_text("blob", encoding="utf-8")
+    _wt(git / "ab", "blob")
     cache = tmp_path / "__pycache__"
     cache.mkdir()
     (cache / "src.pyc").write_bytes(b"\x00\x01")
     (tmp_path / ".pytest_cache" / "v").mkdir(parents=True)
-    (tmp_path / ".pytest_cache" / "v" / "note").write_text("x", encoding="utf-8")
+    _wt(tmp_path / ".pytest_cache" / "v" / "note", "x")
     assert TURNS.fingerprint(tmp_path) == before
     _touch(tmp_path, "src.py", "print(2)\n")
     assert TURNS.fingerprint(tmp_path) != before
@@ -77,6 +77,6 @@ def test_same_brief_retry_escalates_after_three_misses() -> None:
     assert TURNS.same_brief_retry(["miss", "close", "close"]) == "same-brief-retry"
     assert TURNS.same_brief_retry(["close", "miss", "miss", "miss"]) == "escalate"
 def test_this_module_does_not_add_a_pdca_cap() -> None:
-    source = (runtime_root(ROOT) / "unchanged_turns.py").read_text(encoding="utf-8")
+    source = _rt(runtime_root(ROOT) / "unchanged_turns.py")
     assert "PDCA" not in source or "does not change the PDCA cap" in source
     assert "guard" not in source

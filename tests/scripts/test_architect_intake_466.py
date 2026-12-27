@@ -1,6 +1,6 @@
 """Tests for issue #466 architect intake + skill byte caps."""
 from __future__ import annotations
-from tests.support import ROOT, _TD, skills_root
+from tests.support import ROOT, _TD, skills_root, _rt, _wt
 import unittest
 from pathlib import Path
 from runtime import architect_intake
@@ -55,18 +55,18 @@ class WriteBlockTests(unittest.TestCase):
      "steps": [{"id": "s1", "title": "patch", "status": "pending"}],
      "approval": {"state": "awaiting", "ref": "owner-confirmed", "approvedRevision": 0},
     }
-    (tdir / f"{short_task}.plan.json").write_text(json.dumps(plan_doc), encoding="utf-8")
+    _wt(tdir / f"{short_task}.plan.json", json.dumps(plan_doc))
     denial = architect_intake.write_block("Write", project, full_sid)
     self.assertTrue(denial.startswith(architect_intake.DENY))
     self.assertIn(short_task, denial)
     plan_doc["approval"] = {"state": "approved", "ref": "owner-confirmed", "approvedRevision": 1}
-    (tdir / f"{short_task}.plan.json").write_text(json.dumps(plan_doc), encoding="utf-8")
+    _wt(tdir / f"{short_task}.plan.json", json.dumps(plan_doc))
     self.assertTrue(architect_intake.approved_for_session(full_sid, project=project))
     self.assertEqual("", architect_intake.write_block("Write", project, full_sid))
     self.assertFalse(architect_intake.approved_for_session(other_sid, project=project))
     (tdir / f"{short_task}.plan.json").unlink()
     custom = dict(plan_doc, task="custom-control-v2")
-    (tdir / "custom-control-v2.plan.json").write_text(json.dumps(custom), encoding="utf-8")
+    _wt(tdir / "custom-control-v2.plan.json", json.dumps(custom))
     self.assertFalse(architect_intake.approved_for_session(full_sid, project=project))
     plan_model.bind_active_task("custom-control-v2", session_id=full_sid, terminal_key="tty-805", root=project)
     self.assertTrue(architect_intake.approved_for_session(full_sid, project=project))
@@ -101,7 +101,7 @@ class SkillByteCapTests(unittest.TestCase):
    skill_md = skill_dir / "SKILL.md"
    if not skill_md.is_file():
     continue
-   text = skill_md.read_text(encoding="utf-8")
+   text = _rt(skill_md)
    for match in re.finditer(r"\[[^\]]*\]\(([^)]+)\)", text):
     link = match.group(1).split("#", 1)[0]
     if not link or link.startswith("http"):

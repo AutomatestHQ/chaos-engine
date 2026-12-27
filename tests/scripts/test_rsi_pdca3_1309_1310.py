@@ -1,6 +1,6 @@
 """Regression tests for PDCA-3 RSI fixes (#1309, #1310, guard FP/R1/R2, #1298/#1302 P3)."""
 from __future__ import annotations
-from tests.support import HARNESS, ROOT, load_mod
+from tests.support import HARNESS, ROOT, load_mod, _rt, _wt
 import json, os, sys
 from pathlib import Path
 from unittest import mock
@@ -41,9 +41,9 @@ def test_1309_missing_pillars_downstream_deny_and_lock_cap(tmp_path: Path, capsy
     assert GATE.rollback_review_round(repo, tool_call_id="tc-real-1", session_id="s1309") is False
     assert GATE._review_subjects(repo)["subj-1309"] == 0
     assert GATE.record_review_round(ok_ti, repo, tool_call_id="tc-real-1b", session_id="s1309") is None
-    (repo / ".chaos-engine-state" / "review-rounds.json").write_text('{"subjects":{"subj-1309":0}}', encoding="utf-8")
+    _wt(repo / ".chaos-engine-state" / "review-rounds.json", '{"subjects":{"subj-1309":0}}')
     assert "lowered" in str(GATE.record_review_round(ok_ti, repo, tool_call_id="tc-real-1b", session_id="s1309"))
-    (repo / ".chaos-engine-state" / "review-rounds.json").write_text('{"subjects":{"subj-1309":1}}', encoding="utf-8")
+    _wt(repo / ".chaos-engine-state" / "review-rounds.json", '{"subjects":{"subj-1309":1}}')
     assert GATE.record_review_round(ok_ti, repo, tool_call_id="tc-real-2", session_id="s1309") is None
     cap_msg = GATE.record_review_round(ok_ti, repo, tool_call_id="tc-real-3", session_id="s1309")
     assert isinstance(cap_msg, str) and "(2/2)" in cap_msg and GATE._review_subjects(repo)["subj-1309"] == 2
@@ -81,9 +81,9 @@ def test_1310_orphan_ttl_sanitize_bound_and_reap(tmp_path: Path) -> None:
     GUARD._liveness_hook({**ev_ag, "hook_event_name": "SessionEnd"}, "antigravity", "SessionEnd", False, 0)
     assert liveness._read_json(liveness.liveness_path(tmp_path, "ag-cmd"), tmp_path)["status"] == "done"
     cpath = liveness.sessions_dir(tmp_path) / ".stall-alerts.json"
-    cpath.write_text(json.dumps({"v": {"dead": {"at": 100.0, "expired_event_at": 1.0}, "leg": 19980.0}}), encoding="utf-8")
+    _wt(cpath, json.dumps({"v": {"dead": {"at": 100.0, "expired_event_at": 1.0}, "leg": 19980.0}}))
     assert liveness._filter_cooldown(tmp_path, "v", [{"session_id": "leg", "last_event_at": 19980.0}], cooldown_s=60.0, ts=20000.0, known_sids={"p1:agent:orph"}) == []
-    assert "dead" not in json.loads(cpath.read_text(encoding="utf-8")).get("v", {})
+    assert "dead" not in json.loads(_rt(cpath)).get("v", {})
     huge = {f"v{i}": {f"c{j}": {"at": float(i * 100 + j), "expired_event_at": 1.0} for j in range(150)} for i in range(40)}
     assert len(json.dumps(liveness._bound_alert_state(huge), separators=(",", ":"))) <= liveness._MAX_BYTES - 1024
 def test_readonly_gh_api_base64_sed_and_r1_r2_bypasses() -> None:
@@ -152,5 +152,5 @@ def test_p3_governor_mcpfs_and_bot_router(tmp_path: Path) -> None:
         deep = [deep]
     with pytest.raises(ValueError, match="depth"):
         mcp._sanitize_json_strings(deep, [])
-    bot = (HARNESS / "runtime" / "grok_bot_skill" / "SKILL.md").read_text(encoding="utf-8")
+    bot = _rt(HARNESS / "runtime" / "grok_bot_skill" / "SKILL.md")
     assert "chaos_bootstrap" not in bot and ".chaos-engine/" not in bot and "confirmation" in bot
