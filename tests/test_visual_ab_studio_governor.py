@@ -80,12 +80,14 @@ class VisualAbStudioGovernorTests(unittest.TestCase):
         pairs = self._sample_pairs()
         self.assertTrue(self.gov.lint_ab_pair_spec(pairs)["ok"])
         self.assertFalse(self.gov.lint_ab_pair_spec([pairs[0], {**pairs[1], "axis": "Polarity"}])["ok"])
+        self.assertFalse(self.gov.lint_ab_pair_spec([pairs[0], {**pairs[1], "axis": "Layout (desktop)"}])["ok"])
+        self.assertIsNone(self.gov.BALLOT_ITEM_RE.search("xPair 1: 1AB"))
         self.assertFalse(self.gov.lint_ab_pair_spec([pairs[0], "not-a-dict"])["ok"])
         with self.assertRaises(ValueError):
             self.gov.format_owner_ab_ballot(pairs, {1: "A"})
         ballot = self.gov.format_owner_ab_ballot(pairs, {1: "A", 2: "2B"})
         self.assertEqual(self.gov.parse_owner_ab_ballot("Picks -> " + ballot), {1: "1A", 2: "2B"})
-        for bad in ("Pair 1: 2A", "Pair 1: 1AB", "Pair 0: 0A", "Pair 1: 1A, Pair 1: 1B", "Pair 1: 1A extra", "Pair 1 (a(b)): 1A", "a -> b -> Pair 1: 1A"):
+        for bad in ("Pair 1: 2A", "Pair 1: 1AB", "Pair 0: 0A", "Pair 1: 1A, Pair 1: 1B", "Pair 1: 1A extra", "Pair 1 (a(b)): 1A", "Pair 1 (x\ny): 1A", "a -> b -> Pair 1: 1A"):
             with self.assertRaises(ValueError, msg=bad):
                 self.gov.parse_owner_ab_ballot(bad)
 
@@ -96,6 +98,7 @@ class VisualAbStudioGovernorTests(unittest.TestCase):
         self.assertIn("async function copyBallot()", doc)
         self.assertIn("await navigator.clipboard.writeText(t)", doc)
         self.assertIn("max-height:78vh", doc)
+        self.assertIn("min(100%, calc(78vh *", doc)
         self.assertTrue(self.gov.audit_visual_ab_studio_html(doc, product_line="chaos-engine")["ok"])
         for bad_frag in (
             "<img src=https://evil.com/a.png>",

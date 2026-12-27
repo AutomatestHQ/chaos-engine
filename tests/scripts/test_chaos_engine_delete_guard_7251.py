@@ -1409,8 +1409,13 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
     ["env","-S","-C /other gh pr merge 1"],
     ["env","-S","GH_REPO=other/repo gh pr merge 1"],
     ["env","-S","GH_REPO=o/$r gh pr merge 1"],
+    ["env","-S","GH_REPO=o/$r 'gh' pr merge 1"],
+    ["env","-S",'GH_REPO=o/$r "gh" pr merge 1'],
+    ["env","-S","GH_REPO=o/$r gh pr 'merge' 1"],
+    ["env","-S","GH_REPO=o/$r (gh pr merge 1)"],
    ):
     self.assertEqual((False,True),G._is_gh_pr_merge_no_auto(merge_cmd),str(merge_cmd))
+   self.assertFalse(G._is_abs_temp_root("/tmp/foo\x00bar"))
    if os.name!="nt" and hasattr(os,"symlink"):
     import tempfile
     with tempfile.TemporaryDirectory(dir="/tmp") as td:

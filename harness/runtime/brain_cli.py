@@ -629,9 +629,11 @@ def pre_pr_command(installed_root: Path, arguments: list[str], resolve_proj, sha
     sk = proj / "harness" / "skills" / "chaos-engine" / "SKILL.md"
     hi = proj / "harness" / "runtime" / "harness_index.py"
     if sk.is_file() and hi.is_file():
-        sm = re.search(r'^description:\s*["\']?(.+?)["\']?\s*$', sk.read_text(encoding="utf-8", errors="replace"), re.M)
-        im = re.search(r'\(\s*"chaos-engine"\s*,\s*"[^"]+"\s*,\s*"[^"]+"\s*,\s*"([^"]+)"', hi.read_text(encoding="utf-8", errors="replace"))
-        if sm and im and sm.group(1).strip() != im.group(1).strip():
+        fm = re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", sk.read_text(encoding="utf-8", errors="replace"), re.S)
+        sm = re.search(r'^description:\s*("([^"]*)"|\'([^\']*)\'|([^\r\n]+))\s*$', fm.group(1), re.M) if fm else None
+        sd = next((g for g in (sm.group(2), sm.group(3), sm.group(4)) if g is not None), "").strip() if sm else ""
+        im = re.search(r'\(\s*"chaos-engine"\s*,\s*"[^"]+"\s*,\s*"[^"]+"\s*,\s*"((?:\\.|[^"\\])+)"', hi.read_text(encoding="utf-8", errors="replace"))
+        if sd and sd[0] not in {">", "|"} and im and sd != im.group(1).replace('\\"', '"').strip():
             missing_warn.append("SKILL.md description != harness_index.py")
     if missing_warn:
         print("pre-pr: warn: skipped/drift check(s): " + ", ".join(missing_warn), file=sys.stderr)

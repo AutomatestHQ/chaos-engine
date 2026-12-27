@@ -79,20 +79,38 @@ def validate_spdx_firewall(manifest: dict[str, Any]) -> list[str]:
         if d.get("requires_display_export"):
             errs.append(f"HEADLESS_EXPORT_BLOCK: {nm}")
         raw_tool = d.get("converter_tool", "")
-        if isinstance(raw_tool, (list, tuple)):
-            t_toks = [str(x) for x in raw_tool]
-        else:
-            rt_s = str(raw_tool).strip()
+        def _flat(v: Any) -> list[str]:
+            if isinstance(v, (list, tuple)):
+                return [s for x in v for s in _flat(x)]
+            if isinstance(v, dict):
+                return [s for x in v.values() for s in _flat(x)]
+            return [str(v)] if v not in (None, "") else []
+        def _blocked(cand: str) -> bool:
+            nc = cand.strip().lower().replace("\\", "/")
+            if not nc:
+                return False
+            if nc in BLOCKED_TOOLS or nc.replace(" ", "_") in BLOCKED_TOOLS:
+                return True
+            if PurePosixPath(nc).name.removesuffix(".exe").replace(" ", "_") in BLOCKED_TOOLS:
+                return True
+            return False
+        hit = ""
+        for item in _flat(raw_tool):
+            ni = item.strip().lower().replace("\\", "/")
+            if _blocked(ni):
+                hit = ni; break
             try:
-                t_toks = shlex.split(rt_s) if rt_s else []
+                toks = shlex.split(ni)
             except ValueError:
-                t_toks = rt_s.split()
-        for tok in t_toks:
-            nt = tok.strip().lower().replace("\\", "/")
-            head = nt.split("=", 1)[0]
-            if nt in BLOCKED_TOOLS or head in BLOCKED_TOOLS or PurePosixPath(head).name.removesuffix(".exe").replace(" ", "_") in BLOCKED_TOOLS:
-                errs.append(f"PROPRIETARY_TOOL_BLOCK: {nm} ({nt!r})")
+                toks = ni.split()
+            for part in (t for tok in toks for t in tok.replace(";", " ").replace("&", " ").replace("|", " ").split()):
+                head, sep, rhs = part.partition("=")
+                if _blocked(part) or _blocked(head) or (sep and _blocked(rhs)):
+                    hit = part; break
+            if hit:
                 break
+        if hit:
+            errs.append(f"PROPRIETARY_TOOL_BLOCK: {nm} ({hit!r})")
         if "ext_meshopt_compression_version" in d:
             ver = d["ext_meshopt_compression_version"]
             if isinstance(ver, bool) or not isinstance(ver, int) or ver != 0:
