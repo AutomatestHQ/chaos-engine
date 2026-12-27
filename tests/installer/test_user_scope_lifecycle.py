@@ -554,10 +554,29 @@ def test_issue_1351_user_path_wiring_doctor_and_uninstall(installer,tmp_path,mon
  monkeypatch.setenv("HOME",str(home))
  monkeypatch.setenv("SHELL","/bin/zsh")
  monkeypatch.setenv("CHAOS_ENGINE_USER_DIR",str(data))
- # 1. Fresh install without --no-modify-path wires .profile, .bashrc, .zshrc, .zprofile, and fish conf.d.
+ # 1. Fresh install without --no-modify-path wires POSIX rc files (Windows returns manual instruction without touching rc files).
  args=installer.parser().parse_args(["install","--project",str(tmp_path),"--scope","user"])
  res=installer._publish_user_shim(str(shim),args,home=home,data_root=data)
  out=capsys.readouterr().out
+ if os.name=="nt":
+  assert res is not None and not res["modified"] and str(res["manual"]).startswith("Add ")
+  assert um.remove_user_bin_path(home,data_root=data)==[]
+  nm_args=installer.parser().parse_args(["install","--project",str(tmp_path),"--scope","user","--no-modify-path"])
+  res_nm=installer._publish_user_shim(str(shim),nm_args,home=home,data_root=data)
+  nm_out=capsys.readouterr().out
+  assert res_nm is not None and not res_nm["modified"]
+  assert "PATH unchanged (--no-modify-path)" in nm_out and "Add manually: Add " not in nm_out
+  monkeypatch.setenv("PATH","C:\\Windows\\System32")
+  cp=user_layer.doctor_user_scope(probe_hooks=False)["components"]["cli-path"]
+  assert cp["status"]=="advisory" and cp["taskImpact"]=="optional" and cp["code"]=="CE_CLI_NOT_ON_PATH" and "fixNext" in cp
+  monkeypatch.setenv("PATH",f"{bindir}{os.pathsep}C:\\Windows\\System32")
+  assert "cli-path" not in user_layer.doctor_user_scope(probe_hooks=False)["components"]
+  unclosed=f"{um.PATH_BLOCK_START}\nexport USER_IMPORTANT=1\n"
+  assert "export USER_IMPORTANT=1" in um._replace_path_block(unclosed,f"{um.PATH_BLOCK_START}\nnew\n{um.PATH_BLOCK_END}\n")
+  assert um._strip_path_block(unclosed)==(unclosed,False)
+  with pytest.raises(ValueError,match="control character or colon"):
+   um.format_path_export_line(tmp_path/"bad\npath",home)
+  return
  assert res is not None and res["modified"]
  assert "Open a new shell" in out
  prof_txt=(home/".profile").read_text(encoding=U)
@@ -571,12 +590,12 @@ def test_issue_1351_user_path_wiring_doctor_and_uninstall(installer,tmp_path,mon
  assert fish_p.is_file() and "fish_add_path" in fish_p.read_text(encoding=U)
  # Verify real bash/zsh login shells and rc sourcing resolve chaos-engine (avoid tty-blocking -i).
  env_clean={"HOME":str(home),"PATH":"/usr/bin:/bin"}
- if os.name!="nt" and shutil.which("bash"):
+ if shutil.which("bash"):
   bl=subprocess.run(["bash","-l","-c","command -v chaos-engine"],env=env_clean,stdin=subprocess.DEVNULL,capture_output=True,text=True,check=False,timeout=15)
   assert bl.returncode==0 and Path(bl.stdout.strip())==alias,(bl.stdout,bl.stderr)
   bi=subprocess.run(["bash","-c",'. "$HOME/.bashrc" && command -v chaos-engine'],env=env_clean,stdin=subprocess.DEVNULL,capture_output=True,text=True,check=False,timeout=15)
   assert bi.returncode==0 and Path(bi.stdout.strip())==alias,(bi.stdout,bi.stderr)
- if os.name!="nt" and shutil.which("zsh"):
+ if shutil.which("zsh"):
   zl=subprocess.run(["zsh","-l","-c","command -v chaos-engine"],env=env_clean,stdin=subprocess.DEVNULL,capture_output=True,text=True,check=False,timeout=15)
   assert zl.returncode==0 and Path(zl.stdout.strip())==alias,(zl.stdout,zl.stderr)
   zi=subprocess.run(["zsh","-f","-c",'source "$HOME/.zshrc" && command -v chaos-engine'],env=env_clean,stdin=subprocess.DEVNULL,capture_output=True,text=True,check=False,timeout=15)
@@ -611,7 +630,6 @@ def test_issue_1351_user_path_wiring_doctor_and_uninstall(installer,tmp_path,mon
  assert um._has_symlink_ancestor(tmp_path/"outside.sh",h3) is True
  outside=tmp_path/"outside_file.sh";outside.write_text(f"{um.PATH_BLOCK_START}\nx\n{um.PATH_BLOCK_END}\n",encoding=U)
  bad_data=tmp_path/"baddata";bad_data.mkdir()
- (bad_data/um.USER_PATH_RECEIPT_NAME).write_text(json.dumps({"schema":1,"files":[{"path":str(outside),"created":True}]}),encoding=U)
  fish_keep=h3/".config"/"fish"/"conf.d"/"chaos-engine.fish";fish_keep.parent.mkdir(parents=True)
  fish_keep.write_text(f"{um.PATH_BLOCK_START}\nfish_add_path /x\n{um.PATH_BLOCK_END}\n",encoding=U)
  (bad_data/um.USER_PATH_RECEIPT_NAME).write_text(json.dumps({"schema":1,"files":[{"path":str(outside),"created":True},{"path":str(fish_keep),"created":"false"}]}),encoding=U)
