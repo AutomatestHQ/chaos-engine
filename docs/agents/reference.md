@@ -119,7 +119,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOSHUB_URL`|opt-in|`unset`|Base URL en…|[owner](../../harness/runtime/chaoshub_sync.py#L14)|
 |`CHAOS_ALLOW_MAIN_PUSH`|opt-in|`unset`|Allows a di…|[owner](../../harness/runtime/secret_guard.py#L13)|
 |`CHAOS_CONTROL_HTTP_URL`|value|`unset`|Optional lo…|[owner](../../addons/chaos-control-playbooks/scripts/chaos_ctl.py#L39)|
-|`CHAOS_DELETE_SHELL_TIMEOUT_S`|value|`60`|Timeout in…|[owner](../../harness/runtime/delete_guard_parts/03.py#L1538)|
+|`CHAOS_DELETE_SHELL_TIMEOUT_S`|value|`60`|Timeout in…|[owner](../../harness/runtime/delete_guard_parts/03.py#L1542)|
 |`CHAOS_ENGINE_ADDON_PATHS`|value|`unset`|Search path…|[owner](../../harness/runtime/addon_catalog.py#L25)|
 |`CHAOS_ENGINE_ALLOW_DOWNGRADE`|opt-in|`0`|Allow insta…|[owner](../../installer/bootstrap_parts/05.py#L806)|
 |`CHAOS_ENGINE_ALLOW_LINKED_WORKTREE`|value|`unset`|Set to 1 to…|[owner](../../installer/install_parts/06.py#L63)|

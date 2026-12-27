@@ -281,7 +281,15 @@ def _skip_stdbuf_options(arguments: list[str], index: int) -> int:
         break
     return index
 def _head(arguments: list[str]) -> tuple[str, list[str]]:
+    head, _raw, rest, _chdirs, _failed, _sd = _head_full(arguments)
+    return head, rest
+def _head_ex(arguments: list[str]) -> tuple[str, list[str], list[str], bool]:
+    head, _raw, rest, chdirs, failed, _sd = _head_full(arguments)
+    return head, rest, chdirs, failed
+def _head_full(arguments: list[str]) -> tuple[str, str, list[str], list[str], bool, int]:
     index = 0
+    chdirs: list[str] = []
+    split_depth = 0
     while index < len(arguments):
         item = arguments[index]
         if ENV_ASSIGNMENT.match(item):
@@ -290,7 +298,7 @@ def _head(arguments: list[str]) -> tuple[str, list[str]]:
         if _pure_command_sub_body(item) is not None:
             trusted = _trusted_command_sub_head(item)
             if trusted is None:
-                return item, arguments[index + 1 :]
+                return item, item, arguments[index + 1 :], chdirs, False, split_depth
             item = trusted
         head = os.path.basename(item)
         if head == "time":
@@ -315,14 +323,12 @@ def _head(arguments: list[str]) -> tuple[str, list[str]]:
                 index += 1
             continue
         if head in WRAPPERS:
-            index += 1
-            while index < len(arguments) and (arguments[index].startswith("-") or ENV_ASSIGNMENT.match(arguments[index])):
-                index += 1
-            if head == "timeout" and index < len(arguments) and re.fullmatch(r"\d+[smhd]?", arguments[index]):
-                index += 1
+            arguments, index, failed, split_depth = _consume_wrapper_options(head, arguments, index, chdirs, split_depth)
+            if failed:
+                return "", "", arguments[index + 1 :], chdirs, True, split_depth
             continue
-        return head, arguments[index + 1 :]
-    return "", []
+        return head, item, arguments[index + 1 :], chdirs, False, split_depth
+    return "", "", [], chdirs, False, split_depth
 def _computed_command_head(head: str) -> bool:
     """True when the basename `_head` returns still contains `$` or a backtick.
     `$VENV/bin/python` is basename `python` and stays a normal command.
@@ -387,8 +393,8 @@ def _command_has_delete_hint(command: str) -> bool:
                     if payload.cmd_subs:
                         can_strip = False
                         break
-                    head_tok, rest = _head(payload.words)
-                    if head_tok in SHELLS or head_tok == "eval":
+                    head_tok, rest, _, _hf = _head_ex(payload.words)
+                    if _hf or head_tok in SHELLS or head_tok == "eval":
                         can_strip = False
                         break
                     if payload.heredocs:
@@ -462,7 +468,9 @@ def _computed_head_assignment_safe(command: str, name: str) -> bool:
             match = _ASSIGNMENT_WORD.fullmatch(word)
             if match and match.group("append") == "+=":
                 return False
-        head, rest = _head(cmd.words)
+        head, rest, _, _hf = _head_ex(cmd.words)
+        if _hf:
+            return False
         rest_joined = " ".join(rest)
         if head in {"eval", "declare", "typeset", "source", ".", "for", "select", "mapfile", "readarray"}:
             return False
@@ -602,8 +610,8 @@ def _safe_var_py(
                 if ("/" in val or "\\" in val) and (".." in val.replace("\\", "/").split("/") or not val.startswith("/")):
                     return False
                 seen = True
-        head_tok, rest = _head(payload.words)
-        if head_tok in {"eval", "declare", "typeset", "source", ".", "for", "select", "mapfile", "readarray"} or head_tok in SHELLS:
+        head_tok, rest, _, _hf = _head_ex(payload.words)
+        if _hf or head_tok in {"eval", "declare", "typeset", "source", ".", "for", "select", "mapfile", "readarray"} or head_tok in SHELLS:
             return False
         if head_tok == "printf" and any(arg == "-v" or arg.startswith("-v") for arg in rest):
             return False
@@ -849,8 +857,8 @@ def _literal_stdio_command(inner: str) -> str | None:
         return None
     if any("$" in word or "`" in word or _is_process_sub_word(word) for word in cmd.words):
         return None
-    head, rest = _head(cmd.words)
-    if head not in {"echo", "printf"} or len(rest) != 1:
+    head, rest, _, _hf = _head_ex(cmd.words)
+    if _hf or head not in {"echo", "printf"} or len(rest) != 1:
         return None
     token = rest[0]
     if not token or token.startswith("-") or any(ch.isspace() for ch in token):
@@ -889,7 +897,9 @@ def _literal_echo_printf_text(command: _SimpleCommand) -> str | object | None:
     ``echo`` operand, or an active unquoted brace expansion is not literal.
     Quoted braces stay the literal characters.
     """
-    head, rest = _head(command.words)
+    head, rest, _, _hf = _head_ex(command.words)
+    if _hf:
+        return _NOT_LITERAL
     if head not in {"echo", "printf"}:
         return None
     if command.cmd_subs or command.heredocs or command.here_strings:
@@ -1045,23 +1055,8 @@ def _python_code_from_args(arguments: list[str]) -> str | None:
     return None
 def _shell_c_script(arguments: list[str]) -> str | None:
     """Return the inline script string from ``sh/bash -c`` (including combined flags like ``-ec``)."""
-    index = 0
-    while index < len(arguments):
-        item = arguments[index]
-        if item == "--":
-            return None
-        if item in {"-o", "+o"}:
-            index += 2
-            continue
-        if item == "-c":
-            return arguments[index + 1] if index + 1 < len(arguments) else None
-        if item.startswith("-") and not item.startswith("--") and "c" in item[1:]:
-            return arguments[index + 1] if index + 1 < len(arguments) else None
-        if item.startswith(("-", "+")):
-            index += 1
-            continue
-        return None
-    return None
+    idx, saw_c, _saw_noexec, _saw_rc = _scan_shell_options(arguments)
+    return arguments[idx] if (saw_c and idx < len(arguments)) else None
 def _cd_target(arguments: list[str]) -> str:
     """First path operand to ``cd`` / ``pushd``, skipping standard flags."""
     options = True

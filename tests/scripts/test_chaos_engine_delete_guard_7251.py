@@ -1150,5 +1150,275 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
    fake_lock.write_bytes(b"")
    os.utime(fake_lock,(old,old))
    self.assertNotEqual("",G.path_reason(fake_lock,repo),"outside-git fake .git/index.lock")
+ def test_strict_noexec_and_wrapper_option_values_1347(self)->None:
+  with tempfile.TemporaryDirectory() as td:
+   base=Path(td)
+   inst=base/"install"
+   _w(inst,'#!/bin/sh\nrm -rf "$ce_stage"\n')
+   danger=base/"danger.sh"
+   _w(danger,'rm -rf "$x"\n')
+   rel_script=base/"rel_danger.sh"
+   _w(rel_script,"rm -rf passwd\n")
+   safe=base/"safe.sh"
+   _w(safe,"echo ok\n")
+   _w(base/"posix","echo ok\n")
+   sub=base/"sub"
+   sub.mkdir()
+   _w(sub/"upgrade.sh","rm -rf /etc/passwd\n")
+   py_del=base/"upgrade.sh"
+   _w(py_del,'#!/bin/sh\npython3 - <<\'PY\'\nimport os\nos.unlink(tmp_name, dir_fd=dfd)\nPY\n')
+   _w(base/"+n","rm -rf /etc/passwd\n")
+   for ok_cmd in (
+    "sh -n install",
+    "sh -n ./install",
+    "sh -n -- install",
+    "bash -n install",
+    "dash -n install",
+    "sh -n -e install",
+    "sh -ne install",
+    "sh -n -- -dash.sh",
+    "bash script.sh -name foo",
+    "bash nonexistent.sh -json",
+    'cd "$x" && bash ./install -name foo',
+    'cd "$x" && sh script.sh -json',
+    "bash -s -- -name foo",
+    "env -S 'bash -n install'",
+    "env -S 'echo hi; rm -rf /etc/passwd'",
+    "env -uFOOu echo ok",
+    "sudo -l echo ok",
+    "nice --10 echo ok",
+    "env --ignore-signal=HUP echo ok",
+   ):
+    self.assertEqual("",G.check(ok_cmd,cwd=base)[0],ok_cmd)
+   for bad_cmd in (
+    'sh -nc "rm -rf /etc/passwd"',
+    'bash -n -c "rm -rf /etc/passwd"',
+    "sh -n install && rm -rf /etc/passwd",
+    "bash --noexec install",
+    "bash --login -n install",
+    "bash --rcfile danger.sh -n install",
+    "bash --init-file danger.sh -n install",
+    "bash --rcfile safe.sh -n {+n,danger.sh}",
+    "bash --rcfile nonexistent.sh -n {+n,danger.sh}",
+    "bash --init-file safe.sh -n {+n,danger.sh}",
+    "bash --init-file nonexistent.sh -n {+n,danger.sh}",
+    "bash -O extglob -n {+n,danger.sh}",
+    "bash +O extglob -n {+n,danger.sh}",
+    "bash -eo posix -n {+n,danger.sh}",
+    "bash -eO extglob -n {+n,danger.sh}",
+    'bash -O extglob -c "rm -rf /etc/passwd"',
+    'bash +O extglob -c "rm -rf /etc/passwd"',
+    'bash --rcfile safe.sh -c "rm -rf /etc/passwd"',
+    'bash --init-file safe.sh -c "rm -rf /etc/passwd"',
+    "bash --rcfile safe.sh -i -c 'echo ok'",
+    "bash --init-file=safe.sh -i -c 'echo ok'",
+    'bash -eonoexec -c "rm -rf /etc/passwd"',
+    "env --ignore-signal rm /etc/passwd",
+    "env --block-signal rm /etc/passwd",
+    "env --default-signal rm /etc/passwd",
+    "env --ignore-sig rm /etc/passwd",
+    "env --ignore-signal=HUP rm /etc/passwd",
+    "env -S 'sub/upgrade.sh arg'",
+    'env -C "$x" /etc/passwd.sh',
+    f'env -C "$x" {sub}/upgrade.sh',
+    f'sudo -D "$x" {sub}/upgrade.sh',
+    "timeout '5\n' rm -rf /etc/passwd",
+    "timeout '٥' rm -rf /etc/passwd",
+    "env -S 'bash -O extglob -n {+n,danger.sh}'",
+    "env -S 'bash --rcfile nonexistent.sh -n {+n,danger.sh}'",
+    "bash -n {+n,danger.sh}",
+    "bash -n {+n,-c} 'rm -rf /etc/passwd'",
+    "env bash -n {+n,danger.sh}",
+    "FOO=1 bash -n {+n,danger.sh}",
+    "env -u FOO bash -n {+n,danger.sh}",
+    "env -uFOOu bash -n {+n,danger.sh}",
+    "sudo -u root bash -n {+n,danger.sh}",
+    "sudo -uroot bash -n {+n,danger.sh}",
+    "timeout -s KILL 5 bash -n {+n,danger.sh}",
+    "timeout -k 1 5 bash -n {+n,danger.sh}",
+    "nice -n 5 bash -n {+n,danger.sh}",
+    "env -S 'bash -n {+n,danger.sh}'",
+    "env -S 'bash +n danger.sh'",
+    "env -S '-u FOO rm -rf /etc/passwd'",
+    "env -S 'rm\\_-rf\\_/etc/passwd'",
+    'env -S "-u \\"\'\\"\\_rm\\_-rf\\_/etc/passwd"',
+    "env -S '${MYCMD} FROM_VAR'",
+    "env -S 'echo ok # rm'",
+    "env -S 'env -S env -S env -S env -S env -S id'",
+    "env --un FOO rm -rf /etc/passwd",
+    "env --ch /etc rm -rf passwd",
+    "env --ch=/etc rm -rf passwd",
+    "env --sp 'rm -rf /etc/passwd'",
+    "env --sp='rm -rf /etc/passwd'",
+    "env --totally-unknown echo ok",
+    "env --ch /etc sh -c 'rm -rf passwd'",
+    "env -C /etc sh -c 'rm -rf passwd'",
+    "sudo -D /etc bash -c 'rm -rf passwd'",
+    "env --chdir=/etc sh -c 'rm -rf passwd'",
+    "sudo --chdir=/etc sh -c 'rm -rf passwd'",
+    'env -C "$x" sh -c \'rm -rf passwd\'',
+    'env -C /etc sh <<< "rm -rf passwd"',
+    'env -C "$x" sh <<< "rm -rf passwd"',
+    "env -C /etc sh -c 'git clean -fd'",
+    f"env -C /etc sh {rel_script}",
+    f"env -C {sub} ./upgrade.sh",
+    'env -C "$x" ./upgrade.sh',
+    'env -C "$x" sh safe.sh',
+    "env -u FOO rm -rf /etc/passwd",
+    "env -uBARa rm -rf /etc/passwd",
+    "env -uFOOC rm -rf /etc/passwd",
+    "env -uFOOu rm -rf /etc/passwd",
+    "env -uSSH_AUTH_SOCK rm -rf /etc/passwd",
+    "env -uSfoo rm -rf /etc/passwd",
+    "env -CSfoo rm -rf /etc/passwd",
+    "env -aSfoo rm -rf /etc/passwd",
+    "sudo -u root rm -rf /etc/passwd",
+    "sudo -uroot rm -rf /etc/passwd",
+    "sudo -uubuntu rm -rf /etc/passwd",
+    "sudo -groot rm -rf /etc/passwd",
+    "sudo -pPrompt rm -rf /etc/passwd",
+    "sudo -D/tmp rm -rf /etc/passwd",
+    "sudo -Uroot rm -rf /etc/passwd",
+    "sudo -hhost rm -rf /etc/passwd",
+    "sudo --chd /etc rm -rf passwd",
+    "sudo --chd=/etc rm -rf passwd",
+    "sudo --chr /etc rm -rf /etc/passwd",
+    "sudo --pres echo ok",
+    "sudo -D /etc git clean -fd",
+    "sudo -uroot python3 -c \"import shutil; shutil.rmtree('/etc/passwd')\"",
+    "exec -aa rm -rf /etc/passwd",
+    "nice -n 10 rm -rf /etc/passwd",
+    "nice --ad 10 rm -rf /etc/passwd",
+    "timeout -s KILL 5 rm -rf /etc/passwd",
+    "timeout -k 5 30 rm -rf /etc/passwd",
+    "timeout --si KILL 5 rm -rf /etc/passwd",
+    "timeout --ki 5 30 rm -rf /etc/passwd",
+    "timeout .5 rm -rf /etc/passwd",
+    "timeout 1e2 rm -rf /etc/passwd",
+    "timeout +5 rm -rf /etc/passwd",
+    "timeout 0x5 rm -rf /etc/passwd",
+    "timeout 0x.8p2 rm -rf /etc/passwd",
+    "timeout inf rm -rf /etc/passwd",
+    "timeout infinity rm -rf /etc/passwd",
+    "timeout +inf rm -rf /etc/passwd",
+    "timeout +infinity rm -rf /etc/passwd",
+    "timeout ' 5' rm -rf /etc/passwd",
+    "env -C /etc rm -rf passwd",
+    "env --chdir=/etc rm -rf passwd",
+    'env -C "$x" rm -rf passwd',
+    "sudo -D /etc rm -rf passwd",
+    "sudo --chdir=/etc rm -rf passwd",
+    'sudo -D "$x" rm -rf passwd',
+    "env -C /etc git clean -fd",
+    "env - rm -rf /etc/passwd",
+    "env - FOO=1 rm -rf /etc/passwd",
+    "env -S '- rm -rf /etc/passwd'",
+    "env -C /etc - rm -rf passwd",
+    "bash --rcfile safe.sh -i safe.sh",
+    "bash --init-file safe.sh -i safe.sh",
+    "env -iS 'rm -rf /etc/passwd'",
+    "sh -n ?n danger.sh",
+    "sh -n [+]n danger.sh",
+    "sh -n * danger.sh",
+    "sh -n ?n ?c 'rm -rf /etc/passwd'",
+    "zsh -n =(+n) danger.sh",
+    "zsh -n =(danger) safe.sh",
+    "ZDOTDIR=/tmp/evil zsh -n safe.sh",
+    "sh -n ~root/danger.sh",
+    "sh -n +n install",
+    "sh +n -n install",
+    "sh -n -o errexit install",
+    "sh -o noexec install",
+    "bash -o -n danger.sh",
+    'echo "rm -rf /etc/passwd" | sh -n -',
+    'sh -n "$(rm -rf /etc/passwd)"',
+    "sh -n <(rm -rf /etc/passwd)",
+    "sh -e install -n",
+    'echo "rm -rf /etc/passwd" | sh -n install',
+    "bash -s -name foo",
+    "./upgrade.sh",
+   ):
+    self.assertNotEqual("",G.check(bad_cmd,cwd=base)[0],bad_cmd)
+   for bad_cmd in ("sudo -uroot git clean -fd","env -uFOOu git clean -fd","env - git clean -fd"):
+    self.assertNotEqual("",G.check(bad_cmd,cwd=Path("/etc"))[0],bad_cmd)
+   self.assertFalse(G._only_delete_segments("bash --rcfile rc.sh -i -c 'rm -f safe.tmp'",base))
+   # P2-3: failed wrapper flag propagated without "$(env)" magic sentinel
+   tok=G._COMMAND.set('env -S "${X}"')
+   try:
+    with self.assertRaises(G.Unsure):
+     G._segment_targets(["env","-S","${X}"],base)
+   finally:
+    G._COMMAND.reset(tok)
+   self.assertEqual((False,False),G._ldconfig_events_safe('env -S "${X}eval foo"'))
+   self.assertEqual("",G._head(["env","-S","${X}"])[0])
+   # P0-1: clean tracked script + git branch -D under env -C / sudo -D
+   repo=base/"repo"
+   repo.mkdir()
+   (repo/"build").mkdir()
+   tracked=repo/"script.sh"
+   _w(tracked,"#!/bin/sh\nenv -C /etc rm -rf passwd\n")
+   tracked_build=repo/"script_build.sh"
+   _w(tracked_build,"#!/bin/sh\nenv -C /etc rm -rf build\n")
+   other_build=base/"other_build"
+   (other_build/"build").mkdir(parents=True)
+   tracked_real_build=repo/"script_real_build.sh"
+   _w(tracked_real_build,f"#!/bin/sh\nenv -C {other_build} rm -rf build\n")
+   subprocess.run(["git","init","-q","-b","main"],cwd=repo,check=True)
+   subprocess.run(["git","config","user.email","t@example.com"],cwd=repo,check=True)
+   subprocess.run(["git","config","user.name","t"],cwd=repo,check=True)
+   subprocess.run(["git","add","."],cwd=repo,check=True)
+   subprocess.run(["git","commit","-q","-m","init"],cwd=repo,check=True)
+   self.assertNotEqual("",G.check("sh script.sh",cwd=repo)[0],"tracked env -C /etc rm -rf passwd")
+   self.assertEqual([(Path("/etc/build"),False)],G._command_targets("sh script_build.sh",repo)[0])
+   self.assertEqual([(other_build/"build",False)],G._command_targets("sh script_real_build.sh",repo)[0])
+   self.assertEqual([(base/"sub"/"foo",False)],G._command_targets("env -C sub rm -rf foo",base)[0])
+   safe_repo=base/"safe_repo"
+   safe_repo.mkdir()
+   subprocess.run(["git","init","-q","-b","main"],cwd=safe_repo,check=True)
+   subprocess.run(["git","config","user.email","t@example.com"],cwd=safe_repo,check=True)
+   subprocess.run(["git","config","user.name","t"],cwd=safe_repo,check=True)
+   _w(safe_repo/"a","1\n")
+   subprocess.run(["git","add","."],cwd=safe_repo,check=True)
+   subprocess.run(["git","commit","-q","-m","init"],cwd=safe_repo,check=True)
+   subprocess.run(["git","branch","feat"],cwd=safe_repo,check=True)
+   subprocess.run(["git","checkout","-q","-b","feat"],cwd=repo,check=True)
+   _w(repo/"unmerged","2\n")
+   subprocess.run(["git","add","."],cwd=repo,check=True)
+   subprocess.run(["git","commit","-q","-m","unmerged"],cwd=repo,check=True)
+   subprocess.run(["git","checkout","-q","main"],cwd=repo,check=True)
+   self.assertNotEqual("",G.check(f"env -C {repo} git branch -D feat",cwd=safe_repo)[0])
+   self.assertNotEqual("",G.check(f"sudo -D {repo} git branch -D feat",cwd=safe_repo)[0])
+   self.assertNotEqual("",G.check('env -C "$x" git branch -D feat',cwd=safe_repo)[0])
+   # Adv R1 P0-2: clean_tracked mktemp inside wrapper option + P1-5 gh pr merge overrides
+   mk_bad=repo/"mk_bad.sh"
+   _w(mk_bad,'#!/bin/sh\nt=$(mktemp -d)\nenv -C "$t" rm /etc/passwd\n')
+   mk_sudo=repo/"mk_sudo.sh"
+   _w(mk_sudo,'#!/bin/sh\nt=$(mktemp -d)\nsudo -D "$t" rm -rf /etc/passwd\n')
+   mk_ok=repo/"mk_ok.sh"
+   _w(mk_ok,'#!/bin/sh\nt=$(mktemp -d)\nenv -C sub rm -rf "$t"\n')
+   subprocess.run(["git","add","."],cwd=repo,check=True)
+   subprocess.run(["git","commit","-q","-m","mktemp"],cwd=repo,check=True)
+   self.assertNotEqual("",G.check("sh mk_bad.sh",cwd=repo)[0],"clean_tracked env -C $t rm")
+   self.assertNotEqual("",G.check("sh mk_sudo.sh",cwd=repo)[0],"clean_tracked sudo -D $t rm -rf")
+   self.assertEqual("",G.check("sh mk_ok.sh",cwd=repo)[0],"clean_tracked env -C sub rm -rf $t")
+   for merge_cmd in (
+    ["sudo","-D","/other","gh","pr","merge","1"],
+    ["sudo","--chroot","/other","gh","pr","merge","1"],
+    ["sudo","--chroot=/other","gh","pr","merge","1"],
+    ["sudo","--chr=/other","gh","pr","merge","1"],
+    ["env","-iC","/other","gh","pr","merge","1"],
+    ["env","-S","-C /other gh pr merge 1"],
+    ["env","-S","GH_REPO=other/repo gh pr merge 1"],
+   ):
+    self.assertEqual((False,True),G._is_gh_pr_merge_no_auto(merge_cmd),str(merge_cmd))
+   for rejected_args in (
+    ["-n","-"],["--noexec","install"],["--login","-n","install"],["-n","+n","install"],
+    ["-n","-o","errexit","install"],["-nc","echo"],["-n","$(rm)"],["-n","{+n,danger.sh}"],
+    ["-n","?n","danger.sh"],["-n","=(+n)","danger.sh"],["-n","~root/a.sh"],
+    ["-n","install\x7f"],["-n","a\nb"],["-n","   "],
+   ):
+    self.assertFalse(G._is_strict_noexec_shell_check(rejected_args),str(rejected_args))
+   self.assertFalse(G._is_strict_noexec_shell_check(["-n","{+n,danger.sh}"],["00","0"*14]))
+   self.assertFalse(G._is_strict_noexec_shell_check(["-n","install"],["00"]))
 if __name__=="__main__":
  unittest.main()
