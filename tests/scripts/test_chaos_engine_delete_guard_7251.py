@@ -1185,6 +1185,9 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
     "env -S 'bash -n install'",
     "env -S 'echo hi; rm -rf /etc/passwd'",
     "env -uFOOu echo ok",
+    "sudo -l echo ok",
+    "nice --10 echo ok",
+    "env --ignore-signal=HUP echo ok",
    ):
     self.assertEqual("",G.check(ok_cmd,cwd=base)[0],ok_cmd)
    for bad_cmd in (
@@ -1207,7 +1210,20 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
     'bash +O extglob -c "rm -rf /etc/passwd"',
     'bash --rcfile safe.sh -c "rm -rf /etc/passwd"',
     'bash --init-file safe.sh -c "rm -rf /etc/passwd"',
+    "bash --rcfile safe.sh -i -c 'echo ok'",
+    "bash --init-file=safe.sh -i -c 'echo ok'",
     'bash -eonoexec -c "rm -rf /etc/passwd"',
+    "env --ignore-signal rm /etc/passwd",
+    "env --block-signal rm /etc/passwd",
+    "env --default-signal rm /etc/passwd",
+    "env --ignore-sig rm /etc/passwd",
+    "env --ignore-signal=HUP rm /etc/passwd",
+    "env -S 'sub/upgrade.sh arg'",
+    'env -C "$x" /etc/passwd.sh',
+    f'env -C "$x" {sub}/upgrade.sh',
+    f'sudo -D "$x" {sub}/upgrade.sh',
+    "timeout '5\n' rm -rf /etc/passwd",
+    "timeout '٥' rm -rf /etc/passwd",
     "env -S 'bash -O extglob -n {+n,danger.sh}'",
     "env -S 'bash --rcfile nonexistent.sh -n {+n,danger.sh}'",
     "bash -n {+n,danger.sh}",
@@ -1366,6 +1382,25 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
    self.assertNotEqual("",G.check(f"env -C {repo} git branch -D feat",cwd=safe_repo)[0])
    self.assertNotEqual("",G.check(f"sudo -D {repo} git branch -D feat",cwd=safe_repo)[0])
    self.assertNotEqual("",G.check('env -C "$x" git branch -D feat',cwd=safe_repo)[0])
+   # Adv R1 P0-2: clean_tracked mktemp inside wrapper option + P1-5 gh pr merge overrides
+   mk_bad=repo/"mk_bad.sh"
+   _w(mk_bad,'#!/bin/sh\nt=$(mktemp -d)\nenv -C "$t" rm /etc/passwd\n')
+   mk_sudo=repo/"mk_sudo.sh"
+   _w(mk_sudo,'#!/bin/sh\nt=$(mktemp -d)\nsudo -D "$t" rm -rf /etc/passwd\n')
+   mk_ok=repo/"mk_ok.sh"
+   _w(mk_ok,'#!/bin/sh\nt=$(mktemp -d)\nenv -C sub rm -rf "$t"\n')
+   subprocess.run(["git","add","."],cwd=repo,check=True)
+   subprocess.run(["git","commit","-q","-m","mktemp"],cwd=repo,check=True)
+   self.assertNotEqual("",G.check("sh mk_bad.sh",cwd=repo)[0],"clean_tracked env -C $t rm")
+   self.assertNotEqual("",G.check("sh mk_sudo.sh",cwd=repo)[0],"clean_tracked sudo -D $t rm -rf")
+   self.assertEqual("",G.check("sh mk_ok.sh",cwd=repo)[0],"clean_tracked env -C sub rm -rf $t")
+   for merge_cmd in (
+    ["sudo","-D","/other","gh","pr","merge","1"],
+    ["env","-iC","/other","gh","pr","merge","1"],
+    ["env","-S","-C /other gh pr merge 1"],
+    ["env","-S","GH_REPO=other/repo gh pr merge 1"],
+   ):
+    self.assertEqual((False,True),G._is_gh_pr_merge_no_auto(merge_cmd),str(merge_cmd))
    for rejected_args in (
     ["-n","-"],["--noexec","install"],["--login","-n","install"],["-n","+n","install"],
     ["-n","-o","errexit","install"],["-nc","echo"],["-n","$(rm)"],["-n","{+n,danger.sh}"],

@@ -281,9 +281,12 @@ def _skip_stdbuf_options(arguments: list[str], index: int) -> int:
         break
     return index
 def _head(arguments: list[str]) -> tuple[str, list[str]]:
-    head, rest, _chdirs, _failed = _head_ex(arguments)
+    head, _raw, rest, _chdirs, _failed, _sd = _head_full(arguments)
     return head, rest
 def _head_ex(arguments: list[str]) -> tuple[str, list[str], list[str], bool]:
+    head, _raw, rest, chdirs, failed, _sd = _head_full(arguments)
+    return head, rest, chdirs, failed
+def _head_full(arguments: list[str]) -> tuple[str, str, list[str], list[str], bool, int]:
     index = 0
     chdirs: list[str] = []
     split_depth = 0
@@ -295,7 +298,7 @@ def _head_ex(arguments: list[str]) -> tuple[str, list[str], list[str], bool]:
         if _pure_command_sub_body(item) is not None:
             trusted = _trusted_command_sub_head(item)
             if trusted is None:
-                return item, arguments[index + 1 :], chdirs, False
+                return item, item, arguments[index + 1 :], chdirs, False, split_depth
             item = trusted
         head = os.path.basename(item)
         if head == "time":
@@ -322,10 +325,10 @@ def _head_ex(arguments: list[str]) -> tuple[str, list[str], list[str], bool]:
         if head in WRAPPERS:
             arguments, index, failed, split_depth = _consume_wrapper_options(head, arguments, index, chdirs, split_depth)
             if failed:
-                return "", arguments[index + 1 :], chdirs, True
+                return "", "", arguments[index + 1 :], chdirs, True, split_depth
             continue
-        return head, arguments[index + 1 :], chdirs, False
-    return "", [], chdirs, False
+        return head, item, arguments[index + 1 :], chdirs, False, split_depth
+    return "", "", [], chdirs, False, split_depth
 def _computed_command_head(head: str) -> bool:
     """True when the basename `_head` returns still contains `$` or a backtick.
     `$VENV/bin/python` is basename `python` and stays a normal command.
@@ -1052,7 +1055,7 @@ def _python_code_from_args(arguments: list[str]) -> str | None:
     return None
 def _shell_c_script(arguments: list[str]) -> str | None:
     """Return the inline script string from ``sh/bash -c`` (including combined flags like ``-ec``)."""
-    idx, saw_c, _saw_noexec = _scan_shell_options(arguments)
+    idx, saw_c, _saw_noexec, _saw_rc = _scan_shell_options(arguments)
     return arguments[idx] if (saw_c and idx < len(arguments)) else None
 def _cd_target(arguments: list[str]) -> str:
     """First path operand to ``cd`` / ``pushd``, skipping standard flags."""

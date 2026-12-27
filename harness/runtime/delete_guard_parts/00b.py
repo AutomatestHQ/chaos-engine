@@ -9,14 +9,17 @@ from pathlib import Path
 # (long_flags, long_values, short_flags, short_values) per wrapper in WRAPPERS.
 _WRAPPER_SPECS: dict[str, tuple[tuple[str, ...], tuple[str, ...], frozenset[str], frozenset[str]]] = {
     "env": (
-        ("--ignore-environment", "--null", "--debug", "--help", "--version", "--list-signal-handling"),
-        ("--unset", "--chdir", "--split-string", "--argv0", "--ignore-signal", "--block-signal", "--default-signal"),
+        (
+            "--ignore-environment", "--null", "--debug", "--help", "--version",
+            "--list-signal-handling", "--ignore-signal", "--block-signal", "--default-signal",
+        ),
+        ("--unset", "--chdir", "--split-string", "--argv0"),
         frozenset("i0v"),
         frozenset("uCSa"),
     ),
     "sudo": (
         (
-            "--askpass", "--background", "--bell", "--edit", "--group-only", "--help",
+            "--askpass", "--background", "--bell", "--edit", "--group-only", "--help", "--list",
             "--preserve-env", "--set-home", "--login", "--non-interactive",
             "--preserve-groups", "--reset-timestamp", "--remove-timestamp",
             "--shell", "--stdin", "--validate", "--version",
@@ -25,7 +28,7 @@ _WRAPPER_SPECS: dict[str, tuple[tuple[str, ...], tuple[str, ...], frozenset[str]
             "--user", "--group", "--host", "--prompt", "--close-from", "--chdir",
             "--chroot", "--command-timeout", "--role", "--type", "--other-user",
         ),
-        frozenset("AbBeEHikKnPsSvV"),
+        frozenset("AbBeEHiklKnPsSvV"),
         frozenset("ughpCDRTtrU"),
     ),
     "nice": (("--help", "--version"), ("--adjustment",), frozenset(), frozenset("n")),
@@ -41,9 +44,9 @@ _WRAPPER_SPECS: dict[str, tuple[tuple[str, ...], tuple[str, ...], frozenset[str]
     "builtin": ((), (), frozenset(), frozenset()),
 }
 _SHELL_ARG_OPTIONS = frozenset({"-o", "+o", "-O", "+O", "--rcfile", "--init-file"})
-_TIMEOUT_SIMPLE_DUR_RE = re.compile(r"^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?[smhd]?$")
-_TIMEOUT_FAIL_DUR_RE = re.compile(r"^(?:[+-]|inf|nan|0[xX])", re.IGNORECASE)
-_NICE_NUMERIC_RE = re.compile(r"^[-+]\d+$")
+_TIMEOUT_SIMPLE_DUR_RE = re.compile(r"\A(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[smhd]?\Z")
+_TIMEOUT_FAIL_DUR_RE = re.compile(r"\A(?:[+-]|inf|nan|0[xX])", re.IGNORECASE)
+_NICE_NUMERIC_RE = re.compile(r"\A(?:[-+]|--)[0-9]+\Z")
 
 
 def _split_env_s(s_val: str) -> list[str] | None:
@@ -170,7 +173,11 @@ def _consume_wrapper_options(
         break
     if head == "timeout" and index < len(arguments):
         dur = arguments[index]
-        if dur != dur.lstrip() or _TIMEOUT_FAIL_DUR_RE.match(dur):
+        if (
+            dur != dur.strip()
+            or _TIMEOUT_FAIL_DUR_RE.match(dur)
+            or any(ord(c) < 32 or ord(c) >= 127 for c in dur)
+        ):
             return arguments, index, True, split_depth
         if _TIMEOUT_SIMPLE_DUR_RE.fullmatch(dur):
             index += 1
@@ -192,11 +199,25 @@ def _apply_wrapper_chdirs(chdirs: list[str], cwd: Path, cwd_computed: bool) -> t
     return cwd, cwd_computed
 
 
-def _scan_shell_options(arguments: list[str]) -> tuple[int, bool, bool]:
-    """Scan shell options before ``--`` or first operand -> ``(idx, saw_c, saw_noexec)``."""
+def _gh_merge_prefix_unsafe(
+    words: list[str], rest: list[str], chdirs: list[str], split_depth: int, overrides: tuple[str, ...]
+) -> bool:
+    if chdirs or split_depth > 0:
+        return True
+    prefix_len = max(0, len(words) - len(rest) - 1)
+    return any(
+        tok.startswith(overrides)
+        or (tok.startswith("-") and not tok.startswith("--") and any(c in "CDR" for c in tok[1:]))
+        for tok in words[:prefix_len]
+    )
+
+
+def _scan_shell_options(arguments: list[str]) -> tuple[int, bool, bool, bool]:
+    """Scan shell options before ``--`` or first operand -> ``(idx, saw_c, saw_noexec, saw_rcfile)``."""
     index = 0
     saw_c = False
     saw_noexec = False
+    saw_rcfile = False
     while index < len(arguments):
         tok = arguments[index]
         if tok == "--":
@@ -205,9 +226,12 @@ def _scan_shell_options(arguments: list[str]) -> tuple[int, bool, bool]:
         if tok in _SHELL_ARG_OPTIONS:
             if tok in {"-o", "+o"} and index + 1 < len(arguments) and arguments[index + 1] == "noexec":
                 saw_noexec = True
+            elif tok in {"--rcfile", "--init-file"}:
+                saw_rcfile = True
             index += 2
             continue
         if tok.startswith(("--rcfile=", "--init-file=")):
+            saw_rcfile = True
             index += 1
             continue
         if tok == "--noexec":
@@ -243,7 +267,7 @@ def _scan_shell_options(arguments: list[str]) -> tuple[int, bool, bool]:
             index += 1
             continue
         break
-    return index, saw_c, saw_noexec
+    return index, saw_c, saw_noexec, saw_rcfile
 
 
 def _is_strict_noexec_shell_check(arguments: list[str], quote_masks: list[str] | None = None) -> bool:

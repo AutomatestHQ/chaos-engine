@@ -1011,7 +1011,7 @@ def _read_positional_shell_script(path: Path) -> str | None:
   except OSError:
    pass
 def _positional_shell_invocation(rest: list[str], cwd: Path) -> tuple[Path | None, str, list[str], str]:
- index, _, _ = _scan_shell_options(rest)
+ index, _, _, _ = _scan_shell_options(rest)
  if index >= len(rest):
   return None, "", [], ""
  candidate = rest[index]
@@ -1393,7 +1393,7 @@ def _command_targets(
     for _kind, sub_cmd in _scan_heredoc_cmd_subs_tagged(hd.body):
      sub_found, _ = _command_targets(sub_cmd, cwd, cwd_computed=cwd_computed)
      found.extend(sub_found)
-  head, rest, wrap_chdirs, head_failed = _head_ex(cmd.words)
+  head, raw_head, rest, wrap_chdirs, head_failed, split_depth = _head_full(cmd.words)
   if head_failed:
    raise Unsure("unverifiable wrapper invocation")
   seg_cwd, seg_cwd_computed = _apply_wrapper_chdirs(wrap_chdirs, cwd, cwd_computed)
@@ -1490,6 +1490,7 @@ def _command_targets(
   if head in SHELLS:
    c_script = _shell_c_script(rest)
    if c_script is not None:
+    if _scan_shell_options(rest)[3]: raise Unsure("shell rcfile/init-file with -c")
     if cmd.heredocs or cmd.here_strings:
      forward_bodies: list[str] = []
      forward_computed = False
@@ -1540,8 +1541,7 @@ def _command_targets(
     if _shell_options_request_noexec(rest): raise Unsure("ambiguous -n shell invocation")
    continue
   if head.endswith(".sh") and not cmd.heredocs and not cmd.here_strings:
-   raw_head = next((w for w in cmd.words if os.path.basename(w) == head), head)
-   if wrap_chdirs and seg_cwd_computed and _relative_shell_operand(raw_head): raise Unsure("computed wrapper cwd before shell script")
+   if wrap_chdirs and seg_cwd_computed: raise Unsure("computed wrapper cwd before shell script")
    if not seg_cwd_computed:
     pos_script, _, _, pos_text = _positional_shell_invocation([raw_head], seg_cwd)
     if pos_script is not None:
@@ -1557,40 +1557,40 @@ def _command_targets(
     found.extend(_expand_entries([(item, False, mask) for item, mask in raw], git_cwd))
    continue
   if clean_tracked and head in {"rm", "unlink", "shred"}:
-   filtered_words: list[str] = []
-   filtered_masks: list[str] = []
-   saw_operand = False
-   after_opts = False
-   for w, m in zip(cmd.words, cmd.word_masks):
-    if w == head and not filtered_words:
-     filtered_words.append(w)
-     filtered_masks.append(m)
-     continue
-    if not after_opts:
-     if w == "--":
+   prefix_len = len(cmd.words) - len(rest) - 1
+   if split_depth == 0 and prefix_len >= 0 and cmd.words[prefix_len] == raw_head:
+    filtered_rest: list[str] = []
+    filtered_rmasks: list[str] = []
+    saw_operand = False
+    after_opts = False
+    for w, m in zip(rest, rest_masks):
+     if not after_opts:
+      if w == "--":
+       after_opts = True
+       filtered_rest.append(w)
+       filtered_rmasks.append(m)
+       continue
+      if w.startswith("-") and len(w) > 1:
+       filtered_rest.append(w)
+       filtered_rmasks.append(m)
+       continue
       after_opts = True
-      filtered_words.append(w)
-      filtered_masks.append(m)
+     saw_operand = True
+     if _is_mktemp_var_operand(w, local_mktemp):
       continue
-     if w.startswith("-") and len(w) > 1:
-      filtered_words.append(w)
-      filtered_masks.append(m)
-      continue
-     after_opts = True
-    saw_operand = True
-    if _is_mktemp_var_operand(w, local_mktemp):
+     expanded = _expand_script_vars(w, local_vars, cwd, script_path)
+     if expanded is not None:
+      filtered_rest.append(expanded)
+      filtered_rmasks.append("0" * len(expanded))
+     else:
+      filtered_rest.append(w)
+      filtered_rmasks.append(m)
+    if saw_operand and not any(not w.startswith("-") for w in filtered_rest):
      continue
-    expanded = _expand_script_vars(w, local_vars, cwd, script_path)
-    if expanded is not None:
-     filtered_words.append(expanded)
-     filtered_masks.append("0" * len(expanded))
-    else:
-     filtered_words.append(w)
-     filtered_masks.append(m)
-   if saw_operand and not any(
-    (w != head and not w.startswith("-")) for w in filtered_words
-   ):
-    continue
+    filtered_words = cmd.words[: prefix_len + 1] + filtered_rest
+    filtered_masks = cmd.word_masks[: prefix_len + 1] + filtered_rmasks
+   else:
+    filtered_words, filtered_masks = cmd.words, cmd.word_masks
    seg_found = _segment_targets(
     filtered_words,
     cwd,
