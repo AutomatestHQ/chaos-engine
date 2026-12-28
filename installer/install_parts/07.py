@@ -11,7 +11,7 @@ def _ce_version_after_upgrade_finding(
     rewrite it. A pack VERSION may differ when the core pin matches.
     """
     overlay = target if target.name == ".chaos-engine" else project / ".chaos-engine"
-    if not (overlay / "VERSION").is_file() and not (overlay / MANIFEST_NAME).is_file():
+    if not (overlay / "VERSION").is_file() and not (overlay / "VERSION").is_symlink() and not (overlay / MANIFEST_NAME).is_file():
         overlay = project / ".chaos-engine"
     installed = overlay / "VERSION"
     intended_pin = _source_pin_version(project)
@@ -828,8 +828,9 @@ def resolved_source_version(source: Path) -> str:
     return static
 def _read_installed_version(overlay: Path) -> str:
     """Recorded installed version, preferring the manifest over the payload copy."""
+    mp = Path(overlay) / MANIFEST_NAME
     try:
-        manifest = json.loads((Path(overlay) / MANIFEST_NAME).read_text(encoding="utf-8"))
+        manifest = None if mp.is_symlink() else json.loads(mp.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError, TypeError):
         manifest = None
     source = manifest.get("source") if isinstance(manifest, dict) else None

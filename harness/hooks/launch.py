@@ -115,6 +115,7 @@ def _antigravity_deny_payload(message: str, event: str | None) -> dict[str, obje
     if event in {"PostToolUse", "SessionStart", "PostInvocation"}:
         return {}
     return {"decision": "deny", "reason": message}
+_UNSET = object()
 def _parse_payload(data: str | None) -> dict | None:
     if not data:
         return {}
@@ -123,8 +124,8 @@ def _parse_payload(data: str | None) -> dict | None:
     except (ValueError, TypeError):
         return None
     return parsed if isinstance(parsed, dict) else None
-def _payload_event_name(data: str | None, parsed_ev: dict | None = None) -> str:
-    parsed = parsed_ev if isinstance(parsed_ev, dict) else _parse_payload(data)
+def _payload_event_name(data: str | None, parsed_ev=_UNSET) -> str:
+    parsed = _parse_payload(data) if parsed_ev is _UNSET else parsed_ev
     if not isinstance(parsed, dict):
         return ""
     for key in ("hook_event_name", "hookEventName", "event_name", "event", "agent_action_name"):
@@ -422,7 +423,7 @@ def apply_matchers(
     parsed_ev: dict | None = None,
 ) -> str | None:
     if parsed_ev is not None:
-        ev = parsed_ev
+        ev = dict(parsed_ev)
     else:
         try:
             ev = json.loads(data or "{}")
@@ -880,11 +881,12 @@ def _hooks_kill_switched(host: str) -> str:
     if norm and (data_root / f"hooks.disabled.{norm}").is_file():
         return f"sentinel.hooks.disabled.{norm}"
     return ""
-def _resolve_and_export_identity(host: str, data: str | None, layer: str | None, parsed_ev: dict | None = None):
+def _resolve_and_export_identity(host: str, data: str | None, layer: str | None, parsed_ev=_UNSET):
     si = _load_runtime_helper("session_identity")
     if si is None:
         return None
-    payload = parsed_ev if isinstance(parsed_ev, dict) else (_parse_payload(data) or {})
+    raw_p = _parse_payload(data) if parsed_ev is _UNSET else parsed_ev
+    payload = raw_p if isinstance(raw_p, dict) else {}
     state_root = si.default_state_dir(os.environ)
     res = si.resolve_identity(payload, host=host, env=os.environ, state_root=state_root)
     os.environ["CHAOS_ENGINE_RESOLVED_IDENTITY"] = res.encoded
@@ -902,7 +904,7 @@ def _resolve_and_export_identity(host: str, data: str | None, layer: str | None,
         )
         os.environ["CHAOS_ENGINE_EFFECTIVE_IDENTITY_POLICY"] = policy
     return res
-def append_hook_trace(host: str, data: str | None, event: str | None, resolved=None, parsed_ev: dict | None = None) -> None:
+def append_hook_trace(host: str, data: str | None, event: str | None, resolved=None, parsed_ev=_UNSET) -> None:
     """Append one content-free line when CE_HOOK_TRACE is a file path.
     The line is host, native event, session id, tool-call id, pid, tier, and source.
     Prompt text and tool arguments are never written. A write error is ignored.
@@ -910,7 +912,8 @@ def append_hook_trace(host: str, data: str | None, event: str | None, resolved=N
     path = os.environ.get("CE_HOOK_TRACE", "").strip()
     if not path:
         return
-    payload = parsed_ev if isinstance(parsed_ev, dict) else (_parse_payload(data) or {})
+    raw_p = _parse_payload(data) if parsed_ev is _UNSET else parsed_ev
+    payload = raw_p if isinstance(raw_p, dict) else {}
     session = _payload_session_id(payload)
     tool_call = _payload_tool_call_id(payload)
     native = payload.get("hook_event_name") or payload.get("hookEventName") or event or ""
@@ -1010,17 +1013,18 @@ def _project_owns_host_hook(
             except OSError:
                 continue
     return False
-def _session_id(data: str | None, parsed_ev: dict | None = None) -> str:
-    payload = parsed_ev if isinstance(parsed_ev, dict) else _parse_payload(data)
+def _session_id(data: str | None, parsed_ev=_UNSET) -> str:
+    payload = _parse_payload(data) if parsed_ev is _UNSET else parsed_ev
     if not isinstance(payload, dict):
         return ""
     session = _payload_session_id(payload)
     if isinstance(session, str) and re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", session):
         return session
     return ""
-def _payload_cwd_roots(start: pathlib.Path, data: str | None, parsed_ev: dict | None = None) -> list[pathlib.Path]:
+def _payload_cwd_roots(start: pathlib.Path, data: str | None, parsed_ev=_UNSET) -> list[pathlib.Path]:
     roots: list[pathlib.Path] = [start]
-    payload = parsed_ev if isinstance(parsed_ev, dict) else (_parse_payload(data) or {})
+    raw_p = _parse_payload(data) if parsed_ev is _UNSET else parsed_ev
+    payload = raw_p if isinstance(raw_p, dict) else {}
     if isinstance(payload, dict):
         raw_cwd = payload.get("cwd")
         if isinstance(raw_cwd, str) and raw_cwd.strip():

@@ -37,33 +37,51 @@ _SAFE_TRACKED_PY_ATTRS = frozenset({
 })
 _ANTI_BYPASS_SAFE_DATA_HEADS = frozenset({"cat", "gh", "git"})
 _PY_HEREDOC_HEAD_RE = re.compile(
-    r"^(?:[\w./\\-]*python(?:3(?:\.\d+)?)?|[\w./\\-]*\bpy)(?:\s+-[A-Za-z0-9.]+)*(?:\s+-)?$",
-    re.IGNORECASE,
+    r"^(?:[\w./\\-]*[pP][yY][tT][hH][oO][nN](?:3(?:\.\d+)?)?(?:\s+-[BbEdEiIOqsSuvx]+)*|[\w./\\-]*\b[pP][yY](?:\s+-3(?:\.\d+)?)?(?:\s+-[BbEdEiIOqsSuvx]+)*)(?:\s+-)?$"
 )
+def _unbalanced_group(text: str, flags: list[bool]) -> bool:
+    p = b = 0
+    for i, ch in enumerate(text):
+        if i >= len(flags) or not flags[i]:
+            continue
+        if ch == "(": p += 1
+        elif ch == ")": p -= 1
+        elif ch == "{": b += 1
+        elif ch == "}": b -= 1
+    return p > 0 or b > 0
 def _is_readonly_python_heredoc(
-    logical_opener: str, match: re.Match[str], pipe_langs: list[str], body_lines: list[str]
+    logical_opener: str, match: re.Match[str], pipe_langs: list[str], body_lines: list[str], next_line: str = ""
 ) -> bool:
     if pipe_langs or not match.group("quote"):
         return False
     sl = _G["_policy"]("shell_lex")
     before = logical_opener[: match.start()]
     after = logical_opener[match.end() :]
+    if sl.has_command_substitution(before) or "$(" in before or "`" in before or "<(" in before or ">(" in before:
+        return False
     b_flags = _G["_unquoted_shell_spans"](before)
+    if _unbalanced_group(before, b_flags):
+        return False
     last_sep = 0
-    for sm in re.finditer(r"(?:\$\(|&&|\|\||[;&(\{|])", before):
+    for sm in re.finditer(r"(?:\$\(|&&|\|\||\|&|[;&(\{|])", before):
         if sm.start() < len(b_flags) and b_flags[sm.start()]:
             last_sep = sm.end()
     stmt_before = before[last_sep:].strip()
-    a_flags = _G["_unquoted_shell_spans"](after)
-    stmt_after = after
-    for sm in re.finditer(r"(?:&&|\|\||[;&\)\|])", after):
+    after_clean = sl.strip_safe_null_redirections(after)
+    a_flags = _G["_unquoted_shell_spans"](after_clean)
+    stmt_after = after_clean
+    for sm in re.finditer(r"(?:&&|\|\||\|&|[;&\)\|])", after_clean):
         if sm.start() < len(a_flags) and a_flags[sm.start()]:
-            stmt_after = after[: sm.start()]
+            if sm.group(0) in {"|", "|&", ")"}:
+                return False
+            stmt_after = after_clean[: sm.start()]
             break
-    if "<<" in stmt_after or sl.has_command_substitution(f"{stmt_before} {stmt_after}"):
+    if re.search(r"(?:^|\s)\|\s*|^\s*[})]\s*\|", next_line.lstrip()):
         return False
-    clean_stmt = sl.strip_shell_quotes(sl.strip_safe_null_redirections(f"{stmt_before} {stmt_after}"))
-    if sl._UNQUOTED_REDIRECT_RE.search(clean_stmt):
+    stmt_after = re.sub(r"(?:^|\s)#.*$", "", stmt_after).strip()
+    if stmt_after or sl.has_command_substitution(stmt_before):
+        return False
+    if "}" in sl.strip_shell_quotes(after_clean) or ")" in sl.strip_shell_quotes(after_clean):
         return False
     if not _PY_HEREDOC_HEAD_RE.fullmatch(sl.strip_safe_null_redirections(stmt_before).strip()):
         return False
@@ -194,7 +212,8 @@ def strip_data_heredocs_for_anti_bypass(command: str) -> str:
             body_line = lines[index]
             cand_line = body_line.lstrip("\t") if tab_strip else body_line
             if (cand_line == delim) if is_py_cand else (body_line.strip() == delim):
-                if is_py_cand and _is_readonly_python_heredoc(logical_opener, match, pipe_langs, body_lines):
+                next_ln = next((lines[k] for k in range(index + 1, len(lines)) if lines[k].strip()), "")
+                if is_py_cand and _is_readonly_python_heredoc(logical_opener, match, pipe_langs, body_lines, next_ln):
                     pass
                 elif keep_body:
                     out.extend(body_lines)

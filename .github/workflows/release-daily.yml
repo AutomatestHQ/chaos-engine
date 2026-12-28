@@ -38,10 +38,6 @@ jobs:
           c="$([ -n "$t" ] && git rev-list "${t}..HEAD" --count || git rev-list HEAD --count)"
           echo "should_release=$([ -n "$t" ] && [ "$c" -eq 0 ] && echo false || echo true)" >> "$GITHUB_OUTPUT"
       - if: steps.gate.outputs.should_release == 'true'
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-      - if: steps.gate.outputs.should_release == 'true'
         id: build
         env:
           GH_TOKEN: ${{ github.token }}
