@@ -1036,20 +1036,14 @@ def _worktree_remove_reason(wt_path: Path, *, forced: bool, allow_unmerged: bool
     if status.returncode != 0:
         return f"refused `git worktree remove`: git status failed for `{wt_path}`"
     dirty = [line for line in status.stdout.splitlines() if line.strip()]
-    remaining = (
-        _remaining_non_ce_dirty(
-            wt_path,
-            lines=dirty,
-            allow_gitignored=True,
-            allow_build_artifacts=True,
-            allow_tracked_ephemeral=True,
-        )
-        if dirty
-        else []
-    )
+    remaining = _remaining_non_ce_dirty(wt_path, lines=dirty, allow_gitignored=True, allow_build_artifacts=True, allow_tracked_ephemeral=True) if dirty else []
     if remaining:
         ce_hint = "; for tracked .chaos-engine-state/ files run `git restore <path>` first (never `rm -rf .chaos-engine-state/`)" if any(".chaos-engine-state/" in r for r in remaining) else ""
         return f"refused `git worktree remove`: `{wt_path}` has {len(remaining)} dirty/untracked file(s), e.g. {remaining[0]}{ce_hint}"
+    if not forced and dirty and not (wt_path / STATE_DIR).is_symlink():
+        ce_tracked = sorted({rel for line in dirty if len(line) > 3 and line[:2] in {" M", "M ", "MM"} and (rel := line[3:].strip().strip('"').replace("\\", "/").removeprefix("./")) in {f"{STATE_DIR}/direct-edits.jsonl", f"{STATE_DIR}/retrieve-justification.json", f"{STATE_DIR}/retrieve-usage.json"}})
+        if ce_tracked:
+            return f"refused `git worktree remove`: restore tracked hook-state first (`git -C {wt_path} restore -- {' '.join(ce_tracked)}`, never `rm -rf .chaos-engine-state/`)"
     if allow_unmerged:
         if wt_path.is_symlink():
             return f"refused `git worktree remove`: `{wt_path}` is a symlink"

@@ -7,6 +7,6 @@ sys.path.insert(0, str(ROOT / "scripts" / "security"))
 import ce_sc12_supply_chain_lint as sc12
 
 class DmlTests(unittest.TestCase):
-    def test_diskcache_blocked(self):
-        ids = {f.split(":", 1)[0] for f in sc12.scan_text("cache.py", "import diskcache\n")}
-        self.assertIn("SC12-DISKCACHE", ids)
+ def test_diskcache_blocked(self):
+  ids = {f.split(":", 1)[0] for f in sc12.scan_text("cache.py", "import diskcache\n")}
+  self.assertIn("SC12-DISKCACHE", ids)

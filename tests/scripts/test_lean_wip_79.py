@@ -15,13 +15,13 @@ import task_ledger  # noqa: E402
 WAIVER = "owner-2026-11-22-all-open-issues-one-pr"
 def test_usage_rows_carry_waste_digests_not_transcripts(tmp_path: Path):
  ledger = {
-  "schemaVersion": 1,
-  "totals": {"localPromptTokens": 10, "localCompletionTokens": 2, "cloudPromptTokens": 0, "cloudCompletionTokens": 0},
-  "waste": {"tokenWaste": 3, "contextWaste": 4, "reworkWaste": 1, "source": "digest"},
-  "wip": {"items": 1, "branches": 1, "openPrs": 0},
-  "prSize": 12,
-  "cycleTimeSeconds": 30,
-  "prompt": "do not store this transcript",
+ "schemaVersion": 1,
+ "totals": {"localPromptTokens": 10, "localCompletionTokens": 2, "cloudPromptTokens": 0, "cloudCompletionTokens": 0},
+ "waste": {"tokenWaste": 3, "contextWaste": 4, "reworkWaste": 1, "source": "digest"},
+ "wip": {"items": 1, "branches": 1, "openPrs": 0},
+ "prSize": 12,
+ "cycleTimeSeconds": 30,
+ "prompt": "do not store this transcript",
  }
  _wt(tmp_path / "alpha.json", json.dumps(ledger))
  rows = session_token_usage.usage_rows(tmp_path)
@@ -38,12 +38,12 @@ def test_usage_rows_carry_waste_digests_not_transcripts(tmp_path: Path):
  assert card["tokenWaste"] == 120
 def test_handoff_receipt_stores_digests_only():
  receipt = handoff_receipt.build(
-  task="gate",
-  head_sha="abc",
-  waste={"tokenWaste": 5, "contextWaste": 0, "reworkWaste": 1, "source": "digest", "prompt": "secret transcript"},
-  wip={"items": 1, "branches": 1, "openPrs": 2},
-  pr_size=40,
-  cycle_time_seconds=15,
+ task="gate",
+ head_sha="abc",
+ waste={"tokenWaste": 5, "contextWaste": 0, "reworkWaste": 1, "source": "digest", "prompt": "secret transcript"},
+ wip={"items": 1, "branches": 1, "openPrs": 2},
+ pr_size=40,
+ cycle_time_seconds=15,
  )
  assert receipt["waste"]["tokenWaste"] == 5
  assert receipt["waste"]["source"] == "digest"
@@ -66,11 +66,11 @@ def test_wip_caps_fail_closed_and_no_string_lifts_them():
  assert other["ok"] is False
 def test_ledger_view_reports_wip_and_blocks_a_repeated_defect():
  ledger = {
-  "items": [
-   {"id": "a", "status": "in-progress", "branch": "ChaosEngine/one", "pr": "9", "defect_type": "visual-inventory"},
-   {"id": "b", "status": "done", "defect_type": "visual-inventory"},
-   {"id": "c", "status": "pr", "branch": "ChaosEngine/two", "pr": "10"},
-  ]
+ "items": [
+ {"id": "a", "status": "in-progress", "branch": "ChaosEngine/one", "pr": "9", "defect_type": "visual-inventory"},
+ {"id": "b", "status": "done", "defect_type": "visual-inventory"},
+ {"id": "c", "status": "pr", "branch": "ChaosEngine/two", "pr": "10"},
+ ]
  }
  view = task_ledger.wip_from_ledger(ledger)
  assert view["items"] == 1
@@ -92,11 +92,11 @@ def test_ledger_view_reports_wip_and_blocks_a_repeated_defect():
 def test_seven_wastes_cycle_time_and_feedback_receipt(tmp_path: Path):
  assert len(session_token_usage.SOFTWARE_WASTES) == 7
  ledger = {
-  "schemaVersion": 1,
-  "totals": {"localPromptTokens": 1, "localCompletionTokens": 1, "cloudPromptTokens": 0, "cloudCompletionTokens": 0},
-  "waste": {"tokenWaste": 1, "contextWaste": 0, "reworkWaste": 0, "source": "digest", "softwareWastes": {"defects": "tagged", "waiting": "waived", "not-a-waste": "tagged"}, "prompt": "do not store this transcript", },
-  "feedbackReceipt": {"id": "fb-1", "accepted": True, "prompt": "hidden"},
-  "cycleTimeSeconds": 12,
+ "schemaVersion": 1,
+ "totals": {"localPromptTokens": 1, "localCompletionTokens": 1, "cloudPromptTokens": 0, "cloudCompletionTokens": 0},
+ "waste": {"tokenWaste": 1, "contextWaste": 0, "reworkWaste": 0, "source": "digest", "softwareWastes": {"defects": "tagged", "waiting": "waived", "not-a-waste": "tagged"}, "prompt": "do not store this transcript", },
+ "feedbackReceipt": {"id": "fb-1", "accepted": True, "prompt": "hidden"},
+ "cycleTimeSeconds": 12,
  }
  _wt(tmp_path / "beta.json", json.dumps(ledger))
  row = session_token_usage.usage_rows(tmp_path)[0]

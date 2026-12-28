@@ -7,58 +7,58 @@ from pathlib import Path
 def load_init():
  path = runtime_root(ROOT) / 'deep_research.py'; return load_mod('ce_deep_research_415', path)
 class DeepResearchBudget415Test(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.mod = load_init()
-    def test_reference_states_budget_stall_followup_and_single_fact(self):
-        text = _rt(references_root(ROOT) / "deep-research.md")
-        self.assertIn("Not for single-fact lookups", text)
-        self.assertIn("defaulting to 10", text)
-        self.assertIn("findings plus its gaps and stops", text)
-        self.assertIn("cancelled as a gap", text)
-        self.assertIn("at most one", text)
-        self.assertIn("follow-up pass", text)
-        self.assertIn("0-2", text)
-        self.assertIn("at most 3", text)
-        self.assertIn("serial tracks", text)
-        self.assertIn("verify phase stays mandatory", text)
-        self.assertNotIn("high-stakes", text)
-    def test_init_writes_budget_breadth_and_report_stub(self):
-        init = self.mod.init
-        with _TD() as temporary:
-            out = Path(temporary) / "run"
-            run = init("how do two sources disagree", out, 4)
-            self.assertEqual(10, run["budget"])
-            self.assertEqual(4, run["breadth"])
-            self.assertEqual(["plan", "research", "verify", "report"], run["phases"])
-            plan = json.loads(_rt(out / "plan.json"))
-            self.assertEqual(10, plan["budget"])
-            self.assertEqual(4, plan["breadth"])
-            stored = json.loads(_rt(out / "run.json"))
-            self.assertEqual(plan, stored["plan"])
-            report = _rt(out / "report.md")
-            opening, _, _tail = report.partition("\n\n")
-            sentences = [line for line in opening.splitlines() if line.endswith(".")]
-            self.assertEqual(2, len(sentences))
-            self.assertTrue(report.endswith("## Unresolved\n"))
-    def test_breadth_outside_range_falls_back_and_slow_caps_at_three(self):
-        init = self.mod.init
-        with _TD() as temporary:
-            root = Path(temporary)
-            wide = init("q", root / "wide", 9)
-            narrow = init("q", root / "narrow", 1)
-            self.assertEqual(4, wide["breadth"])
-            self.assertEqual(4, narrow["breadth"])
-            capped = init("q", root / "slow", 6, slow=True)
-            kept = init("q", root / "slow-small", 2, True)
-            self.assertEqual(3, capped["breadth"])
-            self.assertEqual(3, capped["plan"]["breadth"])
-            self.assertEqual(2, kept["breadth"])
-            self.assertTrue(capped["slow"])
-    def test_current_positional_call_still_accepted(self):
-        with _TD() as temporary:
-            out = Path(temporary) / "run"
-            run = self.mod.init("token skills", out, 4)
-            self.assertEqual("token skills", run["query"])
-            self.assertFalse(run["slow"])
-            self.assertTrue((out / "run.json").is_file())
+ @classmethod
+ def setUpClass(cls):
+  cls.mod = load_init()
+ def test_reference_states_budget_stall_followup_and_single_fact(self):
+  text = _rt(references_root(ROOT) / "deep-research.md")
+  self.assertIn("Not for single-fact lookups", text)
+  self.assertIn("defaulting to 10", text)
+  self.assertIn("findings plus its gaps and stops", text)
+  self.assertIn("cancelled as a gap", text)
+  self.assertIn("at most one", text)
+  self.assertIn("follow-up pass", text)
+  self.assertIn("0-2", text)
+  self.assertIn("at most 3", text)
+  self.assertIn("serial tracks", text)
+  self.assertIn("verify phase stays mandatory", text)
+  self.assertNotIn("high-stakes", text)
+ def test_init_writes_budget_breadth_and_report_stub(self):
+  init = self.mod.init
+  with _TD() as temporary:
+   out = Path(temporary) / "run"
+   run = init("how do two sources disagree", out, 4)
+   self.assertEqual(10, run["budget"])
+   self.assertEqual(4, run["breadth"])
+   self.assertEqual(["plan", "research", "verify", "report"], run["phases"])
+   plan = json.loads(_rt(out / "plan.json"))
+   self.assertEqual(10, plan["budget"])
+   self.assertEqual(4, plan["breadth"])
+   stored = json.loads(_rt(out / "run.json"))
+   self.assertEqual(plan, stored["plan"])
+   report = _rt(out / "report.md")
+   opening, _, _tail = report.partition("\n\n")
+   sentences = [line for line in opening.splitlines() if line.endswith(".")]
+   self.assertEqual(2, len(sentences))
+   self.assertTrue(report.endswith("## Unresolved\n"))
+ def test_breadth_outside_range_falls_back_and_slow_caps_at_three(self):
+  init = self.mod.init
+  with _TD() as temporary:
+   root = Path(temporary)
+   wide = init("q", root / "wide", 9)
+   narrow = init("q", root / "narrow", 1)
+   self.assertEqual(4, wide["breadth"])
+   self.assertEqual(4, narrow["breadth"])
+   capped = init("q", root / "slow", 6, slow=True)
+   kept = init("q", root / "slow-small", 2, True)
+   self.assertEqual(3, capped["breadth"])
+   self.assertEqual(3, capped["plan"]["breadth"])
+   self.assertEqual(2, kept["breadth"])
+   self.assertTrue(capped["slow"])
+ def test_current_positional_call_still_accepted(self):
+  with _TD() as temporary:
+   out = Path(temporary) / "run"
+   run = self.mod.init("token skills", out, 4)
+   self.assertEqual("token skills", run["query"])
+   self.assertFalse(run["slow"])
+   self.assertTrue((out / "run.json").is_file())

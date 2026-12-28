@@ -6,16 +6,16 @@ import unittest
 from pathlib import Path
 _load = lambda name, rel: _load_mod(name, runtime_root(ROOT) / rel)
 class DoctorRetrieveProbeUsageTest(unittest.TestCase):
-    def test_probe_does_not_append_usage_and_a_counted_retrieve_does(self) -> None:
-        overlay = _load("ce_overlay_probe_usage", "overlay_match.py")
-        retrieve = _load("ce_retrieve_probe_usage", "retrieve.py")
-        with _TD() as temporary:
-            project = Path(temporary)
-            usage = project / ".chaos-engine-state" / "retrieve-usage.json"
-            reports = overlay._probe_degraded_retrieves(project)
-            self.assertEqual({"graphify", "mempalace"}, {item.get("store") for item in reports})
-            self.assertFalse(usage.exists(), usage)
-            receipt = retrieve.retrieve("doctor policy", store="graphify", project=project, account=True)
-            self.assertIn(receipt.get("status"), {"used", "skipped"})
-            document = json.loads(_rt(usage))
-            self.assertEqual(1, len(document["records"]))
+ def test_probe_does_not_append_usage_and_a_counted_retrieve_does(self) -> None:
+  overlay = _load("ce_overlay_probe_usage", "overlay_match.py")
+  retrieve = _load("ce_retrieve_probe_usage", "retrieve.py")
+  with _TD() as temporary:
+   project = Path(temporary)
+   usage = project / ".chaos-engine-state" / "retrieve-usage.json"
+   reports = overlay._probe_degraded_retrieves(project)
+   self.assertEqual({"graphify", "mempalace"}, {item.get("store") for item in reports})
+   self.assertFalse(usage.exists(), usage)
+   receipt = retrieve.retrieve("doctor policy", store="graphify", project=project, account=True)
+   self.assertIn(receipt.get("status"), {"used", "skipped"})
+   document = json.loads(_rt(usage))
+   self.assertEqual(1, len(document["records"]))

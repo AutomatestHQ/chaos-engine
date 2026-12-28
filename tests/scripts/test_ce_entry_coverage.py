@@ -9,27 +9,27 @@ import unittest
 from pathlib import Path
 from runtime.repo_layout import manifest_path, references_root, tool_entry  # noqa: E402
 class EntryCoverageTest(unittest.TestCase):
-    def test_entry_full_matches_always_loaded_budget(self) -> None:
-        with _TD() as temporary:
-            root = Path(temporary)
-            for name in ("mempalace", "graphify", "registry", "tasks", "home"):
-                (root / name).mkdir()
-            env = os.environ.copy()
-            env["CHAOS_ENGINE_MEMPALACE"] = str(root / "mempalace")
-            env["CHAOS_ENGINE_GRAPHIFY_OUT"] = str(root / "graphify")
-            env["CHAOS_ENGINE_STORE_REGISTRY"] = str(root / "registry")
-            env["CHAOS_ENGINE_TASKS_DIR"] = str(root / "tasks")
-            env["HOME"] = str(root / "home")
-            env["USERPROFILE"] = str(root / "home")
-            completed = subprocess.run([sys.executable, str(tool_entry(ROOT)), "entry", "--full"], cwd=ROOT, env=env, capture_output=True, check=False, )
-        self.assertEqual(0, completed.returncode, completed.stderr.decode("utf-8", "replace"))
-        stdout = completed.stdout
-        self.assertTrue(stdout)
-        self.assertIn(b"## Truth", stdout)
-        bot = (references_root(ROOT) / "bot-entry.md").read_bytes()
-        agents = (ROOT / "AGENTS.md").read_bytes()
-        budget = json.loads(_rt(manifest_path(ROOT, "always-loaded-budget.json")))
-        measured = len(stdout) + len(bot) + len(agents)
-        self.assertEqual(budget["bytes"], measured)
+ def test_entry_full_matches_always_loaded_budget(self) -> None:
+  with _TD() as temporary:
+   root = Path(temporary)
+   for name in ("mempalace", "graphify", "registry", "tasks", "home"):
+    (root / name).mkdir()
+   env = os.environ.copy()
+   env["CHAOS_ENGINE_MEMPALACE"] = str(root / "mempalace")
+   env["CHAOS_ENGINE_GRAPHIFY_OUT"] = str(root / "graphify")
+   env["CHAOS_ENGINE_STORE_REGISTRY"] = str(root / "registry")
+   env["CHAOS_ENGINE_TASKS_DIR"] = str(root / "tasks")
+   env["HOME"] = str(root / "home")
+   env["USERPROFILE"] = str(root / "home")
+   completed = subprocess.run([sys.executable, str(tool_entry(ROOT)), "entry", "--full"], cwd=ROOT, env=env, capture_output=True, check=False, )
+  self.assertEqual(0, completed.returncode, completed.stderr.decode("utf-8", "replace"))
+  stdout = completed.stdout
+  self.assertTrue(stdout)
+  self.assertIn(b"## Truth", stdout)
+  bot = (references_root(ROOT) / "bot-entry.md").read_bytes()
+  agents = (ROOT / "AGENTS.md").read_bytes()
+  budget = json.loads(_rt(manifest_path(ROOT, "always-loaded-budget.json")))
+  measured = len(stdout) + len(bot) + len(agents)
+  self.assertEqual(budget["bytes"], measured)
 if __name__ == "__main__":
-    unittest.main()
+ unittest.main()

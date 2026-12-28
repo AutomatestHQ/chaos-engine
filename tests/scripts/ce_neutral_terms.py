@@ -8,8 +8,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 def private_terms() -> tuple[str, ...]:
-    path = Path(os.environ.get("CE_NEUTRAL_TERMS_FILE", Path.home() / ".config/chaos-engine/neutral-terms.txt"))
-    if not path.is_file():
-        return ()
-    lines = (line.split("#", 1)[0].strip().lower() for line in path.read_text(encoding="utf-8").splitlines())
-    return tuple(line for line in lines if line)
+ path = Path(os.environ.get("CE_NEUTRAL_TERMS_FILE", Path.home() / ".config/chaos-engine/neutral-terms.txt"))
+ if not path.is_file():
+  return ()
+ lines = (line.split("#", 1)[0].strip().lower() for line in path.read_text(encoding="utf-8").splitlines())
+ return tuple(line for line in lines if line)

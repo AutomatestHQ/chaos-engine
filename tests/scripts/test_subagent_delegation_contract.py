@@ -26,9 +26,9 @@ def test_subagent_contract_rejects_taint_tools_and_ask_question():
  mod = _load_preflight_for_subagent_contract()
  brief = mod.emit_subagent_brief("Publish release diagnostics")
  tainted = (
-  brief
-  + "\nStep 1: call google:search to check docs.\n"
-  + "Step 2: call ask_question if an SDK path is missing.\n"
+ brief
+ + "\nStep 1: call google:search to check docs.\n"
+ + "Step 2: call ask_question if an SDK path is missing.\n"
  )
  report = mod.validate_subagent_brief_text(tainted)
  assert report["valid"] is False
@@ -43,34 +43,34 @@ def test_subagent_contract_structured_validator_and_cli_roundtrip(tmp_path):
  mod = _load_preflight_for_subagent_contract()
  script_path = Path(__file__).resolve().parents[2] / "harness" / "scripts" / "orchestration_preflight.py"
  emit_proc = subprocess.run(
-  [sys.executable, str(script_path), "--emit-subagent-brief", "Wave delivery worker"],
-  capture_output=True,
-  text=True,
-  check=True,
+ [sys.executable, str(script_path), "--emit-subagent-brief", "Wave delivery worker"],
+ capture_output=True,
+ text=True,
+ check=True,
  )
  brief_file = tmp_path / "brief.md"
  _wt(brief_file, emit_proc.stdout)
  check_proc = subprocess.run(
-  [sys.executable, str(script_path), "--check-subagent-brief", str(brief_file)],
-  capture_output=True,
-  text=True,
-  check=True,
+ [sys.executable, str(script_path), "--check-subagent-brief", str(brief_file)],
+ capture_output=True,
+ text=True,
+ check=True,
  )
  payload = json.loads(check_proc.stdout)
  assert payload["valid"] is True
  bad_contract = mod.validate_subagent_contract(
-  {
-   "untainted_vm": True,
-   "full_network": False,
-   "full_vm": True,
-   "interactive_questions": "allowed",
-   "taint_tools": ["google:search"],
-  }
+ {
+ "untainted_vm": True,
+ "full_network": False,
+ "full_vm": True,
+ "interactive_questions": "allowed",
+ "taint_tools": ["google:search"],
+ }
  )
  assert bad_contract["valid"] is False
  bad_codes = {v["code"] for v in bad_contract["violations"]}
  assert {
-  "TAINT_TOOLS_NONEMPTY",
-  "FULL_NETWORK_REQUIRED",
-  "INTERACTIVE_QUESTIONS_MUST_BE_FORBIDDEN",
+ "TAINT_TOOLS_NONEMPTY",
+ "FULL_NETWORK_REQUIRED",
+ "INTERACTIVE_QUESTIONS_MUST_BE_FORBIDDEN",
  }.issubset(bad_codes)

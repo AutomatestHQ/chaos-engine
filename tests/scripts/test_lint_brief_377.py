@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 GATE = load("ce_delegation_lint_brief_377", hooks_root(ROOT) / "delegation_gate.py")
 MARKERS = "\n".join(
-    ["goal: lint the brief", "file scope: hooks/delegation_gate.py", "preserve: brief_ok", "acceptance: warnings only", "test command: python3 -m pytest -q tests/scripts/test_lint_brief_377.py", "stop: stop when lint stays advisory", ]
+ ["goal: lint the brief", "file scope: hooks/delegation_gate.py", "preserve: brief_ok", "acceptance: warnings only", "test command: python3 -m pytest -q tests/scripts/test_lint_brief_377.py", "stop: stop when lint stays advisory", ]
 )
 HEADING = "# Don't traps and known failure\n"
 FENCE = "```\npytest -q\n```\nexpect exit 0\n"
@@ -19,54 +19,54 @@ NO_EXPECT = "fenced command with no expect, should see, or exit 0 within the nex
 NO_BACKGROUND = "serve, dev server, watch, or npm start mentioned with no background instruction"
 NO_VERIFY = "no verify-before-done block naming a command"
 def _project(tmp_path: Path) -> Path:
-    root = tmp_path / "proj"
-    (root / "skills" / "chaos-engine").mkdir(parents=True)
-    _wt(root / "skills" / "chaos-engine" / "SKILL.md", "x")
-    return root
+ root = tmp_path / "proj"
+ (root / "skills" / "chaos-engine").mkdir(parents=True)
+ _wt(root / "skills" / "chaos-engine" / "SKILL.md", "x")
+ return root
 def _lint(path: Path) -> tuple[int, str, str]:
-    out = io.StringIO()
-    err = io.StringIO()
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(sys, "stdout", out)
-        patch.setattr(sys, "stderr", err)
-        code = GATE.main(["lint-brief", str(path)])
-    return code, out.getvalue(), err.getvalue()
+ out = io.StringIO()
+ err = io.StringIO()
+ with pytest.MonkeyPatch.context() as patch:
+  patch.setattr(sys, "stdout", out)
+  patch.setattr(sys, "stderr", err)
+  code = GATE.main(["lint-brief", str(path)])
+ return code, out.getvalue(), err.getvalue()
 def test_each_fixture_emits_only_its_warning(tmp_path: Path) -> None:
-    fixtures = {
-        NO_HEADING: "# Notes\n" + FENCE + SERVER + VERIFY,
-        NO_EXPECT: HEADING + "```\npytest -q\n```\nthen continue later\n\n\n" + SERVER + VERIFY,
-        NO_BACKGROUND: HEADING + FENCE + "Start npm start before the checks.\n" + VERIFY,
-        NO_VERIFY: HEADING + FENCE + SERVER + "# done\nLook at the diff.\n",
-    }
-    for warning, text in fixtures.items():
-        path = tmp_path / "brief.md"
-        _wt(path, text)
-        code, out, err = _lint(path)
-        assert code == 0, err
-        assert out.strip() == warning
+ fixtures = {
+  NO_HEADING: "# Notes\n" + FENCE + SERVER + VERIFY,
+  NO_EXPECT: HEADING + "```\npytest -q\n```\nthen continue later\n\n\n" + SERVER + VERIFY,
+  NO_BACKGROUND: HEADING + FENCE + "Start npm start before the checks.\n" + VERIFY,
+  NO_VERIFY: HEADING + FENCE + SERVER + "# done\nLook at the diff.\n",
+ }
+ for warning, text in fixtures.items():
+  path = tmp_path / "brief.md"
+  _wt(path, text)
+  code, out, err = _lint(path)
+  assert code == 0, err
+  assert out.strip() == warning
 def test_complete_brief_is_silent(tmp_path: Path) -> None:
-    path = tmp_path / "brief.md"
-    _wt(path, HEADING + FENCE + SERVER + VERIFY)
-    code, out, err = _lint(path)
-    assert code == 0, err
-    assert out.strip() == ""
-    assert err.strip() == ""
+ path = tmp_path / "brief.md"
+ _wt(path, HEADING + FENCE + SERVER + VERIFY)
+ code, out, err = _lint(path)
+ assert code == 0, err
+ assert out.strip() == ""
+ assert err.strip() == ""
 def test_record_and_brief_ok_ignore_lint(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    path = root / "brief.md"
-    _wt(path, MARKERS + "\n# Notes\n")
-    assert GATE.brief_ok(_rt(path)) is True
-    out = io.StringIO()
-    err = io.StringIO()
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(sys, "stdout", out)
-        patch.setattr(sys, "stderr", err)
-        code = GATE.main(["record", "--rung", "free", "--effort", "high", "--free", "selected", "--why", "reachable free writer", "--brief", str(path), "--root", str(root), ])
-    assert code == 0
-    assert err.getvalue().strip() == ""
-    assert out.getvalue().strip().endswith("delegation-receipt.json")
-    receipt = json.loads(_rt(GATE.receipt_path(root)))
-    assert receipt["brief_ok"] is True
-    lint_code, lint_out, _lint_err = _lint(path)
-    assert lint_code == 0
-    assert NO_HEADING in lint_out
+ root = _project(tmp_path)
+ path = root / "brief.md"
+ _wt(path, MARKERS + "\n# Notes\n")
+ assert GATE.brief_ok(_rt(path)) is True
+ out = io.StringIO()
+ err = io.StringIO()
+ with pytest.MonkeyPatch.context() as patch:
+  patch.setattr(sys, "stdout", out)
+  patch.setattr(sys, "stderr", err)
+  code = GATE.main(["record", "--rung", "free", "--effort", "high", "--free", "selected", "--why", "reachable free writer", "--brief", str(path), "--root", str(root), ])
+ assert code == 0
+ assert err.getvalue().strip() == ""
+ assert out.getvalue().strip().endswith("delegation-receipt.json")
+ receipt = json.loads(_rt(GATE.receipt_path(root)))
+ assert receipt["brief_ok"] is True
+ lint_code, lint_out, _lint_err = _lint(path)
+ assert lint_code == 0
+ assert NO_HEADING in lint_out

@@ -8,7 +8,7 @@ from pathlib import Path
 UA = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
 CAT = "https://getartcraft.com/launcher-catalog.toml"
 UPSTREAM_SKILLS_REPO = "storytold/craft-ai-integrations"
-UPSTREAM_SKILLS_REF = "e44d3a1ac48b8e3336741469a6e0c6cd2dd1ffc1"
+UPSTREAM_SKILLS_REF = "3a80395d7c990a5a613631e5c223c83af9ad8279"
 UPSTREAM_SKILLS_PATH = "crates/app/ai-mcp/skills"
 LOCAL_SKILL_IDS = ("artcraft-services", "artcraft-studio", "tokencraft")
 LOCAL_WORKFLOW_SKILL_IDS = ("video-restore-relight", "digital-twin-lipsync")

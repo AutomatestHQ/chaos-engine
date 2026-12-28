@@ -9,23 +9,23 @@ from scripts.orchestration.tool_output_spill import spill
 from scripts.security.trace_redactor import redact_failure
 
 class PrefixSpillTests(unittest.TestCase):
-    def test_prefix_hash_stable_when_dynamic_changes(self):
-        static = (Section("laws", "keep receipts"), Section("output_contract", "json"))
-        a = build(static, "t=1")
-        b = build(static, "t=2")
-        self.assertEqual(a["prefix_sha256"], b["prefix_sha256"])
-        self.assertNotEqual(a["prompt"], b["prompt"])
+ def test_prefix_hash_stable_when_dynamic_changes(self):
+  static = (Section("laws", "keep receipts"), Section("output_contract", "json"))
+  a = build(static, "t=1")
+  b = build(static, "t=2")
+  self.assertEqual(a["prefix_sha256"], b["prefix_sha256"])
+  self.assertNotEqual(a["prompt"], b["prompt"])
 
-    def test_spill_keeps_current_turn_and_writes_artifact(self):
-        long = "x" * 2100
-        turns = [{"turn": 1, "output": long}, {"turn": 3, "output": long}]
-        with tempfile.TemporaryDirectory() as tmp:
-            out = spill(turns, Path(tmp), current_turn=3)
-            self.assertIn("local_artifact_ref", out[0])
-            self.assertEqual(out[1]["output"], long)
-            self.assertEqual(Path(out[0]["local_artifact_ref"]).read_text(), long)
+ def test_spill_keeps_current_turn_and_writes_artifact(self):
+  long = "x" * 2100
+  turns = [{"turn": 1, "output": long}, {"turn": 3, "output": long}]
+  with tempfile.TemporaryDirectory() as tmp:
+   out = spill(turns, Path(tmp), current_turn=3)
+   self.assertIn("local_artifact_ref", out[0])
+   self.assertEqual(out[1]["output"], long)
+   self.assertEqual(Path(out[0]["local_artifact_ref"]).read_text(), long)
 
-    def test_hide_inputs_redacts_even_if_outputs_visible(self):
-        got = redact_failure(ValueError("secret"), hide_inputs=True, hide_outputs=False, partial="frame")
-        self.assertEqual(got["repr"], "[redacted]")
-        self.assertEqual(got["partial"], "[redacted]")
+ def test_hide_inputs_redacts_even_if_outputs_visible(self):
+  got = redact_failure(ValueError("secret"), hide_inputs=True, hide_outputs=False, partial="frame")
+  self.assertEqual(got["repr"], "[redacted]")
+  self.assertEqual(got["partial"], "[redacted]")
