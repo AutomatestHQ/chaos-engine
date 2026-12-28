@@ -11,7 +11,7 @@ def _ce_version_after_upgrade_finding(
     rewrite it. A pack VERSION may differ when the core pin matches.
     """
     overlay = target if target.name == ".chaos-engine" else project / ".chaos-engine"
-    if not (overlay / "VERSION").is_file() and not (overlay / "VERSION").is_symlink() and not (overlay / MANIFEST_NAME).is_file():
+    if not (overlay / "VERSION").is_file() and not (overlay / "VERSION").is_symlink() and not (overlay / MANIFEST_NAME).is_file() and not (overlay / MANIFEST_NAME).is_symlink():
         overlay = project / ".chaos-engine"
     installed = overlay / "VERSION"
     intended_pin = _source_pin_version(project)
@@ -64,8 +64,9 @@ def _ce_version_after_upgrade_finding(
     }
 def _manifest_source_commit(overlay: Path) -> str | None:
     """40-hex ``manifest.source.commit`` written by an install, else None."""
+    mp = Path(overlay) / MANIFEST_NAME
     try:
-        source = json.loads((Path(overlay) / MANIFEST_NAME).read_text(encoding="utf-8")).get("source")
+        source = None if mp.is_symlink() else json.loads(mp.read_text(encoding="utf-8")).get("source")
     except (OSError, UnicodeError, ValueError, AttributeError):
         return None
     commit = source.get("commit") if isinstance(source, dict) else None
@@ -869,8 +870,9 @@ def overlay_release_display(overlay: Path | None = None) -> str:
         return version
     if _local_git_version(root):
         return version
+    mp = root / MANIFEST_NAME
     try:
-        manifest = json.loads((root / MANIFEST_NAME).read_text(encoding="utf-8"))
+        manifest = None if mp.is_symlink() else json.loads(mp.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError, TypeError):
         manifest = None
     source = manifest.get("source") if isinstance(manifest, dict) else None

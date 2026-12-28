@@ -21,9 +21,9 @@ def load_reserved_names(path: Path | None = None) -> tuple[frozenset[str], dict[
  if not isinstance(doc, dict) or doc.get("schema") != "ce.reserved-names/v1":
   return DEFAULT_RESERVED_NAMES, dict(DEFAULT_EXPORT_ALIASES)
  raw_res, raw_al = doc.get("reserved"), doc.get("aliases")
- reserved = frozenset(x.strip() for x in raw_res) if isinstance(raw_res, list) and raw_res and all(isinstance(x, str) and x.strip() for x in raw_res) else DEFAULT_RESERVED_NAMES
- aliases = {k.strip(): v.strip() for k, v in raw_al.items()} if isinstance(raw_al, dict) and raw_al and all(isinstance(k, str) and isinstance(v, str) and k.strip() and v.strip() for k, v in raw_al.items()) else dict(DEFAULT_EXPORT_ALIASES)
- return reserved, aliases
+ if not (isinstance(raw_res, list) and raw_res and all(isinstance(x, str) and x.strip() for x in raw_res) and isinstance(raw_al, dict) and raw_al and all(isinstance(k, str) and isinstance(v, str) and k.strip() and v.strip() for k, v in raw_al.items())):
+  return DEFAULT_RESERVED_NAMES, dict(DEFAULT_EXPORT_ALIASES)
+ return frozenset(x.strip() for x in raw_res), {k.strip(): v.strip() for k, v in raw_al.items()}
 _SKIP = frozenset({".git", "__pycache__", ".DS_Store", ".pytest_cache", ".chaos-engine-state"})
 _EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 _BAD_END_RE = re.compile(r"(?:,\s*and\.|\band\.|\bor\.|\bwith\.|\bfor\.|\bto\.|,|\.{3})$", re.I)

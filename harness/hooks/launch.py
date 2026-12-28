@@ -974,7 +974,7 @@ _HOST_HOOK_FILES = {
     "opencode": pathlib.Path(".opencode/plugins"),
     "antigravity": pathlib.Path(".agents/hooks.json"),
 }
-def _host_hook_roots(start: pathlib.Path, data: str | None, parsed_ev: dict | None = None) -> list[pathlib.Path]:
+def _host_hook_roots(start: pathlib.Path, data: str | None, parsed_ev=_UNSET) -> list[pathlib.Path]:
     """Candidate workspace roots for the user layer: payload cwd, workspaces, env hints, cwd."""
     roots: list[pathlib.Path] = list(_payload_cwd_roots(start, data, parsed_ev=parsed_ev))
     for hint in (
@@ -1035,7 +1035,7 @@ def _payload_cwd_roots(start: pathlib.Path, data: str | None, parsed_ev=_UNSET) 
                 if isinstance(ws, str) and ws.strip():
                     roots.append(pathlib.Path(ws))
     return roots
-def _project_root(start: pathlib.Path, data: str | None = None, parsed_ev: dict | None = None) -> pathlib.Path | None:
+def _project_root(start: pathlib.Path, data: str | None = None, parsed_ev=_UNSET) -> pathlib.Path | None:
     for origin in _payload_cwd_roots(start, data, parsed_ev=parsed_ev):
         try:
             candidates = (origin, *origin.parents)
@@ -1048,7 +1048,7 @@ def _project_root(start: pathlib.Path, data: str | None = None, parsed_ev: dict 
             except OSError:
                 continue
     return None
-def _note_project_layer(start: pathlib.Path, data: str | None, parsed_ev: dict | None = None) -> None:
+def _note_project_layer(start: pathlib.Path, data: str | None, parsed_ev=_UNSET) -> None:
     session = _session_id(data, parsed_ev=parsed_ev)
     root = _project_root(start, data, parsed_ev=parsed_ev)
     if not session or root is None:
@@ -1057,7 +1057,7 @@ def _note_project_layer(start: pathlib.Path, data: str | None, parsed_ev: dict |
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.is_file():
         path.write_text("project\n", encoding="utf-8")
-def _user_should_defer(start: pathlib.Path, data: str | None, parsed_ev: dict | None = None) -> bool:
+def _user_should_defer(start: pathlib.Path, data: str | None, parsed_ev=_UNSET) -> bool:
     session = _session_id(data, parsed_ev=parsed_ev)
     root = _project_root(start, data, parsed_ev=parsed_ev)
     if not session or root is None:

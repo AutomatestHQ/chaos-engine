@@ -49,10 +49,43 @@ def _unbalanced_group(text: str, flags: list[bool]) -> bool:
         elif ch == "{": b += 1
         elif ch == "}": b -= 1
     return p > 0 or b > 0
+def _shell_depth_issue(text: str, *, mode: str) -> bool:
+    q, i, n, p, b, bt = "", 0, len(text), 0, 0, 0
+    while i < n:
+        c = text[i]
+        if q == "'":
+            if c == "'": q = ""
+            i += 1; continue
+        if q == '"':
+            if c == "\\" and i + 1 < n: i += 2; continue
+            if c == '"': q = ""
+            elif text[i:i+2] == "$(" and mode == "prev": return True
+            elif c == "`" and mode == "prev": return True
+            i += 1; continue
+        if c == "\\" and i + 1 < n: i += 2; continue
+        if c in "'\"": q = c; i += 1; continue
+        if c == "#" and (i == 0 or text[i-1] in " \t\r\n;|&(){}"):
+            while i < n and text[i] != "\n": i += 1
+            continue
+        if text[i:i+2] in {"$(", "<(", ">("}: p += 1; i += 2; continue
+        if c == "`": bt ^= 1; i += 1; continue
+        if c == "(": p += 1
+        elif c == ")":
+            p -= 1
+            if mode == "rest" and p < 0: return True
+        elif c == "{": b += 1
+        elif c == "}":
+            b -= 1
+            if mode == "rest" and b < 0: return True
+        i += 1
+    return bool(q or bt or p > 0 or b > 0) if mode == "prev" else bool(p < 0 or b < 0)
 def _is_readonly_python_heredoc(
-    logical_opener: str, match: re.Match[str], pipe_langs: list[str], body_lines: list[str], next_line: str = ""
+    logical_opener: str, match: re.Match[str], pipe_langs: list[str], body_lines: list[str],
+    next_line: str = "", prev_text: str = "", rest_text: str = "",
 ) -> bool:
     if pipe_langs or not match.group("quote"):
+        return False
+    if (prev_text and _shell_depth_issue(prev_text, mode="prev")) or (rest_text and _shell_depth_issue(rest_text, mode="rest")):
         return False
     sl = _G["_policy"]("shell_lex")
     before = logical_opener[: match.start()]
@@ -76,7 +109,7 @@ def _is_readonly_python_heredoc(
                 return False
             stmt_after = after_clean[: sm.start()]
             break
-    if re.search(r"(?:^|\s)\|\s*|^\s*[})]\s*\|", next_line.lstrip()):
+    if re.match(r"^[|}]|^\)", next_line.lstrip()):
         return False
     stmt_after = re.sub(r"(?:^|\s)#.*$", "", stmt_after).strip()
     if stmt_after or sl.has_command_substitution(stmt_before):
@@ -213,7 +246,10 @@ def strip_data_heredocs_for_anti_bypass(command: str) -> str:
             cand_line = body_line.lstrip("\t") if tab_strip else body_line
             if (cand_line == delim) if is_py_cand else (body_line.strip() == delim):
                 next_ln = next((lines[k] for k in range(index + 1, len(lines)) if lines[k].strip()), "")
-                if is_py_cand and _is_readonly_python_heredoc(logical_opener, match, pipe_langs, body_lines, next_ln):
+                if is_py_cand and _is_readonly_python_heredoc(
+                    logical_opener, match, pipe_langs, body_lines, next_ln,
+                    "\n".join(lines[:start_idx]), "\n".join(lines[index + 1:]),
+                ):
                     pass
                 elif keep_body:
                     out.extend(body_lines)

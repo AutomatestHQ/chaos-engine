@@ -195,7 +195,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_TOOL_INSTALL_TIMEOUT`|value|`900`|Seconds all…|[owner](../../harness/runtime/dependencies_parts/04.py#L926)|
 |`CHAOS_ENGINE_TRACE`|opt-in|`off`|Opt-in loca…|[owner](../../harness/runtime/trace_recorder.py#L3)|
 |`CHAOS_ENGINE_UPSTREAM_REPO`|value|`unset`|Override up…|[owner](../../harness/hooks/session_scratch.py#L286)|
-|`CHAOS_ENGINE_USER_HOOKS`|value|`unset`|Hosts to wi…|[owner](../../installer/install_parts/07.py#L1676)|
+|`CHAOS_ENGINE_USER_HOOKS`|value|`unset`|Hosts to wi…|[owner](../../installer/install_parts/07.py#L1678)|
 |`CHAOS_ENGINE_USER_LAUNCH`|value|`unset`|OpenCode us…|[owner](../../harness/runtime/user_layer.py#L389)|
 |`CHAOS_ENGINE_VERBOSE`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/00.py#L273)|
 |`CHAOS_ENGINE_WITHOUT`|opt-out|`unset`|Comma-separ…|[owner](../../harness/runtime/install_config.py#L346)|
@@ -294,7 +294,7 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_OPENBOT_SKILL_MISSING`|OpenBot skill pointer m…|[owner](../../installer/install_parts/04.py#L714)|
 |`CE_RETRIEVE_DEGRADED`|Retrieve store degraded.|[owner](../../harness/runtime/overlay_match.py#L445)|
 |`CE_SCOPE_USER_UNSUPPORTED`|User scope unsupported.|[owner](../../installer/bootstrap_parts/05.py#L535)|
-|`CE_SCOPE_USER_WROTE_PROJECT`|User scope touched proj…|[owner](../../installer/install_parts/07.py#L1727)|
+|`CE_SCOPE_USER_WROTE_PROJECT`|User scope touched proj…|[owner](../../installer/install_parts/07.py#L1729)|
 |`CE_SESSION_MISSING_STOP`|Stop missing session id.|[owner](../../harness/hooks/kernel_parts/00.py#L1570)|
 |`CE_SESSION_REQUIRED`|Verified session requir…|[owner](../../harness/hooks/kernel_parts/00.py#L1560)|
 |`CE_SESSION_REQUIRED_FOR_GATE`|Operation requires a ve…|[owner](../../harness/hooks/guard_parts/03.py#L1927)|

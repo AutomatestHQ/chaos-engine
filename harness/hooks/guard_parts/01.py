@@ -2637,7 +2637,7 @@ def _heredoc_opener_targets(opener_line: str) -> tuple[str, list[str], list[str]
     stmt_before = before_all[last_sep_end:]
     a_flags = _unquoted_shell_spans(after_all)
     stmt_after = after_all
-    for match in re.finditer(r"(?:&&|\|\||\|&|[;&\)])", after_all):
+    for match in re.finditer(r"(?:&&|\|\||(?<![|>])&|[;\)])", after_all):
         if match.start() < len(a_flags) and a_flags[match.start()]:
             stmt_after = after_all[: match.start()]
             break

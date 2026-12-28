@@ -86,6 +86,8 @@ def test_1302_policy_defaults_reserved_overlap_and_nondestructive_templates(tmp_
  bad_cfg = tmp_path / "bad.json"
  _wt(bad_cfg, '{"schema":"wrong/v99","reserved":[],"aliases":{}}')
  assert sbc.load_reserved_names(bad_cfg) == (sbc.DEFAULT_RESERVED_NAMES, sbc.DEFAULT_EXPORT_ALIASES)
+ _wt(bad_cfg, '{"schema":"ce.reserved-names/v1","reserved":["a",1],"aliases":{"a":"b"}}')
+ assert sbc.load_reserved_names(bad_cfg) == (sbc.DEFAULT_RESERVED_NAMES, sbc.DEFAULT_EXPORT_ALIASES)
  (standalone / "assets" / "templates").mkdir(parents=True); _wt(standalone / "assets" / "templates" / "a.txt", "collide")
  with pytest.raises(ValueError, match="remap collision"):
   sbc.export_bot_skill(standalone, tmp_path / "exp-col", source_repo="o/r", commit_sha="1489285b")
