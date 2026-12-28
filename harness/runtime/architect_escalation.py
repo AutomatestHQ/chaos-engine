@@ -349,9 +349,10 @@ def main(argv: list[str] | None = None, *, installed_root: Path | None = None) -
     project = args.project.resolve() if args.project is not None else _discover_project_root(default_start)
     up = _sibling_module("user_paths.py", "_ce_arch_esc_user_paths")
     projects = [project]
-    cwd_root = _discover_project_root(Path.cwd())
-    if cwd_root != project and (cwd_root / ".chaos-engine-state").is_dir():
-        projects.append(cwd_root)
+    if args.project is None:
+        cwd_root = _discover_project_root(Path.cwd())
+        if cwd_root != project and (cwd_root / ".chaos-engine-state").is_dir():
+            projects.append(cwd_root)
     explicit_arg = str(args.session or "").strip()
     if up is not None and hasattr(up, "resolve_env_session_id"):
         explicit_sid = up.resolve_env_session_id(explicit_arg)
@@ -367,10 +368,10 @@ def main(argv: list[str] | None = None, *, installed_root: Path | None = None) -
     last_state: dict = {}
     for proj in projects:
         active = _active_escalated_sessions(proj)
-        if explicit_arg:
-            sessions = [explicit_arg, *(s for s in active if s.startswith(f"{explicit_arg}:agent:"))]
+        if explicit_sid:
+            sessions = [explicit_sid, *(s for s in active if s.startswith(f"{explicit_sid}:agent:"))]
         else:
-            sessions = list(dict.fromkeys(([explicit_sid] if explicit_sid else []) + active))
+            sessions = list(dict.fromkeys(active))
         if not sessions and proj == project:
             sessions = ["session"]
         for sid in sessions:

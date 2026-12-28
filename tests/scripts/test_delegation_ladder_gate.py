@@ -1535,6 +1535,8 @@ def test_1389_owner_mandated_worktree_guard_review_cap_and_subject_parser(tmp_pa
  repo=tmp_path/"repo";(repo/".git").mkdir(parents=True)
  assert GATE.main(["record","--rung","paid","--free","owner-approved","--effort","high","--tier","premium","--owner-mandated","--task-class","epic","--brief",str(br),"--why","owner mandate","--root",str(repo)])==0
  assert "unqualified rung" not in capsys.readouterr().err
+ assert GATE.main(["record","--rung","paid","--free","too-complex","--effort","high","--tier","premium","--owner-mandated","--brief",str(br),"--why","bad mandate","--root",str(repo)])==2
+ assert "owner-approved" in capsys.readouterr().err
  assert GATE.main(["record","--rung","direct","--effort","low","--free","not-applicable","--why","c","--review-cap","1","--root",str(repo)])==2
  assert "1x-review" in capsys.readouterr().err
  wt=tmp_path/"wt";(wt/".chaos-engine").mkdir(parents=True);_wt(wt/".git","gitdir: ../repo/.git/worktrees/wt\n")
@@ -1542,8 +1544,12 @@ def test_1389_owner_mandated_worktree_guard_review_cap_and_subject_parser(tmp_pa
  assert "linked worktree" in capsys.readouterr().err
  assert GATE.main(["record","--rung","direct","--effort","low","--free","not-applicable","--why","w","--root",str(wt),"--allow-worktree-state"])==0
  assert GATE.review_subject({"prompt":"review-subject: PR #245"},repo)=="PR-245"
+ assert GATE.review_subject({"prompt":"review-subject: PR #245 (R1)"},repo)=="PR-245"
+ assert GATE.review_subject({"prompt":"review-subject: PR #245 (R2) trailing prose"},repo)=="PR-245"
+ assert GATE.review_subject({"prompt":"review-subject: foo-pr-1397 R1"},repo)=="foo-pr-1397"
+ assert GATE.review_subject({"prompt":"review-subject: foo-pr-1397 (R2)"},repo)=="foo-pr-1397"
  assert GATE.review_subject({"prompt":"review-subject: PR #246"},repo)=="PR-246"
- for amb in("PR","Issue"):
+ for amb in("PR","PR (R1)","Issue"):
   msg=GATE.check_review_chain({"prompt":f"review-subject: {amb}"},repo)
   assert msg and "ambiguous" in msg
  from runtime import session_identity as si

@@ -1,14 +1,15 @@
 from __future__ import annotations
 def _parse_review_subject_marker(blob: str) -> tuple[str, bool]:
-    """Extract normalized review-subject slug and whether it is an ambiguous bare token (#1389)."""
+    """Extract canonical review-subject slug, stopping before prose/round markers (#1389)."""
     marker = _REVIEW_SUBJECT.search(blob)
     if not marker:
         return "", False
-    raw = re.split(r"\.\s+", marker.group(1).strip(), maxsplit=1)[0].rstrip(".,;:")
-    if not raw:
-        return "", False
-    norm = re.sub(r"[\s#]+", "-", raw)
-    norm = re.sub(r"[^A-Za-z0-9._/@-]+", "-", norm).strip(".-")
+    if marker.group(1) and marker.group(2):
+        norm = f"{marker.group(1).strip('.-')}-{marker.group(2)}"
+    elif marker.group(3) and marker.group(4):
+        norm = f"{marker.group(3).strip('.-')}-{marker.group(4)}"
+    else:
+        norm = (marker.group(5) or "").strip().rstrip(".,;:")
     if not norm:
         return "", False
     if norm.casefold() in _AMBIGUOUS_REVIEW_SUBJECTS:

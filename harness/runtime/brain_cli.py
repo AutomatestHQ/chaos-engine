@@ -616,7 +616,7 @@ def pre_pr_command(installed_root: Path, arguments: list[str], resolve_proj, sha
      check=False,
     )
     help_text = (probe.stdout or "") + "\n" + (probe.stderr or "")
-    if probe.returncode == 0 and not re.search(rf"(?<![A-Za-z0-9-]){re.escape(probe_flag)}(?![A-Za-z0-9-])", help_text):
+    if probe.returncode == 0 and help_text.strip() and not re.search(rf"(?<![A-Za-z0-9-]){re.escape(probe_flag)}(?![A-Za-z0-9-])", help_text):
      args = [a for a in args if a != probe_flag]
    except (OSError, UnicodeDecodeError, subprocess.SubprocessError):
     pass

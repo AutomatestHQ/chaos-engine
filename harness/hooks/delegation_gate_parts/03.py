@@ -867,14 +867,23 @@ def outcome(args: argparse.Namespace) -> int:
         handle.write(json.dumps(row, ensure_ascii=False) + "\n")
     print(path.as_posix())
     return 0
+def _is_linked_worktree_dg(root: Path) -> bool:
+    dot_git = root / ".git"
+    if not dot_git.is_file():
+        return False
+    try:
+        line = dot_git.read_text(encoding="utf-8", errors="replace").splitlines()[0].strip().replace("\\", "/")
+    except (OSError, IndexError):
+        return True
+    return line.startswith("gitdir:") and ("/worktrees/" in line or line.endswith("/worktrees"))
 def record(args: argparse.Namespace) -> int:
     root = project_root(Path(args.root).resolve())
-    if (root / ".git").is_file() and not getattr(args, "allow_worktree_state", False):
+    if _is_linked_worktree_dg(root) and not getattr(args, "allow_worktree_state", False):
         state_target = _state_dir_dg(root)
         try:
             in_worktree = state_target.resolve() == (root / ".chaos-engine-state").resolve() or root.resolve() in state_target.resolve().parents
         except OSError:
-            in_worktree = False
+            in_worktree = True
         if in_worktree:
             print(
                 f"delegation ladder: refusing to write .chaos-engine-state/ inside linked worktree {root} "

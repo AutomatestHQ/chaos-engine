@@ -572,7 +572,14 @@ def _user_cell(workspace: Path, project: Path, timeout: int, output: str) -> Non
   raise SystemExit("user scope polluted project directory")
  sys.path.insert(0, str(workspace / "harness"))
  from runtime.user_layer import doctor_user_scope
- doc_check = doctor_user_scope(project, probe_hooks=False)
+ _prev_env = {k: os.environ.get(k) for k in _FACTOR_ENV}
+ os.environ.update(_FACTOR_ENV)
+ try:
+  doc_check = doctor_user_scope(project, probe_hooks=False)
+ finally:
+  for k, v in _prev_env.items():
+   if v is None: os.environ.pop(k, None)
+   else: os.environ[k] = v
  if doc_check.get("status") != "healthy":
   raise SystemExit(f"user scope doctor unhealthy: {doc_check}")
  receipt_path = Path(_FACTOR_ENV["CHAOS_ENGINE_USER_DIR"]) / "user-receipt.json"

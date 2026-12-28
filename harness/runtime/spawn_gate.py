@@ -98,10 +98,10 @@ def main(argv=None):
  while i<len(raw):
   x=raw[i]
   if x in("-h","--help"):print("usage: spawn-gate [--ok-max N] [--path P] [--require-gpu] [--lock-path [L]] [--print-lock-path] [--exec -- CMD]");return 0
-  if x=="--print-lock-path"or(x=="--lock-path"and(i+1>=len(raw)or raw[i+1].startswith("-"))):print(_dl());return 0
+  if x=="--print-lock-path"or(x=="--lock-path"and not ex and not cmd and i+1>=len(raw)):print(_dl());return 0
   if x=="--require-gpu":rg=True
   elif x=="--exec":ex=True
-  elif x in o and i+1<len(raw):i+=1;o[x]=raw[i]
+  elif x in o and i+1<len(raw)and not raw[i+1].startswith("-"):i+=1;o[x]=raw[i]
   else:print(f"bad arg: {x}",file=sys.stderr);return 2
   i+=1
  if(om:=_t(lambda:int(o["--ok-max"]),ValueError))is None or om<1:print("bad --ok-max",file=sys.stderr);return 2

@@ -100,6 +100,8 @@ def test_dl_xdg_and_exec_ionice(monkeypatch):
 def test_1388_lock_path_helper_legacy_warn_and_perf_boost0(capsys):
  for fl in("--lock-path","--print-lock-path"):
   assert SG.main([fl])==0 and capsys.readouterr().out.strip()==SG._dl()
+ assert SG.main(["--lock-path","--exec","--","echo","hi"])==2
+ assert SG.main(["--exec","--lock-path","--","echo","hi"])==2
  ok_p=SG.evaluate_spawn_gate({**OK,"platform_profile":"performance","cpu_boost":False,"custom_fan_curve":True,"legacy_tmp_lock":True})
  assert ok_p["status"]=="OK"
  assert any("boost=0" in r for r in ok_p["reasons"]) and any("legacy_lock_present=/tmp/ce-heavy-build.lock" in r for r in ok_p["reasons"])

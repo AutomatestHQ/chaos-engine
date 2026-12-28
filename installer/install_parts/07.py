@@ -2069,8 +2069,6 @@ def complete_user_scope_install(project,*,source,commit,installer,reporter,remai
  verify=getattr(installer,"_verify_user_scope_install",None)or _verify_user_scope_install
  checked=verify(project,pay,data,source,skip_tools=skip_tools,provisioner=provisioner,controller=ctl)
  shim=str(checked.get("shim")or"")
- if shim:
-  _publish_user_shim(shim,install_args,home=home,data_root=data)
  def _lrt(nm,*cs):
   import importlib.util as _ilu
   for c in cs:
@@ -2102,6 +2100,8 @@ def complete_user_scope_install(project,*,source,commit,installer,reporter,remai
  doc_st=str((doctor or {}).get("status")or"").strip().lower()if isinstance(doctor,dict)else""
  if doc_st in{"degraded","recovery-required","broken","failed","unhealthy"}:
   return{"status":"verify-failed","scope":"user","root":str(data),"commit":commit,"shim":shim,"launch":str(checked.get("launch")or""),"doctor":doctor}
+ if shim:
+  _publish_user_shim(shim,install_args,home=home,data_root=data)
  reporter.complete(rep_ver,remaining=rem)
  migrated=False
  if migrate and(project/".chaos-engine").is_dir()and _migrate_project_to_user(installer,project):

@@ -440,15 +440,19 @@ def test_1390_pre_pr_skill_doc_replan_clear_delete_guard_and_negated_closing(tmp
  repo = tmp_path / "r1390"; (repo / "scripts" / "ci").mkdir(parents=True)
  _wt(repo / "scripts" / "ci" / "overlay_pre_push.py", "import sys\nif '--help' in sys.argv: print('usage: overlay'); raise SystemExit(0)\nraise SystemExit(2 if '--skill-doc' in sys.argv else 0)\n")
  assert bcli.pre_pr_command(ROOT / "harness", ["--project", str(repo)], lambda _r, a: (repo, []), lambda p: p) == 0
- child_sid = "parent1390:agent:sub1"
- for _ in range(2):
-  esc.note_edit(repo, child_sid, "a.py")
-  esc.note_verification_failure(repo, child_sid, tool="Bash", command="pytest", target="a.py")
- assert intake.escalation_state(repo, child_sid) is not None
- monkeypatch.setenv("CHAOS_ENGINE_SESSION_ID", "parent1390")
+ child_sid, other_sid = "parent1390:agent:sub1", "sibling-other"
+ other_repo = tmp_path / "other1390"; other_repo.mkdir()
+ for p_dir, s_id in ((repo, child_sid), (repo, other_sid), (other_repo, "parent1390")):
+  for _ in range(2):
+   esc.note_edit(p_dir, s_id, "a.py")
+   esc.note_verification_failure(p_dir, s_id, tool="Bash", command="pytest", target="a.py")
+ assert intake.escalation_state(repo, child_sid) is not None and intake.escalation_state(repo, other_sid) is not None
+ monkeypatch.chdir(other_repo); monkeypatch.setenv("CHAOS_ENGINE_SESSION_ID", "parent1390")
  assert esc.main(["replan", "--rca", "fixed", "--project", str(repo)]) == 0
  assert intake.escalation_state(repo, child_sid) is None
- assert hm.negated_closing_keyword_errors("does not auto-close #1374")
+ assert intake.escalation_state(repo, other_sid) is not None and intake.escalation_state(other_repo, "parent1390") is not None
+ for bad in ("does not auto-close #1374", "does not automatically close #123", "doesn\u2019t close #9", "did not fix #10", "didn't resolve #11", "should not close #12", "shouldn't fix #13", "would not resolve #14", "must not close #15", "mustn\u2019t fix #16"):
+  assert hm.negated_closing_keyword_errors(bad), bad
  assert hm.negated_closing_keyword_errors("Related to #1374\nCloses #1390\n`does not close #1374`") == []
  wt = tmp_path / "wt1390"; wt.mkdir()
  monkeypatch.setattr(dg, "_is_linked_worktree", lambda _p: True)

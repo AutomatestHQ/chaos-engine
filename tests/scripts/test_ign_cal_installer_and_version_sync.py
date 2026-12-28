@@ -315,9 +315,11 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
    _wt(dt / "user-receipt.json", json.dumps({"commit": self._SHA, "files": []})); _wt(bk / "s.json", "{}")
    out = io.StringIO(); rep = bp.InstallReporter(stream=out, environ={"NO_COLOR": "1", "TERM": "dumb"}); rep.user_scope = True; rep.scope = "user"
    ns = SimpleNamespace(_user_layer_result=None, migrate_to_user=False, _backup_dir=bk, keep_backup=False)
-   with mock.patch.object(inst, "user_scope_paths", return_value=(hm, dt, st)), mock.patch.object(inst, "_verify_user_scope_install", return_value={"shim": "", "launch": ""}), mock.patch.object(inst, "_user_doctor_for_summary", return_value=self._BAD):
+   pub = mock.Mock()
+   with mock.patch.object(inst, "user_scope_paths", return_value=(hm, dt, st)), mock.patch.object(inst, "_verify_user_scope_install", return_value={"shim": str(dt / "bin/shim"), "launch": ""}), mock.patch.object(inst, "_user_doctor_for_summary", return_value=self._BAD), mock.patch.object(inst, "_publish_user_shim", pub):
     res = inst.complete_user_scope_install(ws, source=ROOT, commit=self._SHA, installer=inst, reporter=rep, remaining=lambda _: ("Optimize", "Clean up"), skip_tools=True, provisioner=None, bundle_options={}, install_args=ns, repository=self._REPO)
-   self.assertEqual(res["status"], "verify-failed"); self.assertTrue((bk / "s.json").is_file())
+   self.assertEqual(res["status"], "verify-failed"); self.assertTrue((bk / "s.json").is_file()); pub.assert_not_called()
+   self.assertIn("os.environ.update(_FACTOR_ENV)", _rt(ROOT / "scripts/ci/installer_contract_cell.py"))
    self.assertNotIn("Clean up", rep.completed_operations); self.assertNotIn("Verify installation", rep.completed_operations)
    rep.success(ws, self._BAD, {}, repository=self._REPO, scope="user", state_root=st)
    self.assertFalse((ws / ".chaos-engine-state").exists()); self.assertTrue((st / "failures" / "failure-report.txt").is_file())
