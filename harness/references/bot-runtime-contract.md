@@ -17,4 +17,4 @@ Normative rules for every skill exported to hookless hosted assistant bots (flat
 | `BOT-11` | SHOULD | Multi-agent edit merge: re-read current kept copy right before save, three-way merge against provenance hashes, never write a remapped path when the canonical path exists. |
 | `BOT-12` | SHOULD | Include a concise `"Do NOT use for ..."` boundary only for overlapping skill clusters (standalone skills do not require one). |
 
-Central nightly sync runs `python3 scripts/ci/check_bot_compat.py` (using `harness/runtime/reserved-names.json`; wired in `.github/workflows/release-daily.yml` and `.github/workflows/ci.yml`).
+Central nightly sync runs `python3 scripts/ci/check_bot_compat.py` (repo-only; using `harness/runtime/reserved-names.json`; wired in `.github/workflows/release-daily.yml` and `.github/workflows/ci.yml`).

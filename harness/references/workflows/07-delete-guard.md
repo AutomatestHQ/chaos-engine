@@ -90,7 +90,7 @@ The owner approves in chat with a one-time code; no terminal is needed.
    > **Note (`#1308`, Option A — no trust relaxation):** The `relayed-delete-code`
    > hook check stays **shape-based** (it inspects the command string, not chat
    > provenance) and pairs refusals with `relayed_delete_hint()`. Accepted bare
-   > literal-path form: `python3 harness/tool.py delete-check --code <code> --command 'rm -rf -- <literal paths>'`
+   > literal-path form: `python3 .chaos-engine/tool.py delete-check --code <code> --command 'rm -rf -- <literal paths>'`
    > (optional leading bare `FOO=1` is allowed; pipeline stages are checked per
    > statement). Wrapped or dynamic shapes lose the exemption and trigger
    > `relayed-delete-code`: `if/then`, subshells, `env FOO=1` wrapper prefixes,
@@ -98,7 +98,7 @@ The owner approves in chat with a one-time code; no terminal is needed.
    > invocations such as `cleanup --delete-code`.
    >
    > **`CHAOS_DELETE_ACK` entry-gate caveat:** In a fresh probe session before
-   > session entry injection finishes, `CHAOS_DELETE_ACK=<value> python3 harness/tool.py delete-check --command ...`
+   > session entry injection finishes, `CHAOS_DELETE_ACK=<value> python3 .chaos-engine/tool.py delete-check --command ...`
    > can be stopped earlier by the entry gate; wait until session entry
    > injection completes before running it.
 

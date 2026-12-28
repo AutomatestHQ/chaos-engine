@@ -32,7 +32,7 @@ chaos-engine tool skill-sync --export-to /path/to/pack --verify-privacy
 
 ## Nightly two-way sync
 - Keep nothing reusable agent-local: audit local skills vs upstream `main`, route by scope, patch gaps only via `ChaosEngine/` PR (never secrets/PII, run `gitleaks`), then stage newer upstream skills back with `MANIFEST.json`.
-- Central nightly sync runs `python3 scripts/ci/check_bot_compat.py` against `AutomatestHQ/chaos-engine`'s canonical `harness/runtime/reserved-names.json`.
+- Central nightly sync runs `python3 scripts/ci/check_bot_compat.py` (repo-only) against `AutomatestHQ/chaos-engine`'s canonical `harness/runtime/reserved-names.json`.
 
 ## Multi-Agent Provenance Merge Protocol (`BOT-10` / `BOT-11`)
 - Re-read the current kept skill folder right before saving; never overwrite a newer file blindly.
