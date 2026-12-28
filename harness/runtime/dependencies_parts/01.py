@@ -824,7 +824,7 @@ def discover_account_commands(
     resolved = Path(selected).resolve()
     if any(part.startswith(".chaos-engine-runtime") for part in resolved.parts):
      continue
-    sibling_paths[command] = str(resolved)
+    sibling_paths[command] = _resolve_command_path(selected, preserve_venv_symlink=True)
     commands[command] = sibling_paths[command]
   primary = names[0] if names else None
   if primary is None:

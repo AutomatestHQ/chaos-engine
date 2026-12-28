@@ -1494,7 +1494,12 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
     self.assertTrue(mod._is_ps_git_args('"/Users/John Doe/bin/git" status'))
     self.assertTrue(mod._is_ps_git_args(r"C:\Program Files\Git\cmd\git.exe commit"))
     self.assertFalse(mod._is_ps_git_args("/usr/bin/vim /tmp/foo/git"))
+    self.assertFalse(mod._is_ps_git_args("/usr/bin/vim src/git"))
+    self.assertFalse(mod._is_ps_git_args("/bin/rm old/git"))
     self.assertFalse(mod._is_ps_git_args("python3 /tmp/foo/git status"))
+   opt_git = base / "my -tools" / "git"; opt_git.parent.mkdir(); opt_git.write_text("#!/bin/sh\n")
+   for mod in (G, stores):
+    self.assertTrue(mod._is_ps_git_args(f"{opt_git} status"))
    real_is_dir=Path.is_dir
    ps_sp="999 /Applications/Xcode 15.app/Contents/Developer/usr/bin/git status\n"
    for mod, fn in ((G, lambda: G._live_git_for_dir(lock.parent, repo)), (stores, lambda: stores._live_git_holds_snapshot(repo, lock))):

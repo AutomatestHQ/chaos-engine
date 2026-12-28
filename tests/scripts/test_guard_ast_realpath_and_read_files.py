@@ -134,5 +134,8 @@ class T(unittest.TestCase):
    capped=cc._cap_read_rows(even,cc._MAX_READ_ROWS)
    self.assertEqual(cc._MAX_READ_ROWS//2,sum(1 for x in capped if x["session_id"]=="a"))
    self.assertEqual(cc._MAX_READ_ROWS//2,sum(1 for x in capped if x["session_id"]=="b"))
+   self.assertEqual([],cc._cap_read_rows(even,0))
+   self.assertEqual([],cc._cap_read_rows(even,-1))
+   self.assertEqual(1,len(cc._cap_read_rows([{"session_id":"x","realpath":"/p","read_at_ms":10},{"session_id":"x","realpath":"/p","read_at_ms":20},{"session_id":"bad"}],5)))
 if __name__ == "__main__":
  unittest.main()

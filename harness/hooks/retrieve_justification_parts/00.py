@@ -1447,14 +1447,9 @@ def _is_store_segment(segment: str) -> bool:
         return True
     return False
 def _paths_in_segment(segment: str) -> list[str]:
-    try:
-        import shlex
-        tokens = shlex.split(segment, posix=True)
-    except ValueError:
-        return []
-    _head, arguments = _command_head(tokens)
+    _head, arguments = _command_head(_tokens_no_out_redir(segment))
     paths: list[str] = []
-    for item in _strip_output_redirects(arguments):
+    for item in arguments:
         if item.startswith("-"):
             continue
         text = _read_operand(item)
@@ -1506,7 +1501,6 @@ def _sed_filter_files(arguments: list[str]) -> list[str]:
     files: list[str] = []
     index = 0
     saw_script = False
-    arguments = _strip_output_redirects(arguments)
     while index < len(arguments):
         inline, name, nxt = _long_option_operand(arguments, index)
         if name in {"-f", "--file"}:
@@ -1541,7 +1535,6 @@ def _awk_filter_files(arguments: list[str]) -> list[str]:
     index = 0
     saw_script = False
     seen_positional = False
-    arguments = _strip_output_redirects(arguments)
     while index < len(arguments):
         inline, name, nxt = _long_option_operand(arguments, index)
         if name in {"-f", "--file"}:
@@ -1575,7 +1568,7 @@ def _stdin_filter_files(head: str, arguments: list[str]) -> list[str]:
         return _awk_filter_files(arguments)
     return [
         _read_operand(token) or token
-        for token in _strip_output_redirects(arguments)
+        for token in arguments
         if _operand_has_path_chars(token)
     ]
 def _git_read_only(arguments: list[str]) -> bool:
@@ -1605,7 +1598,7 @@ def _resolve_cwd_path(cwd: Path | None, raw: str) -> str:
         return raw
     return os.path.abspath(str(Path(cwd) / text)) + ("/" if text.endswith("/") else "")
 def _read_segment_block(project: Path, segment: str, cwd: Path | None = None) -> bool:
-    head, arguments = _command_head(_tokens(segment))
+    head, arguments = _command_head(_tokens_no_out_redir(segment))
     if head in _ALWAYS_ALLOWED_SHELL_HEADS and not (
         head == "jq" and _jq_reads_many_checkout_files(project, arguments)
     ):

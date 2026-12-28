@@ -323,3 +323,10 @@ class RetrieveSoftNudgeTest(unittest.TestCase):
     self.assertIsNotNone(_read(self.gate, repo, "cat src/a.py src/b.py", "s1394-bin"))
     self.assertIsNotNone(_read(self.gate, repo, "python3 -c \"open('src/a.py'); open('src/b.py')\"", "s1394-pyin"))
     self.assertIsNotNone(_read(self.gate, repo, "find ~ -name '*.py'", "s1394-anc"))
+    # R1 adversarial bypass regressions: comment/quoted heredoc, unquoted $(...), traversal, quoted '>', subdir
+    self.assertIsNotNone(_read(self.gate, repo, "# cat <<'EOF'\ncat src/a.py src/b.py", "s1394-cmt"))
+    self.assertIsNotNone(_read(self.gate, repo, "cat <<EOF > /dev/null\n$(cat src/a.py src/b.py)\nEOF", "s1394-sub"))
+    self.assertIsNotNone(_read(self.gate, repo, "cat src/a.py \">\" src/b.py", "s1394-qred"))
+    self.assertIsNotNone(_read(self.gate, repo, "find ~/.claude/memory/../.. -name '*.py'", "s1394-trav"))
+    self.assertIsNotNone(self.gate.impact_edit_block_reason(project=repo / "src", event_name="PreToolUse", tool_name="Write", session_id="s1394-subd", tool_input={"file_path": str(fake_home / ".claude" / "memory" / ".." / ".." / "work" / "proj" / "src" / "a.py")}))
+    self.assertIsNotNone(self.gate.impact_edit_block_reason(project=Path("C:/Users/dev/repo"), event_name="PreToolUse", tool_name="Write", session_id="s1394-wtrv", tool_input={"file_path": "C:/Users/dev/.claude/memory/../../repo/a.py"}))

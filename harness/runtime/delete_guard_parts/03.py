@@ -203,7 +203,7 @@ def ce_managed_revert_allows(path: Path, *, primary: Path | None = None) -> bool
     """
     return False
 def _is_ps_git_args(args: str) -> bool:
- s = args.lstrip(); return bool(re.search(r'^(?:["\']?(?:[^\s"\']*[/\\])?git(?:\.exe)?["\']?)(?:\s|$)', s, re.I) or (s[:1] in {'"', "'"} and (e := s.find(s[0], 1)) > 1 and Path(s[1:e].replace("\\", "/")).name.casefold() in {"git", "git.exe"}) or re.match(r"^(?:[A-Za-z]:[/\\]|[/\\])(?:[^\s]| (?![-/\\]))*[/\\]git(?:\.exe)?(?:\s|$)", s, re.I))
+ s = args.lstrip(); return bool(s and (re.search(r'^(?:["\']?(?:[^\s"\']*[/\\])?git(?:\.exe)?["\']?)(?:\s|$)', s, re.I) or (s[0] in {'"', "'"} and (e := s.find(s[0], 1)) > 1 and Path(s[1:e].replace("\\", "/")).name.casefold() in {"git", "git.exe"}) or (re.match(r"^(?:[A-Za-z]:[/\\]|[/\\])", s) and any(os.path.isfile(s[:m.end()]) or (not os.path.isfile(s.split(None, 1)[0]) and not re.match(r"^/(?:usr/(?:local/)?)?s?bin/[^/\s]+$", s.split(None, 1)[0]) and not re.search(r"\s[-/\\]", s[:m.end()])) for m in re.finditer(r"(?i)[/\\]git(?:\.exe)?(?=\s|$)", s)))))
 def _live_git_for_dir(g: Path, s: Path) -> bool:
  roots, tgts = [g, s], set()
  if g.parent.name == "worktrees" and (gd := g / "gitdir").is_file() and not gd.is_symlink():

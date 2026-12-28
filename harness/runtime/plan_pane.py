@@ -410,32 +410,39 @@ def restore_tmux_host_focus(
  key: str | None = None,
  env: Mapping[str, str] | None = None,
  host_pane: str = "",
+ watch_pane: str = "",
 ) -> bool:
- """Restore tmux focus to the hosting pane so the plan watch pane never masks the host CLI (#1399)."""
+ """Restore tmux focus to the hosting pane without stealing focus from unrelated panes (#1399)."""
  cur = os.environ if env is None else env
  if not cur.get("TMUX") or not shutil.which("tmux"):
   return False
  root = _Path(project)
  eff_key = key if key is not None else _window_key(cur, root)
- sent = read_sentinel(root, eff_key) if eff_key else read_sentinel(root)
+ sent = read_sentinel(root, eff_key) if eff_key else ({} if key == "" else read_sentinel(root))
  target = str(host_pane or "").strip()
  if not (target.startswith("%") and target[1:].isdigit()):
   cand = str(sent.get("host_pane_id") or "").strip() or _host_pane_from_key(eff_key or str(sent.get("key") or ""))
   if cand.startswith("%") and cand[1:].isdigit():
    target = cand
+ w_pane = str(watch_pane or sent.get("pane_id") or "").strip()
  if not (target.startswith("%") and target[1:].isdigit()):
   cur_pane = str(cur.get("TMUX_PANE") or "").strip()
-  watch_pane = str(sent.get("pane_id") or "").strip()
-  if cur_pane.startswith("%") and cur_pane[1:].isdigit() and cur_pane != watch_pane:
+  if cur_pane.startswith("%") and cur_pane[1:].isdigit() and cur_pane != w_pane:
    target = cur_pane
  if not (target.startswith("%") and target[1:].isdigit()):
   return False
  tpfx, _ = _tmux_prefix(cur)
+ if w_pane.startswith("%") and w_pane[1:].isdigit() and w_pane != target:
+  chk = _q(subprocess.run, [*tpfx, "display-message", "-t", w_pane, "-p", "#{pane_active}"], capture_output=True, text=True, timeout=1, check=False)
+  if chk is not None and getattr(chk, "returncode", 1) == 0 and (getattr(chk, "stdout", "") or "").strip() == "0":
+   return False
  return _run([*tpfx, "select-pane", "-t", target]) == "launched"
 def close_watch(project: _Path, key: str | None = None, *, env: Mapping[str, str] | None = None) -> str:
  root = _Path(project)
  eff_key = key if key is not None else (_window_key(env, root) if env is not None else "")
  legacy = sentinel_path(root)
+ if key == "" or (env is not None and not eff_key):
+  return "idle"
  scoped = scoped_sentinel_path(root, eff_key) if eff_key else None
  payload = (_read(scoped) if scoped is not None else {}) or _read(legacy)
  if eff_key and scoped is not None and not _read(scoped) and payload.get("key") not in {"", None, eff_key}:
@@ -443,6 +450,7 @@ def close_watch(project: _Path, key: str | None = None, *, env: Mapping[str, str
  if not payload:
   return "idle"
  host_pane = str(payload.get("host_pane_id") or "").strip() or _host_pane_from_key(eff_key or str(payload.get("key") or ""))
+ watch_pane = str(payload.get("pane_id") or "").strip()
  pid = payload.get("pid")
  if _record_can_terminate(payload, time.time()):
   proc_utils.terminate_process(int(pid), tree=True, timeout=0.5)
@@ -458,7 +466,7 @@ def close_watch(project: _Path, key: str | None = None, *, env: Mapping[str, str
   _restore_or_unlink_legacy_sentinel(legacy)
   unlinked = True
  if host_pane and ((env is not None and env.get("TMUX")) or (env is None and _tmux_prefix(os.environ)[1])):
-  _q(restore_tmux_host_focus, root, key=eff_key or None, env=env, host_pane=host_pane)
+  _q(restore_tmux_host_focus, root, key=eff_key or None, env=env, host_pane=host_pane, watch_pane=watch_pane)
  return "closed" if unlinked else "stale"
 def live_watchers(project: _Path) -> list[dict]:
  """Return deduplicated active watch-pane / mux-dock records across all open tabs."""

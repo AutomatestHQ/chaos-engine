@@ -823,10 +823,14 @@ def _cleanup_task_delegation_markers(root: Path | None, task: str, *, session_id
  for path in _delegation_marker_files(root):
   try:
    if not path.is_file() or not (doc := plan_model._read_json_dict(path)): continue
-   if (str(doc.get("task") or "").strip() == task) or (sid and plan_model.unwrap_session_id(doc.get("sessionId") or "") == sid) or (tkey and str(doc.get("terminalKey") or "").strip() == tkey):
-    path.unlink(missing_ok=True)
+   dtask, dsid, dtkey = str(doc.get("task") or "").strip(), plan_model.unwrap_session_id(doc.get("sessionId") or ""), str(doc.get("terminalKey") or "").strip()
+   if dtask and dtask != task: continue
+   if sid and dsid and dsid != sid: continue
+   if not (sid and dsid == sid) and tkey and dtkey and dtkey != tkey: continue
+   owner_match = (bool(sid) and dsid == sid) or (bool(tkey) and dtkey == tkey) or (not dsid and not dtkey and dtask == task)
+   if owner_match: path.unlink(missing_ok=True)
   except OSError: continue
-def reconcile_orphaned_delegations(task: str, *, root: Path | None = None, session_id: str = "", terminal_key: str = "", session_ended: bool = False, reconcile_on_stop: bool = False, max_age_s: float = 1800.0, now: float | None = None) -> dict | None:
+def reconcile_orphaned_delegations(task: str, *, root: Path | None = None, session_id: str = "", terminal_key: str = "", session_ended: bool = False, reconcile_on_stop: bool = False, stop_grace_s: float = 30.0, max_age_s: float = 1800.0, now: float | None = None) -> dict | None:
  """Reconcile orphaned `dlg-*` `in_progress` rows whose owning session/subagent is no longer active (#1399)."""
  if not task_ledger.NAME_RE.match(task): return None
  name, moment, root_sid, tkey = _task(task), _now(now), plan_model.unwrap_session_id(session_id), str(terminal_key or "").strip()
@@ -846,15 +850,22 @@ def reconcile_orphaned_delegations(task: str, *, root: Path | None = None, sessi
     eff_sid = plan_model.unwrap_session_id(rec.get("sessionId") or "")
    if eff_sid and _session_liveness_status(root, eff_sid) in {"done", "timeout", "idle_timeout", "reaped", "expired"}:
     eff_ended = True
-   elif eff_sid and (srec := plan_model._read_json_dict(plan_model.session_record_path(eff_sid, root=root))) and not plan_model._sticky_mod().record_is_live(srec, now=moment):
-    eff_ended = True
+   elif eff_sid and (srec := plan_model._read_json_dict(plan_model.session_record_path(eff_sid, root=root))):
+    spid = srec.get("pid")
+    if isinstance(spid, int) and not isinstance(spid, bool) and spid > 0 and not plan_model._sticky_mod().proc_utils.pid_alive(spid):
+     eff_ended = True
   live_ids = set() if eff_ended else _live_delegation_step_ids(root, task=name, session_id=root_sid, terminal_key=tkey, max_age_s=max_age_s, now=moment)
   running_child = False if eff_ended else _has_running_child_subagent(root, root_sid)
   changed, has_plan_rows = False, any(r.get("kind") == "plan-step" for r in task_ledger.entries(name))
   for st in open_dlgs:
    if not eff_ended and (str(st.get("id") or "") in live_ids or running_child): continue
    started = st.get("startedAt")
-   if eff_ended or reconcile_on_stop or (isinstance(started, (int, float)) and (moment - float(started)) > max_age_s):
+   if not isinstance(started, (int, float)):
+    started = plan.get("startedAt") if isinstance(plan.get("startedAt"), (int, float)) else plan.get("updatedAt")
+   age = (moment - float(started)) if isinstance(started, (int, float)) else None
+   stop_ready = reconcile_on_stop and (age is None or age >= stop_grace_s)
+   stale_age = age is not None and age > max_age_s
+   if eff_ended or stop_ready or stale_age:
     if not str(st.get("note") or "").strip(): st["note"] = "reconciled on session end" if eff_ended else "reconciled orphaned delegation"
     _apply_step_status_in_memory(plan, st, "done", has_plan_rows=has_plan_rows, now=moment)
     changed = True
@@ -865,17 +876,20 @@ def reconcile_orphaned_delegations(task: str, *, root: Path | None = None, sessi
   return plan_model.normalize(plan_model.project_status(name, raw_after if raw_after is not None else saved))
 def reconcile_session_and_pane(root: Path, session_id: str, *, session_ended: bool) -> dict | None:
  """Reconcile active session plan `dlg-*` rows and restore/close tmux watch focus (#1399)."""
- active_task = resolve_active_plan(root, session_id=session_id)
- reconciled = reconcile_orphaned_delegations(active_task, root=root, session_id=session_id, session_ended=session_ended, reconcile_on_stop=not session_ended) if (active_task != "session" or plan_model.plan_path(active_task).is_file()) else None
+ tkey = plan_model.current_terminal_key(root)
+ active_task = resolve_active_plan(root, session_id=session_id, terminal_key=tkey)
+ reconciled = reconcile_orphaned_delegations(active_task, root=root, session_id=session_id, terminal_key=tkey, session_ended=session_ended, reconcile_on_stop=not session_ended) if (active_task != "session" or plan_model.plan_path(active_task).is_file()) else None
  try:
   import plan_pane
+  pane_key = plan_pane._window_key(os.environ, root)
   if session_ended:
-   plan_pane.close_watch(root, env=os.environ)
-   plan_pane.restore_tmux_host_focus(root, env=os.environ)
-  elif isinstance(reconciled, dict):
+   closed = plan_pane.close_watch(root, key=pane_key, env=os.environ) if pane_key else "idle"
+   if pane_key and closed != "closed":
+    plan_pane.restore_tmux_host_focus(root, key=pane_key, env=os.environ)
+  elif pane_key and isinstance(reconciled, dict):
    steps = [s for s in (reconciled.get("steps") or []) if isinstance(s, dict)]
    if steps and all(s.get("status") in TERMINAL for s in steps):
-    plan_pane.restore_tmux_host_focus(root, env=os.environ)
+    plan_pane.restore_tmux_host_focus(root, key=pane_key, env=os.environ)
  except Exception:
   pass
  return reconciled

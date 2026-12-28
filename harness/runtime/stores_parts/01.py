@@ -691,13 +691,19 @@ def _snapshot_lock_paths(common: Path, snapshot: Path) -> list[tuple[Path, Path]
  return deduped
 def _is_ps_git_args(args: str) -> bool:
  s = args.lstrip()
- if re.search(r'^(?:["\']?(?:[^\s"\']*[/\\])?git(?:\.exe)?["\']?)(?:\s|$)', s, re.I):
-  return True
- if s.startswith(('"', "'")):
-  end = s.find(s[0], 1)
-  if end > 1 and Path(s[1:end].replace("\\", "/")).name.casefold() in {"git", "git.exe"}:
-   return True
- return re.match(r"^(?:[A-Za-z]:[/\\]|[/\\])(?:[^\s]| (?![-/\\]))*[/\\]git(?:\.exe)?(?:\s|$)", s, re.I) is not None
+ if not s: return False
+ if re.search(r'^(?:["\']?(?:[^\s"\']*[/\\])?git(?:\.exe)?["\']?)(?:\s|$)', s, re.I): return True
+ if s[0] in {'"', "'"}:
+  e = s.find(s[0], 1)
+  return e > 1 and Path(s[1:e].replace("\\", "/")).name.casefold() in {"git", "git.exe"}
+ if not re.match(r"^(?:[A-Za-z]:[/\\]|[/\\])", s): return False
+ first = s.split(None, 1)[0]
+ for m in re.finditer(r"(?i)[/\\]git(?:\.exe)?(?=\s|$)", s):
+  cand = s[:m.end()]
+  if os.path.isfile(cand): return True
+  if os.path.isfile(first) or re.match(r"^/(?:usr/(?:local/)?)?s?bin/[^/\s]+$", first): return False
+  if not re.search(r"\s[-/\\]", cand): return True
+ return False
 def _live_git_holds_snapshot(snapshot: Path, lock_path: Path) -> bool:
  """True when a live git process references snapshot/lock."""
  import shlex

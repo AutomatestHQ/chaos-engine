@@ -1568,7 +1568,7 @@ def _session_end_retrospective(event: dict, event_name: str) -> int | None:
     project = _scratch_project(event)
     if project is None or _is_protected_scratch_project(project): return 0
     root = _scratch_root(event)
-    if event_name == "SessionEnd": _reconcile_session_plan_and_pane(project, root or _scope_session(event), session_ended=True)
+    if event_name == "SessionEnd" and not any(event.get(k) for k in ("agent_id", "agentId", "subagent_id", "subagentId")) and ":agent:" not in str(_scope_session(event) or ""): _reconcile_session_plan_and_pane(project, root or _scope_session(event), session_ended=True)
     if event_name == "TaskCompleted":
         with contextlib.suppress(Exception):
             heal_path = _overlay_module("chaosbrain_heal.py")
