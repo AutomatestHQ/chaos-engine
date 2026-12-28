@@ -1,6 +1,6 @@
-# OmniRoute docs study notes (ROG local gateway)
+# OmniRoute docs study notes (workstation local gateway)
 
-Studied on **2026-09-16** against the operator gateway on this ROG host:
+Studied on **2026-09-16** against the operator gateway on this workstation host:
 
 - Local docs SPA: `http://127.0.0.1:20128/docs` (HTTP 200 while `omniroute serve`
   is up; content is a Next.js client app — use OpenAPI + CLI + package guides
@@ -34,7 +34,7 @@ Companion upstream text aligned with the installed release:
 
 ## Live observation (same day)
 
-On the studied ROG, `usage logs` were dominated by `model=connection-test`
+On the studied workstation, `usage logs` were dominated by `model=connection-test`
 rows with `tokens=0` across providers — CredentialHealth-style probes, not
 coding sessions. That matches : probes must not count as
 OmniRoute delivery progress.

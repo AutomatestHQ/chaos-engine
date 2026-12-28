@@ -925,27 +925,16 @@ class InstallReporter:
     self.failed_operation = "Verify" if "Verify" in self._operations() else "Verify installation"
    self.summary_printed = True
    if not self.failure_cause:
-    ratio = f" ({healthy}/{total})" if total else ""
-    note = ""
-    if blockers:
-     note = f" — {len(blockers)} blocking check(s) failed"
-     extra_lines = []
-     for row in blockers:
-      extra_lines.append(f"! {row['name']}: {row['reason']}")
-      if row.get("fixNext"):
-       extra_lines.append(f"Fix: {row['fixNext']}")
-     note = note + "\n" + "\n".join(extra_lines)
-    self.failure_cause = f"Doctor {doctor_status}{ratio}{note}"
+    self.failure_cause = format_doctor_failure_cause(doctor if isinstance(doctor, dict) else {}, doctor_status=doctor_status, healthy=healthy, total=total, blockers=blockers)
+   is_user = scope == "user" or getattr(self, "user_scope", False) or getattr(self, "scope", None) == "user"
    emit_install_failure(
    "CE-INSTALL-FAILED",
-   InstallHealthError(
-   self.failed_operation or "Verify installation",
-   doctor if isinstance(doctor, dict) else {},
-   ),
+   InstallHealthError(self.failed_operation or "Verify installation", doctor if isinstance(doctor, dict) else {}),
    repository,
    reporter=self,
-   project=Path(project),
+   project=None if is_user else Path(project),
    published_url=published_url,
+   state_root=(Path(state_root) / "failures") if (is_user and state_root is not None) else None,
    )
    return
   if (
@@ -1013,7 +1002,7 @@ class InstallReporter:
   if not self.failure_cause:
    return None
   prefix = self._rail_prefix()
-  cause = strip_controls(self.failure_cause)
+  cause = strip_controls(self.failure_cause.splitlines()[0])
   shown = prefix + cause
   return shown if line_may_exceed_width(cause) else self._truncate(shown)
 
@@ -1129,6 +1118,29 @@ def format_landed_untracked_lines() -> list[str]:
  "    (`.chaos-engine-runtime*`, dependency/host receipts, `graphify-out`, local tool caches).",
  "    Canonical adapters and config stay trackable.",
  ]
+
+
+def format_doctor_failure_cause(doctor: dict[str, object], *, doctor_status: str | None = None, healthy: int | None = None, total: int | None = None, blockers: list[dict[str, str]] | None = None) -> str:
+ st = str(doctor_status or doctor.get("status") or "recovery-required")
+ comps = doctor.get("components") if isinstance(doctor.get("components"), dict) else {}
+ if healthy is None or total is None:
+  healthy, _, _ = doctor_component_counts(comps)
+  total = sum(1 for v in comps.values() if isinstance(v, dict))
+ rows = doctor_blocker_rows(doctor) if blockers is None else blockers
+ if st == "recovery-required" and rows and total and healthy >= total:
+  healthy = max(0, total - len(rows))
+ ratio, note = (f" ({healthy}/{total})" if total else ""), ""
+ if rows:
+  extra = []
+  for r in rows:
+   extra.append(f"! {r['name']}: {r['reason']}")
+   fn = str(r.get("fixNext") or "")
+   if "Rerun the ChaosEngine user-scope installer" in fn:
+    fn = "Inspect missing/corrupt payload path(s) above, report upstream (option 1), or paste the agent prompt (option 2)."
+   if fn:
+    extra.append(f"Fix: {fn}")
+  note = f" — {len(rows)} blocking check(s) failed\n" + "\n".join(extra)
+ return f"Doctor {st}{ratio}{note}"
 
 
 def doctor_blocker_rows(doctor: object) -> list[dict[str, str]]:

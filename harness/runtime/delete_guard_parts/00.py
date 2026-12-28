@@ -86,7 +86,7 @@ CE_MANAGED_PREFIXES = (".chaos-engine/",)
 ACK_ENV = "CHAOS_DELETE_ACK"
 CODE_TTL = 1800
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
-NEVER_NAMES = ("ROG*", "yt", "designer-ws.git.retired", "signed-renders")
+NEVER_NAMES = ("WORKSTATION*", "yt", "designer-ws.git.retired", "signed-renders")
 YT_RENDER = re.compile(r".+\.r\d+\.mp4")
 NEVER_PATTERNS = (
     "**/.config/google-chrome*/**",

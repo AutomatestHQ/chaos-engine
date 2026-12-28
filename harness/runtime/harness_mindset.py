@@ -561,6 +561,22 @@ def plan_receipt_errors(
         if verdict.casefold() != "used" and not re.search(r"\w", reason)
     ]
     return errors
+_NEGATED_CLOSING_RE = re.compile(
+    r"\b(?:not|no|never|without|doesn't|does\s+not|don't|do\s+not|won't|will\s+not|cannot|can't)\s+"
+    r"(?:auto[-\s]?)?(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s*(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#(\d+)\b",
+    re.IGNORECASE,
+)
+_CODE_SPAN_RE = re.compile(r"```.*?```|`[^`\n]+`", re.DOTALL)
+def negated_closing_keyword_errors(body: str) -> list[str]:
+    """Reject negated GitHub closing verbs adjacent to #<N> (GitHub still auto-closes them, #1390)."""
+    cleaned = _CODE_SPAN_RE.sub(" ", body or "")
+    errors: list[str] = []
+    for m in _NEGATED_CLOSING_RE.finditer(cleaned):
+        errors.append(
+            f"negated closing verb `{m.group(0)}` still triggers GitHub auto-close for #{m.group(1)}; "
+            f"rephrase as `Related to #{m.group(1)}` (no close/fix/resolve verb adjacent to #{m.group(1)})"
+        )
+    return errors
 def scope_section_errors(body: str, *, require_present: bool = True) -> list[str]:
     """Pre-validate `## Scope` / `<!-- chaos-engine:scope ... -->` bullets before gh pr create (#717)."""
     text = body or ""

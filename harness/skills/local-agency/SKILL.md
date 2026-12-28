@@ -24,7 +24,7 @@ Opt-in `orchestrated`-mode free-first writer path under the [delegation ladder](
 ## Hard rails & receipt commands
 
 - Use ephemeral `OPENCODE_CONFIG` / `OPENCODE_CONFIG_CONTENT` (`enabled_providers` to READY local provider); never persist user OpenCode config, launch servers, probe non-loopback, or auto-install OpenCode without hardware check + explicit owner approval.
-- ROG FreeToken gate: [`require_rog_freetoken.py`](scripts/require_rog_freetoken.py), [`assert_parent_rog_shell.py`](scripts/assert_parent_rog_shell.py), [parent-rog-shell.md](references/parent-rog-shell.md).
+- Workstation FreeToken gate: [`require_host_freetoken.py`](scripts/require_host_freetoken.py), [`assert_parent_host_shell.py`](scripts/assert_parent_host_shell.py), [parent-workstation-shell.md](references/parent-workstation-shell.md).
 - Rung 1 free fan-out: `delegation_gate.py record --root <worktree> --rung free --free selected --effort high --brief <brief-path>`.
 - Mandatory micro-brief: [brief-and-preflight.md](references/brief-and-preflight.md). A small-writer brief names at most 2 files, one invariant, pre-sliced line ranges, `frozen_files`, one `verify_cmd`, and stops after 2 failed verifies.
 - Rung 4 paid escalation: `delegation_gate.py record --root <worktree> --rung paid --free too-complex --effort low --tier cheapest`. Omitting `--root` writes the receipt for the process cwd.

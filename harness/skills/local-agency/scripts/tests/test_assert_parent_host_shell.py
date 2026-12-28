@@ -1,4 +1,4 @@
-"""Smoke tests for assert_parent_rog_shell (#6051)."""
+"""Smoke tests for assert_parent_host_shell (#6051)."""
 from __future__ import annotations
 import importlib.util
 import json
@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parents[1]
-ASSERT = SCRIPTS / "assert_parent_rog_shell.py"
+ASSERT = SCRIPTS / "assert_parent_host_shell.py"
 def _load(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec and spec.loader
@@ -32,11 +32,11 @@ def test_script_runs_and_emits_json():
         text=True,
     )
     payload = json.loads(proc.stdout)
-    assert payload["gate"] == "rog-freetoken"
+    assert payload["gate"] == "host-freetoken"
     assert "platform_gap" in payload
     assert payload["issue"] == "#6051"
     host = socket.gethostname().lower()
-    if "rog" in host:
+    if "workstation" in host:
         assert proc.returncode == 0
         assert payload.get("state") == "READY"
     else:

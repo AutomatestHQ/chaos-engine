@@ -252,9 +252,9 @@ class OverlayCleanupTest(unittest.TestCase):
    for phrase in ("prefer a READY loopback coder", "stay orchestrator for product and overlay", "Keep long work-machine writers"):
     with self.subTest(file=relative, phrase=phrase):
      self.assertNotIn(phrase, text)
-  rog = _rt(skills_root(SOURCE) / "local-agency/references/parent-rog-shell.md")
-  self.assertNotIn("Keep long work-machine writers", rog)
-  self.assertIn("one-shot job", rog)
+  shell_doc = _rt(skills_root(SOURCE) / "local-agency/references/parent-workstation-shell.md")
+  self.assertNotIn("Keep long work-machine writers", shell_doc)
+  self.assertIn("one-shot job", shell_doc)
  def test_delta_only_status_and_conditional_metering(self):
   text = _rt(references_root(SOURCE) / "process-owner-scrum-master.md")
   self.assertIn("Delta-only status", text)

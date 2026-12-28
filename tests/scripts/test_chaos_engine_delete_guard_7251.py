@@ -157,7 +157,7 @@ class DeleteGuardTest(unittest.TestCase):
   self.assertIn("expired",G.check(f"rm -rf {loose}",self.base,self.base,stale)[0])
   self.assertFalse(hasattr(G,"issue_ack"))
  def test_never_touch_list_no_code_unlocks(self):
-  for name in ("yt","designer-ws.git.retired","ROG-x"):
+  for name in ("yt","designer-ws.git.retired","WORKSTATION-x"):
    target=self._loose(name)
    with self.assertRaises(PermissionError):G.request_code([target])
    self.assertIn("never-touch",self.reason(f"rm -rf {target}/sub"))

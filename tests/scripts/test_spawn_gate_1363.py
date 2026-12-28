@@ -97,3 +97,12 @@ def test_dl_xdg_and_exec_ionice(monkeypatch):
   assert seen==[["/usr/bin/ionice","-c","3","echo","ok"],["/usr/bin/ionice","-c","2","echo","ok"]]
   monkeypatch.setattr(SG.S,"run",mock.Mock(side_effect=SG.S.SubprocessError("boom")))
   assert SG.main(["--lock-path",str(lp),"--exec","--","echo","fail"])==126
+def test_1388_lock_path_helper_legacy_warn_and_perf_boost0(capsys):
+ for fl in("--lock-path","--print-lock-path"):
+  assert SG.main([fl])==0 and capsys.readouterr().out.strip()==SG._dl()
+ ok_p=SG.evaluate_spawn_gate({**OK,"platform_profile":"performance","cpu_boost":False,"custom_fan_curve":True,"legacy_tmp_lock":True})
+ assert ok_p["status"]=="OK"
+ assert any("boost=0" in r for r in ok_p["reasons"]) and any("legacy_lock_present=/tmp/ce-heavy-build.lock" in r for r in ok_p["reasons"])
+ for bad in({"cpu_boost":True},{"custom_fan_curve":False},{"cpu_c":77},{"gpu_c":73},{"loadavg_1m":4.5},{"mem_avail_gib":9.5}):
+  assert SG.evaluate_spawn_gate({**OK,"platform_profile":"performance","cpu_boost":False,"custom_fan_curve":True,**bad})["status"]=="THROTTLE"
+ assert SG.evaluate_spawn_gate({**OK,"platform_profile":"performance","cpu_boost":False,"custom_fan_curve":True,"cpu_c":84})["status"]=="PAUSE"

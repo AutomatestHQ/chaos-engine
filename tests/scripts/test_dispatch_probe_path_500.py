@@ -45,11 +45,11 @@ class TestProbeHelpersImportCleanly(unittest.TestCase):
   dispatch = _load_dispatch()
   coli = dispatch.colibri_probe()
   self.assertTrue(hasattr(coli, "probe"), "colibri_probe must expose probe")
- def test_require_rog_freetoken_probe_path_exists(self):
-  """Verify the new probe path in require_rog_freetoken resolves correctly."""
-  req_path = _SKILLS_ROOT / "local-agency/scripts/require_rog_freetoken.py"
+ def test_require_host_freetoken_probe_path_exists(self):
+  """Verify the new probe path in require_host_freetoken resolves correctly."""
+  req_path = _SKILLS_ROOT / "local-agency/scripts/require_host_freetoken.py"
   self.assertTrue(req_path.is_file(), f"{req_path} must exist")
-  spec = importlib.util.spec_from_file_location("require_rog_freetoken", req_path)
+  spec = importlib.util.spec_from_file_location("require_host_freetoken", req_path)
   self.assertIsNotNone(spec)
   self.assertIsNotNone(spec.loader)
   mod = importlib.util.module_from_spec(spec)

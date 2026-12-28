@@ -740,10 +740,10 @@ A later red nightly may file a new tracker.
 
 Decision: `runtime/harness_mindset.py` `decide_nightly_failure_close`.
 
-### ROG machineId
+### Workstation machineId
 
-ROG writes go through the parent Shell that has `machineId`. A Task child
-has no `machineId` and must not be described as ROG delivery.
+Workstation writes go through the parent Shell that has `machineId`. A Task child
+has no `machineId` and must not be described as workstation delivery.
 The platform schema is outside this repository.
 
 ### History correction and gate waivers

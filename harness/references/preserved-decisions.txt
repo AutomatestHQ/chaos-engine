@@ -50,7 +50,7 @@ Do not read `.chaos-engine/hooks/*.py` or `runtime/*.py` to satisfy a gate; run 
 ## Bigger picture first Before retrieve: name the goal and what a local hotfix would miss ([bigger picture first](bigger-picture-first.md)).
 Complements [iterative flow](iterative-flow.md) (WIP 1 **per stream**), [multi-agent PDCA](multi-agent-pdca.md), [delegation](delegation.md), and [cleanup scopes](cleanup-scopes.md).
 From outside the target worktree, run `scripts/ci/worktree_hygiene.py --cleanup-task-worktree …` (external-example) with the schema-v1 ownership manifest, owned branch, expected HEAD, and diff SHA-256 ([cleanup scopes](cleanup-scopes.md) bounded task cleanup).
-Never touch [delete-guard](delete-guard.md) never-touch paths (`ROG*`, `yt`, Chrome/Chromium profiles); those refuse even with an owner code.
+Never touch [delete-guard](delete-guard.md) never-touch paths (`WORKSTATION*`, `yt`, Chrome/Chromium profiles); those refuse even with an owner code.
 - Filesystem deletes of scratch under the stream row still need `tool.py delete-check` ([delete-check discipline](delete-check-discipline.md)).
 Listing candidates is always allowed; foreign or never-touch paths stay listed only — never deleted without the proofs above / [delete-check](delete-check-discipline.md).
 - If no native prune exists (gradle / m2 / CE share), **report only** and route regenerable reclaim through [delete-check](delete-check-discipline.md).

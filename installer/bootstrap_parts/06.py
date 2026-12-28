@@ -7,6 +7,7 @@ def emit_install_failure(
  opener=urllib.request.urlopen,
  token: str | None = None,
  published_url: str | None = None,
+ state_root: Path | None = None,
 ) -> str | None:
  """Print the failure panel. Cancellation stays a short resume hint with no report."""
  stream = reporter.stream if reporter is not None else sys.stderr
@@ -58,45 +59,36 @@ def emit_install_failure(
  if reporter is not None
  else None
  ) or make_install_session_id()
- if project is not None:
+ is_user = bool(state_root is not None or (reporter is not None and (getattr(reporter, "user_scope", False) or getattr(reporter, "scope", None) == "user")))
+ user_state = (Path(state_root) if state_root is not None else (_resolve_user_state_dir_aligned() / "failures")).resolve() if is_user else None
+ target_state = user_state if is_user else ((Path(project).resolve() / ".chaos-engine-state").resolve() if project is not None else None)
+ if target_state is not None:
   try:
    report = "Issue: " + issue_url + "\n\n" + issue_form_markdown(fields, root=project)
-   _write_named_artifact(project, FAILURE_REPORT_RELATIVE, report)
-   session_report = session_failure_report_path(project, sid)
-   session_report.parent.mkdir(parents=True, exist_ok=True)
-   session_report.write_text(report if report.endswith("\n") else report + "\n", encoding="utf-8")
-   log_file = install_session_log_path(Path(project).resolve() / ".chaos-engine-state", sid)
+   rep_body = report if report.endswith("\n") else report + "\n"
+   target_state.mkdir(parents=True, exist_ok=True)
+   for fn in ("failure-report.txt", f"failure-report-{sid}.txt"):
+    (target_state / fn).write_text(rep_body, encoding="utf-8")
+   log_file = install_session_log_path(target_state, sid)
    if not log_file.is_file():
     traces = [f"[+{ended:.3f}] {message}" for ended, message in (reporter.traces if reporter is not None else ())]
-    log_lines = [redact(line, root=project) for line in traces]
-    if not log_lines:
-     log_lines = [redact(one_line_cause(error), root=project)]
+    log_lines = [redact(line, root=project) for line in traces] or [redact(one_line_cause(error), root=project)]
     log_file.parent.mkdir(parents=True, exist_ok=True)
     log_file.write_text("\n".join(log_lines) + "\n", encoding="utf-8")
-   artifacts = present_state_artifacts(project, session_id=sid)
-   for relative in (
-   FAILURE_REPORT_RELATIVE,
-   AGENT_PROMPT_RELATIVE,
-   f".chaos-engine-state/failure-report-{sid}.txt",
-   f".chaos-engine-state/agent-prompt-{sid}.md",
-   ):
-    if relative not in artifacts:
-     artifacts.append(relative)
-   if core_install_py(project):
-    for h_rel in (HEAL_HANDOFF_RELATIVE, f".chaos-engine-state/heal-handoff-{sid}.md"):
-     if h_rel not in artifacts:
-      artifacts.append(h_rel)
-   prompt = heal_handoff_prompt(
-   fields["doctor_command"],
-   issue_url,
-   artifacts=artifacts,
-   app_control_blocked=blocked,
-   )
-   _write_named_artifact(project, AGENT_PROMPT_RELATIVE, prompt)
-   session_prompt = session_agent_prompt_path(project, sid)
-   session_prompt.parent.mkdir(parents=True, exist_ok=True)
-   session_prompt.write_text(prompt if prompt.endswith("\n") else prompt + "\n", encoding="utf-8")
-   if core_install_py(project):
+   if is_user:
+    artifacts = [str(target_state / f"failure-report-{sid}.txt"), str(target_state / f"agent-prompt-{sid}.md")]
+   else:
+    artifacts = present_state_artifacts(project, session_id=sid)
+    extra_rels = [FAILURE_REPORT_RELATIVE, AGENT_PROMPT_RELATIVE, f".chaos-engine-state/failure-report-{sid}.txt", f".chaos-engine-state/agent-prompt-{sid}.md"]
+    if project is not None and core_install_py(project):
+     extra_rels += [HEAL_HANDOFF_RELATIVE, f".chaos-engine-state/heal-handoff-{sid}.md"]
+    for rel in extra_rels:
+     if rel not in artifacts: artifacts.append(rel)
+   prompt = heal_handoff_prompt(fields["doctor_command"], issue_url, artifacts=artifacts, app_control_blocked=blocked)
+   prm_body = prompt if prompt.endswith("\n") else prompt + "\n"
+   for fn in ("agent-prompt.md", f"agent-prompt-{sid}.md"):
+    (target_state / fn).write_text(prm_body, encoding="utf-8")
+   if not is_user and project is not None and core_install_py(project):
     write_heal_handoff(project, fields, issue_url, session_id=sid)
   except OSError:
    pass
@@ -126,6 +118,7 @@ def emit_install_failure(
  hyperlinks=hyperlinks,
  copied=copied,
  session_id=sid,
+ state_root=user_state,
  )
  if reporter is not None:
   reporter.show_failure_panel(panel)
@@ -1026,7 +1019,7 @@ def main() -> int:
   if isinstance(result.get("doctor"), dict)
   else None
   )
-  if status_val == "upgrade-failed":
+  if status_val in {"upgrade-failed", "verify-failed"}:
    return 1
   if status_val == "upgrade-skipped" and doctor_status not in {None, "healthy"}:
    return 1

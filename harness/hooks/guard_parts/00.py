@@ -1023,6 +1023,9 @@ def _assumption_errors(
         scope_fn = getattr(module, "scope_section_errors", None)
         if callable(scope_fn):
             errors.extend(scope_fn(body, require_present=require_scope))
+        neg_fn = getattr(module, "negated_closing_keyword_errors", None)
+        if callable(neg_fn):
+            errors.extend(neg_fn(body))
         if branch is not None:
             try:
                 errors.extend(module.branch_prefix_errors(branch, agentic=module.is_agentic(body), project=project))

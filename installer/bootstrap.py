@@ -3925,27 +3925,16 @@ class InstallReporter:
     self.failed_operation = "Verify" if "Verify" in self._operations() else "Verify installation"
    self.summary_printed = True
    if not self.failure_cause:
-    ratio = f" ({healthy}/{total})" if total else ""
-    note = ""
-    if blockers:
-     note = f" — {len(blockers)} blocking check(s) failed"
-     extra_lines = []
-     for row in blockers:
-      extra_lines.append(f"! {row['name']}: {row['reason']}")
-      if row.get("fixNext"):
-       extra_lines.append(f"Fix: {row['fixNext']}")
-     note = note + "\n" + "\n".join(extra_lines)
-    self.failure_cause = f"Doctor {doctor_status}{ratio}{note}"
+    self.failure_cause = format_doctor_failure_cause(doctor if isinstance(doctor, dict) else {}, doctor_status=doctor_status, healthy=healthy, total=total, blockers=blockers)
+   is_user = scope == "user" or getattr(self, "user_scope", False) or getattr(self, "scope", None) == "user"
    emit_install_failure(
    "CE-INSTALL-FAILED",
-   InstallHealthError(
-   self.failed_operation or "Verify installation",
-   doctor if isinstance(doctor, dict) else {},
-   ),
+   InstallHealthError(self.failed_operation or "Verify installation", doctor if isinstance(doctor, dict) else {}),
    repository,
    reporter=self,
-   project=Path(project),
+   project=None if is_user else Path(project),
    published_url=published_url,
+   state_root=(Path(state_root) / "failures") if (is_user and state_root is not None) else None,
    )
    return
   if (
@@ -4013,7 +4002,7 @@ class InstallReporter:
   if not self.failure_cause:
    return None
   prefix = self._rail_prefix()
-  cause = strip_controls(self.failure_cause)
+  cause = strip_controls(self.failure_cause.splitlines()[0])
   shown = prefix + cause
   return shown if line_may_exceed_width(cause) else self._truncate(shown)
 
@@ -4129,6 +4118,29 @@ def format_landed_untracked_lines() -> list[str]:
  "    (`.chaos-engine-runtime*`, dependency/host receipts, `graphify-out`, local tool caches).",
  "    Canonical adapters and config stay trackable.",
  ]
+
+
+def format_doctor_failure_cause(doctor: dict[str, object], *, doctor_status: str | None = None, healthy: int | None = None, total: int | None = None, blockers: list[dict[str, str]] | None = None) -> str:
+ st = str(doctor_status or doctor.get("status") or "recovery-required")
+ comps = doctor.get("components") if isinstance(doctor.get("components"), dict) else {}
+ if healthy is None or total is None:
+  healthy, _, _ = doctor_component_counts(comps)
+  total = sum(1 for v in comps.values() if isinstance(v, dict))
+ rows = doctor_blocker_rows(doctor) if blockers is None else blockers
+ if st == "recovery-required" and rows and total and healthy >= total:
+  healthy = max(0, total - len(rows))
+ ratio, note = (f" ({healthy}/{total})" if total else ""), ""
+ if rows:
+  extra = []
+  for r in rows:
+   extra.append(f"! {r['name']}: {r['reason']}")
+   fn = str(r.get("fixNext") or "")
+   if "Rerun the ChaosEngine user-scope installer" in fn:
+    fn = "Inspect missing/corrupt payload path(s) above, report upstream (option 1), or paste the agent prompt (option 2)."
+   if fn:
+    extra.append(f"Fix: {fn}")
+  note = f" — {len(rows)} blocking check(s) failed\n" + "\n".join(extra)
+ return f"Doctor {st}{ratio}{note}"
 
 
 def doctor_blocker_rows(doctor: object) -> list[dict[str, str]]:
@@ -7111,7 +7123,7 @@ def download_source(
       out_root.mkdir(parents=True, exist_ok=True)
       try:
        import io as _io, tarfile as _tarfile
-       w, ex, mm, mf, mt, px = ("installer/", "harness/", "addons/"), {"VERSION", "install.sh", "install.ps1"}, 100000, 2097152, 33554432, None
+       mm, mf, mt, px = 100000, 2097152, 33554432, None
        cnt = tot = 0
        with _tarfile.open(fileobj=_io.BytesIO(tgz_bytes), mode="r:gz") as tf:
         for m in tf:
@@ -7128,7 +7140,7 @@ def download_source(
          elif ps[0] != px:
           raise ValueError("mixed tarball prefix")
          rel = "/".join(ps[1:])
-         if not (rel in ex or rel.startswith(w)):
+         if omitted_source_relative(PurePosixPath(rel)):
           continue
          target_p = (out_root / rel).resolve()
          if not target_p.is_relative_to(out_root):
@@ -9817,6 +9829,14 @@ def install_latest(
     reporter.close()
     return {"status": "installed", "scope": "user", "root": str(project), "commit": commit}
    res = finish(project, source=target, commit=commit, installer=installer, reporter=reporter, remaining=remaining, skip_tools=skip_tools, provisioner=provisioner, bundle_options=bundle_options, install_args=install_args, repository=repository)
+   doc_res = res.get("doctor") if isinstance(res, dict) and isinstance(res.get("doctor"), dict) else None
+   if (isinstance(res, dict) and res.get("status") == "verify-failed") or (doc_res is not None and str(doc_res.get("status") or "") in UNHEALTHY_DOCTOR_STATUSES):
+    doc_dict = doc_res or {"status": "recovery-required", "components": {}}
+    if reporter is not None:
+     dc = format_doctor_failure_cause(doc_dict)
+     reporter.fail(dc.splitlines()[0])
+     reporter.failure_cause = dc
+    raise InstallHealthError((reporter.failed_operation if reporter is not None else None) or "Verify installation", doc_dict)
    backup = scratch.get("backup")
    backup_mod = scratch.get("backup_mod")
    if backup is not None and backup_mod is not None and not getattr(install_args, "_backup_cleaned", False):
@@ -10590,12 +10610,6 @@ def _failure_step(reporter: InstallReporter | None) -> tuple[int, int, str]:
  return 0, denom, name
 
 
-def _write_named_artifact(project: Path, relative: str, text: str) -> None:
- path = Path(project) / relative
- path.parent.mkdir(parents=True, exist_ok=True)
- if not text.endswith("\n"):
-  text += "\n"
- path.write_text(text, encoding="utf-8")
 
 
 def format_install_failure_panel(
@@ -10615,6 +10629,7 @@ def format_install_failure_panel(
  hyperlinks: bool,
  copied: bool,
  session_id: str | None = None,
+ state_root: Path | None = None,
 ) -> str:
  """Failure panel: headline, report option, and a prompt between horizontal rules."""
  glyph = status_glyph("fail", unicode=unicode)
@@ -10643,26 +10658,21 @@ def format_install_failure_panel(
  short = (
  f"https://github.com/{repository}/issues/new?template=chaos-engine-installer.yml"
  )
- if project is not None:
-  if session_id:
-   report_display = str(session_failure_report_path(project, session_id))
-   prompt_display = str(session_agent_prompt_path(project, session_id))
-  else:
-   report_display = str((Path(project).resolve() / FAILURE_REPORT_RELATIVE).resolve())
-   prompt_display = str((Path(project).resolve() / AGENT_PROMPT_RELATIVE).resolve())
- else:
-  report_display = FAILURE_REPORT_RELATIVE
-  prompt_display = AGENT_PROMPT_RELATIVE
+ tgt = Path(state_root).resolve() if state_root is not None else ((Path(project).resolve() / ".chaos-engine-state").resolve() if project is not None else None)
+ has_target = tgt is not None
+ suf = f"-{session_id}" if session_id else ""
+ report_display = str(tgt / f"failure-report{suf}.txt") if tgt is not None else FAILURE_REPORT_RELATIVE
+ prompt_display = str(tgt / f"agent-prompt{suf}.md") if tgt is not None else AGENT_PROMPT_RELATIVE
  if "issues/new?" not in issue_url:
   lines.append("  1. GitHub issue:")
   lines.append(issue_url)
-  if project is not None:
+  if has_target:
    lines.append("     " + report_display)
  elif hyperlinks:
   link = osc8(issue_url, "Open pre-filled GitHub issue")
   lines.append("  1. Report upstream: " + link)
   lines.append("     " + report_display)
- elif project is None:
+ elif not has_target:
   lines.append("  1. Report upstream:")
   lines.append(issue_url)
  else:
@@ -10730,6 +10740,7 @@ def emit_install_failure(
  opener=urllib.request.urlopen,
  token: str | None = None,
  published_url: str | None = None,
+ state_root: Path | None = None,
 ) -> str | None:
  """Print the failure panel. Cancellation stays a short resume hint with no report."""
  stream = reporter.stream if reporter is not None else sys.stderr
@@ -10781,45 +10792,36 @@ def emit_install_failure(
  if reporter is not None
  else None
  ) or make_install_session_id()
- if project is not None:
+ is_user = bool(state_root is not None or (reporter is not None and (getattr(reporter, "user_scope", False) or getattr(reporter, "scope", None) == "user")))
+ user_state = (Path(state_root) if state_root is not None else (_resolve_user_state_dir_aligned() / "failures")).resolve() if is_user else None
+ target_state = user_state if is_user else ((Path(project).resolve() / ".chaos-engine-state").resolve() if project is not None else None)
+ if target_state is not None:
   try:
    report = "Issue: " + issue_url + "\n\n" + issue_form_markdown(fields, root=project)
-   _write_named_artifact(project, FAILURE_REPORT_RELATIVE, report)
-   session_report = session_failure_report_path(project, sid)
-   session_report.parent.mkdir(parents=True, exist_ok=True)
-   session_report.write_text(report if report.endswith("\n") else report + "\n", encoding="utf-8")
-   log_file = install_session_log_path(Path(project).resolve() / ".chaos-engine-state", sid)
+   rep_body = report if report.endswith("\n") else report + "\n"
+   target_state.mkdir(parents=True, exist_ok=True)
+   for fn in ("failure-report.txt", f"failure-report-{sid}.txt"):
+    (target_state / fn).write_text(rep_body, encoding="utf-8")
+   log_file = install_session_log_path(target_state, sid)
    if not log_file.is_file():
     traces = [f"[+{ended:.3f}] {message}" for ended, message in (reporter.traces if reporter is not None else ())]
-    log_lines = [redact(line, root=project) for line in traces]
-    if not log_lines:
-     log_lines = [redact(one_line_cause(error), root=project)]
+    log_lines = [redact(line, root=project) for line in traces] or [redact(one_line_cause(error), root=project)]
     log_file.parent.mkdir(parents=True, exist_ok=True)
     log_file.write_text("\n".join(log_lines) + "\n", encoding="utf-8")
-   artifacts = present_state_artifacts(project, session_id=sid)
-   for relative in (
-   FAILURE_REPORT_RELATIVE,
-   AGENT_PROMPT_RELATIVE,
-   f".chaos-engine-state/failure-report-{sid}.txt",
-   f".chaos-engine-state/agent-prompt-{sid}.md",
-   ):
-    if relative not in artifacts:
-     artifacts.append(relative)
-   if core_install_py(project):
-    for h_rel in (HEAL_HANDOFF_RELATIVE, f".chaos-engine-state/heal-handoff-{sid}.md"):
-     if h_rel not in artifacts:
-      artifacts.append(h_rel)
-   prompt = heal_handoff_prompt(
-   fields["doctor_command"],
-   issue_url,
-   artifacts=artifacts,
-   app_control_blocked=blocked,
-   )
-   _write_named_artifact(project, AGENT_PROMPT_RELATIVE, prompt)
-   session_prompt = session_agent_prompt_path(project, sid)
-   session_prompt.parent.mkdir(parents=True, exist_ok=True)
-   session_prompt.write_text(prompt if prompt.endswith("\n") else prompt + "\n", encoding="utf-8")
-   if core_install_py(project):
+   if is_user:
+    artifacts = [str(target_state / f"failure-report-{sid}.txt"), str(target_state / f"agent-prompt-{sid}.md")]
+   else:
+    artifacts = present_state_artifacts(project, session_id=sid)
+    extra_rels = [FAILURE_REPORT_RELATIVE, AGENT_PROMPT_RELATIVE, f".chaos-engine-state/failure-report-{sid}.txt", f".chaos-engine-state/agent-prompt-{sid}.md"]
+    if project is not None and core_install_py(project):
+     extra_rels += [HEAL_HANDOFF_RELATIVE, f".chaos-engine-state/heal-handoff-{sid}.md"]
+    for rel in extra_rels:
+     if rel not in artifacts: artifacts.append(rel)
+   prompt = heal_handoff_prompt(fields["doctor_command"], issue_url, artifacts=artifacts, app_control_blocked=blocked)
+   prm_body = prompt if prompt.endswith("\n") else prompt + "\n"
+   for fn in ("agent-prompt.md", f"agent-prompt-{sid}.md"):
+    (target_state / fn).write_text(prm_body, encoding="utf-8")
+   if not is_user and project is not None and core_install_py(project):
     write_heal_handoff(project, fields, issue_url, session_id=sid)
   except OSError:
    pass
@@ -10849,6 +10851,7 @@ def emit_install_failure(
  hyperlinks=hyperlinks,
  copied=copied,
  session_id=sid,
+ state_root=user_state,
  )
  if reporter is not None:
   reporter.show_failure_panel(panel)
@@ -11749,7 +11752,7 @@ def main() -> int:
   if isinstance(result.get("doctor"), dict)
   else None
   )
-  if status_val == "upgrade-failed":
+  if status_val in {"upgrade-failed", "verify-failed"}:
    return 1
   if status_val == "upgrade-skipped" and doctor_status not in {None, "healthy"}:
    return 1

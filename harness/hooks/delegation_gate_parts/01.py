@@ -1,12 +1,25 @@
 from __future__ import annotations
+def _parse_review_subject_marker(blob: str) -> tuple[str, bool]:
+    """Extract normalized review-subject slug and whether it is an ambiguous bare token (#1389)."""
+    marker = _REVIEW_SUBJECT.search(blob)
+    if not marker:
+        return "", False
+    raw = re.split(r"\.\s+", marker.group(1).strip(), maxsplit=1)[0].rstrip(".,;:")
+    if not raw:
+        return "", False
+    norm = re.sub(r"[\s#]+", "-", raw)
+    norm = re.sub(r"[^A-Za-z0-9._/@-]+", "-", norm).strip(".-")
+    if not norm:
+        return "", False
+    if norm.casefold() in _AMBIGUOUS_REVIEW_SUBJECTS:
+        return norm, True
+    return norm, False
 def review_subject(tool_input: object, cwd: Path) -> str:
     """Branch key for one review chain. The session checkout is not a subject."""
     blob = _blob(tool_input)
-    marker = _REVIEW_SUBJECT.search(blob)
-    if marker:
-        subject = marker.group(1).rstrip(".")
-        if subject:
-            return subject
+    subject, ambiguous = _parse_review_subject_marker(blob)
+    if subject and not ambiguous:
+        return subject
     explicit = _explicit_cwd(tool_input)
     if explicit is not None:
         branch = _git_branch(explicit)
@@ -154,6 +167,14 @@ def _review_cap_denial(subject: str, used: int, cap: int) -> str:
         "Close the class in the edit and prove that class with the test. "
         "Do not open another reviewer for a further example."
     )
+def _ambiguous_subject_denial(tool_input: object) -> str | None:
+    subject, ambiguous = _parse_review_subject_marker(_blob(tool_input))
+    if ambiguous:
+        return (
+            f"delegation ladder: review-subject {subject!r} is ambiguous; "
+            "use a unique single-token slug like `review-subject: <repo>-pr-<num>`."
+        )
+    return None
 def check_review_chain(
     tool_input: object,
     cwd: Path,
@@ -162,6 +183,8 @@ def check_review_chain(
     session_id: str = "",
 ) -> str | None:
     """Check the review chain cap without incrementing ``review-rounds.json``."""
+    if bad := _ambiguous_subject_denial(tool_input):
+        return bad
     root = project_root(cwd)
     subject = review_subject(tool_input, cwd)
     cap = _review_cap(root, now, session_id=session_id)
@@ -181,6 +204,8 @@ def record_review_round(
     now: float | None = None,
 ) -> str | None:
     """Increment ``review-rounds.json`` under lock after re-checking the review cap (#1309)."""
+    if bad := _ambiguous_subject_denial(tool_input):
+        return bad
     root = project_root(cwd)
     state = _state_dir_dg(root)
     subject = review_subject(tool_input, cwd)

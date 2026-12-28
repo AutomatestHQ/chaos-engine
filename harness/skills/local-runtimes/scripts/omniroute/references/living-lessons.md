@@ -4,13 +4,13 @@ Append dated bullets here (and optional `.memory` gotchas) as deliveries learn
 more. Seed list absorbed from the 2026-09-16 process-owner wave. Related enforcement:
 [proof-of-dispatch.md](proof-of-dispatch.md).
 
-## 2026-09-16 — agent machine vs user machine (ROG)
+## 2026-09-16 — agent machine vs user machine (workstation)
 
-- **Box ≠ ROG loopback.** Cursor / remote box executors see
+- **Box ≠ workstation loopback.** Cursor / remote box executors see
   `127.0.0.1:20128` as connection refused. The user's dashboard and
-  `omniroute serve` traffic live on the ROG (or whichever host runs serve).
+  `omniroute serve` traffic live on the workstation (or whichever host runs serve).
   OmniRoute-first delivery must Shell on that user machine via Local Execution
-  / the correct `machineId`, against the ROG checkout path — not the agent
+  / the correct `machineId`, against the workstation checkout path — not the agent
   box loopback.
 - **Probes ≠ coding.** CredentialHealth / catalog refresh create call_logs
   (`model=connection-test`, often `tokens=0`) and leave `/home` looking idle
@@ -49,21 +49,21 @@ more. Seed list absorbed from the 2026-09-16 process-owner wave. Related enforce
 3. Link the issue/PR when useful.
 4. Keep secrets, account emails, and raw tokens out of this file.
 
-## 2026-09-19 — Task executors must inherit ROG + FreeToken
+## 2026-09-19 — Task executors must inherit workstation + FreeToken
 
-Parent orchestrator with ROG Local Execution + FreeToken READY is not enough:
+Parent orchestrator with workstation Local Execution + FreeToken READY is not enough:
 Task/executor children must bind the same `machineId` and probe `:1919` on that
 host. A box-only Shell that reports FreeToken down is **box fallback**, not
-"ROG offline" when the parent still has ROG.
+"workstation offline" when the parent still has the workstation.
 
-## 2026-09-19 — Task Shell lacks machineId; ROG FreeToken is process-owner-only
+## 2026-09-19 — Task Shell lacks machineId; workstation FreeToken is process-owner-only
 
-Fail closed on box FreeToken claims (`require_rog_freetoken.py` / `resolve --prefer freetoken`); process-owner Shell with machineId on ROG until Grok Bot exposes machineId to Task.
+Fail closed on box FreeToken claims (`require_host_freetoken.py` / `resolve --prefer freetoken`); process-owner Shell with machineId on the workstation until Grok Bot exposes machineId to Task.
 
 ## 2026-09-20 — Task Shell still has no machineId
 
 Empirical: parent Task tool schema has no `machineId`; executor implementers
-report box `hostname=cursor` and cannot reach ROG `:1919`/`:8080`. CE workaround
-is mandatory parent Shell-with-machineId for ROG writers; see
-`assert_parent_rog_shell.py` and `docs/guides/local-agency.md`. Platform must expose
+report box `hostname=cursor` and cannot reach workstation `:1919`/`:8080`. CE workaround
+is mandatory parent Shell-with-machineId for workstation writers; see
+`assert_parent_host_shell.py` and `docs/guides/local-agency.md`. Platform must expose
 machineId on Task→executor Shell to close the hard blocker.

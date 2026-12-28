@@ -47,34 +47,34 @@ Assignment alone is not progress.
 
 Every status report or RAG update that mentions FreeToken or OpenCode MUST distinguish:
 
-- **Work machine:** `ROG` | `box` | `mixed`
-- **FreeToken probe host:** `ROG` | `box` | `none` (where `:1919` was probed)
+- **Work machine:** `workstation` | `box` | `mixed`
+- **FreeToken probe host:** `workstation` | `box` | `none` (where `:1919` was probed)
 - **OpenCode used:** `yes`/`no`, and **timeout hit:** `yes`/`no` (120s bash)
 
-Do not claim "FreeToken READY" when only the parent saw ROG FreeToken while
+Do not claim "FreeToken READY" when only the parent saw workstation FreeToken while
 the writer ran on the box.
 
 ### Task / executor machine binding
 
-Grok Bot Task / executor subagents MUST receive the same ROG `machineId` and
+Grok Bot Task / executor subagents MUST receive the same workstation `machineId` and
 FreeToken loopback preference as the parent when the owner named them. A child
-that cannot reach ROG Shell or `:1919` MUST report **box fallback** explicitly
-and must not silently claim ROG delivery.
+that cannot reach workstation Shell or `:1919` MUST report **box fallback** explicitly
+and must not silently claim workstation delivery.
 
 ### Task Shell has no machineId — hard blocker
 
 Grok Bot Task tool schema has **no** `machineId`. Executor Shell cannot target
-ROG. This is a **platform gap**, not a missing prompt line.
+the workstation. This is a **platform gap**, not a missing prompt line.
 
-**Harness rule:** process-owner MUST run all ROG FreeToken / OpenCode /
+**Harness rule:** process-owner MUST run all workstation FreeToken / OpenCode /
 local-agency **writers** via parent `Shell`/`Read`/`AwaitShell` with the
-connected ROG `machineId`. **Never** assign those writers to Task and expect
-ROG bind. Task that cannot bind must stop with
+connected workstation `machineId`. **Never** assign those writers to Task and expect
+workstation bind. Task that cannot bind must stop with
 `HARD_BLOCKER: Task Shell has no machineId` for parent re-dispatch.
 
-Gates: `require_rog_freetoken.py`, `assert_parent_rog_shell.py`, and
-`dispatch.py resolve --prefer freetoken` (fail closed unless ROG hostname,
-ROG checkout path, or `CE_ALLOW_BOX_LOCAL_AGENCY=1`).
+Gates: `require_host_freetoken.py`, `assert_parent_host_shell.py`, and
+`dispatch.py resolve --prefer freetoken` (fail closed unless workstation hostname,
+workstation checkout path, or `CE_ALLOW_BOX_LOCAL_AGENCY=1`).
 
 ### Compaction dual-loop
 

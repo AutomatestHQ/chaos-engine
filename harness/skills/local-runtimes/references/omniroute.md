@@ -20,7 +20,7 @@ lessons: [references/living-lessons.md](../scripts/omniroute/references/living-l
 ## Agent machine vs user machine
 
 `127.0.0.1:20128` is **host-local** to wherever `omniroute serve` runs (often
-the user ROG). An agent box loopback is a different host and cannot see the
+the user workstation). An agent box loopback is a different host and cannot see the
 user dashboard. When the adopter asked for OmniRoute and Shell is not on that
 user machine, say so, require Local Execution / the correct user `machineId`,
 and stop. Do not invent remote `--base-url`. If OmniRoute is missing on the

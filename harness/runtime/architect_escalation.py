@@ -281,6 +281,13 @@ def record_replan(
     intake = _architect_intake()
     if intake is not None and hasattr(intake, "clear_escalation"):
         intake.clear_escalation(project, session_id)
+        for active_sid in _active_escalated_sessions(project):
+            if active_sid == session_id or active_sid.startswith(f"{session_id}:agent:"):
+                intake.clear_escalation(project, active_sid)
+                if active_sid != session_id:
+                    child = load_streak(project, active_sid)
+                    child.update({"escalated": False, "consecutiveFailures": 0, "editedSinceLastPass": False, "failures": [], "clearedByReplanAt": now, "lastRca": cleaned_rca})
+                    _save_streak(project, active_sid, child)
     _update_plan_note(str(plan_task or "").strip(), cleaned_rca)
     return state
 def _discover_project_root(start: Path | None = None) -> Path:
@@ -341,28 +348,36 @@ def main(argv: list[str] | None = None, *, installed_root: Path | None = None) -
     )
     project = args.project.resolve() if args.project is not None else _discover_project_root(default_start)
     up = _sibling_module("user_paths.py", "_ce_arch_esc_user_paths")
+    projects = [project]
+    cwd_root = _discover_project_root(Path.cwd())
+    if cwd_root != project and (cwd_root / ".chaos-engine-state").is_dir():
+        projects.append(cwd_root)
+    explicit_arg = str(args.session or "").strip()
     if up is not None and hasattr(up, "resolve_env_session_id"):
-        explicit_sid = up.resolve_env_session_id(args.session)
+        explicit_sid = up.resolve_env_session_id(explicit_arg)
     else:
-        explicit_sid = ""
-        for _key in ("CHAOS_ENGINE_SESSION_ID", "CODEX_THREAD_ID", "OPENCODE_SESSION_ID", "ANTIGRAVITY_CONVERSATION_ID"):
-            _val = str(args.session or os.environ.get(_key) or "").strip()
-            if _val:
-                explicit_sid = _val
-                break
-    sessions = [explicit_sid] if explicit_sid else _active_escalated_sessions(project)
-    if not sessions:
-        sessions = ["session"]
+        explicit_sid = explicit_arg
+        if not explicit_sid:
+            for _key in ("CHAOS_ENGINE_SESSION_ID", "CODEX_THREAD_ID", "OPENCODE_SESSION_ID", "ANTIGRAVITY_CONVERSATION_ID"):
+                _val = str(os.environ.get(_key) or "").strip()
+                if _val:
+                    explicit_sid = _val
+                    break
+    cleared: list[str] = []
     last_state: dict = {}
-    for sid in sessions:
-        last_state = record_replan(
-            project,
-            sid,
-            rca=args.rca,
-            plan_task=args.plan,
-            retrieved=list(args.retrieved or []),
-        )
-    print(json.dumps({"ok": True, "clearedSessions": sessions, "state": last_state}, sort_keys=True))
+    for proj in projects:
+        active = _active_escalated_sessions(proj)
+        if explicit_arg:
+            sessions = [explicit_arg, *(s for s in active if s.startswith(f"{explicit_arg}:agent:"))]
+        else:
+            sessions = list(dict.fromkeys(([explicit_sid] if explicit_sid else []) + active))
+        if not sessions and proj == project:
+            sessions = ["session"]
+        for sid in sessions:
+            last_state = record_replan(proj, sid, rca=args.rca, plan_task=args.plan, retrieved=list(args.retrieved or []))
+            if sid not in cleared:
+                cleared.append(sid)
+    print(json.dumps({"ok": True, "clearedSessions": cleared, "state": last_state}, sort_keys=True))
     return 0
 if __name__ == "__main__":
     raise SystemExit(main())

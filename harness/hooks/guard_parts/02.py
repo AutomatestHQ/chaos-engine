@@ -1442,7 +1442,7 @@ def _record_architect_post_tool(
     esc = _architect_escalation()
     if esc is None:
         return
-    project = Path(str(event.get("cwd") or Path.cwd()))
+    project = _architect_project(event) if callable(globals().get("_architect_project")) else Path(str(event.get("cwd") or Path.cwd()))
     kind = re.sub(r"[^a-z]", "", str(tool_name or "").casefold())
     if kind in _ARCH_EDIT_KINDS:
         tool_input = event.get("tool_input")
@@ -1527,7 +1527,7 @@ def _record_failed_result(
     if esc is not None and session_id:
         with contextlib.suppress(Exception):
             streak_res = esc.note_verification_failure(
-                Path(str(event.get("cwd") or Path.cwd())),
+                _architect_project(event) if callable(globals().get("_architect_project")) else Path(str(event.get("cwd") or Path.cwd())),
                 session_id,
                 tool=tool_name,
                 command=commands[0] if commands else "",

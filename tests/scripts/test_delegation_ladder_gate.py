@@ -1529,3 +1529,23 @@ def test_1031_ci_scripts_ignore_docstrings_and_system_exit_literals_without_weak
  ):
   hits=GATE._script_product_paths(bypass,ROOT)
   assert hits,f"bypass escaped: {bypass!r}"
+def test_1389_owner_mandated_worktree_guard_review_cap_and_subject_parser(tmp_path:Path,capsys)->None:
+ br=tmp_path/"brief.md"
+ _wt(br,"Goal: x\nFile scope: a.py\nPreserve: tests\nAcceptance: pass\nTest command: pytest\nStop: done\n")
+ repo=tmp_path/"repo";(repo/".git").mkdir(parents=True)
+ assert GATE.main(["record","--rung","paid","--free","owner-approved","--effort","high","--tier","premium","--owner-mandated","--task-class","epic","--brief",str(br),"--why","owner mandate","--root",str(repo)])==0
+ assert "unqualified rung" not in capsys.readouterr().err
+ assert GATE.main(["record","--rung","direct","--effort","low","--free","not-applicable","--why","c","--review-cap","1","--root",str(repo)])==2
+ assert "1x-review" in capsys.readouterr().err
+ wt=tmp_path/"wt";(wt/".chaos-engine").mkdir(parents=True);_wt(wt/".git","gitdir: ../repo/.git/worktrees/wt\n")
+ assert GATE.main(["record","--rung","direct","--effort","low","--free","not-applicable","--why","w","--root",str(wt)])==2
+ assert "linked worktree" in capsys.readouterr().err
+ assert GATE.main(["record","--rung","direct","--effort","low","--free","not-applicable","--why","w","--root",str(wt),"--allow-worktree-state"])==0
+ assert GATE.review_subject({"prompt":"review-subject: PR #245"},repo)=="PR-245"
+ assert GATE.review_subject({"prompt":"review-subject: PR #246"},repo)=="PR-246"
+ for amb in("PR","Issue"):
+  msg=GATE.check_review_chain({"prompt":f"review-subject: {amb}"},repo)
+  assert msg and "ambiguous" in msg
+ from runtime import session_identity as si
+ with mock.patch.dict(os.environ,{"CHAOS_ENGINE_PARENT_SESSION_ID":"p1","CHAOS_ENGINE_AGENT_ID":"a2"},clear=True):
+  assert si.resolve_strong_session_id()=="p1:agent:a2"

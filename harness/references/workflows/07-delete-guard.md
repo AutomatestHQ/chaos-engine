@@ -101,7 +101,7 @@ backup and get the owner's code.
 
 ### Never-touch
 
-No code unlocks a path with a segment named `ROG*`, `yt` or
+No code unlocks a path with a segment named `WORKSTATION*`, `yt` or
 `designer-ws.git.retired`, a Chrome/Chromium profile
 (`.config/google-chrome*`, `.config/chromium`, `*chrome*-profile*`), or a dir
 that directly contains one. Add names or `/` (or `\`) patterns, one per line, to
