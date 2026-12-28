@@ -285,6 +285,10 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
    (inc / "harness/skills/chaos-engine").mkdir(parents=True)
    _wt(inc / "harness/skills/chaos-engine/SKILL.md", "S\n"); _wt(inc / "harness/tool.py", "#\n")
    with self.assertRaises(FileNotFoundError): user_layer._copy_payload(inc, b / "bad2")
+   for tag, mk_dir in (("ver", False), ("inst", True)):
+    p_inc = b / f"inc_{tag}"; p_inc.mkdir(); _wt(p_inc / "VERSION", "2.0\n"); _wt(p_inc / "tool.py", "#\n")
+    if mk_dir: (p_inc / "installer").mkdir()
+    with self.assertRaises(FileNotFoundError): user_layer._copy_payload(p_inc, b / f"out_{tag}")
    buf = io.BytesIO()
    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
     for r in dict.fromkeys(("VERSION", "harness/skills/chaos-engine/SKILL.md", "harness/hooks/guard.py", "harness/tool.py", "installer/bootstrap.py", "installer/install.py", *user_layer.REQUIRED_PAYLOAD_FILES)):

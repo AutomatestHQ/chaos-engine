@@ -1242,7 +1242,7 @@ def test_973_observational_matchers_and_failed_post_tool_rollback(tmp_path:Path)
 def test_973_r1_review_regressions(tmp_path:Path)->None:
  g=load("ce_guard_973_r1",hooks_root(ROOT)/"guard.py")
  mk=lambda n:((p:=tmp_path/n)/".git").mkdir(parents=True) or p
- cnt=lambda r,s="subj-973-r1":GATE._review_subjects(r).get(s)
+ cnt=lambda r,s="subj-973-a":GATE._review_subjects(r).get(s)
  for inp,exp in (
  ({"toolResponse":{"error":"boom"}},{"error":"boom"}),
  ({"tool_response":None,"tool_result":{"error":"boom"}},{"error":"boom"}),
@@ -1266,7 +1266,7 @@ def test_973_r1_review_regressions(tmp_path:Path)->None:
  for p in ({"error":False},{"error":0},{"error":0.0},{"exit_code":""},{"exit_code":"   "},{"exit_code":" 0 "},{"exit_code":"0"},{"exit_code":0},{"exit_code":None},{"exit_code":None,"exitCode":0},{"exit_code":"   ","exitCode":" 0 "},{"ok":True},{"success":True}):
   assert g._tool_result_failed("PostToolUse",p) is False,p
  repo=mk("repo-973-r1")
- rev={"subagent_type":"reviewer","Role":"Adversarial Reviewer","Prompt":"adversarial review\nreview-subject: subj-973-r1\n"+GATE.ESSENTIAL_SUBAGENT_PILLARS}
+ rev={"subagent_type":"reviewer","Role":"Adversarial Reviewer","Prompt":"adversarial review\nreview-subject: subj-973-a\n"+GATE.ESSENTIAL_SUBAGENT_PILLARS}
  for c,ex in (("tc-camel",{"toolResponse":{"error":"boom"}}),("tc-fallback",{"tool_response":None,"tool_result":{"error":"boom"}})):
   g._delegation_commit_review({"hook_event_name":"PreToolUse","cwd":str(repo),"session_id":"sess-a","tool_name":"invoke_subagent","toolCallId":c,"tool_input":rev},"PreToolUse","invoke_subagent",rev,())
   assert cnt(repo)==1
@@ -1290,8 +1290,8 @@ def test_973_r1_review_regressions(tmp_path:Path)->None:
  for n,cid,fn in (("repo-973-legacy-cap","leg-same","cap"),("repo-973-legacy","leg-1","rb")):
   lr=mk(n)
   (st:=lr/_K1).mkdir(parents=True)
-  _wt(st/"review-rounds.json",json.dumps({"subjects":{"subj-973-r1":1}}))
-  _wt(st/_K11,json.dumps({"subject":"subj-973-r1","tool_call_id":cid})+"\n")
+  _wt(st/"review-rounds.json",json.dumps({"subjects":{"subj-973-a":1}}))
+  _wt(st/_K11,json.dumps({"subject":"subj-973-a","tool_call_id":cid})+"\n")
   if fn=="cap":
    assert rec(rev,lr,tool_call_id=cid,session_id="sess-new") is None and cnt(lr)==2
    cl=GATE.check_review_chain(rev,lr)
@@ -1312,7 +1312,7 @@ def test_973_r1_review_regressions(tmp_path:Path)->None:
   return ro(self,mode,*a,**kw)
  with mock.patch.object(Path,"open",autospec=True,side_effect=fail_o):
   assert rec(rev,cr,tool_call_id="cr-2",session_id="sess-c")=="delegation ladder: cannot record the review round."
- assert isinstance(sa:=GATE._review_subjects(cr),dict) and sa.get("subj-973-r1")==0
+ assert isinstance(sa:=GATE._review_subjects(cr),dict) and sa.get("subj-973-a")==0
  fr=mk("repo-973-fresh-fail")
  with mock.patch.object(Path,"open",autospec=True,side_effect=fail_o):
   assert rec(rev,fr,tool_call_id="cr-3",session_id="sess-c")=="delegation ladder: cannot record the review round."
@@ -1543,15 +1543,31 @@ def test_1389_owner_mandated_worktree_guard_review_cap_and_subject_parser(tmp_pa
  assert GATE.main(["record","--rung","direct","--effort","low","--free","not-applicable","--why","w","--root",str(wt)])==2
  assert "linked worktree" in capsys.readouterr().err
  assert GATE.main(["record","--rung","direct","--effort","low","--free","not-applicable","--why","w","--root",str(wt),"--allow-worktree-state"])==0
- assert GATE.review_subject({"prompt":"review-subject: PR #245"},repo)=="PR-245"
- assert GATE.review_subject({"prompt":"review-subject: PR #245 (R1)"},repo)=="PR-245"
- assert GATE.review_subject({"prompt":"review-subject: PR #245 (R2) trailing prose"},repo)=="PR-245"
- assert GATE.review_subject({"prompt":"review-subject: foo-pr-1397 R1"},repo)=="foo-pr-1397"
- assert GATE.review_subject({"prompt":"review-subject: foo-pr-1397 (R2)"},repo)=="foo-pr-1397"
- assert GATE.review_subject({"prompt":"review-subject: PR #246"},repo)=="PR-246"
- for amb in("PR","PR (R1)","Issue"):
+ assert GATE.review_subject({"prompt":"review-subject: PR #245"},repo).casefold()=="pr-245"
+ assert GATE.review_subject({"prompt":"review-subject: pr #245"},repo).casefold()=="pr-245"
+ assert GATE.review_subject({"prompt":"review-subject: PR #245 (R1)"},repo).casefold()=="pr-245"
+ assert GATE.review_subject({"prompt":"review-subject: PR #245 (R2) trailing prose"},repo).casefold()=="pr-245"
+ for v in("foo-pr-1397 R1","FOO-PR-1397 R2","foo-pr-1397-R1","foo-pr-1397_R2","foo-pr-1397-round-2"):
+  assert GATE.review_subject({"prompt":f"review-subject: {v}"},repo).casefold()=="foo-pr-1397",v
+ for v in("chaos-engine#1397","chaos-engine#1397-R2","chaos-engine #1397-R2"):
+  assert GATE.review_subject({"prompt":f"review-subject: {v}"},repo).casefold()=="chaos-engine-1397",v
+ assert GATE.review_subject({"prompt":"review-subject: PR #246"},repo).casefold()=="pr-246"
+ assert GATE.record_review_round({"prompt":"review-subject: PR #245 (R1)"},repo) is None
+ assert GATE.record_review_round({"prompt":"review-subject: pr #245 (R2)"},repo) is None
+ assert "(2/2)" in (GATE.check_review_chain({"prompt":"review-subject: PR #245-R3"},repo) or "")
+ assert GATE.record_review_round({"prompt":"review-subject: foo-pr-1397 R1"},repo) is None
+ assert GATE.record_review_round({"prompt":"review-subject: FOO-PR-1397-R2"},repo) is None
+ assert "(2/2)" in (GATE.check_review_chain({"prompt":"review-subject: foo-pr-1397_round-3"},repo) or "")
+ assert GATE.record_review_round({"prompt":"review-subject: chaos-engine#1397"},repo) is None
+ assert GATE.record_review_round({"prompt":"review-subject: CHAOS-ENGINE #1397-R2"},repo) is None
+ assert "(2/2)" in (GATE.check_review_chain({"prompt":"review-subject: chaos-engine#1397-R3"},repo) or "")
+ for amb in("PR","PR (R1)","PR-R1","Issue"):
   msg=GATE.check_review_chain({"prompt":f"review-subject: {amb}"},repo)
   assert msg and "ambiguous" in msg
+ if hasattr(os,"symlink"):
+  ds=tmp_path/"dangling";ds.mkdir();(ds/".git").symlink_to(tmp_path/"missing-target")
+  assert GATE._is_linked_worktree_dg(ds) is True
+ assert GATE.validate({"rung":"paid","effort":"high","free":"owner-approved","why":"x","brief_ok":True,"tier":"premium","owner_mandated":"yes"}) is not None
  from runtime import session_identity as si
  with mock.patch.dict(os.environ,{"CHAOS_ENGINE_PARENT_SESSION_ID":"p1","CHAOS_ENGINE_AGENT_ID":"a2"},clear=True):
   assert si.resolve_strong_session_id()=="p1:agent:a2"

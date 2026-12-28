@@ -35,6 +35,10 @@ def _make_minimal_tree(dest: Path, marker: str) -> Path:
  _wt(dest / "VERSION", "2.0.0\n")
  (dest / "hooks").mkdir(exist_ok=True)
  _wt(dest / "hooks" / "launch.py", "# launch\n")
+ _wt(dest / "hooks" / "guard.py", "# guard\n")
+ _mk(dest / "scripts" / "ci")
+ for _f in ("chaos_engine_harness_eval_suite.py", "ce_version.py", "env_doctor.py"):
+  _wt(dest / "scripts" / "ci" / _f, "#\n")
  _mk(dest / "skills" / "chaos-engine")
  _wt(dest / "skills" / "chaos-engine" / "SKILL.md", "---\nname: chaos-engine\ndescription: x\n---\n")
  return dest

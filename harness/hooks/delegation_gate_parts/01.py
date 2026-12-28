@@ -1,6 +1,6 @@
 from __future__ import annotations
 def _parse_review_subject_marker(blob: str) -> tuple[str, bool]:
-    """Extract canonical review-subject slug, stopping before prose/round markers (#1389)."""
+    """Extract canonical review-subject slug, stripping round suffixes (#1389)."""
     marker = _REVIEW_SUBJECT.search(blob)
     if not marker:
         return "", False
@@ -10,6 +10,7 @@ def _parse_review_subject_marker(blob: str) -> tuple[str, bool]:
         norm = f"{marker.group(3).strip('.-')}-{marker.group(4)}"
     else:
         norm = (marker.group(5) or "").strip().rstrip(".,;:")
+    norm = _ROUND_SUFFIX_RE.sub("", norm).replace("#", "-").strip(".-")
     if not norm:
         return "", False
     if norm.casefold() in _AMBIGUOUS_REVIEW_SUBJECTS:
@@ -192,7 +193,8 @@ def check_review_chain(
     subjects = _review_subjects(root)
     if isinstance(subjects, str):
         return subjects
-    used = subjects.get(subject, 0)
+    subj_cf = subject.casefold()
+    used = sum(v for k, v in subjects.items() if k.casefold() == subj_cf)
     if used >= cap:
         return _review_cap_denial(subject, used, cap)
     return None
@@ -210,6 +212,7 @@ def record_review_round(
     root = project_root(cwd)
     state = _state_dir_dg(root)
     subject = review_subject(tool_input, cwd)
+    subj_cf = subject.casefold()
     call_id = str(tool_call_id or "").strip()
     sid = str(session_id or "").strip()
     cap = _review_cap(root, now, session_id=sid)
@@ -228,15 +231,16 @@ def record_review_round(
             if isinstance(subjects, str):
                 return subjects
             if call_id and any(
-                s == subject and entry_sid == sid
+                s.casefold() == subj_cf and entry_sid == sid
                 for s, entry_sid in active_calls.get(call_id, ())
             ):
                 return None
-            used = subjects.get(subject, 0)
+            used = sum(v for k, v in subjects.items() if k.casefold() == subj_cf)
             if used >= cap:
                 return _review_cap_denial(subject, used, cap)
-            subjects[subject] = used + 1
-            row: dict[str, str] = {"subject": subject}
+            key = next((k for k in subjects if k.casefold() == subj_cf), subject)
+            subjects[key] = subjects.get(key, 0) + 1
+            row: dict[str, str] = {"subject": key}
             if call_id:
                 row["tool_call_id"] = call_id
             if sid:

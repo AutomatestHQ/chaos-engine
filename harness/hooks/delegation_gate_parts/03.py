@@ -869,13 +869,19 @@ def outcome(args: argparse.Namespace) -> int:
     return 0
 def _is_linked_worktree_dg(root: Path) -> bool:
     dot_git = root / ".git"
+    if dot_git.is_symlink() and not dot_git.exists():
+        return True
     if not dot_git.is_file():
         return False
     try:
         line = dot_git.read_text(encoding="utf-8", errors="replace").splitlines()[0].strip().replace("\\", "/")
     except (OSError, IndexError):
         return True
-    return line.startswith("gitdir:") and ("/worktrees/" in line or line.endswith("/worktrees"))
+    low = line.casefold()
+    if not low.startswith("gitdir:"):
+        return False
+    target = low.split(":", 1)[1].strip()
+    return "/worktrees/" in target or target.startswith("worktrees/") or target.endswith("/worktrees") or target == "worktrees"
 def record(args: argparse.Namespace) -> int:
     root = project_root(Path(args.root).resolve())
     if _is_linked_worktree_dg(root) and not getattr(args, "allow_worktree_state", False):
@@ -911,7 +917,7 @@ def record(args: argparse.Namespace) -> int:
         print(f"delegation ladder: {problem}", file=sys.stderr)
         return 2
     task_class = str(getattr(args, "task_class", "") or "").strip()
-    if task_class and not payload.get("owner_mandated"):
+    if task_class and payload.get("owner_mandated") is not True:
         status = qualify_report(load_outcome_rows(root), task_class).splitlines()[0]
         if status != "qualified":
             print(f"unqualified rung for task class {task_class}", file=sys.stderr)

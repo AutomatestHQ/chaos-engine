@@ -562,7 +562,7 @@ def _copy_payload(source: Path, payload: Path) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         if not target.is_file() or target.read_bytes() != origin.read_bytes():
             shutil.copyfile(origin, target)
-    req = REQUIRED_PAYLOAD_FILES if ((source / "harness").is_dir() or (source / "installer" / "bootstrap.py").is_file()) else (("skills/chaos-engine/SKILL.md", "tool.py") if (source / "skills").is_dir() else ("tool.py",))
+    req = REQUIRED_PAYLOAD_FILES if ((source / "VERSION").is_file() or (source / "installer").is_dir() or (source / "harness").is_dir()) else ("tool.py",)
     missing = [r for r in req if not (payload / r).is_file()]
     if missing:
         raise FileNotFoundError(f"incomplete payload source {source}: missing {', '.join(missing)}")

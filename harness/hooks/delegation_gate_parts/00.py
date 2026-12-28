@@ -225,9 +225,10 @@ _DIRECT_TOOL = re.compile(
 _VARIANT = re.compile(r"--variant(?:=|\s+)(low|medium|high|max)\b", re.IGNORECASE)
 _VARIANT_RANK = {"low": 0, "medium": 1, "high": 2, "max": 3}
 _REVIEW_SUBJECT = re.compile(
-    r"review-subject:\s*(?:(pr|pull|issue|mr|bug|task|epic|ticket)\s+#?(\d+)(?![A-Za-z0-9._/@-])|([A-Za-z][A-Za-z0-9._/-]*)\s+#(\d+)(?![A-Za-z0-9._/@-])|([A-Za-z0-9._/@-]+))",
+    r"review-subject:\s*(?:(pr|pull|issue|mr|bug|task|epic|ticket)\s+#?(\d+)(?:[-_](?:r\d+|round[-_]?\d+))*(?![A-Za-z0-9._/@#-])|([A-Za-z][A-Za-z0-9._/-]*)\s*#(\d+)(?:[-_](?:r\d+|round[-_]?\d+))*(?![A-Za-z0-9._/@#-])|([A-Za-z0-9._/@#-]+))",
     re.IGNORECASE,
 )
+_ROUND_SUFFIX_RE = re.compile(r"(?:[-_](?:r\d+|round[-_]?\d+))+$", re.IGNORECASE)
 _AMBIGUOUS_REVIEW_SUBJECTS = frozenset({"pr", "issue", "review", "branch", "task", "change", "fix", "worktree"})
 _WIN_DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
 _ABS_PATH = re.compile(
@@ -518,7 +519,7 @@ def validate(payload: dict) -> str | None:
         tier = payload.get("tier") or "cheapest"
         if tier not in TIERS:
             return "tier must be cheapest, standard, or premium"
-        if tier != "cheapest" and not (payload.get("escalated") or payload.get("owner_mandated")):
+        if tier != "cheapest" and not (payload.get("escalated") or payload.get("owner_mandated") is True):
             return "a higher paid tier requires escalated (or --owner-mandated)"
         if not payload.get("brief_ok"):
             return "the brief is missing goal, file scope, preserve, acceptance, test command, or stop"
