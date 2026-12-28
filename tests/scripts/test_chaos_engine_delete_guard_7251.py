@@ -1475,5 +1475,35 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
     self.assertTrue(G._live_git_for_dir(wt_g,repo))
    with _PO(Path,"is_dir",lambda self:False if str(self)=="/proc" else real_is_dir(self)),_PO(G.os,"name","posix"),_PO(G.shutil,"which",lambda c:f"/usr/bin/{c}" if c in {"ps","lsof"} else None),_PO(G.subprocess,"run",side_effect=lambda cmd,**_k:subprocess.CompletedProcess(cmd,0,stdout="999 git status\n" if cmd[0]=="ps" else f"p999\nn{wt}\n",stderr="")):
     self.assertTrue(G._live_git_for_dir(wt_g,repo))
+ def test_1387_proc_cwd_permission_error_and_ps_git_spaces(self)->None:
+  import tempfile
+  from runtime import stores
+  with tempfile.TemporaryDirectory() as td:
+   base=Path(td); fake_proc=base/"proc"; pid_dir=fake_proc/"987654"; pid_dir.mkdir(parents=True)
+   (pid_dir/"cmdline").write_bytes(b"/usr/bin/git\x00status\x00")
+   repo=base/"r"; repo.mkdir(); lock=repo/".git"/"index.lock"; lock.parent.mkdir(); lock.write_bytes(b"")
+   real_path_cls=Path
+   def _fake_path(p):
+    return fake_proc if str(p)=="/proc" else real_path_cls(p)
+   with _PO(G,"Path",side_effect=_fake_path),_PO(G.os,"readlink",side_effect=PermissionError("denied")):
+    self.assertTrue(G._live_git_for_dir(lock.parent,repo))
+   with _PO(stores,"Path",side_effect=_fake_path),_PO(stores.os,"readlink",side_effect=PermissionError("denied")):
+    self.assertTrue(stores._live_git_holds_snapshot(repo,lock))
+   for mod in (G, stores):
+    self.assertTrue(mod._is_ps_git_args("/Applications/Xcode 15.app/Contents/Developer/usr/bin/git status"))
+    self.assertTrue(mod._is_ps_git_args('"/Users/John Doe/bin/git" status'))
+    self.assertTrue(mod._is_ps_git_args(r"C:\Program Files\Git\cmd\git.exe commit"))
+    self.assertFalse(mod._is_ps_git_args("/usr/bin/vim /tmp/foo/git"))
+    self.assertFalse(mod._is_ps_git_args("/usr/bin/vim src/git"))
+    self.assertFalse(mod._is_ps_git_args("/bin/rm old/git"))
+    self.assertFalse(mod._is_ps_git_args("python3 /tmp/foo/git status"))
+   opt_git = base / "my -tools" / "git"; opt_git.parent.mkdir(); opt_git.write_text("#!/bin/sh\n")
+   for mod in (G, stores):
+    self.assertTrue(mod._is_ps_git_args(f"{opt_git} status"))
+   real_is_dir=Path.is_dir
+   ps_sp="999 /Applications/Xcode 15.app/Contents/Developer/usr/bin/git status\n"
+   for mod, fn in ((G, lambda: G._live_git_for_dir(lock.parent, repo)), (stores, lambda: stores._live_git_holds_snapshot(repo, lock))):
+    with _PO(Path,"is_dir",lambda self:False if str(self)=="/proc" else real_is_dir(self)),_PO(mod.os,"name","posix"),_PO(mod.shutil,"which",lambda c:f"/usr/bin/{c}" if c in {"ps","lsof"} else None),_PO(mod.subprocess,"run",side_effect=lambda cmd,**_k:subprocess.CompletedProcess(cmd,0,stdout=ps_sp if cmd[0]=="ps" else f"p999\nn{repo}\n",stderr="")):
+     self.assertTrue(fn())
 if __name__=="__main__":
  unittest.main()

@@ -284,3 +284,55 @@ class RetrieveSoftNudgeTest(unittest.TestCase):
  parent_session_id="s-parent",
  )
  )
+ def test_issue_1394_external_user_memory_exempt_and_repo_fail_closed(self):
+  with _TD() as td:
+   base = Path(td)
+   fake_home = base / "home"
+   repo = fake_home / "work" / "proj"
+   (repo / ".git").mkdir(parents=True)
+   (repo / "src").mkdir()
+   (repo / "memory").mkdir()
+   _wt(repo / "src" / "a.py", "a = 1\n")
+   _wt(repo / "src" / "b.py", "b = 2\n")
+   _wt(repo / "memory" / "local.md", "local\n")
+   mem_dir = fake_home / ".claude" / "projects" / "my-slug" / "memory"
+   mem_dir.mkdir(parents=True)
+   mem_note = mem_dir / "retro.md"
+   custom_mem = base / "custom-mem" / "note.md"
+   with mock.patch.dict(
+    os.environ,
+    {"CHAOS_ENGINE_USER_HOME": str(fake_home), "CHAOS_ENGINE_MEMORY_DIR": str(base / "custom-mem")},
+    clear=False,
+   ), mock.patch.object(self.gate, "project_index_state", return_value="ok"):
+    # External user-memory writes via Write/Edit are exempt (repo project and $HOME project)
+    for proj in (repo, fake_home):
+     for raw_path in ("~/.claude/projects/my-slug/memory/retro.md", str(mem_note), "C:/Users/dev/.claude/projects/my-slug/memory/retro.md"):
+      self.assertIsNone(self.gate.impact_edit_block_reason(project=proj, event_name="PreToolUse", tool_name="Write", session_id="s1394", tool_input={"file_path": raw_path}))
+    self.assertIsNone(self.gate.impact_edit_block_reason(project=repo, event_name="PreToolUse", tool_name="Write", session_id="s1394", tool_input={"file_path": str(custom_mem)}))
+    # External user-memory writes/reads via Bash heredoc, python -c, and Grep/Glob are exempt
+    cat_heredoc = "cat <<'EOF' > ~/.claude/projects/my-slug/memory/retro.md\nMore details\nFind root cause\nEOF"
+    self.assertIsNone(_read(self.gate, repo, cat_heredoc, "s1394-cat"))
+    py_win = "python3 -c \"open('C:/Users/dev/.claude/projects/my-slug/memory/a.md','w'); open('C:/Users/dev/.claude/projects/my-slug/memory/b.md','w')\""
+    self.assertIsNone(_read(self.gate, repo, py_win, "s1394-pyw"))
+    py_tilde = "python3 -c \"open('~/.claude/projects/my-slug/memory/a.md','w'); open('~/.claude/projects/my-slug/memory/b.md','w')\""
+    self.assertIsNone(_read(self.gate, repo, py_tilde, "s1394-pyt"))
+    self.assertIsNone(self.gate.file_read_block_reason(project=repo, event_name="PreToolUse", tool_name="Grep", tool_input={"path": "~/.claude/projects/my-slug/memory/", "pattern": "retro"}, commands=(), session_id="s1394-grep"))
+    # Repo-internal writes and reads remain 100% fail-closed
+    self.assertIsNotNone(self.gate.impact_edit_block_reason(project=repo, event_name="PreToolUse", tool_name="Write", session_id="s1394-in", tool_input={"file_path": str(repo / "src" / "a.py")}))
+    self.assertIsNotNone(self.gate.impact_edit_block_reason(project=repo, event_name="PreToolUse", tool_name="Write", session_id="s1394-in2", tool_input={"file_path": str(repo / "memory" / "local.md")}))
+    self.assertIsNotNone(_read(self.gate, repo, "cat src/a.py src/b.py", "s1394-bin"))
+    self.assertIsNotNone(_read(self.gate, repo, "python3 -c \"open('src/a.py'); open('src/b.py')\"", "s1394-pyin"))
+    self.assertIsNotNone(_read(self.gate, repo, "find ~ -name '*.py'", "s1394-anc"))
+    # R1 adversarial bypass regressions: comment/quoted heredoc, unquoted $(...), traversal, quoted '>', subdir
+    self.assertIsNotNone(_read(self.gate, repo, "# cat <<'EOF'\ncat src/a.py src/b.py", "s1394-cmt"))
+    self.assertIsNotNone(_read(self.gate, repo, "cat <<EOF > /dev/null\n$(cat src/a.py src/b.py)\nEOF", "s1394-sub"))
+    self.assertIsNotNone(_read(self.gate, repo, "cat src/a.py \">\" src/b.py", "s1394-qred"))
+    self.assertIsNotNone(_read(self.gate, repo, "find ~/.claude/memory/../.. -name '*.py'", "s1394-trav"))
+    self.assertIsNotNone(self.gate.impact_edit_block_reason(project=repo / "src", event_name="PreToolUse", tool_name="Write", session_id="s1394-subd", tool_input={"file_path": str(fake_home / ".claude" / "memory" / ".." / ".." / "work" / "proj" / "src" / "a.py")}))
+    self.assertIsNotNone(self.gate.impact_edit_block_reason(project=Path("C:/Users/dev/repo"), event_name="PreToolUse", tool_name="Write", session_id="s1394-wtrv", tool_input={"file_path": "C:/Users/dev/.claude/memory/../../repo/a.py"}))
+    # R2 adversarial bypass regressions: nested/quoted $(), outer sh <<OUTER, multiline python3 -c
+    self.assertIsNotNone(_read(self.gate, repo, "cat <<EOF > /dev/null\n$(echo \")\"; cat src/a.py src/b.py)\nEOF", "s1394-r2-q"))
+    self.assertIsNotNone(_read(self.gate, repo, "cat <<EOF > /dev/null\n$(python3 -c \"open('src/a.py'); open('src/b.py')\")\nEOF", "s1394-r2-py"))
+    self.assertIsNotNone(_read(self.gate, repo, "cat <<EOF > /dev/null\n$(cat $(echo src/a.py) src/b.py)\nEOF", "s1394-r2-nest"))
+    self.assertIsNotNone(_read(self.gate, repo, "python3 -c \"\ncat <<'EOF'\nopen('src/a.py')\nopen('src/b.py')\nEOF\n\"", "s1394-r2-ml"))
+    self.assertIsNotNone(_read(self.gate, repo, "sh <<OUTER\ncat <<'EOF'\n$(cat src/a.py src/b.py)\nEOF\nOUTER", "s1394-r2-out"))
