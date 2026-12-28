@@ -41,7 +41,7 @@ Sequence:
 1. `H-PR-SCOPE`: run standalone `gh pr edit` for `## Scope` before pushing new files.
 2. Zero-force-push sync: `git fetch origin && git merge --no-edit origin/main && git push`.
 3. Post-R2 fixes: route as delta re-checks to R2 (`2/2` fresh cap).
-4. Heavy-build mutex & pre-spawn gate (`#1363`): run `tool.py spawn-gate` before staggered spawns (`>=30s` OK / `>=60s` throttle), serialize heavy builds via `flock -x /tmp/ce-heavy-build.lock nice -n 12 ionice -c 3` (`MAVEN_OPTS="-XX:ActiveProcessorCount=4"`).
+4. Heavy-build mutex & pre-spawn gate (`#1363`): run `tool.py spawn-gate` before staggered spawns (`>=30s` OK / `>=60s` throttle), serialize heavy builds via `flock -x "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/ce-heavy-build.lock" nice -n 19 ionice -c 3` (`MAVEN_OPTS="-XX:ActiveProcessorCount=4"`, matching `spawn_gate.py`; never mix with legacy `/tmp/ce-heavy-build.lock`).
 5. `gh` bodies: use `--body-file` or single-quoted heredoc for backticks; include `retrieve: <store> used`.
 
 ### Execution, validation scope, and Learning Session confirm
