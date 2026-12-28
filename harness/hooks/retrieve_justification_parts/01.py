@@ -212,42 +212,112 @@ def _update_effective_cwd(project: Path, effective_cwd: Path, dir_stack: list[Pa
         return dir_stack.pop() if dir_stack else project
     return effective_cwd
 _DATA_HEREDOC = _LazyPattern(r"^(?:\s*[^#\n]*?(?:&&|\|\||[;|(])\s*|\s*)(?:cat|tee)\b[^\n#]*?(<<-?)\s*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\([A-Za-z_]\w*)|([A-Za-z_]\w*))")
+_ANY_HEREDOC = _LazyPattern(r"(<<-?)\s*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\([A-Za-z_]\w*)|([A-Za-z_]\w*))")
+def _extract_subst_commands(body: str) -> list[str] | None:
+ """Extract balanced $(...) and `...` commands from *body*, or None if unbalanced (fail-closed)."""
+ found: list[str] = []
+ n, i = len(body), 0
+ while i < n:
+  ch = body[i]
+  if ch == "\\" and i + 1 < n: i += 2; continue
+  if body.startswith("$(", i):
+   start, depth, q, j = i + 2, 1, "", i + 2
+   while j < n and depth > 0:
+    c = body[j]
+    if q == "'":
+     if c == "'": q = ""
+    elif q == '"':
+     if c == "\\" and j + 1 < n: j += 2; continue
+     if c == '"': q = ""
+    else:
+     if c == "\\" and j + 1 < n: j += 2; continue
+     if c in {"'", '"'}: q = c
+     elif c == "(": depth += 1
+     elif c == ")": depth -= 1
+    j += 1
+   if depth != 0: return None
+   inner = body[start:j - 1].strip()
+   if inner:
+    found.append(inner)
+    nested = _extract_subst_commands(inner)
+    if nested is None: return None
+    found.extend(nested)
+   i = j; continue
+  if ch == "`":
+   start, j = i + 1, i + 1
+   while j < n:
+    if body[j] == "\\" and j + 1 < n: j += 2; continue
+    if body[j] == "`": break
+    j += 1
+   if j >= n: return None
+   inner = body[start:j].strip()
+   if inner: found.append(inner)
+   i = j + 1; continue
+  i += 1
+ return found
+def _advance_quote_state(line: str, quote: str) -> str:
+ i, n = 0, len(line)
+ while i < n:
+  c = line[i]
+  if quote == "'":
+   if c == "'": quote = ""
+  elif quote == '"':
+   if c == "\\" and i + 1 < n: i += 2; continue
+   if c == '"': quote = ""
+  else:
+   if c == "#": break
+   if c == "\\" and i + 1 < n: i += 2; continue
+   if c in {"'", '"'}: quote = c
+  i += 1
+ return quote
 def _strip_data_heredoc_bodies(command: str) -> str:
- """Strip inert stdin heredoc bodies for unquoted cat/tee openers; fail closed on missing closer or unquoted expansion (#1394)."""
+ """Strip inert stdin heredoc bodies for unquoted cat/tee openers; fail closed on outer quotes/heredocs or unbalanced expansion (#1394)."""
  text = command or ""
  if "<<" not in text: return text
  lines = text.splitlines(keepends=True)
  out: list[str] = []
- i = 0
+ i, quote, outer_delim, outer_tabs, outer_quoted = 0, "", "", False, False
  while i < len(lines):
   ln = lines[i]
+  if outer_delim:
+   out.append(ln)
+   cand = ln.rstrip("\r\n")
+   if (cand.lstrip("\t") if outer_tabs else cand) == outer_delim: outer_delim = ""
+   elif not outer_quoted and ("$(" in ln or "`" in ln):
+    for inner in (_extract_subst_commands(ln) or ()): out.append(inner + "\n")
+   i += 1; continue
+  if quote:
+   out.append(ln); quote = _advance_quote_state(ln, quote); i += 1; continue
   stripped = ln.lstrip()
   if not stripped or stripped.startswith("#") or "<<" not in ln:
-   out.append(ln); i += 1; continue
+   out.append(ln); quote = _advance_quote_state(ln, ""); i += 1; continue
   m = _DATA_HEREDOC.match(ln)
-  if not m:
-   out.append(ln); i += 1; continue
-  # Ensure opener cat/tee and << are not inside quotes on this line
-  prefix_before_op = ln[:m.start(1)]
-  if prefix_before_op.count("'") % 2 == 1 or prefix_before_op.count('"') % 2 == 1:
-   out.append(ln); i += 1; continue
-  strip_tabs = (m.group(1) == "<<-")
-  quoted_delim = any(m.group(g) for g in (2, 3, 4))
-  delim = next(g for g in (m.group(2), m.group(3), m.group(4), m.group(5)) if g)
-  close_idx = -1
-  for j in range(i + 1, len(lines)):
-   cand = lines[j].rstrip("\r\n")
-   if (cand.lstrip("\t") if strip_tabs else cand) == delim:
-    close_idx = j; break
-  if close_idx == -1:
-   return text
-  body = "".join(lines[i + 1:close_idx])
+  if m and _advance_quote_state(ln[:m.start(1)], "") == "":
+   strip_tabs = (m.group(1) == "<<-")
+   quoted_delim = any(m.group(g) for g in (2, 3, 4))
+   delim = next(g for g in (m.group(2), m.group(3), m.group(4), m.group(5)) if g)
+   close_idx = -1
+   for j in range(i + 1, len(lines)):
+    cand = lines[j].rstrip("\r\n")
+    if (cand.lstrip("\t") if strip_tabs else cand) == delim: close_idx = j; break
+   if close_idx == -1: return text
+   body = "".join(lines[i + 1:close_idx])
+   if not quoted_delim and ("$(" in body or "`" in body):
+    subs = _extract_subst_commands(body)
+    if subs is None: return text
+    out.append(ln)
+    for inner in subs: out.append(inner + "\n")
+   else:
+    out.append(ln)
+   quote = _advance_quote_state(ln, "")
+   i = close_idx + 1; continue
+  if (am := _ANY_HEREDOC.search(ln)) and _advance_quote_state(ln[:am.start(1)], "") == "":
+   outer_tabs = (am.group(1) == "<<-")
+   outer_quoted = any(am.group(g) for g in (2, 3, 4))
+   outer_delim = next(g for g in (am.group(2), am.group(3), am.group(4), am.group(5)) if g)
   out.append(ln)
-  if not quoted_delim and ("$(" in body or "`" in body):
-   for sub in re.findall(r"\$\(([^)]+)\)|`([^`]+)`", body):
-    inner = (sub[0] or sub[1]).strip()
-    if inner: out.append(inner + "\n")
-  i = close_idx + 1
+  quote = _advance_quote_state(ln, "")
+  i += 1
  return "".join(out)
 def _shell_block(
     project: Path,
@@ -951,7 +1021,7 @@ def _is_external_memory_path(project: Path, raw: str) -> bool:
   parts_low = [p.casefold() for p in norm_w.split("/") if p]
   if ".claude" in parts_low:
    tail = parts_low[parts_low.index(".claude") + 1:]
-   if tail[:1] == ["memory"] or (len(tail) >= 3 and tail[0] == "projects" and "memory" in tail[2:]): return True
+   if tail[:1] == ["memory"] or (len(tail) >= 3 and tail[0] == "projects" and tail[2] == "memory"): return True
   return False
  try:
   cand, root = Path(text).resolve(), Path(project).resolve()
@@ -962,7 +1032,7 @@ def _is_external_memory_path(project: Path, raw: str) -> bool:
  parts_low = [p.casefold() for p in cand.parts]
  if ".claude" in parts_low:
   tail = parts_low[parts_low.index(".claude") + 1:]
-  if tail[:1] == ["memory"] or (len(tail) >= 3 and tail[0] == "projects" and "memory" in tail[2:]):
+  if tail[:1] == ["memory"] or (len(tail) >= 3 and tail[0] == "projects" and tail[2] == "memory"):
    if cand == root or root in cand.parents:
     home = _ce_safe_home()
     if _has_repo_ancestor(root, home): return False

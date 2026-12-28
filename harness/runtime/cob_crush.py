@@ -128,14 +128,14 @@ def _cap_read_rows(rows: list[dict], limit: int, *, keep_sid: str = "") -> list[
     """Fair-share per-session cap under *limit* so one heavy session cannot evict another (#1387)."""
     if limit <= 0:
         return []
-    clean: list[tuple[float, int, dict]] = []
+    clean: list[tuple[int | float, int, dict]] = []
     for idx, row in enumerate(rows):
         if not isinstance(row, dict):
             continue
         ts = row.get("read_at_ms")
         if not ((type(ts) is int) or (type(ts) is float and math.isfinite(ts))):
             continue
-        clean.append((float(ts), idx, row))
+        clean.append((ts, idx, row))
     clean.sort(key=lambda item: (item[0], item[1]))
     dedup: dict[tuple[str, str], dict] = {}
     for _, _, row in clean:

@@ -158,7 +158,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_LOOPBACK_URL`|value|`unset`|Optional lo…|[owner](../../harness/runtime/context_budget.py#L6)|
 |`CHAOS_ENGINE_MANAGED_PYTHON_VERSION`|value|`unset`|Python vers…|[owner](../../install.ps1#L665)|
 |`CHAOS_ENGINE_MEMORY`|opt-out|`unset`|Override or…|[owner](../../harness/runtime/retrieve_parts/00.py#L775)|
-|`CHAOS_ENGINE_MEMORY_DIR`|value|`unset`|External us…|[owner](../../harness/hooks/retrieve_justification_parts/01.py#L970)|
+|`CHAOS_ENGINE_MEMORY_DIR`|value|`unset`|External us…|[owner](../../harness/hooks/retrieve_justification_parts/01.py#L1040)|
 |`CHAOS_ENGINE_MEMPALACE_BACKEND`|value|`unset`|Palace back…|[owner](../../harness/runtime/stores_parts/00.py#L255)|
 |`CHAOS_ENGINE_MEMPALACE_MINE_CODE`|opt-in|`unset`|Set to 0 to…|[owner](../../harness/runtime/corpus_split.py#L27)|
 |`CHAOS_ENGINE_MODEL_SLOTS`|value|`unset`|Defers stor…|[owner](../../harness/runtime/stores_parts/01.py#L1415)|

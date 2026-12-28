@@ -330,3 +330,9 @@ class RetrieveSoftNudgeTest(unittest.TestCase):
     self.assertIsNotNone(_read(self.gate, repo, "find ~/.claude/memory/../.. -name '*.py'", "s1394-trav"))
     self.assertIsNotNone(self.gate.impact_edit_block_reason(project=repo / "src", event_name="PreToolUse", tool_name="Write", session_id="s1394-subd", tool_input={"file_path": str(fake_home / ".claude" / "memory" / ".." / ".." / "work" / "proj" / "src" / "a.py")}))
     self.assertIsNotNone(self.gate.impact_edit_block_reason(project=Path("C:/Users/dev/repo"), event_name="PreToolUse", tool_name="Write", session_id="s1394-wtrv", tool_input={"file_path": "C:/Users/dev/.claude/memory/../../repo/a.py"}))
+    # R2 adversarial bypass regressions: nested/quoted $(), outer sh <<OUTER, multiline python3 -c
+    self.assertIsNotNone(_read(self.gate, repo, "cat <<EOF > /dev/null\n$(echo \")\"; cat src/a.py src/b.py)\nEOF", "s1394-r2-q"))
+    self.assertIsNotNone(_read(self.gate, repo, "cat <<EOF > /dev/null\n$(python3 -c \"open('src/a.py'); open('src/b.py')\")\nEOF", "s1394-r2-py"))
+    self.assertIsNotNone(_read(self.gate, repo, "cat <<EOF > /dev/null\n$(cat $(echo src/a.py) src/b.py)\nEOF", "s1394-r2-nest"))
+    self.assertIsNotNone(_read(self.gate, repo, "python3 -c \"\ncat <<'EOF'\nopen('src/a.py')\nopen('src/b.py')\nEOF\n\"", "s1394-r2-ml"))
+    self.assertIsNotNone(_read(self.gate, repo, "sh <<OUTER\ncat <<'EOF'\n$(cat src/a.py src/b.py)\nEOF\nOUTER", "s1394-r2-out"))

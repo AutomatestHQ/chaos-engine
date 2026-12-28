@@ -137,5 +137,6 @@ class T(unittest.TestCase):
    self.assertEqual([],cc._cap_read_rows(even,0))
    self.assertEqual([],cc._cap_read_rows(even,-1))
    self.assertEqual(1,len(cc._cap_read_rows([{"session_id":"x","realpath":"/p","read_at_ms":10},{"session_id":"x","realpath":"/p","read_at_ms":20},{"session_id":"bad"}],5)))
+   self.assertEqual(1,len(cc._cap_read_rows([{"session_id":"x","realpath":"/p","read_at_ms":10**400}],5)))
 if __name__ == "__main__":
  unittest.main()

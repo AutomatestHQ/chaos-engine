@@ -807,16 +807,22 @@ def _session_liveness_status(root: Path | None, session_id: str) -> str:
   p = liveness.liveness_path(root, session_id)
   return str(plan_model._read_json_dict(p).get("status") or "").strip().casefold() if p and p.is_file() else ""
  except Exception: return ""
-def _has_running_child_subagent(root: Path | None, session_id: str) -> bool:
+def _has_running_child_subagent(root: Path | None, session_id: str, *, max_age_s: float = 1800.0, now: float | None = None) -> bool:
  if root is None or not session_id: return False
+ cur = _now(now)
  try:
   import liveness
   sdir = liveness.sessions_dir(root)
-  return sdir.is_dir() and any(
-   str(d.get("parent_session_id") or "").strip() == session_id and str(d.get("status") or "").strip().casefold() == "running"
-   for fp in sdir.glob("*.liveness.json") if (d := plan_model._read_json_dict(fp))
-  )
+  if not sdir.is_dir(): return False
+  for fp in sdir.glob("*.liveness.json"):
+   d = plan_model._read_json_dict(fp)
+   if not d or str(d.get("parent_session_id") or "").strip() != session_id: continue
+   if str(d.get("status") or "").strip().casefold() != "running": continue
+   ts = d.get("updated_at") if isinstance(d.get("updated_at"), (int, float)) else (d.get("heartbeat_at") if isinstance(d.get("heartbeat_at"), (int, float)) else None)
+   if ts is not None and (cur - float(ts)) > max_age_s: continue
+   return True
  except Exception: return False
+ return False
 def _cleanup_task_delegation_markers(root: Path | None, task: str, *, session_id: str = "", terminal_key: str = "") -> None:
  if root is None: return
  sid, tkey = plan_model.unwrap_session_id(session_id), str(terminal_key or "").strip()
@@ -824,10 +830,11 @@ def _cleanup_task_delegation_markers(root: Path | None, task: str, *, session_id
   try:
    if not path.is_file() or not (doc := plan_model._read_json_dict(path)): continue
    dtask, dsid, dtkey = str(doc.get("task") or "").strip(), plan_model.unwrap_session_id(doc.get("sessionId") or ""), str(doc.get("terminalKey") or "").strip()
-   if dtask and dtask != task: continue
+   if dtask != task: continue
    if sid and dsid and dsid != sid: continue
+   if not sid and dsid: continue
    if not (sid and dsid == sid) and tkey and dtkey and dtkey != tkey: continue
-   owner_match = (bool(sid) and dsid == sid) or (bool(tkey) and dtkey == tkey) or (not dsid and not dtkey and dtask == task)
+   owner_match = (bool(sid) and dsid == sid) or (bool(tkey) and dtkey == tkey and not dsid) or (not dsid and not dtkey)
    if owner_match: path.unlink(missing_ok=True)
   except OSError: continue
 def reconcile_orphaned_delegations(task: str, *, root: Path | None = None, session_id: str = "", terminal_key: str = "", session_ended: bool = False, reconcile_on_stop: bool = False, stop_grace_s: float = 30.0, max_age_s: float = 1800.0, now: float | None = None) -> dict | None:
@@ -841,21 +848,23 @@ def reconcile_orphaned_delegations(task: str, *, root: Path | None = None, sessi
   if plan is None and root is not None and not os.environ.get("CHAOS_ENGINE_TASKS_DIR", "").strip():
    plan = plan_model._load_from_dir(name, plan_model._state_dir_for(Path(root)) / "tasks")
   if plan is None: return None
-  open_dlgs = [s for s in (plan.get("steps") or []) if isinstance(s, dict) and _is_delegation(s) and s.get("status") == "in_progress"]
-  if not open_dlgs: return plan
+  eff_sid = root_sid
+  if not eff_sid and root is not None and (rec := plan_model.read_active_session(root=root, terminal_key=tkey)) and str(rec.get("task") or "").strip() == name:
+   eff_sid = plan_model.unwrap_session_id(rec.get("sessionId") or "")
   eff_ended = bool(session_ended)
-  if not eff_ended and root is not None:
-   eff_sid = root_sid
-   if not eff_sid and (rec := plan_model.read_active_session(root=root, terminal_key=tkey)) and str(rec.get("task") or "").strip() == name:
-    eff_sid = plan_model.unwrap_session_id(rec.get("sessionId") or "")
-   if eff_sid and _session_liveness_status(root, eff_sid) in {"done", "timeout", "idle_timeout", "reaped", "expired"}:
+  if not eff_ended and root is not None and eff_sid:
+   if _session_liveness_status(root, eff_sid) in {"done", "timeout", "idle_timeout", "reaped", "expired"}:
     eff_ended = True
-   elif eff_sid and (srec := plan_model._read_json_dict(plan_model.session_record_path(eff_sid, root=root))):
+   elif srec := plan_model._read_json_dict(plan_model.session_record_path(eff_sid, root=root)):
     spid = srec.get("pid")
     if isinstance(spid, int) and not isinstance(spid, bool) and spid > 0 and not plan_model._sticky_mod().proc_utils.pid_alive(spid):
      eff_ended = True
-  live_ids = set() if eff_ended else _live_delegation_step_ids(root, task=name, session_id=root_sid, terminal_key=tkey, max_age_s=max_age_s, now=moment)
-  running_child = False if eff_ended else _has_running_child_subagent(root, root_sid)
+  open_dlgs = [s for s in (plan.get("steps") or []) if isinstance(s, dict) and _is_delegation(s) and s.get("status") == "in_progress"]
+  if not open_dlgs:
+   if eff_ended: _cleanup_task_delegation_markers(root, name, session_id=eff_sid, terminal_key=tkey)
+   return plan
+  live_ids = set() if eff_ended else _live_delegation_step_ids(root, task=name, session_id=eff_sid, terminal_key=tkey, max_age_s=max_age_s, now=moment)
+  running_child = False if eff_ended else _has_running_child_subagent(root, eff_sid, max_age_s=max_age_s, now=moment)
   changed, has_plan_rows = False, any(r.get("kind") == "plan-step" for r in task_ledger.entries(name))
   for st in open_dlgs:
    if not eff_ended and (str(st.get("id") or "") in live_ids or running_child): continue
@@ -869,7 +878,7 @@ def reconcile_orphaned_delegations(task: str, *, root: Path | None = None, sessi
     if not str(st.get("note") or "").strip(): st["note"] = "reconciled on session end" if eff_ended else "reconciled orphaned delegation"
     _apply_step_status_in_memory(plan, st, "done", has_plan_rows=has_plan_rows, now=moment)
     changed = True
-  if eff_ended: _cleanup_task_delegation_markers(root, name, session_id=root_sid, terminal_key=tkey)
+  if eff_ended: _cleanup_task_delegation_markers(root, name, session_id=eff_sid, terminal_key=tkey)
   if not changed: return plan
   saved = _save_atomic(plan, root=root)
   raw_after = plan_model.read_raw(name)

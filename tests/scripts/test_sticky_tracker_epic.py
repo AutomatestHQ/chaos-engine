@@ -586,11 +586,24 @@ def test_1399_reconcile_orphaned_dlg_rows_and_tmux_focus_restore(tmp_path: Path,
  monkeypatch.setattr(plan_pane.subprocess, "run", lambda argv, **_k: ran.append(list(argv)) or type("R", (), {"returncode": 0, "stdout": "0\n"})())
  assert plan_pane.restore_tmux_host_focus(ws, key="tmux:tmux-sock:%57", env=tmux_env) is False
  assert not any("select-pane" in c for c in ran)
+ # R2 fail-closed: unknown/missing watch_pane or failed display-message never steals focus
+ monkeypatch.setattr(plan_pane.subprocess, "run", lambda argv, **_k: ran.append(list(argv)) or type("R", (), {"returncode": 1, "stdout": ""})())
+ assert plan_pane.restore_tmux_host_focus(ws, key="tmux:tmux-sock:%57", env=tmux_env) is False
+ assert plan_pane.restore_tmux_host_focus(ws, key="tmux:tmux-sock:%57", env=tmux_env, host_pane="%57", watch_pane="") is False
+ assert not any("select-pane" in c for c in ran)
  ran.clear()
- monkeypatch.setattr(plan_pane.subprocess, "run", lambda argv, **_k: ran.append(list(argv)) or type("R", (), {"returncode": 0, "stdout": "1\n"})())
+ monkeypatch.setattr(plan_pane.subprocess, "run", lambda argv, **_k: ran.append(list(argv)) or type("R", (), {"returncode": 0, "stdout": "1\t1\n"})())
  monkeypatch.setattr(plan_pane.proc_utils, "terminate_process", lambda *_a, **_k: True)
  assert plan_pane.close_watch(ws, key="tmux:tmux-sock:%57", env=tmux_env) == "closed"
  assert ["tmux", "-S", str(sock), "select-pane", "-t", "%57"] in ran
+ # R2 eff_sid propagation: when session_id="" resolved from active session, running child subagent protects dlg-*
+ liveness.record_heartbeat(ws, f"{sid}:agent:child1", event="SubagentStart", parent_session_id=sid, status="running", now=200.0)
+ plan_model.save(plan_model.fresh_plan(task, [plan_model.blank_step("s1", "Core", "done"), plan_model.blank_step("dlg-writer-live", "writer/live", "in_progress")], goal="Delivery", now=100.0))
+ plan_model.bind_active_task(task, session_id=sid, terminal_key="tmux:%57", root=ws, now=100.0)
+ liveness.record_heartbeat(ws, sid, event="PreToolUse", status="running", now=200.0)
+ kept_child = plan_autoseed.reconcile_orphaned_delegations(task, root=ws, session_id="", terminal_key="tmux:%57", reconcile_on_stop=True, now=200.0)
+ assert {s["id"]: s["status"] for s in kept_child["steps"]}["dlg-writer-live"] == "in_progress"
+ liveness.record_heartbeat(ws, sid, event="SessionEnd", status="done", now=210.0)
  # Empty env/key does NOT fall back to legacy sentinel in close_watch
  assert plan_pane.close_watch(ws, key="", env=tmux_env) == "idle"
  # Watch refresh reconciles orphaned dlg-* when session liveness is done
