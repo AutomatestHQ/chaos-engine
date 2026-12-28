@@ -1852,10 +1852,9 @@ def _grok_unmodified_bytes(wt_path: Path, rel: str, primary: Path | None) -> boo
 _EPHEMERAL_BUILD_EXACT = frozenset({
  "custom.properties",
  "dependency-reduced-pom.xml",
- ".DS_Store",
- "Thumbs.db",
-})
+ ".DS_Store", "Thumbs.db",})
 _ALLOWLISTED_TRACKED_EPHEMERAL_EXACT = frozenset({"custom.properties"})
+_CE_TRACKED_TELEMETRY = frozenset({f"{STATE_DIR}/direct-edits.jsonl", f"{STATE_DIR}/retrieve-justification.json", f"{STATE_DIR}/retrieve-usage.json"})
 _EPHEMERAL_BUILD_DIRS = frozenset({
  "target",
  "build",
@@ -1987,7 +1986,7 @@ def _is_ce_self_cleanup_entry(
    and (
     rel_clean.strip("/").split("/")[-1] in _ALLOWLISTED_TRACKED_EPHEMERAL_EXACT
     or (
-     rel_clean in {f"{STATE_DIR}/direct-edits.jsonl", f"{STATE_DIR}/retrieve-justification.json", f"{STATE_DIR}/retrieve-usage.json"}
+     rel_clean in _CE_TRACKED_TELEMETRY
      and not (wt_path / STATE_DIR).is_symlink()
      and not getattr(wt_path / STATE_DIR, "is_junction", lambda: False)()
     )

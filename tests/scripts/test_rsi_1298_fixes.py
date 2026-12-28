@@ -86,16 +86,16 @@ def test_delete_guard_tracked_state_and_489_hint(tmp_path: Path) -> None:
  assert dg._remaining_non_ce_dirty(tmp_path, lines=[" M .chaos-engine-state/retrieve-usage.json"], allow_tracked_ephemeral=True) == []
  assert dg._remaining_non_ce_dirty(tmp_path, lines=[" M .chaos-engine-state/other.json"], allow_tracked_ephemeral=True) == [".chaos-engine-state/other.json"]
  # #1405: non-forced worktree remove with only tracked hook telemetry returns git restore hint
- wt = tmp_path / "wt_ce"; wt.mkdir(); (wt / ".chaos-engine-state").mkdir()
+ wt = tmp_path / "wt ce"; wt.mkdir(); (wt / ".chaos-engine-state").mkdir()
  with (
   mock.patch.object(dg, "never_touch", return_value=""),
   mock.patch.object(dg, "_is_linked_worktree", return_value=True),
   mock.patch.object(dg, "_worktree_locked", return_value=False),
   mock.patch.object(dg, "_is_ce_store_snapshot_worktree", return_value=False),
-  mock.patch.object(dg, "_git", return_value=mock.MagicMock(returncode=0, stdout=" M .chaos-engine-state/retrieve-usage.json\n")),
+  mock.patch.object(dg, "_git", return_value=mock.MagicMock(returncode=0, stdout="M  .chaos-engine-state/retrieve-usage.json\nMM .chaos-engine-state/direct-edits.jsonl\n")),
  ):
   hint = dg._worktree_remove_reason(wt, forced=False)
- assert "git -C" in hint and "restore -- .chaos-engine-state/retrieve-usage.json" in hint and "never `rm -rf .chaos-engine-state/`" in hint
+ assert f"git -C '{wt}'" in hint and "restore --source=HEAD --staged --worktree -- .chaos-engine-state/direct-edits.jsonl .chaos-engine-state/retrieve-usage.json" in hint and "never `rm -rf .chaos-engine-state/`" in hint
  assert dg._remaining_non_ce_dirty(tmp_path, lines=[" M src.py"], allow_tracked_ephemeral=True) == ["src.py"]
  assert dg._remaining_non_ce_dirty(tmp_path, lines=["A  .chaos-engine-state/new.jsonl"], allow_tracked_ephemeral=True) == [".chaos-engine-state/new.jsonl"]
  sym_wt = tmp_path / "sym_wt"; sym_wt.mkdir()

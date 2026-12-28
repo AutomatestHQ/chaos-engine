@@ -26,16 +26,28 @@ def _load_receipt_mod():
     return _RECEIPT_MOD
 
 
+def _reject_symlink_ancestors(parent: Path) -> None:
+    cur = parent if parent.is_absolute() else (Path.cwd() / parent)
+    cur = Path(os.path.normpath(os.fspath(cur)))
+    while True:
+        if os.path.lexists(cur):
+            lst = os.lstat(cur)
+            is_root_alias = len(cur.parts) == 2 and cur.parts[1] in {"tmp", "var", "etc"}
+            if stat.S_ISLNK(lst.st_mode) and not is_root_alias:
+                raise ValueError(f"refusing symlink receipt directory: {cur}")
+            if not is_root_alias and not stat.S_ISDIR(lst.st_mode):
+                raise ValueError(f"refusing non-directory receipt parent: {cur}")
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+
+
 def _write_atomic_0600(target: Path, payload: bytes) -> None:
     import tempfile
     parent = target.parent
-    if os.path.lexists(parent) and parent.is_symlink():
-        raise ValueError(f"refusing symlink receipt directory: {parent}")
-    if parent.name == ".chaos-engine-state" and os.path.lexists(parent) and not parent.is_dir():
-        raise ValueError(f"refusing non-directory receipt parent: {parent}")
+    _reject_symlink_ancestors(parent)
     parent.mkdir(parents=True, exist_ok=True)
-    if parent.is_symlink():
-        raise ValueError(f"refusing symlink receipt directory: {parent}")
+    _reject_symlink_ancestors(parent)
     if os.path.lexists(target):
         lst = os.lstat(target)
         if stat.S_ISLNK(lst.st_mode):
@@ -45,9 +57,9 @@ def _write_atomic_0600(target: Path, payload: bytes) -> None:
     fd, tmp_name = tempfile.mkstemp(prefix=".admin-merge-receipt.", suffix=".tmp", dir=parent)
     tmp_path = Path(tmp_name)
     try:
-        if hasattr(os, "fchmod"):
-            os.fchmod(fd, 0o600)
         with os.fdopen(fd, "wb") as fh:
+            if hasattr(os, "fchmod"):
+                os.fchmod(fh.fileno(), 0o600)
             fh.write(payload)
             fh.flush()
             os.fsync(fh.fileno())
@@ -58,8 +70,6 @@ def _write_atomic_0600(target: Path, payload: bytes) -> None:
         except OSError:
             pass
         raise
-    if os.name != "nt":
-        os.chmod(target, 0o600)
 
 
 def write_receipt(
@@ -89,7 +99,13 @@ def write_receipt(
     if err:
         raise ValueError(err)
     base = Path.cwd() if cwd is None else Path(cwd)
-    resolved, path_err = ar._resolve_receipt_path(base, {}, out_path)
+    if out_path is not None and not str(out_path).strip():
+        raise ValueError("admin receipt --out path must not be empty.")
+    explicit = None
+    if out_path is not None:
+        raw_out = Path(out_path)
+        explicit = raw_out if raw_out.is_absolute() else (base / raw_out)
+    resolved, path_err = ar._resolve_receipt_path(base, {}, explicit)
     if path_err or resolved is None:
         raise ValueError(path_err or "admin receipt path unavailable.")
     payload = (json.dumps(doc, indent=2, sort_keys=True) + "\n").encode("utf-8")
@@ -116,9 +132,14 @@ def main(
     parser.add_argument("--ci-rounds", required=True, type=int, help="integer >= 2")
     parser.add_argument("--p1-failures", required=True, type=int, help="must be 0")
     parser.add_argument("--followup-issue", action="append", required=True, dest="followup_issues", help="open ci-followup issue HTTPS URL (repeatable)")
-    parser.add_argument("--out", type=Path, default=None, help="output path (defaults to CHAOS_ENGINE_ADMIN_RECEIPT or <state_dir>/admin-merge-receipt.json)")
+    parser.add_argument("--out", type=str, default=None, help="output path (defaults to CHAOS_ENGINE_ADMIN_RECEIPT or <state_dir>/admin-merge-receipt.json)")
     args = parser.parse_args(argv)
     try:
+        out_arg = None
+        if args.out is not None:
+            if not args.out.strip():
+                raise ValueError("admin receipt --out path must not be empty.")
+            out_arg = Path(args.out)
         target = write_receipt(
             repo=args.repo,
             pr_number=args.pr_number,
@@ -126,11 +147,11 @@ def main(
             ci_rounds=args.ci_rounds,
             p1_failures=args.p1_failures,
             followup_issues=args.followup_issues,
-            out_path=args.out,
+            out_path=out_arg,
             cwd=cwd,
             issue_verifier=issue_verifier,
         )
-    except ValueError as exc:
+    except (ValueError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
     print(str(target))
