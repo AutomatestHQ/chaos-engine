@@ -71,3 +71,15 @@ def test_discover_skill_dirs_flat_store_with_skills_and_addons(tmp_path: Path) -
     addon = _mk_skill(tmp_path / "addons", "gamma-skill", "Use when testing addons subdir discovery. Do NOT use elsewhere.")
     got = mod.discover_skill_dirs(tmp_path)
     assert got == sorted([addon.resolve(), sib.resolve(), nested.resolve()]) or set(got) == {sib.resolve(), nested.resolve(), addon.resolve()}
+def test_1302_policy_defaults_reserved_overlap_and_nondestructive_templates(tmp_path: Path) -> None:
+    assert sbc.RESERVED_NAMES_PATH.is_file()
+    res, aliases = sbc.load_reserved_names()
+    assert "job-search" in res and aliases.get("job-search") == "job-search-pipeline"
+    standalone = _mk_skill(tmp_path, "solo-skill", "Use when running a standalone task with no sibling overlap.")
+    assert not any("BOT-12" in w for w in sbc.lint_bot_compat(standalone)["warnings"])
+    assert any("BOT-12" in w for w in sbc.lint_bot_compat(standalone, overlapping_slugs={"solo-skill"})["warnings"])
+    (standalone / "templates").mkdir(); _wt(standalone / "templates" / "a.txt", "tpl")
+    dst = tmp_path / "exp-tpl"
+    sbc.export_bot_skill(standalone, dst, source_repo="o/r", commit_sha="1489285b")
+    assert (standalone / "templates" / "a.txt").is_file()  # non-destructive
+    assert _rt(dst / "assets" / "templates" / "a.txt") == "tpl"

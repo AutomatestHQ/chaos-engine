@@ -358,6 +358,8 @@ class HardeningEpic848Tests(unittest.TestCase):
     "gh pr create --body \"$(cat <<'EOF'\n> Note: .chaos-engine/hooks/guard.py\nEOF\n)\"",
     "cat <<'EOF' > /tmp/ce-948-notes.md\n> Protected path mention: .chaos-engine/hooks/\nEOF\n",
     "python3 -c \"from pathlib import Path; Path('/tmp/ce-948-msg.md').write_text('See .chaos-engine/hooks/guard.py')\"",
+    "python3 - <<'PY'\nprint('harness/hooks/launch.py')\nPY\n",
+    "python3 - <<\"PY\"\nfrom pathlib import Path\nprint(Path('harness/hooks/guard.py').name)\nPY\n",
    )
    for cmd in allowed:
     self.assertEqual("", guard._anti_bypass_target_reason("Bash", {"command": cmd}, (cmd,), root), cmd)
@@ -369,6 +371,11 @@ class HardeningEpic848Tests(unittest.TestCase):
     "cat <<'EOF' | bash&&true\necho x > .chaos-engine/hooks/guard.py\nEOF\n",
     "x=\"$(cat <<'EOF'|bash\necho x > .cursor/hooks.json\nEOF\n)\"",
     "python3 - <<'PY'\nopen('.cursor/hooks.json','w')\nPY\n",
+    "python3 - <<PY\nprint('harness/hooks/launch.py')\nPY\n",
+    "python3 - <<'PY'\nprint('harness/hooks/launch.py')\n  PY\nopen('.cursor/hooks.json','w')\nPY\n",
+    "PYTHONPATH=/tmp python3 - <<'PY'\nprint('harness/hooks/launch.py')\nPY\n",
+    "python3 - <<'PY' | bash\nprint('harness/hooks/launch.py')\nPY\n",
+    "python3 - <<'PY'\nprint('harness/hooks/launch.py')\n",
     "echo \"<<'EOF'\"\necho x > .chaos-engine/hooks/guard.py",
     "true && bash <<'EOF'\necho x > .chaos-engine/hooks/guard.py\nEOF\n",
     "true; python3 - <<'PY'\nopen('.chaos-engine/hooks/guard.py','w')\nPY\n",

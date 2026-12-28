@@ -36,6 +36,39 @@ _SAFE_TRACKED_PY_ATTRS = frozenset({
     "write", "writelines", "write_text", "write_bytes", "mkdir", "makedirs", "touch", "open",
 })
 _ANTI_BYPASS_SAFE_DATA_HEADS = frozenset({"cat", "gh", "git"})
+_PY_HEREDOC_HEAD_RE = re.compile(
+    r"^(?:[\w./\\-]*python(?:3(?:\.\d+)?)?|[\w./\\-]*\bpy)(?:\s+-[A-Za-z0-9.]+)*(?:\s+-)?$",
+    re.IGNORECASE,
+)
+def _is_readonly_python_heredoc(
+    logical_opener: str, match: re.Match[str], pipe_langs: list[str], body_lines: list[str]
+) -> bool:
+    if pipe_langs or not match.group("quote"):
+        return False
+    sl = _G["_policy"]("shell_lex")
+    before = logical_opener[: match.start()]
+    after = logical_opener[match.end() :]
+    b_flags = _G["_unquoted_shell_spans"](before)
+    last_sep = 0
+    for sm in re.finditer(r"(?:\$\(|&&|\|\||[;&(\{|])", before):
+        if sm.start() < len(b_flags) and b_flags[sm.start()]:
+            last_sep = sm.end()
+    stmt_before = before[last_sep:].strip()
+    a_flags = _G["_unquoted_shell_spans"](after)
+    stmt_after = after
+    for sm in re.finditer(r"(?:&&|\|\||[;&\)\|])", after):
+        if sm.start() < len(a_flags) and a_flags[sm.start()]:
+            stmt_after = after[: sm.start()]
+            break
+    if "<<" in stmt_after or sl.has_command_substitution(f"{stmt_before} {stmt_after}"):
+        return False
+    clean_stmt = sl.strip_shell_quotes(sl.strip_safe_null_redirections(f"{stmt_before} {stmt_after}"))
+    if sl._UNQUOTED_REDIRECT_RE.search(clean_stmt):
+        return False
+    if not _PY_HEREDOC_HEAD_RE.fullmatch(sl.strip_safe_null_redirections(stmt_before).strip()):
+        return False
+    pa = _G["_prompt_ast"]()
+    return bool(body_lines) and pa.inline_python_is_readonly("\n".join(body_lines))
 def _normalize_cmd_paths(cmd: str) -> str:
     import posixpath
     slash = cmd.replace("\\", "/")
@@ -151,17 +184,28 @@ def strip_data_heredocs_for_anti_bypass(command: str) -> str:
         keep_body = True
         if lang in _ANTI_BYPASS_SAFE_DATA_HEADS:
             keep_body = bool(pipe_langs) or any(cand.casefold().endswith(_G["_SCRIPT_REDIRECT_EXTS"]) for cand in redirect_targets)
+        is_py_cand = lang == "py" or lang == "python" or re.fullmatch(r"python3(?:\.\d+)?", lang) is not None
         delim = match.group("delim")
+        tab_strip = match.group(0).lstrip().startswith("<<-")
         index = end_idx + 1
+        body_lines: list[str] = []
+        closed = False
         while index < len(lines):
             body_line = lines[index]
-            if body_line.strip() == delim:
+            cand_line = body_line.lstrip("\t") if tab_strip else body_line
+            if (cand_line == delim) if is_py_cand else (body_line.strip() == delim):
+                if is_py_cand and _is_readonly_python_heredoc(logical_opener, match, pipe_langs, body_lines):
+                    pass
+                elif keep_body:
+                    out.extend(body_lines)
                 out.append(body_line)
+                closed = True
                 index += 1
                 break
-            if keep_body:
-                out.append(body_line)
+            body_lines.append(body_line)
             index += 1
+        if not closed:
+            out.extend(body_lines)
     return "\n".join(out)
 def anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands: tuple[str, ...], cwd: Path, session_id: str = "", *, record_reads: bool = True) -> str:
     if _G["_is_exempt_shell"](tool_name, tool_input):

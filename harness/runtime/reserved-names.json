@@ -1,0 +1,10 @@
+{
+  "schema": "ce.reserved-names/v1",
+  "owner": "AutomatestHQ/chaos-engine",
+  "reserved": [
+    "job-search"
+  ],
+  "aliases": {
+    "job-search": "job-search-pipeline"
+  }
+}

@@ -121,6 +121,11 @@ def test_w2_lifecycle_dispatches(tmp_path,monkeypatch):
  assert "sonnet" in (p/".chaos-engine-state/model-switches.jsonl").read_text("utf-8")
  sub={"hook_event_name":"SubagentStop","session_id":"","cwd":str(p),"last_assistant_message":"x \u202e sk-abcdefghijkl12"}
  G._run_event(sub,"cursor");assert "[REDACTED_SECRET]" in sub["last_assistant_message"] and "\u202e" not in sub["last_assistant_message"] and sub["_handback_sanitization"]["scrubbed_secrets_count"]>=1 and "U+202E" in sub["_handback_sanitization"]["stripped_codepoints"]
+def test_w2_two_step_edit_model_bind_1298(tmp_path):
+ f=tmp_path/"serve.py";f.write_text('cmd = "0.0.0.0 # flag"\n',encoding="utf-8")
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","Edit",{"file_path":str(f),"old_string":"# flag","new_string":"--model x"})
+ f.write_text('cmd = "0.0.0.0 --model x"\n',encoding="utf-8")
+ assert not _run(tmp_path,"PreToolUse","Edit",{"file_path":str(f),"old_string":"0.0.0.0","new_string":"127.0.0.1"})
 def test_r1_regressions(tmp_path):
  import io as _io,contextlib as _cl
  st=tmp_path/".chaos-engine-state";st.mkdir();(st/"mobile-gate-lease.json").write_text(json.dumps({"expires_at":time.time()+60}))

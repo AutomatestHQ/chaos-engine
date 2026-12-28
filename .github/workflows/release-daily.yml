@@ -21,6 +21,12 @@ jobs:
         with:
           fetch-depth: 0
           fetch-tags: true
+      - name: Setup Python (bot-compat audit)
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Nightly bot-compat skill audit (#1302)
+        run: python3 scripts/ci/check_bot_compat.py
       - id: gate
         shell: bash
         run: |

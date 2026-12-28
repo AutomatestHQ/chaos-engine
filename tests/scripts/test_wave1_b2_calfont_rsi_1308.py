@@ -220,6 +220,19 @@ class TestWave1B2(unittest.TestCase):
   reason = ce_guard._operation_boundary_block((cmd_wrap,), ROOT)
   self.assertIn("operation boundary: relayed-delete-code:", reason)
   self.assertIn("lead its statement", reason)
+  many = " ".join(f"/tmp/p{i}" for i in range(174))
+  self.assertIsNone(ob_policy.relayed_delete_block(f"python3 harness/tool.py delete-check --code ABCDEF --command 'rm -rf -- /tmp/p0'"))
+  self.assertIsNone(ob_policy.relayed_delete_block(f"python3 harness/tool.py delete-check --code ABCDEF --command 'rm -rf -- {many}'"))
+  for bad, frag in (
+   ('python3 harness/tool.py delete-check --code ABCDEF --command "rm -rf -- `cat list.txt`"', "substitution"),
+   ('python3 harness/tool.py delete-check --code ABCDEF --command "rm -rf -- $LIST"', "variable"),
+   ('bash -c "python3 harness/tool.py delete-check --code ABCDEF --command \'rm -f a\'"', "lead its statement"),
+  ):
+   self.assertEqual("relayed-delete-code", ob_policy.relayed_delete_block(bad), bad)
+   self.assertIn(frag, ob.relayed_delete_hint(bad), bad)
+  doc = (ROOT / "harness/references/workflows/07-delete-guard.md").read_text(encoding="utf-8")
+  for needle in ("Option A", "shape-based", "CHAOS_DELETE_ACK", "entry gate"):
+   self.assertIn(needle, doc)
 
  def test_python_heredoc_dev_null_1319(self) -> None:
   from runtime import delete_guard as del_guard

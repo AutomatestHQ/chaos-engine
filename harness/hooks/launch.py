@@ -115,11 +115,16 @@ def _antigravity_deny_payload(message: str, event: str | None) -> dict[str, obje
     if event in {"PostToolUse", "SessionStart", "PostInvocation"}:
         return {}
     return {"decision": "deny", "reason": message}
-def _payload_event_name(data: str | None) -> str:
+def _parse_payload(data: str | None) -> dict | None:
+    if not data:
+        return {}
     try:
-        parsed = json.loads(data or "{}")
+        parsed = json.loads(data)
     except (ValueError, TypeError):
-        return ""
+        return None
+    return parsed if isinstance(parsed, dict) else None
+def _payload_event_name(data: str | None, parsed_ev: dict | None = None) -> str:
+    parsed = parsed_ev if isinstance(parsed_ev, dict) else _parse_payload(data)
     if not isinstance(parsed, dict):
         return ""
     for key in ("hook_event_name", "hookEventName", "event_name", "event", "agent_action_name"):
@@ -875,16 +880,11 @@ def _hooks_kill_switched(host: str) -> str:
     if norm and (data_root / f"hooks.disabled.{norm}").is_file():
         return f"sentinel.hooks.disabled.{norm}"
     return ""
-def _resolve_and_export_identity(host: str, data: str | None, layer: str | None):
+def _resolve_and_export_identity(host: str, data: str | None, layer: str | None, parsed_ev: dict | None = None):
     si = _load_runtime_helper("session_identity")
     if si is None:
         return None
-    try:
-        payload = json.loads(data or "{}")
-    except ValueError:
-        payload = {}
-    if not isinstance(payload, dict):
-        payload = {}
+    payload = parsed_ev if isinstance(parsed_ev, dict) else (_parse_payload(data) or {})
     state_root = si.default_state_dir(os.environ)
     res = si.resolve_identity(payload, host=host, env=os.environ, state_root=state_root)
     os.environ["CHAOS_ENGINE_RESOLVED_IDENTITY"] = res.encoded
@@ -902,7 +902,7 @@ def _resolve_and_export_identity(host: str, data: str | None, layer: str | None)
         )
         os.environ["CHAOS_ENGINE_EFFECTIVE_IDENTITY_POLICY"] = policy
     return res
-def append_hook_trace(host: str, data: str | None, event: str | None, resolved=None) -> None:
+def append_hook_trace(host: str, data: str | None, event: str | None, resolved=None, parsed_ev: dict | None = None) -> None:
     """Append one content-free line when CE_HOOK_TRACE is a file path.
     The line is host, native event, session id, tool-call id, pid, tier, and source.
     Prompt text and tool arguments are never written. A write error is ignored.
@@ -910,12 +910,7 @@ def append_hook_trace(host: str, data: str | None, event: str | None, resolved=N
     path = os.environ.get("CE_HOOK_TRACE", "").strip()
     if not path:
         return
-    try:
-        payload = json.loads(data or "{}")
-    except ValueError:
-        payload = {}
-    if not isinstance(payload, dict):
-        payload = {}
+    payload = parsed_ev if isinstance(parsed_ev, dict) else (_parse_payload(data) or {})
     session = _payload_session_id(payload)
     tool_call = _payload_tool_call_id(payload)
     native = payload.get("hook_event_name") or payload.get("hookEventName") or event or ""
@@ -976,9 +971,9 @@ _HOST_HOOK_FILES = {
     "opencode": pathlib.Path(".opencode/plugins"),
     "antigravity": pathlib.Path(".agents/hooks.json"),
 }
-def _host_hook_roots(start: pathlib.Path, data: str | None) -> list[pathlib.Path]:
+def _host_hook_roots(start: pathlib.Path, data: str | None, parsed_ev: dict | None = None) -> list[pathlib.Path]:
     """Candidate workspace roots for the user layer: payload cwd, workspaces, env hints, cwd."""
-    roots: list[pathlib.Path] = list(_payload_cwd_roots(start, data))
+    roots: list[pathlib.Path] = list(_payload_cwd_roots(start, data, parsed_ev=parsed_ev))
     for hint in (
         os.environ.get("CLAUDE_PROJECT_DIR", ""),
         os.environ.get("GEMINI_PROJECT_DIR", ""),
@@ -1015,23 +1010,17 @@ def _project_owns_host_hook(
             except OSError:
                 continue
     return False
-def _session_id(data: str | None) -> str:
-    try:
-        payload = json.loads(data or "{}")
-    except ValueError:
-        return ""
+def _session_id(data: str | None, parsed_ev: dict | None = None) -> str:
+    payload = parsed_ev if isinstance(parsed_ev, dict) else _parse_payload(data)
     if not isinstance(payload, dict):
         return ""
     session = _payload_session_id(payload)
     if isinstance(session, str) and re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", session):
         return session
     return ""
-def _payload_cwd_roots(start: pathlib.Path, data: str | None) -> list[pathlib.Path]:
+def _payload_cwd_roots(start: pathlib.Path, data: str | None, parsed_ev: dict | None = None) -> list[pathlib.Path]:
     roots: list[pathlib.Path] = [start]
-    try:
-        payload = json.loads(data or "{}")
-    except ValueError:
-        payload = {}
+    payload = parsed_ev if isinstance(parsed_ev, dict) else (_parse_payload(data) or {})
     if isinstance(payload, dict):
         raw_cwd = payload.get("cwd")
         if isinstance(raw_cwd, str) and raw_cwd.strip():
@@ -1042,8 +1031,8 @@ def _payload_cwd_roots(start: pathlib.Path, data: str | None) -> list[pathlib.Pa
                 if isinstance(ws, str) and ws.strip():
                     roots.append(pathlib.Path(ws))
     return roots
-def _project_root(start: pathlib.Path, data: str | None = None) -> pathlib.Path | None:
-    for origin in _payload_cwd_roots(start, data):
+def _project_root(start: pathlib.Path, data: str | None = None, parsed_ev: dict | None = None) -> pathlib.Path | None:
+    for origin in _payload_cwd_roots(start, data, parsed_ev=parsed_ev):
         try:
             candidates = (origin, *origin.parents)
         except OSError:
@@ -1055,18 +1044,18 @@ def _project_root(start: pathlib.Path, data: str | None = None) -> pathlib.Path 
             except OSError:
                 continue
     return None
-def _note_project_layer(start: pathlib.Path, data: str | None) -> None:
-    session = _session_id(data)
-    root = _project_root(start, data)
+def _note_project_layer(start: pathlib.Path, data: str | None, parsed_ev: dict | None = None) -> None:
+    session = _session_id(data, parsed_ev=parsed_ev)
+    root = _project_root(start, data, parsed_ev=parsed_ev)
     if not session or root is None:
         return
     path = _workspace_state_dir(root) / "sessions" / f"{session}.layer"
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.is_file():
         path.write_text("project\n", encoding="utf-8")
-def _user_should_defer(start: pathlib.Path, data: str | None) -> bool:
-    session = _session_id(data)
-    root = _project_root(start, data)
+def _user_should_defer(start: pathlib.Path, data: str | None, parsed_ev: dict | None = None) -> bool:
+    session = _session_id(data, parsed_ev=parsed_ev)
+    root = _project_root(start, data, parsed_ev=parsed_ev)
     if not session or root is None:
         return False
     return (_workspace_state_dir(root) / "sessions" / f"{session}.layer").is_file()
@@ -1244,19 +1233,20 @@ def main(argv: list[str]) -> None:
             data = sys.stdin.buffer.read().decode("utf-8", "replace").lstrip(chr(65279))
         except OSError:
             data = ""
+    parsed_ev = _parse_payload(data)
     if not event:
-        inferred_event = _payload_event_name(data)
+        inferred_event = _payload_event_name(data, parsed_ev=parsed_ev)
         if inferred_event:
             event = inferred_event
             os.environ["CHAOS_ENGINE_HOOK_EVENT"] = event
     trace_on = bool(os.environ.get("CE_HOOK_TRACE", "").strip())
-    resolved_identity = _resolve_and_export_identity(host, data, layer) if trace_on else None
+    resolved_identity = _resolve_and_export_identity(host, data, layer, parsed_ev=parsed_ev) if trace_on else None
     if trace_on:
-        append_hook_trace(host, data, event, resolved=resolved_identity)
+        append_hook_trace(host, data, event, resolved=resolved_identity, parsed_ev=parsed_ev)
     kill_reason = _hooks_kill_switched(host)
     if kill_reason:
         if resolved_identity is None:
-            resolved_identity = _resolve_and_export_identity(host, data, layer)
+            resolved_identity = _resolve_and_export_identity(host, data, layer, parsed_ev=parsed_ev)
         audit = _load_runtime_helper("identity_audit")
         si = _load_runtime_helper("session_identity")
         if audit is not None and si is not None:
@@ -1276,12 +1266,12 @@ def main(argv: list[str]) -> None:
     if _foreign_host_guard(host, os.environ, data):
         _early_exit_ok(host, event)
     start = usable_cwd(data, host=host, event=event)
-    if layer == "user" and _project_owns_host_hook(start, host, _host_hook_roots(start, data)):
+    if layer == "user" and _project_owns_host_hook(start, host, _host_hook_roots(start, data, parsed_ev=parsed_ev)):
         _defer_host_hook(host, event)
-    if layer == "user" and _user_should_defer(start, data):
+    if layer == "user" and _user_should_defer(start, data, parsed_ev=parsed_ev):
         _early_exit_ok(host, event)
     if layer != "user":
-        _note_project_layer(start, data)
+        _note_project_layer(start, data, parsed_ev=parsed_ev)
     try:
         has_local_guard = (start / ".chaos-engine" / "hooks" / "guard.py").is_file() or (start / "harness" / "hooks" / "guard.py").is_file()
     except OSError as error:
@@ -1310,7 +1300,7 @@ def main(argv: list[str]) -> None:
             event=event,
         )
     base, path = found
-    data = apply_matchers(path, data, event)
+    data = apply_matchers(path, data, event, parsed_ev=parsed_ev)
     if _fast_handled(data, start):
         note = getattr(_fast_handled, "note", "")
         if note:
@@ -1318,7 +1308,7 @@ def main(argv: list[str]) -> None:
             raise SystemExit(0)
         _preventive_allow()
     if resolved_identity is None:
-        _resolve_and_export_identity(host, data, layer)
+        _resolve_and_export_identity(host, data, layer, parsed_ev=parsed_ev)
     run_guard(base, path, data, cwd=start)
 if __name__ == "__main__":
     main(sys.argv)

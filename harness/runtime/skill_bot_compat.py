@@ -8,6 +8,23 @@ _ALLOWED_TOP_DIRS = frozenset({"scripts", "references", "assets"})
 _ASSET_MAP_DIRS = frozenset({"templates", "schemas", "rules", "brand"})
 DEFAULT_RESERVED_NAMES = frozenset({"job-search"})
 DEFAULT_EXPORT_ALIASES = {"job-search": "job-search-pipeline"}
+RESERVED_NAMES_PATH = Path(__file__).resolve().with_name("reserved-names.json")
+def load_reserved_names(path: Path | None = None) -> tuple[frozenset[str], dict[str, str]]:
+    """Load canonical reserved names and export aliases owned by chaos-engine."""
+    cfg = Path(path) if path is not None else RESERVED_NAMES_PATH
+    try:
+        if _is_link_or_junction(cfg) or not cfg.is_file():
+            return DEFAULT_RESERVED_NAMES, dict(DEFAULT_EXPORT_ALIASES)
+        doc = json.loads(cfg.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError, TypeError):
+        return DEFAULT_RESERVED_NAMES, dict(DEFAULT_EXPORT_ALIASES)
+    if not isinstance(doc, dict):
+        return DEFAULT_RESERVED_NAMES, dict(DEFAULT_EXPORT_ALIASES)
+    raw_res = doc.get("reserved")
+    raw_al = doc.get("aliases")
+    reserved = frozenset(x.strip() for x in raw_res if isinstance(x, str) and x.strip()) if isinstance(raw_res, list) else DEFAULT_RESERVED_NAMES
+    aliases = {k.strip(): v.strip() for k, v in raw_al.items() if isinstance(k, str) and isinstance(v, str) and k.strip() and v.strip()} if isinstance(raw_al, dict) else dict(DEFAULT_EXPORT_ALIASES)
+    return reserved, aliases
 _SKIP = frozenset({".git", "__pycache__", ".DS_Store", ".pytest_cache", ".chaos-engine-state"})
 _EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 _BAD_END_RE = re.compile(r"(?:,\s*and\.|\band\.|\bor\.|\bwith\.|\bfor\.|\bto\.|,|\.{3})$", re.I)
@@ -38,7 +55,7 @@ def _iter_skill_files(sdir: Path) -> list[Path]:
             fp = Path(root) / fn
             if not _is_link_or_junction(fp) and fp.is_file(): out.append(fp)
     return out
-def _desc_issues(desc: str, raw_desc: str, body: str) -> tuple[list[str], list[str]]:
+def _desc_issues(desc: str, raw_desc: str, body: str, *, require_do_not_use: bool = False) -> tuple[list[str], list[str]]:
     errs: list[str] = []; warns: list[str] = []
     if "\n" in raw_desc or "\r" in raw_desc: errs.append("BOT-02: description must be single-line")
     elif not (len(raw_desc) >= 2 and raw_desc[0] == raw_desc[-1] and raw_desc[0] in "\"'"):
@@ -53,7 +70,7 @@ def _desc_issues(desc: str, raw_desc: str, body: str) -> tuple[list[str], list[s
         else:
             warns.append("BOT-02: description does not start with 'Use when '")
     if len(desc) < 40: warns.append("BOT-02: description < 40 chars (low trigger signal)")
-    if "do not use" not in desc.casefold() and "do not use" not in body.casefold():
+    if require_do_not_use and "do not use" not in desc.casefold() and "do not use" not in body.casefold():
         warns.append("BOT-12: missing 'Do NOT use' boundary")
     return errs, warns
 def _is_redirect_only_pointer(body: str, vals: dict[str, str]) -> bool:
@@ -69,6 +86,8 @@ def _link_escapes_skill(sdir: Path, doc_path: Path, target: str) -> bool:
 def lint_bot_compat(
     skill_dir: Path, *, reserved_names: frozenset[str] | set[str] = frozenset(),
     seen_slugs: set[str] | None = None, check_privacy: bool = True,
+    overlapping_slugs: frozenset[str] | set[str] = frozenset(),
+    allow_asset_remap: bool = False,
 ) -> dict[str, Any]:
     """Check one skill folder against BOT-01..BOT-09 & BOT-12."""
     sdir = Path(skill_dir).resolve(); smd = sdir / "SKILL.md"
@@ -86,7 +105,8 @@ def lint_bot_compat(
     desc = vals.get("description", "").strip()
     if not desc: errs.append("BOT-02: missing description")
     else:
-        de, dw = _desc_issues(desc, raws.get("description", ""), body); errs.extend(de); warns.extend(dw)
+        is_overlap = bool(slug) and slug.casefold() in {n.casefold() for n in overlapping_slugs}
+        de, dw = _desc_issues(desc, raws.get("description", ""), body, require_do_not_use=is_overlap); errs.extend(de); warns.extend(dw)
     files = _iter_skill_files(sdir); nfiles = len(files)
     if nfiles > _MAX_FILES: errs.append(f"BOT-03: file count {nfiles} > {_MAX_FILES}")
     elif nfiles > _WARN_FILES: warns.append(f"BOT-03: file count {nfiles} > {_WARN_FILES}")
@@ -100,7 +120,7 @@ def lint_bot_compat(
         sha = hashlib.sha256(data).hexdigest()
         if rel != "SKILL.md":
             parts = rel.split("/")
-            if len(parts) == 1 or parts[0] not in _ALLOWED_TOP_DIRS:
+            if len(parts) == 1 or (parts[0] not in _ALLOWED_TOP_DIRS and not (allow_asset_remap and parts[0] in _ASSET_MAP_DIRS)):
                 errs.append(f"BOT-04: non-canonical helper path '{rel}'")
             if len(data) > _MAX_HELPER_BYTES: warns.append(f"BOT-03: helper '{rel}' {len(data)} B > {_MAX_HELPER_BYTES} B")
             if sha != _EMPTY_SHA256:
@@ -165,7 +185,7 @@ def export_bot_skill(
     smd = src / "SKILL.md"
     if not smd.is_file() or _is_link_or_junction(smd): raise ValueError(f"missing SKILL.md in {src}")
     if enforce_lint:
-        rep = lint_bot_compat(src, reserved_names=set() if alias else reserved_names)
+        rep = lint_bot_compat(src, reserved_names=set() if alias else reserved_names, allow_asset_remap=True)
         if not rep["ok"]: raise ValueError(f"bot-compat lint failed for {rep['slug']}: {rep['errors'][0]}")
     vals, _, _, _ = skill_lint.parse_frontmatter_strict(smd.read_text(encoding="utf-8", errors="replace"))
     export_slug = alias or vals.get("name", src.name).strip()

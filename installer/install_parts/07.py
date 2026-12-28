@@ -20,7 +20,7 @@ def _ce_version_after_upgrade_finding(
     right = source_intended_version(project)
     left = _read_installed_version(overlay)
     if not left:
-        if installed.is_file():
+        if installed.is_file() or installed.is_symlink():
             return {
                 "status": "invalid",
                 "detail": "CE VERSION unreadable after upgrade (L92)",
@@ -734,9 +734,10 @@ def commit_version_or_none(root: Path, ref: str = "HEAD") -> str | None:
         return None
     return value if valid_commit_version(value) else None
 def _version_file_text(root: Path) -> str:
+    vf = Path(root) / "VERSION"
     try:
-        return (Path(root) / "VERSION").read_text(encoding="utf-8").strip()
-    except OSError:
+        return "" if vf.is_symlink() else vf.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeError):
         return ""
 def _directory_is_git_root(root: Path) -> bool:
     """True only when ``root`` itself is the work tree. A parent repo does not count."""
@@ -835,9 +836,10 @@ def _read_installed_version(overlay: Path) -> str:
     version = source.get("version") if isinstance(source, dict) else None
     if isinstance(version, str) and version.strip():
         return version.strip()
+    vf = Path(overlay) / "VERSION"
     try:
-        return (Path(overlay) / "VERSION").read_text(encoding="utf-8").strip()
-    except OSError:
+        return "" if vf.is_symlink() else vf.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeError):
         return ""
 def overlay_release_version(overlay: Path | None = None) -> str:
     """Installed release label (#475).
