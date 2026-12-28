@@ -222,6 +222,7 @@ f'bash -c "{M_R}" > /tmp/leak',
    self.assertEqual(2,cli.main(["--repo",REPO,"--pr-number","1234","--review-rounds","2","--ci-rounds","2","--p1-failures","0","--followup-issue",ISSUE_URL,"--out",str(sym)],cwd=root,issue_verifier=_ok_verifier))
    sym_anc=root/"sym_anc";sym_anc.symlink_to(sym_dir)
    self.assertEqual(2,cli.main(["--repo",REPO,"--pr-number","1234","--review-rounds","2","--ci-rounds","2","--p1-failures","0","--followup-issue",ISSUE_URL,"--out",str(sym_anc/"sub"/"admin-merge-receipt.json")],cwd=root,issue_verifier=_ok_verifier))
+   self.assertEqual(2,cli.main(["--repo",REPO,"--pr-number","1234","--review-rounds","2","--ci-rounds","2","--p1-failures","0","--followup-issue",ISSUE_URL,"--out",str(sym_anc/".."/"escape"/"admin-merge-receipt.json")],cwd=root,issue_verifier=_ok_verifier))
    file_parent=root/"not_a_dir";file_parent.write_text("x",encoding="utf-8")
    self.assertEqual(2,cli.main(["--repo",REPO,"--pr-number","1234","--review-rounds","2","--ci-rounds","2","--p1-failures","0","--followup-issue",ISSUE_URL,"--out",str(file_parent/"admin-merge-receipt.json")],cwd=root,issue_verifier=_ok_verifier))
    self.assertEqual(2,cli.main(["--repo",REPO,"--pr-number","1234","--review-rounds","2","--ci-rounds","2","--p1-failures","0","--followup-issue",ISSUE_URL,"--out",""],cwd=root,issue_verifier=_ok_verifier))

@@ -28,12 +28,20 @@ def _load_receipt_mod():
 
 def _reject_symlink_ancestors(parent: Path) -> None:
     cur = parent if parent.is_absolute() else (Path.cwd() / parent)
-    cur = Path(os.path.normpath(os.fspath(cur)))
+    if ".." in cur.parts:
+        raise ValueError(f"refusing traversal in receipt directory: {cur}")
     while True:
         if os.path.lexists(cur):
             lst = os.lstat(cur)
-            is_root_alias = len(cur.parts) == 2 and cur.parts[1] in {"tmp", "var", "etc"}
-            if stat.S_ISLNK(lst.st_mode) and not is_root_alias:
+            is_root_alias = (
+                sys.platform == "darwin"
+                and len(cur.parts) == 2
+                and cur.parts[0] == "/"
+                and cur.parts[1] in {"tmp", "var", "etc"}
+                and stat.S_ISLNK(lst.st_mode)
+                and os.readlink(cur) in {f"private/{cur.parts[1]}", f"/private/{cur.parts[1]}"}
+            )
+            if not is_root_alias and (stat.S_ISLNK(lst.st_mode) or getattr(cur, "is_junction", lambda: False)()):
                 raise ValueError(f"refusing symlink receipt directory: {cur}")
             if not is_root_alias and not stat.S_ISDIR(lst.st_mode):
                 raise ValueError(f"refusing non-directory receipt parent: {cur}")
@@ -99,7 +107,7 @@ def write_receipt(
     if err:
         raise ValueError(err)
     base = Path.cwd() if cwd is None else Path(cwd)
-    if out_path is not None and not str(out_path).strip():
+    if out_path is not None and str(out_path).strip() in {"", "."}:
         raise ValueError("admin receipt --out path must not be empty.")
     explicit = None
     if out_path is not None:
