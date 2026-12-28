@@ -114,7 +114,7 @@ def test_opencode_delegate_example_brief_passes_dispatch_validators() -> None:
 def test_work_github_default_protocol_10_host_parity() -> None:
  anchor = "work-github-playbook.md#default-work-github-protocol-max-parallel-3-pdca"
  playbook = _text("references/work-github-playbook.md")
- for token in ('## Default "work github" protocol (Max-Parallel 3-PDCA)', "PO refine → kill", "Resource Watcher", "2→3→4→max safe", "tool.py spawn-gate", "/tmp/ce-heavy-build.lock", "Gemini Neon (High)", "Gemini Helium (High)", "max-parallel", "Heavy-build mutex", "merge_queue", "no `-d / --delete-branch`", "irreversible/outbound/money/secrets", "never arm `gh pr merge --auto`", "mempalace_fast_mine.py", "vault lint", "10-host parity"):
+ for token in ('## Default "work github" protocol (Max-Parallel 3-PDCA)', "PO refine → kill", "Resource Watcher", "2→3→4→max safe", "tool.py spawn-gate", "XDG_RUNTIME_DIR", "ce-heavy-build.lock", "gpu_fan", "closingIssuesReferences", "Gemini Neon (High)", "Gemini Helium (High)", "max-parallel", "Heavy-build mutex", "merge_queue", "no `-d / --delete-branch`", "irreversible/outbound/money/secrets", "never arm `gh pr merge --auto`", "mempalace_fast_mine.py", "vault lint", "10-host parity"):
   assert token in playbook, token
  kw = {r["id"]: r for r in json.loads(_text("references/keywords.json"))["keywords"]}["work-github"]
  assert kw["phrases"] == ["work github", "work-github"] and kw["enforced_by"] == "code"
