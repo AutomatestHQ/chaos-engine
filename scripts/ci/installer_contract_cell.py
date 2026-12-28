@@ -568,8 +568,13 @@ def _user_cell(workspace: Path, project: Path, timeout: int, output: str) -> Non
     }
     if after - before:
         raise SystemExit(f"user scope wrote {sorted(after - before)}")
-    if (project / ".chaos-engine").exists():
-        raise SystemExit("user scope created .chaos-engine")
+    if (project / ".chaos-engine").exists() or (project / ".chaos-engine-state").exists():
+        raise SystemExit("user scope polluted project directory")
+    sys.path.insert(0, str(workspace / "harness"))
+    from runtime.user_layer import doctor_user_scope
+    doc_check = doctor_user_scope(project, probe_hooks=False)
+    if doc_check.get("status") != "healthy":
+        raise SystemExit(f"user scope doctor unhealthy: {doc_check}")
     receipt_path = Path(_FACTOR_ENV["CHAOS_ENGINE_USER_DIR"]) / "user-receipt.json"
     receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
     _install(

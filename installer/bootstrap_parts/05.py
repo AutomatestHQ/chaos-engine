@@ -1626,6 +1626,14 @@ def install_latest(
     reporter.close()
     return {"status": "installed", "scope": "user", "root": str(project), "commit": commit}
    res = finish(project, source=target, commit=commit, installer=installer, reporter=reporter, remaining=remaining, skip_tools=skip_tools, provisioner=provisioner, bundle_options=bundle_options, install_args=install_args, repository=repository)
+   doc_res = res.get("doctor") if isinstance(res, dict) and isinstance(res.get("doctor"), dict) else None
+   if (isinstance(res, dict) and res.get("status") == "verify-failed") or (doc_res is not None and str(doc_res.get("status") or "") in UNHEALTHY_DOCTOR_STATUSES):
+    doc_dict = doc_res or {"status": "recovery-required", "components": {}}
+    if reporter is not None:
+     dc = format_doctor_failure_cause(doc_dict)
+     reporter.fail(dc.splitlines()[0])
+     reporter.failure_cause = dc
+    raise InstallHealthError((reporter.failed_operation if reporter is not None else None) or "Verify installation", doc_dict)
    backup = scratch.get("backup")
    backup_mod = scratch.get("backup_mod")
    if backup is not None and backup_mod is not None and not getattr(install_args, "_backup_cleaned", False):
@@ -2399,12 +2407,6 @@ def _failure_step(reporter: InstallReporter | None) -> tuple[int, int, str]:
  return 0, denom, name
 
 
-def _write_named_artifact(project: Path, relative: str, text: str) -> None:
- path = Path(project) / relative
- path.parent.mkdir(parents=True, exist_ok=True)
- if not text.endswith("\n"):
-  text += "\n"
- path.write_text(text, encoding="utf-8")
 
 
 def format_install_failure_panel(
@@ -2424,6 +2426,7 @@ def format_install_failure_panel(
  hyperlinks: bool,
  copied: bool,
  session_id: str | None = None,
+ state_root: Path | None = None,
 ) -> str:
  """Failure panel: headline, report option, and a prompt between horizontal rules."""
  glyph = status_glyph("fail", unicode=unicode)
@@ -2452,26 +2455,21 @@ def format_install_failure_panel(
  short = (
  f"https://github.com/{repository}/issues/new?template=chaos-engine-installer.yml"
  )
- if project is not None:
-  if session_id:
-   report_display = str(session_failure_report_path(project, session_id))
-   prompt_display = str(session_agent_prompt_path(project, session_id))
-  else:
-   report_display = str((Path(project).resolve() / FAILURE_REPORT_RELATIVE).resolve())
-   prompt_display = str((Path(project).resolve() / AGENT_PROMPT_RELATIVE).resolve())
- else:
-  report_display = FAILURE_REPORT_RELATIVE
-  prompt_display = AGENT_PROMPT_RELATIVE
+ tgt = Path(state_root).resolve() if state_root is not None else ((Path(project).resolve() / ".chaos-engine-state").resolve() if project is not None else None)
+ has_target = tgt is not None
+ suf = f"-{session_id}" if session_id else ""
+ report_display = str(tgt / f"failure-report{suf}.txt") if tgt is not None else FAILURE_REPORT_RELATIVE
+ prompt_display = str(tgt / f"agent-prompt{suf}.md") if tgt is not None else AGENT_PROMPT_RELATIVE
  if "issues/new?" not in issue_url:
   lines.append("  1. GitHub issue:")
   lines.append(issue_url)
-  if project is not None:
+  if has_target:
    lines.append("     " + report_display)
  elif hyperlinks:
   link = osc8(issue_url, "Open pre-filled GitHub issue")
   lines.append("  1. Report upstream: " + link)
   lines.append("     " + report_display)
- elif project is None:
+ elif not has_target:
   lines.append("  1. Report upstream:")
   lines.append(issue_url)
  else:
