@@ -424,8 +424,10 @@ def cmd_export_bot(args: argparse.Namespace) -> int:
   resolved = sdir.resolve()
   vals, _, _, _ = skill_lint.parse_frontmatter_strict((sdir / "SKILL.md").read_text(encoding="utf-8", errors="replace"))
   fm_slug = vals.get("name", "").strip() or resolved.name
-  alias = args.alias or skill_bot_compat.DEFAULT_EXPORT_ALIASES.get(fm_slug) or skill_bot_compat.DEFAULT_EXPORT_ALIASES.get(resolved.name)
-  reserved = set(skill_bot_compat.DEFAULT_RESERVED_NAMES) | set(args.reserved or ())
+  reserved_cfg, aliases_cfg = skill_bot_compat.load_reserved_names()
+  aliases_ci = {k.casefold(): v for k, v in aliases_cfg.items()}
+  alias = args.alias or aliases_ci.get(fm_slug.casefold()) or aliases_ci.get(resolved.name.casefold())
+  reserved = set(reserved_cfg) | set(args.reserved or ())
   try:
     prov = skill_bot_compat.export_bot_skill(
       sdir, Path(args.dest), source_repo=args.source_repo, commit_sha=args.commit,

@@ -50,10 +50,12 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  {d['path']}: dups={len(d['duplicates'])} tmp={len(d['tmp_files'])} symlinks={len(d.get('symlinks', ()))}")
         return 1 if (ns.strict and bad) else 0
     seen_slugs: set[str] = set()
+    reserved_cfg, _ = skill_bot_compat.load_reserved_names()
+    reserved = set(reserved_cfg) | set(ns.reserved)
     results = []
     for root in ns.roots:
         for sdir in discover_skill_dirs(root.resolve()):
-            results.append(skill_bot_compat.lint_bot_compat(sdir, reserved_names=set(ns.reserved), seen_slugs=seen_slugs))
+            results.append(skill_bot_compat.lint_bot_compat(sdir, reserved_names=reserved, seen_slugs=seen_slugs))
     failed = [r for r in results if not r["ok"]]
     if ns.json:
         print(json.dumps({"count": len(results), "failed_count": len(failed), "results": results}, indent=2))

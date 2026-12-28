@@ -1090,7 +1090,43 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
   spdx=re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
   return all(isinstance(k,str) and k.isascii() and k.casefold() in dlk and isinstance(v,list) and all(isinstance(x,str) and bool(spdx.fullmatch(x)) for x in v) for k,v in obj.items())
  add_u=re.sub(r"\\u([0-9a-fA-F]{4})",lambda m:chr(int(m.group(1),16)),add) if add and "\\u" in add else add
- if (cmds and _R["agpl"].search(cmds)) or (wr and add_u and _R["agpl"].search(add_u) and (any(_R["dep"].search(_sl(p)) for p in ps) or (not all(_R["code"].search(_sl(p)) for p in ps) and not _is_agpl_denylist_json(ps,add)))) or (nb and (_R["bad"].search(nb) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(nb)))):return "UNSAFE_WORKER_MODEL_DENY"
+ _2s_hit=False
+ if wr and ps and (add or d.get("old_string") or d.get("Target") or d.get("edits") or d.get("patch") or d.get("Patch")):
+  _ra=bool(d.get("replace_all") is True)
+  _pairs=[(str(d[a]),str(d[b]),_ra) for a,b in (("old_string","new_string"),("Target","Replacement")) if isinstance(d.get(a),str) and isinstance(d.get(b),str) and d[a]]
+  _pairs.extend((str(e[a]),str(e[b]),_ra or e.get("replace_all") is True) for e in (d.get("edits") if isinstance(d.get("edits"),list) else ()) if isinstance(e,dict) for a,b in (("old_string","new_string"),("Target","Replacement")) if isinstance(e.get(a),str) and isinstance(e.get(b),str) and e[a])
+  _pt=str(d.get("patch") or d.get("Patch") or "")
+  if _pairs or _pt:
+   _unesc=lambda s:re.sub(r"\\u([0-9a-fA-F]{4})",lambda m:chr(int(m.group(1),16)),s) if "\\u" in s else s
+   def _ap_pt(src,pt,rp):
+    secs=re.split(r"(?m)^\*\*\* Update File:\s*",pt)
+    if len(secs)>1:
+     ns=_sl(rp)
+     sec=next((re.split(r"(?m)^\*\*\* (?:Add|Delete|Move to|End Patch)",s)[0] for s in secs[1:] if (h:=_sl(s.splitlines()[0].strip()))==ns or ns.endswith("/"+h) or h.endswith("/"+ns)),"")
+     if not sec:return src
+    else:sec=pt
+    ls,off,hks=src.splitlines(keepends=True),0,re.split(r"(?m)^(@@[^\n]*\n)",sec)
+    for i in range(1,len(hks),2):
+     m=re.match(r"@@\s*-(\d+)",hks[i]);body=hks[i+1] if i+1<len(hks) else ""
+     ol=[l[1:] for l in body.splitlines(keepends=True) if l.startswith(("-"," ")) and not l.startswith("---")]
+     nl=[l[1:] for l in body.splitlines(keepends=True) if l.startswith(("+"," ")) and not l.startswith("+++")]
+     if not ol:continue
+     st=max(0,(int(m.group(1))-1+off) if m else 0);k=len(ol);on=[x.rstrip("\r\n") for x in ol]
+     pos=next((j for j in (st,*range(st,len(ls)-k+1),*range(max(0,st-1),-1,-1)) if 0<=j<=len(ls)-k and [x.rstrip("\r\n") for x in ls[j:j+k]]==on),-1)
+     if pos>=0:ls[pos:pos+k]=nl;off+=len(nl)-k
+     elif k==1 and st<len(ls) and on[0] and on[0] in ls[st]:ls[st]=ls[st].replace(on[0],nl[0].rstrip("\r\n") if nl else "",1)
+     else:ls.extend(l[1:] for l in body.splitlines(keepends=True) if l.startswith("+") and not l.startswith("+++"))
+    return "".join(ls)
+   for _rp in ps:
+    if _R["dt"].search(_sl(_rp)):continue
+    if (_eb:=_rb(Path(_rp) if Path(_rp).is_absolute() else cp/_rp,524288)) is None:continue
+    _old_src=_eb.decode("utf-8","replace");_post=_old_src
+    for _old,_new,_all in _pairs:_post=_post.replace(_old,_new,-1 if _all else 1)
+    if _pt:_post=_ap_pt(_post,_pt,_rp)
+    _ou,_pu=_unesc(_old_src),_unesc(_post)
+    _ov=[int(m.group(1)) for m in _R["vrm"].finditer(_ou)];_pv=[int(m.group(1)) for m in _R["vrm"].finditer(_pu)]
+    if (len(_R["bad"].findall(_pu))>len(_R["bad"].findall(_ou))) or (sum(v>4740 for v in _pv)>sum(v>4740 for v in _ov)) or (max(_pv,default=0)>max(4740,max(_ov,default=0))):_2s_hit=True;break
+ if (cmds and _R["agpl"].search(cmds)) or (wr and add_u and _R["agpl"].search(add_u) and (any(_R["dep"].search(_sl(p)) for p in ps) or (not all(_R["code"].search(_sl(p)) for p in ps) and not _is_agpl_denylist_json(ps,add)))) or _2s_hit or (nb and (_R["bad"].search(nb) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(nb)))):return "UNSAFE_WORKER_MODEL_DENY"
  if cmds and (_R["lit"].search(cmds) or ((_R["car"].search(cmds) or "secret" in d or "account" in d) and (pin:=_orig(str(d.get("sut_origin") or d.get("base_origin") or ev.get("sut_origin") or ev.get("base_origin") or (om.group(1) if (om:=_R["ofl"].search(cmds)) else "")))) and any((o:=_orig(u)) and o!=pin for u in _R["url"].findall(cmds+" "+str(d.get("url") or d.get("target_url") or ""))))):return "SUT_CROSS_ORIGIN_SECRET_DENY"
  md,cl=str(d.get("mode") or ev.get("mode") or ev.get("phase") or "").casefold(),cmds.casefold()
  if cmds and (_R["pay"].search(cmds) or ("explor" in md+cl and ("card" in cl or "pan" in cl) and any((g:=re.sub(r"[ -]","",m.group(1))) not in _TPAN and _luhn(g) for m in _R["pan"].finditer(cmds)))):return "EXPLORATORY_PAYMENT_SUBMIT_DENY"

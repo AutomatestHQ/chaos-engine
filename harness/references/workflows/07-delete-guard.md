@@ -87,12 +87,20 @@ The owner approves in chat with a one-time code; no terminal is needed.
    Git and allow-list refusals print as
    `warning:` lines instead of blocking.
 
-   > **Note (`#1308`):** The `relayed-delete-code` hook check is currently
-   > **shape-based** (it inspects the command string, not chat provenance).
-   > Keep the spend invocation bare at the start of its statement with literal
-   > paths; wrapping it in `if/then`, pipelines, `VAR=...` prefixes, `$(cat ...)`,
-   > backticks, or `$VAR` path lists loses the exemption and triggers
-   > `relayed-delete-code`.
+   > **Note (`#1308`, Option A — no trust relaxation):** The `relayed-delete-code`
+   > hook check stays **shape-based** (it inspects the command string, not chat
+   > provenance) and pairs refusals with `relayed_delete_hint()`. Accepted bare
+   > literal-path form: `python3 .chaos-engine/tool.py delete-check --code <code> --command 'rm -rf -- <literal paths>'`
+   > (optional leading bare `FOO=1` is allowed; pipeline stages are checked per
+   > statement). Wrapped or dynamic shapes lose the exemption and trigger
+   > `relayed-delete-code`: `if/then`, subshells, `env FOO=1` wrapper prefixes,
+   > `bash -c`, `$(cat ...)`, backticks, `$VAR` path lists, and non-check
+   > invocations such as `cleanup --delete-code`.
+   >
+   > **`CHAOS_DELETE_ACK` entry-gate caveat:** In a fresh probe session before
+   > session entry injection finishes, `CHAOS_DELETE_ACK=<value> python3 .chaos-engine/tool.py delete-check --command ...`
+   > can be stopped earlier by the entry gate; wait until session entry
+   > injection completes before running it.
 
 Requests and uses are logged to
 `~/.local/state/chaos-engine/delete-overrides.jsonl`. Never route around a

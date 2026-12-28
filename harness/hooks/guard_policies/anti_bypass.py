@@ -36,6 +36,90 @@ _SAFE_TRACKED_PY_ATTRS = frozenset({
     "write", "writelines", "write_text", "write_bytes", "mkdir", "makedirs", "touch", "open",
 })
 _ANTI_BYPASS_SAFE_DATA_HEADS = frozenset({"cat", "gh", "git"})
+_PY_HEREDOC_HEAD_RE = re.compile(
+    r"^(?:[\w./\\-]*[pP][yY][tT][hH][oO][nN](?:3(?:\.\d+)?)?(?:\s+-[BbEdEiIOqsSuvx]+)*|[\w./\\-]*\b[pP][yY](?:\s+-3(?:\.\d+)?)?(?:\s+-[BbEdEiIOqsSuvx]+)*)(?:\s+-)?$"
+)
+def _unbalanced_group(text: str, flags: list[bool]) -> bool:
+    p = b = 0
+    for i, ch in enumerate(text):
+        if i >= len(flags) or not flags[i]:
+            continue
+        if ch == "(": p += 1
+        elif ch == ")": p -= 1
+        elif ch == "{": b += 1
+        elif ch == "}": b -= 1
+    return p > 0 or b > 0
+def _shell_depth_issue(text: str, *, mode: str) -> bool:
+    q, i, n, p, b, bt = "", 0, len(text), 0, 0, 0
+    while i < n:
+        c = text[i]
+        if q == "'":
+            if c == "'": q = ""
+            i += 1; continue
+        if q == '"':
+            if c == "\\" and i + 1 < n: i += 2; continue
+            if c == '"': q = ""
+            elif text[i:i+2] == "$(" and mode == "prev": return True
+            elif c == "`" and mode == "prev": return True
+            i += 1; continue
+        if c == "\\" and i + 1 < n: i += 2; continue
+        if c in "'\"": q = c; i += 1; continue
+        if c == "#" and (i == 0 or text[i-1] in " \t\r\n;|&(){}"):
+            while i < n and text[i] != "\n": i += 1
+            continue
+        if text[i:i+2] in {"$(", "<(", ">("}: p += 1; i += 2; continue
+        if c == "`": bt ^= 1; i += 1; continue
+        if c == "(": p += 1
+        elif c == ")":
+            p -= 1
+            if mode == "rest" and p < 0: return True
+        elif c == "{": b += 1
+        elif c == "}":
+            b -= 1
+            if mode == "rest" and b < 0: return True
+        i += 1
+    return bool(q or bt or p > 0 or b > 0) if mode == "prev" else bool(p < 0 or b < 0)
+def _is_readonly_python_heredoc(
+    logical_opener: str, match: re.Match[str], pipe_langs: list[str], body_lines: list[str],
+    next_line: str = "", prev_text: str = "", rest_text: str = "",
+) -> bool:
+    if pipe_langs or not match.group("quote"):
+        return False
+    if (prev_text and _shell_depth_issue(prev_text, mode="prev")) or (rest_text and _shell_depth_issue(rest_text, mode="rest")):
+        return False
+    sl = _G["_policy"]("shell_lex")
+    before = logical_opener[: match.start()]
+    after = logical_opener[match.end() :]
+    if sl.has_command_substitution(before) or "$(" in before or "`" in before or "<(" in before or ">(" in before:
+        return False
+    b_flags = _G["_unquoted_shell_spans"](before)
+    if _unbalanced_group(before, b_flags):
+        return False
+    last_sep = 0
+    for sm in re.finditer(r"(?:\$\(|&&|\|\||\|&|[;&(\{|])", before):
+        if sm.start() < len(b_flags) and b_flags[sm.start()]:
+            last_sep = sm.end()
+    stmt_before = before[last_sep:].strip()
+    after_clean = sl.strip_safe_null_redirections(after)
+    a_flags = _G["_unquoted_shell_spans"](after_clean)
+    stmt_after = after_clean
+    for sm in re.finditer(r"(?:&&|\|\||\|&|[;&\)\|])", after_clean):
+        if sm.start() < len(a_flags) and a_flags[sm.start()]:
+            if sm.group(0) in {"|", "|&", ")"}:
+                return False
+            stmt_after = after_clean[: sm.start()]
+            break
+    if re.match(r"^[|}]|^\)", next_line.lstrip()):
+        return False
+    stmt_after = re.sub(r"(?:^|\s)#.*$", "", stmt_after).strip()
+    if stmt_after or sl.has_command_substitution(stmt_before):
+        return False
+    if "}" in sl.strip_shell_quotes(after_clean) or ")" in sl.strip_shell_quotes(after_clean):
+        return False
+    if not _PY_HEREDOC_HEAD_RE.fullmatch(sl.strip_safe_null_redirections(stmt_before).strip()):
+        return False
+    pa = _G["_prompt_ast"]()
+    return bool(body_lines) and pa.inline_python_is_readonly("\n".join(body_lines))
 def _normalize_cmd_paths(cmd: str) -> str:
     import posixpath
     slash = cmd.replace("\\", "/")
@@ -151,17 +235,32 @@ def strip_data_heredocs_for_anti_bypass(command: str) -> str:
         keep_body = True
         if lang in _ANTI_BYPASS_SAFE_DATA_HEADS:
             keep_body = bool(pipe_langs) or any(cand.casefold().endswith(_G["_SCRIPT_REDIRECT_EXTS"]) for cand in redirect_targets)
+        is_py_cand = lang == "py" or lang == "python" or re.fullmatch(r"python3(?:\.\d+)?", lang) is not None
         delim = match.group("delim")
+        tab_strip = match.group(0).lstrip().startswith("<<-")
         index = end_idx + 1
+        body_lines: list[str] = []
+        closed = False
         while index < len(lines):
             body_line = lines[index]
-            if body_line.strip() == delim:
+            cand_line = body_line.lstrip("\t") if tab_strip else body_line
+            if (cand_line == delim) if is_py_cand else (body_line.strip() == delim):
+                next_ln = next((lines[k] for k in range(index + 1, len(lines)) if lines[k].strip()), "")
+                if is_py_cand and _is_readonly_python_heredoc(
+                    logical_opener, match, pipe_langs, body_lines, next_ln,
+                    "\n".join(lines[:start_idx]), "\n".join(lines[index + 1:]),
+                ):
+                    pass
+                elif keep_body:
+                    out.extend(body_lines)
                 out.append(body_line)
+                closed = True
                 index += 1
                 break
-            if keep_body:
-                out.append(body_line)
+            body_lines.append(body_line)
             index += 1
+        if not closed:
+            out.extend(body_lines)
     return "\n".join(out)
 def anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands: tuple[str, ...], cwd: Path, session_id: str = "", *, record_reads: bool = True) -> str:
     if _G["_is_exempt_shell"](tool_name, tool_input):
