@@ -124,6 +124,33 @@ def _load_read_rows(state: Path) -> list[dict]:
     except (OSError, ValueError, TypeError): return []
     return [r for r in data if isinstance(r, dict)] if isinstance(data, list) else []
 _MAX_HASH_BYTES=8*1024*1024;_MAX_READ_ROWS=512;_READ_ROW_TTL_MS=86_400_000
+def _cap_read_rows(rows: list[dict], limit: int) -> list[dict]:
+    """Fair-share per-session cap under *limit* so one heavy session cannot evict another (#1387)."""
+    if len(rows) <= limit:
+        return rows
+    groups: dict[str, list[dict]] = {}
+    for row in rows:
+        groups.setdefault(str(row.get("session_id") or ""), []).append(row)
+    if len(groups) > limit:
+        ranked = sorted(groups.values(), key=lambda g: g[-1]["read_at_ms"], reverse=True)[:limit]
+        return sorted([g[-1] for g in ranked], key=lambda r: r["read_at_ms"])
+    rem, active, quotas = limit, list(groups.keys()), {}
+    while active:
+        share = rem // len(active)
+        small = [sid for sid in active if len(groups[sid]) <= share]
+        if small:
+            for sid in small:
+                quotas[sid] = len(groups[sid])
+                rem -= quotas[sid]
+            active = [sid for sid in active if sid not in quotas]
+            continue
+        extra = rem % len(active)
+        ranked_sids = sorted(active, key=lambda sid: groups[sid][-1]["read_at_ms"], reverse=True)
+        for idx, sid in enumerate(ranked_sids):
+            quotas[sid] = share + (1 if idx < extra else 0)
+        break
+    kept = [r for sid, grp in groups.items() for r in grp[-quotas[sid]:]]
+    return sorted(kept, key=lambda r: r["read_at_ms"])
 def record_read(state: Path, session_id: str, path: Path) -> dict:
     path, state = Path(path), Path(state)
     st = path.stat()
@@ -149,7 +176,7 @@ def record_read(state: Path, session_id: str, path: Path) -> dict:
                         time.sleep(0.01)
                 if not locked_nt:
                     raise OSError("timed out acquiring read-files lock")
-        c,mx=rec["read_at_ms"]-_READ_ROW_TTL_MS,rec["read_at_ms"]+60_000;rows=(sorted([r for r in _load_read_rows(state) if not(r.get("session_id")==session_id and r.get("realpath")==rec["realpath"]) and ((type(ts:=r.get("read_at_ms")) is int) or (type(ts) is float and math.isfinite(ts))) and c<=ts<=mx],key=lambda r:r["read_at_ms"])+[rec])[-_MAX_READ_ROWS:]
+        c,mx=rec["read_at_ms"]-_READ_ROW_TTL_MS,rec["read_at_ms"]+60_000;rows=_cap_read_rows(sorted([r for r in _load_read_rows(state) if not(r.get("session_id")==session_id and r.get("realpath")==rec["realpath"]) and ((type(ts:=r.get("read_at_ms")) is int) or (type(ts) is float and math.isfinite(ts))) and c<=ts<=mx],key=lambda r:r["read_at_ms"])+[rec],_MAX_READ_ROWS)
         from runtime import atomic_io
         atomic_io.atomic_write_json(state, rows, indent=None, sort_keys=False, fsync=False)
     finally:

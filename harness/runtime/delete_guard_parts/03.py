@@ -202,6 +202,8 @@ def ce_managed_revert_allows(path: Path, *, primary: Path | None = None) -> bool
     (git checkout), never deleted through delete-check.
     """
     return False
+def _is_ps_git_args(args: str) -> bool:
+ s = args.lstrip(); return bool(re.search(r'^(?:["\']?(?:[^\s"\']*[/\\])?git(?:\.exe)?["\']?)(?:\s|$)', s, re.I) or (s[:1] in {'"', "'"} and (e := s.find(s[0], 1)) > 1 and Path(s[1:e].replace("\\", "/")).name.casefold() in {"git", "git.exe"}) or re.match(r"^(?:[A-Za-z]:[/\\]|[/\\])(?:[^\s]| (?![-/\\]))*[/\\]git(?:\.exe)?(?:\s|$)", s, re.I))
 def _live_git_for_dir(g: Path, s: Path) -> bool:
  roots, tgts = [g, s], set()
  if g.parent.name == "worktrees" and (gd := g / "gitdir").is_file() and not gd.is_symlink():
@@ -225,6 +227,7 @@ def _live_git_for_dir(g: Path, s: Path) -> bool:
    if tok_hit(a): return True
    try:
     if hit(os.readlink(e / "cwd")): return True
+   except PermissionError: return True
    except OSError: pass
   return False
  try:
@@ -232,7 +235,7 @@ def _live_git_for_dir(g: Path, s: Path) -> bool:
   if not shutil.which("ps") or (r := sr(["ps", "-ax", "-o", "pid=,args="])).returncode != 0: return True
   pids = []
   for p in (w.strip().split(None, 1) for w in r.stdout.splitlines()):
-   if len(p) != 2 or not p[0].isdigit() or int(p[0]) == me or not re.search(r"^(?:[^\s]*[/\\])?git(?:\.exe)?(?:\s|$)", p[1], re.I): continue
+   if len(p) != 2 or not p[0].isdigit() or int(p[0]) == me or not _is_ps_git_args(p[1]): continue
    try: ts = shlex.split(p[1])
    except ValueError: ts = p[1].split()
    if tok_hit(ts): return True

@@ -123,7 +123,9 @@ _INSTRUCTION_MARKERS = (
 _STORE_HEADS = frozenset({"mempalace", "graphify"})
 _GRAPH_CLEAR_COMMANDS = frozenset({"query", "explain", "affected", "path", "god-nodes"})
 _PY = frozenset({"py", "python", "python3"})
-_SHELL_PATH = _LazyPattern(r"(?<![\w@])(/?\.?[\w.-]+(?:/[\w.-]+)+\.[\w.]+)")
+_SHELL_PATH = _LazyPattern(
+    r"(?<![\w@])((?:~|\$\{?HOME\}?|[A-Za-z]:)?/?\.?[\w.-]+(?:/[\w.-]+)+\.[\w.]+)"
+)
 _JOB_LOG_DOWNLOAD = _LazyPattern(
     r"actions/jobs/\d+/logs\b|gh(?:\.exe)?\s+run\s+(?:view\b[^\n;&|]*--log(?:-failed)?\b|download\b)",
     re.IGNORECASE,
@@ -1310,40 +1312,20 @@ def _file_url_path(text: str) -> str | None:
         return None
     return rest if rest.startswith("/") else None
 def _resolved_absolute(text: str) -> Path | None:
-    """Resolve an absolute local path. Remote URLs and relative tokens return None."""
     """Absolute local path, or None when the token is relative or a remote URL."""
     if "://" in text and _file_url_path(text) is None:
         return None
-    candidate = Path(_file_url_path(text) or text)
-    if not candidate.is_absolute():
+    expanded = _expand_local_path(_file_url_path(text) or text)
+    candidate = Path(expanded) if expanded else None
+    if candidate is None or not candidate.is_absolute():
         return None
     try:
         return candidate.resolve()
     except OSError:
         return candidate
 def exploratory_project_path(project: Path, raw: str) -> bool:
-    """True when a shell or tool path is a read of this checkout or another one.
-    Relative paths stay project reads. Absolute paths outside every checkout
-    (scratch log archives, http URLs) do not. ``file://`` is a local path.
-    An absolute ancestor of the project, such as ``find /``, still counts.
-    """
-    text = _unquote(raw)
-    if not text:
-        return False
-    if "://" in text and _file_url_path(text) is None:
-        return False
-    if _file_url_path(text) is None and not Path(text).is_absolute():
-        return True
-    resolved = _resolved_absolute(text)
-    if resolved is None:
-        return True
-    try:
-        root = Path(project).resolve()
-    except OSError:
-        return True
-    if resolved == root or root in resolved.parents or resolved in root.parents:
-        return True
-    return False
+    """True when a shell or tool path is a read of this checkout or another one."""
+    return _exploratory_project_path_impl(project, raw)
 def _git_common_dir(path: Path) -> str | None:
     start = path if path.is_dir() else path.parent
     try:
@@ -1472,7 +1454,7 @@ def _paths_in_segment(segment: str) -> list[str]:
         return []
     _head, arguments = _command_head(tokens)
     paths: list[str] = []
-    for item in arguments:
+    for item in _strip_output_redirects(arguments):
         if item.startswith("-"):
             continue
         text = _read_operand(item)
@@ -1524,6 +1506,7 @@ def _sed_filter_files(arguments: list[str]) -> list[str]:
     files: list[str] = []
     index = 0
     saw_script = False
+    arguments = _strip_output_redirects(arguments)
     while index < len(arguments):
         inline, name, nxt = _long_option_operand(arguments, index)
         if name in {"-f", "--file"}:
@@ -1558,6 +1541,7 @@ def _awk_filter_files(arguments: list[str]) -> list[str]:
     index = 0
     saw_script = False
     seen_positional = False
+    arguments = _strip_output_redirects(arguments)
     while index < len(arguments):
         inline, name, nxt = _long_option_operand(arguments, index)
         if name in {"-f", "--file"}:
@@ -1582,7 +1566,7 @@ def _awk_filter_files(arguments: list[str]) -> list[str]:
         index = nxt
     return files
 def _stdin_filter_files(head: str, arguments: list[str]) -> list[str]:
-    """File operands of a stdin filter. Programs and flags are not checkout paths."""
+    """File operands of a stdin filter. Programs, flags, and output redirect targets are not checkout paths."""
     if head in {"tr", "cut"}:
         return []
     if head == "sed":
@@ -1591,7 +1575,7 @@ def _stdin_filter_files(head: str, arguments: list[str]) -> list[str]:
         return _awk_filter_files(arguments)
     return [
         _read_operand(token) or token
-        for token in arguments
+        for token in _strip_output_redirects(arguments)
         if _operand_has_path_chars(token)
     ]
 def _git_read_only(arguments: list[str]) -> bool:
@@ -1612,18 +1596,14 @@ def _jq_reads_many_checkout_files(project: Path, arguments: list[str]) -> bool:
     return len(files) > 1
 def _resolve_cwd_path(cwd: Path | None, raw: str) -> str:
     """Resolve a relative operand against *cwd*, leaving absolute paths, ~, and URLs safe."""
-    if cwd is None:
-        return raw
     text = _unquote(raw)
     if not text or ("://" in text and _file_url_path(text) is None):
         return raw
-    if text.startswith("~"):
-        return os.path.expanduser(text)
-    if _file_url_path(text) is not None or Path(text).is_absolute():
+    if (expanded := _expand_local_path(text)) != text:
+        return expanded
+    if cwd is None or _file_url_path(text) is not None or _is_windows_drive_path(text) or Path(text).is_absolute():
         return raw
-    suffix = "/" if text.endswith("/") else ""
-    joined = os.path.abspath(str(Path(cwd) / text))
-    return joined + suffix
+    return os.path.abspath(str(Path(cwd) / text)) + ("/" if text.endswith("/") else "")
 def _read_segment_block(project: Path, segment: str, cwd: Path | None = None) -> bool:
     head, arguments = _command_head(_tokens(segment))
     if head in _ALWAYS_ALLOWED_SHELL_HEADS and not (

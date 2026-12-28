@@ -776,6 +776,16 @@ def _published_command_versions(
     if isinstance(command_name, str):
      versions[command_name] = version
  return versions
+def _resolve_command_path(command: str | Path, *, preserve_venv_symlink: bool = False) -> str:
+ path = Path(command)
+ if (
+  preserve_venv_symlink
+  and path.suffix.casefold() not in {".cmd", ".bat"}
+  and path.is_symlink()
+  and any((p / "pyvenv.cfg").is_file() for p in (path.parent, path.parent.parent))
+ ):
+  return str(path.parent.resolve() / path.name)
+ return str(path.resolve())
 def discover_account_commands(
  specification: dict[str, object], *, preferred_commands: dict[str, str] | None = None,
  which=shutil.which, runner=subprocess.run
@@ -848,7 +858,9 @@ def discover_account_commands(
   if probed.get("healthy") is True and isinstance(fallback, list) and fallback and isinstance(fallback[0], str):
    alt = fallback[0] if len(fallback) == 1 else (write_optional_store_cmd_shim(chosen, fallback[0], overwrite=True) if len(fallback) >= 3 and fallback[1] == "-m" else None)
    if alt:
-    chosen = commands[primary] = sibling_paths[primary] = str(Path(alt).resolve())
+    chosen = commands[primary] = sibling_paths[primary] = _resolve_command_path(
+     alt, preserve_venv_symlink=(len(fallback) == 1)
+    )
   components[name] = {
    "status": "healthy" if probed["healthy"] else "broken",
    **probed,
@@ -1094,7 +1106,7 @@ def write_account_receipt(
  if not isinstance(receipt, dict):
   raise ValueError("account dependency receipt is invalid")
  receipt["commands"] = {
-  name: str(Path(command).resolve()) for name, command in commands.items()
+  name: _resolve_command_path(command, preserve_venv_symlink=True) for name, command in commands.items()
  }
  path = project.resolve() / ACCOUNT_RECEIPT_NAME
  from runtime import atomic_io
@@ -1200,7 +1212,7 @@ def preflight_mempalace_palace_path(project: Path) -> Path:
    break
  return palace
 def _store_command_prefix(tool_name: str, executable: str) -> list[str]:
- return [executable, "-m", tool_name] if re.fullmatch(r"python(?:\d+(?:\.\d+)*)?w?(?:\.exe)?", Path(executable.replace("\\", "/")).name.casefold()) else [executable]
+ return [executable, "-m", tool_name] if re.fullmatch(r"python(?:\d+(?:\.\d+)*)?w?(?:\.(?:exe|cmd|bat))?", Path(executable.replace("\\", "/")).name.casefold()) else [executable]
 def mempalace_project_cli(executable: str, action: str, project: Path) -> list[str]:
  """Pin init/mine to sqlite_exact at the exact project palace (#5854).
     ``--palace`` / global ``--backend`` must precede the subcommand (MemPalace
@@ -1220,7 +1232,7 @@ def mempalace_project_setup_action(command: list[str]) -> str | None:
  """Return init/mine when argv is a project-owned palace setup command."""
  if len(command) < 3:
   return None
- index = 3 if command[1:3] == ["-m", "mempalace"] and re.fullmatch(r"python(?:\d+(?:\.\d+)*)?w?(?:\.exe)?", Path(command[0].replace("\\", "/")).name.casefold()) else 1
+ index = 3 if command[1:3] == ["-m", "mempalace"] and re.fullmatch(r"python(?:\d+(?:\.\d+)*)?w?(?:\.(?:exe|cmd|bat))?", Path(command[0].replace("\\", "/")).name.casefold()) else 1
  while index < len(command) and command[index].startswith("-"):
   index += 2 if command[index] in {"--palace", "--backend"} else 1
  if index + 1 >= len(command):

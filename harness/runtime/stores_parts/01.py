@@ -300,7 +300,7 @@ def _recorded_tool(name: str) -> str | None:
   recorded = resolve_greenlit_command(name)
  except (OSError, ValueError):
   return None
- if recorded and name in {"graphify", "mempalace"} and re.fullmatch(r"python(?:\d+(?:\.\d+)*)?w?(?:\.exe)?", Path(recorded.replace("\\", "/")).name.casefold()):
+ if recorded and name in {"graphify", "mempalace"} and re.fullmatch(r"python(?:\d+(?:\.\d+)*)?w?(?:\.(?:exe|cmd|bat))?", Path(recorded.replace("\\", "/")).name.casefold()):
   return None
  return recorded
 _RECEIPT_UNSAFE = frozenset("&|<>^%!\r\n\x00")
@@ -689,6 +689,15 @@ def _snapshot_lock_paths(common: Path, snapshot: Path) -> list[tuple[Path, Path]
    seen.add(item)
    deduped.append((item, stop))
  return deduped
+def _is_ps_git_args(args: str) -> bool:
+ s = args.lstrip()
+ if re.search(r'^(?:["\']?(?:[^\s"\']*[/\\])?git(?:\.exe)?["\']?)(?:\s|$)', s, re.I):
+  return True
+ if s.startswith(('"', "'")):
+  end = s.find(s[0], 1)
+  if end > 1 and Path(s[1:end].replace("\\", "/")).name.casefold() in {"git", "git.exe"}:
+   return True
+ return re.match(r"^(?:[A-Za-z]:[/\\]|[/\\])(?:[^\s]| (?![-/\\]))*[/\\]git(?:\.exe)?(?:\s|$)", s, re.I) is not None
 def _live_git_holds_snapshot(snapshot: Path, lock_path: Path) -> bool:
  """True when a live git process references snapshot/lock."""
  import shlex
@@ -709,6 +718,7 @@ def _live_git_holds_snapshot(snapshot: Path, lock_path: Path) -> bool:
    if tok_hit(a): return True
    try:
     if hit(os.readlink(e / "cwd")): return True
+   except PermissionError: return True
    except OSError: pass
   return False
  if os.name == "nt" or not shutil.which("ps"): return True
@@ -718,7 +728,7 @@ def _live_git_holds_snapshot(snapshot: Path, lock_path: Path) -> bool:
   pids = []
   for row in r.stdout.splitlines():
    p = row.strip().split(None, 1)
-   if len(p) == 2 and p[0].isdigit() and int(p[0]) != me and re.search(r"^(?:[^\s]*[/\\])?git(?:\.exe)?(?:\s|$)", p[1], re.I):
+   if len(p) == 2 and p[0].isdigit() and int(p[0]) != me and _is_ps_git_args(p[1]):
     try: toks = shlex.split(p[1])
     except ValueError: toks = p[1].split()
     if tok_hit(toks): return True

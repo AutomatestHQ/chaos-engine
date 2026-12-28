@@ -538,3 +538,57 @@ def test_838_ephemeral_cli_bind_survives_exit_and_resolved_identity_parses_tier(
  assert proc.returncode == 0, proc.stderr
  active = plan_model.read_active_session(root=ws, session_id="sub-sid-1", terminal_key="tmux:%77")
  assert active is not None and active.get("task") == "cli-sub"
+def test_1399_reconcile_orphaned_dlg_rows_and_tmux_focus_restore(tmp_path: Path, monkeypatch) -> None:
+ from runtime import liveness, plan_autoseed, plan_model
+ from runtime.repo_layout import hooks_root
+ ws = tmp_path / "ws-1399"
+ tasks = ws / ".chaos-engine-state" / "tasks"
+ tasks.mkdir(parents=True)
+ (ws / ".chaos-engine").mkdir()
+ monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tasks))
+ monkeypatch.delenv("CHAOS_ENGINE_PLAN_TASK", raising=False)
+ sid = "e9520cfa-62cd-4f1d-9398-d7ba5f4299a3"
+ task = "session-e9520cfa-62c"
+ steps = [
+  plan_model.blank_step("s1", "Core work", "done"),
+  plan_model.blank_step("dlg-writer-1111111111", "writer/a", "in_progress"),
+  plan_model.blank_step("dlg-writer-2222222222", "writer/b", "in_progress"),
+ ]
+ plan_model.save(plan_model.fresh_plan(task, steps, goal="Delivery", now=100.0))
+ plan_model.bind_active_task(task, session_id=sid, terminal_key="tmux:%57", root=ws, now=100.0)
+ # Live delegation marker protects active dlg-writer-1111111111 on Stop, while orphaned 2222222222 reconciles
+ dsteps = ws / ".chaos-engine-state" / "delegation-steps"
+ dsteps.mkdir(parents=True)
+ _wt(dsteps / "call1.json", json.dumps({"step": "dlg-writer-1111111111", "task": task, "sessionId": sid, "terminalKey": "tmux:%57"}))
+ mid = plan_autoseed.reconcile_orphaned_delegations(task, root=ws, session_id=sid, terminal_key="tmux:%57", reconcile_on_stop=True)
+ by_id = {s["id"]: s["status"] for s in mid["steps"]}
+ assert by_id["dlg-writer-1111111111"] == "in_progress"
+ assert by_id["dlg-writer-2222222222"] == "done"
+ # SessionEnd reconciles remaining dlg-* rows and cleans stale marker + closes/restores tmux focus
+ liveness.record_heartbeat(ws, sid, event="SessionEnd", status="done")
+ ran: list[list[str]] = []
+ monkeypatch.setattr(plan_pane.shutil, "which", lambda n: "/usr/bin/tmux" if n == "tmux" else None)
+ monkeypatch.setattr(plan_pane.subprocess, "run", lambda argv, **_k: ran.append(list(argv)) or type("R", (), {"returncode": 0})())
+ sock = tmp_path / "tmux-sock"; sock.write_text("")
+ tmux_env = _env(TMUX=f"{sock},123,0", TMUX_PANE="%57")
+ assert plan_pane.maybe_launch_watch_pane(ws, env=tmux_env) == "launched"
+ assert "-d" in ran[0]
+ assert ["tmux", "-S", str(sock), "select-pane", "-t", "%57"] in ran
+ # Sentinel stores host_pane_id and close_watch restores focus to %57
+ plan_pane.write_watch_sentinel(ws, "tmux:tmux-sock:%57")
+ assert plan_pane.read_sentinel(ws, "tmux:tmux-sock:%57").get("host_pane_id") == "%57"
+ ran.clear()
+ monkeypatch.setattr(plan_pane.proc_utils, "terminate_process", lambda *_a, **_k: True)
+ assert plan_pane.close_watch(ws, key="tmux:tmux-sock:%57", env=tmux_env) == "closed"
+ assert ["tmux", "-S", str(sock), "select-pane", "-t", "%57"] in ran
+ # Watch refresh reconciles orphaned dlg-* when session liveness is done
+ plan_model.save(plan_model.fresh_plan(task, [plan_model.blank_step("s1", "Core", "done"), plan_model.blank_step("dlg-writer-3333333333", "writer/c", "in_progress")], goal="Delivery", now=100.0))
+ plan_cli.watch_task(task, latest=False, project=ws, session_id=sid, sentinel_key="tmux:tmux-sock:%57", max_loops=0, sleep=lambda _s: None, out=sys.stdout)
+ after_watch = plan_model.load(task)
+ assert plan_model.progress(after_watch) == (2, 2)
+ # Guard SessionEnd hook reconciles remaining dlg-* rows
+ plan_model.save(plan_model.fresh_plan(task, [plan_model.blank_step("s1", "Core", "done"), plan_model.blank_step("dlg-writer-4444444444", "writer/d", "in_progress")], goal="Delivery", now=100.0))
+ guard = load_mod("ce_1399_guard", hooks_root(ROOT) / "guard.py")
+ guard._reconcile_session_plan_and_pane(ws, sid, session_ended=True)
+ assert plan_model.progress(plan_model.load(task)) == (2, 2)
+ assert not (dsteps / "call1.json").exists()
