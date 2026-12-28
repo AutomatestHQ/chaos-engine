@@ -20,7 +20,7 @@ def _find_start_paths(arguments: list[str]) -> list[str]:
         index += 1
     return paths
 def _shell_search_owes(project: Path, segment: str, cwd: Path | None = None) -> bool:
-    head, arguments = _command_head(_tokens(segment))
+    head, arguments = _command_head(_tokens_no_out_redir(segment))
     if head not in _SEARCH_HEADS:
         return False
     positionals, globbed = _positionals(arguments)
@@ -84,7 +84,7 @@ def _segment_reads_project(project: Path, segment: str, cwd: Path | None = None,
     """True when this segment opens an exploratory path inside a checkout."""
     if segment_kind(segment) != "read":
         return False
-    head, arguments = _command_head(_tokens(segment))
+    head, arguments = _command_head(_tokens_no_out_redir(segment))
     if head in _STDIN_FILTERS:
         paths = _stdin_filter_files(head, arguments)
     elif head == "find":
@@ -199,7 +199,7 @@ def _resolve_cd_dir(effective_cwd: Path, target: str) -> Path:
     except OSError:
         return Path(os.path.abspath(str(joined)))
 def _update_effective_cwd(project: Path, effective_cwd: Path, dir_stack: list[Path], segment: str) -> Path:
-    head, arguments = _command_head(_tokens(segment))
+    head, arguments = _command_head(_tokens_no_out_redir(segment))
     if head in {"cd", "chdir", "pushd", "set-location"}:
         target = _safe_cd_target([head, *arguments])
         if target is None:
@@ -211,6 +211,114 @@ def _update_effective_cwd(project: Path, effective_cwd: Path, dir_stack: list[Pa
     if head == "popd":
         return dir_stack.pop() if dir_stack else project
     return effective_cwd
+_DATA_HEREDOC = _LazyPattern(r"^(?:\s*[^#\n]*?(?:&&|\|\||[;|(])\s*|\s*)(?:cat|tee)\b[^\n#]*?(<<-?)\s*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\([A-Za-z_]\w*)|([A-Za-z_]\w*))")
+_ANY_HEREDOC = _LazyPattern(r"(<<-?)\s*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\([A-Za-z_]\w*)|([A-Za-z_]\w*))")
+def _extract_subst_commands(body: str) -> list[str] | None:
+ """Extract balanced $(...) and `...` commands from *body*, or None if unbalanced (fail-closed)."""
+ found: list[str] = []
+ n, i = len(body), 0
+ while i < n:
+  ch = body[i]
+  if ch == "\\" and i + 1 < n: i += 2; continue
+  if body.startswith("$(", i):
+   start, depth, q, j = i + 2, 1, "", i + 2
+   while j < n and depth > 0:
+    c = body[j]
+    if q == "'":
+     if c == "'": q = ""
+    elif q == '"':
+     if c == "\\" and j + 1 < n: j += 2; continue
+     if c == '"': q = ""
+    else:
+     if c == "\\" and j + 1 < n: j += 2; continue
+     if c in {"'", '"'}: q = c
+     elif c == "(": depth += 1
+     elif c == ")": depth -= 1
+    j += 1
+   if depth != 0: return None
+   inner = body[start:j - 1].strip()
+   if inner:
+    found.append(inner)
+    nested = _extract_subst_commands(inner)
+    if nested is None: return None
+    found.extend(nested)
+   i = j; continue
+  if ch == "`":
+   start, j = i + 1, i + 1
+   while j < n:
+    if body[j] == "\\" and j + 1 < n: j += 2; continue
+    if body[j] == "`": break
+    j += 1
+   if j >= n: return None
+   inner = body[start:j].strip()
+   if inner: found.append(inner)
+   i = j + 1; continue
+  i += 1
+ return found
+def _advance_quote_state(line: str, quote: str) -> str:
+ i, n = 0, len(line)
+ while i < n:
+  c = line[i]
+  if quote == "'":
+   if c == "'": quote = ""
+  elif quote == '"':
+   if c == "\\" and i + 1 < n: i += 2; continue
+   if c == '"': quote = ""
+  else:
+   if c == "#": break
+   if c == "\\" and i + 1 < n: i += 2; continue
+   if c in {"'", '"'}: quote = c
+  i += 1
+ return quote
+def _strip_data_heredoc_bodies(command: str) -> str:
+ """Strip inert stdin heredoc bodies for unquoted cat/tee openers; fail closed on outer quotes/heredocs or unbalanced expansion (#1394)."""
+ text = command or ""
+ if "<<" not in text: return text
+ lines = text.splitlines(keepends=True)
+ out: list[str] = []
+ i, quote, outer_delim, outer_tabs, outer_quoted = 0, "", "", False, False
+ while i < len(lines):
+  ln = lines[i]
+  if outer_delim:
+   out.append(ln)
+   cand = ln.rstrip("\r\n")
+   if (cand.lstrip("\t") if outer_tabs else cand) == outer_delim: outer_delim = ""
+   elif not outer_quoted and ("$(" in ln or "`" in ln):
+    for inner in (_extract_subst_commands(ln) or ()): out.append(inner + "\n")
+   i += 1; continue
+  if quote:
+   out.append(ln); quote = _advance_quote_state(ln, quote); i += 1; continue
+  stripped = ln.lstrip()
+  if not stripped or stripped.startswith("#") or "<<" not in ln:
+   out.append(ln); quote = _advance_quote_state(ln, ""); i += 1; continue
+  m = _DATA_HEREDOC.match(ln)
+  if m and _advance_quote_state(ln[:m.start(1)], "") == "":
+   strip_tabs = (m.group(1) == "<<-")
+   quoted_delim = any(m.group(g) for g in (2, 3, 4))
+   delim = next(g for g in (m.group(2), m.group(3), m.group(4), m.group(5)) if g)
+   close_idx = -1
+   for j in range(i + 1, len(lines)):
+    cand = lines[j].rstrip("\r\n")
+    if (cand.lstrip("\t") if strip_tabs else cand) == delim: close_idx = j; break
+   if close_idx == -1: return text
+   body = "".join(lines[i + 1:close_idx])
+   if not quoted_delim and ("$(" in body or "`" in body):
+    subs = _extract_subst_commands(body)
+    if subs is None: return text
+    out.append(ln)
+    for inner in subs: out.append(inner + "\n")
+   else:
+    out.append(ln)
+   quote = _advance_quote_state(ln, "")
+   i = close_idx + 1; continue
+  if (am := _ANY_HEREDOC.search(ln)) and _advance_quote_state(ln[:am.start(1)], "") == "":
+   outer_tabs = (am.group(1) == "<<-")
+   outer_quoted = any(am.group(g) for g in (2, 3, 4))
+   outer_delim = next(g for g in (am.group(2), am.group(3), am.group(4), am.group(5)) if g)
+  out.append(ln)
+  quote = _advance_quote_state(ln, "")
+  i += 1
+ return "".join(out)
 def _shell_block(
     project: Path,
     commands: tuple[str, ...],
@@ -255,6 +363,8 @@ def _shell_block(
                 if reason:
                     return reason
             command = _strip_py_heredoc_bodies(command)
+        if "<<" in (command or ""):
+            command = _strip_data_heredoc_bodies(command)
         effective_cwd = project
         dir_stack: list[Path] = []
         for statement, seq_op in _segments_with_separators(command):
@@ -274,7 +384,7 @@ def _shell_block(
                     _mark_session(project, session_id, retrieved=True)
                 if segment_kind(segment) != "read":
                     continue
-                head, arguments = _command_head(_tokens(segment))
+                head, arguments = _command_head(_tokens_no_out_redir(segment))
                 if head in _SEARCH_HEADS:
                     if _FIND_OPEN.search(segment) and _read_segment_block(project, segment, cwd=effective_cwd):
                         reason = _shell_nudge(
@@ -382,7 +492,19 @@ def _outside_project_edit(project: Path, tool_input: dict | None) -> bool:
     except OSError:
         return False
     for raw in paths:
-        candidate = Path(raw).expanduser()
+        expanded = _expand_local_path(raw)
+        if _is_external_memory_path(project, expanded):
+            continue
+        if _is_windows_drive_path(expanded) and os.name != "nt":
+            proj_str = str(project).replace("\\", "/")
+            if not _is_windows_drive_path(proj_str):
+                continue
+            lnorm = _norm_win_path(expanded).casefold().rstrip("/")
+            pnorm = _norm_win_path(proj_str).casefold().rstrip("/")
+            if lnorm == pnorm or lnorm.startswith(pnorm + "/"):
+                return False
+            continue
+        candidate = Path(expanded)
         if not candidate.is_absolute():
             candidate = root / candidate
         try:
@@ -829,3 +951,117 @@ def _scope_antigravity_env_session(sid: str) -> str:
         return sid
     digest = hashlib.sha256(sid.encode("utf-8")).hexdigest()[:24]
     return f"{parent}:agent:{digest}"
+_WIN_DRIVE_RE = _LazyPattern(r"^[A-Za-z]:[/\\]")
+_MSYS_DRIVE_RE = _LazyPattern(r"^/([A-Za-z])(/.*)?$")
+_OUTPUT_REDIRECT_OP = frozenset({">", ">>", ">|", "1>", "1>>", "1>|", "2>", "2>>", "2>|", "&>", "&>>"})
+def _tokens_no_out_redir(segment: str) -> list[str]:
+ """Tokenize *segment*, dropping ONLY unquoted shell output-redirect operators and their target."""
+ import shlex
+ try:
+  raw = shlex.split(segment, posix=False)
+ except ValueError:
+  return _tokens(segment)
+ out: list[str] = []
+ i = 0
+ while i < len(raw):
+  if raw[i] in _OUTPUT_REDIRECT_OP:
+   i += 2; continue
+  try:
+   parsed = shlex.split(raw[i], posix=True)
+   out.extend(parsed if parsed else [_unquote(raw[i])])
+  except ValueError:
+   out.append(_unquote(raw[i]))
+  i += 1
+ return out
+def _norm_win_path(text: str) -> str:
+ import posixpath
+ clean = text.replace("\\", "/")
+ if len(clean) >= 2 and clean[1] == ":":
+  return clean[:2] + posixpath.normpath("/" + clean[2:].lstrip("/"))
+ return posixpath.normpath(clean)
+def _expand_local_path(raw: str) -> str:
+ text = _unquote(raw)
+ if not text: return ""
+ if text == "~" or text.startswith(("~/", "~\\")):
+  home = _ce_safe_home()
+  text = (str(home) + text[1:]) if home is not None else os.path.expanduser(text)
+ elif text in {"$HOME", "${HOME}"} or text.startswith(("$HOME/", "$HOME\\", "${HOME}/", "${HOME}\\")):
+  home = _ce_safe_home()
+  if home is not None: text = str(home) + text[len("${HOME}" if text.startswith("${HOME}") else "$HOME"):]
+ if os.name == "nt" and (m := _MSYS_DRIVE_RE.match(text)):
+  text = f"{m.group(1).upper()}:{m.group(2) or '/'}"
+ return text
+def _is_windows_drive_path(text: str) -> bool:
+ return bool(_WIN_DRIVE_RE.match(text or ""))
+def _has_repo_ancestor(root: Path, home: Path | None) -> bool:
+ h_res = None
+ if home is not None:
+  try: h_res = home.resolve()
+  except OSError: h_res = None
+ for anc in (root, *root.parents):
+  if h_res is not None and anc == h_res:
+   break
+  try:
+   if (anc / ".git").exists() or (anc / ".chaos-engine" / "install.py").is_file() or (anc / "installer" / "install.py").is_file():
+    return True
+  except OSError:
+   return True
+ return False
+def _is_external_memory_path(project: Path, raw: str) -> bool:
+ text = _expand_local_path(_file_url_path(_unquote(raw)) or raw)
+ if not text: return False
+ is_win = _is_windows_drive_path(text)
+ if not is_win and not Path(text).is_absolute(): return False
+ if is_win and os.name != "nt":
+  norm_w = _norm_win_path(text)
+  proj_s = str(project).replace("\\", "/")
+  if _is_windows_drive_path(proj_s):
+   ln, pn = norm_w.casefold().rstrip("/"), _norm_win_path(proj_s).casefold().rstrip("/")
+   if ln == pn or ln.startswith(pn + "/") or pn.startswith(ln + "/"): return False
+  parts_low = [p.casefold() for p in norm_w.split("/") if p]
+  if ".claude" in parts_low:
+   tail = parts_low[parts_low.index(".claude") + 1:]
+   if tail[:1] == ["memory"] or (len(tail) >= 3 and tail[0] == "projects" and tail[2] == "memory"): return True
+  return False
+ try:
+  cand, root = Path(text).resolve(), Path(project).resolve()
+ except OSError:
+  return False
+ if cand in root.parents:
+  return False
+ parts_low = [p.casefold() for p in cand.parts]
+ if ".claude" in parts_low:
+  tail = parts_low[parts_low.index(".claude") + 1:]
+  if tail[:1] == ["memory"] or (len(tail) >= 3 and tail[0] == "projects" and tail[2] == "memory"):
+   if cand == root or root in cand.parents:
+    home = _ce_safe_home()
+    if _has_repo_ancestor(root, home): return False
+   return True
+ for env_key in ("CHAOS_ENGINE_MEMORY_DIR", "CLAUDE_MEMORY_DIR"):
+  env_dir = os.environ.get(env_key, "").strip()
+  if not env_dir: continue
+  try:
+   mem_root = Path(_expand_local_path(env_dir)).resolve()
+   if not mem_root.is_absolute(): continue
+   if root == mem_root or mem_root in root.parents or root in mem_root.parents: continue
+   if (cand == mem_root or mem_root in cand.parents) and not (cand == root or root in cand.parents or cand in root.parents):
+    return True
+  except OSError:
+   continue
+ return False
+def _exploratory_project_path_impl(project: Path, raw: str) -> bool:
+ text = _unquote(raw)
+ if not text or ("://" in text and _file_url_path(text) is None): return False
+ local = _expand_local_path(_file_url_path(text) or text)
+ if not local or _is_external_memory_path(project, local): return False
+ if _is_windows_drive_path(local) and os.name != "nt":
+  ps = str(project).replace("\\", "/")
+  if not _is_windows_drive_path(ps): return False
+  ln, pn = _norm_win_path(local).casefold().rstrip("/"), _norm_win_path(ps).casefold().rstrip("/")
+  return ln == pn or ln.startswith(pn + "/") or pn.startswith(ln + "/")
+ if not Path(local).is_absolute(): return True
+ resolved = _resolved_absolute(local)
+ if resolved is None: return True
+ try: root = Path(project).resolve()
+ except OSError: return True
+ return resolved == root or root in resolved.parents or resolved in root.parents

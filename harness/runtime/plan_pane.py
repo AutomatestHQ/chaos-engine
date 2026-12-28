@@ -302,6 +302,13 @@ def _already(path: _Path, key: str, *, now: float | None = None) -> bool:
  if _payload_active(_read(scoped), key, current_now):
   return True
  return _payload_active(_read(path), key, current_now)
+def _host_pane_from_key(key: str) -> str:
+    """Extract tmux host pane id (e.g. `%57`) from a terminal key like `tmux:%57` or `tmux:sock:%57`."""
+    raw = str(key or "").strip()
+    if not raw.startswith("tmux:"):
+        return ""
+    tail = raw.rsplit(":", 1)[-1].strip()
+    return tail if tail.startswith("%") and tail[1:].isdigit() else ""
 def _build_sentinel_payload(prior: dict, key: str, *, project: _Path | None = None, position: str | None = None, size: int | None = None) -> dict:
  now = time.time()
  pos, sz = (position or str(prior.get("position") or "bottom")), (size if size is not None else prior.get("size"))
@@ -319,6 +326,8 @@ def _build_sentinel_payload(prior: dict, key: str, *, project: _Path | None = No
   payload["size"] = sz
  if pid := next((str(os.environ[k]).strip() for k in ("TMUX_PANE", "WEZTERM_PANE", "KITTY_WINDOW_ID") if os.environ.get(k)), ""):
   payload["pane_id"] = pid
+ if host_pane := (str(prior.get("host_pane_id") or "").strip() or _host_pane_from_key(key)):
+  payload["host_pane_id"] = host_pane
  return payload
 def _write_sentinel(path: _Path, key: str, *, project: _Path | None = None, position: str | None = None, size: int | None = None) -> None:
  proj = project or path.parent.parent
@@ -395,16 +404,66 @@ def clear_watch_sentinel(project: _Path, key: str | None = None) -> bool:
   _restore_or_unlink_legacy_sentinel(legacy)
   cleared = True
  return cleared
+def _tmux_pane_is_active(tpfx: list[str], pane_id: str) -> bool:
+ """True ONLY when tmux confirms *pane_id* is the active pane in an active window (fail-closed)."""
+ if not (pane_id.startswith("%") and pane_id[1:].isdigit()):
+  return False
+ chk = _q(subprocess.run, [*tpfx, "display-message", "-t", pane_id, "-p", "#{pane_active}\t#{window_active}"], capture_output=True, text=True, timeout=1, check=False)
+ if chk is None or getattr(chk, "returncode", 1) != 0:
+  return False
+ parts = (getattr(chk, "stdout", "") or "").strip().split()
+ return bool(parts) and parts[0] == "1" and (len(parts) < 2 or parts[1] == "1")
+def restore_tmux_host_focus(
+ project: _Path,
+ *,
+ key: str | None = None,
+ env: Mapping[str, str] | None = None,
+ host_pane: str = "",
+ watch_pane: str = "",
+ pre_checked_active: bool = False,
+) -> bool:
+ """Restore tmux focus to the hosting pane ONLY when the watch pane holds focus (fail-closed, #1399)."""
+ cur = os.environ if env is None else env
+ if not cur.get("TMUX") or not shutil.which("tmux"):
+  return False
+ root = _Path(project)
+ eff_key = key if key is not None else _window_key(cur, root)
+ sent = read_sentinel(root, eff_key) if eff_key else ({} if key == "" else read_sentinel(root))
+ target = str(host_pane or "").strip()
+ if not (target.startswith("%") and target[1:].isdigit()):
+  cand = str(sent.get("host_pane_id") or "").strip() or _host_pane_from_key(eff_key or str(sent.get("key") or ""))
+  if cand.startswith("%") and cand[1:].isdigit():
+   target = cand
+ w_pane = str(watch_pane or sent.get("pane_id") or "").strip()
+ if not (target.startswith("%") and target[1:].isdigit()):
+  cur_pane = str(cur.get("TMUX_PANE") or "").strip()
+  if cur_pane.startswith("%") and cur_pane[1:].isdigit() and cur_pane != w_pane:
+   target = cur_pane
+ if not (target.startswith("%") and target[1:].isdigit()):
+  return False
+ tpfx, _ = _tmux_prefix(cur)
+ if not pre_checked_active:
+  if not (w_pane.startswith("%") and w_pane[1:].isdigit() and w_pane != target):
+   return False
+  if not _tmux_pane_is_active(tpfx, w_pane):
+   return False
+ return _run([*tpfx, "select-pane", "-t", target]) == "launched"
 def close_watch(project: _Path, key: str | None = None, *, env: Mapping[str, str] | None = None) -> str:
  root = _Path(project)
  eff_key = key if key is not None else (_window_key(env, root) if env is not None else "")
  legacy = sentinel_path(root)
+ if key == "" or (env is not None and not eff_key):
+  return "idle"
  scoped = scoped_sentinel_path(root, eff_key) if eff_key else None
  payload = (_read(scoped) if scoped is not None else {}) or _read(legacy)
  if eff_key and scoped is not None and not _read(scoped) and payload.get("key") not in {"", None, eff_key}:
   return "idle"
  if not payload:
   return "idle"
+ host_pane = str(payload.get("host_pane_id") or "").strip() or _host_pane_from_key(eff_key or str(payload.get("key") or ""))
+ watch_pane = str(payload.get("pane_id") or "").strip()
+ cur_env = os.environ if env is None else env
+ want_restore = bool(host_pane and watch_pane and watch_pane != host_pane and ((env is not None and env.get("TMUX")) or (env is None and _tmux_prefix(os.environ)[1])) and shutil.which("tmux") and _tmux_pane_is_active(_tmux_prefix(cur_env)[0], watch_pane))
  pid = payload.get("pid")
  if _record_can_terminate(payload, time.time()):
   proc_utils.terminate_process(int(pid), tree=True, timeout=0.5)
@@ -419,6 +478,8 @@ def close_watch(project: _Path, key: str | None = None, *, env: Mapping[str, str
  if leg_doc and (not eff_key or leg_doc.get("key") == eff_key or leg_doc.get("pid") == pid):
   _restore_or_unlink_legacy_sentinel(legacy)
   unlinked = True
+ if want_restore:
+  _q(restore_tmux_host_focus, root, key=eff_key or None, env=env, host_pane=host_pane, watch_pane=watch_pane, pre_checked_active=True)
  return "closed" if unlinked else "stale"
 def live_watchers(project: _Path) -> list[dict]:
  """Return deduplicated active watch-pane / mux-dock records across all open tabs."""
@@ -545,10 +606,12 @@ def _spawn_native(cmd: list[str], env: Mapping[str, str], *, position: str = "bo
  if env.get("TMUX") and shutil.which("tmux"):
   tpfx, real_sock = _tmux_prefix(env)
   tp = str(env.get("TMUX_PANE") or "").strip()
-  tgt = ["-t", tp] if (real_sock and tp.startswith("%")) else []
+  tgt = ["-t", tp] if (real_sock and tp.startswith("%") and tp[1:].isdigit()) else []
   cwd_args = ["-c", cwd] if (real_sock and cwd) else []
   r = _run([*tpfx, "split-window", "-v" if hz else "-h", *(["-b"] if bef else []), "-l", str(dim), *tgt, *cwd_args, "-d", q], cwd=cwd)
   if real_sock:
+   if r == "launched" and tp.startswith("%") and tp[1:].isdigit():
+    _q(subprocess.run, [*tpfx, "select-pane", "-t", tp], timeout=1, check=False, capture_output=True)
    _q(subprocess.run, [*tpfx, "set-option", "-gq", "mouse", "on"], timeout=1, check=False)
   return r
  kw = str(env.get("KITTY_WINDOW_ID") or "").strip()

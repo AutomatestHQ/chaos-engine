@@ -473,7 +473,7 @@ def _graphify_setup_parts(command: list[str]) -> tuple[list[str], str] | None:
  p = Path(command[0].replace("\\", "/"))
  if p.name.casefold() in {"graphify", "graphify.exe", "graphify.cmd"} and len(command) >= 2 and command[1] in GRAPHIFY_ABSORBED_SUBCOMMANDS:
   return command[:1], command[1]
- if len(command) >= 4 and re.fullmatch(r"python(?:\d+(?:\.\d+)*)?w?(?:\.exe)?", p.name.casefold()) and command[1:3] == ["-m", "graphify"] and command[3] in GRAPHIFY_ABSORBED_SUBCOMMANDS:
+ if len(command) >= 4 and re.fullmatch(r"python(?:\d+(?:\.\d+)*)?w?(?:\.(?:exe|cmd|bat))?", p.name.casefold()) and command[1:3] == ["-m", "graphify"] and command[3] in GRAPHIFY_ABSORBED_SUBCOMMANDS:
   return command[:3], command[3]
  return None
 def is_graphify_empty_output(command: list[str], error: BaseException) -> bool:

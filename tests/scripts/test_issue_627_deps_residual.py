@@ -223,5 +223,30 @@ class ResidualDepsTest(unittest.TestCase):
    with mock.patch.multiple(m, validate_runtime_specification=mock.DEFAULT, read_account_receipt=M(side_effect=ValueError), discover_account_commands=M(side_effect=[(l2, c2), (l2, c2)]), resolve_account_actions=M(return_value={"graphify": {"action": "installed"}}), _ensure_account_prerequisites=M(return_value=(l2, c2)), _resolve_account_python=M(return_value=(str(py), "Valid", "only-system")), _signed_module_python=M(return_value=sp_py), account_tool_plan=M(return_value={"graphify": [[uv, "tool", "install", "graphifyy"]]}), run_uv_tool_install_with_lock=M(side_effect=err), write_optional_store_cmd_shim=M(side_effect=lambda a, b: sc.append((a, b)) or str(cmd)), release_optional_store_blocks=M(return_value=[]), _run_account_mempalace_setup=mock.DEFAULT, select_account_receipt_components=M(return_value={}), write_account_receipt=M(return_value={})):
     m.install_account_dependencies(d, spec, allow_root=True)
    self.assertEqual([(str(exe), sp_py)], sc); self.assertEqual(sp_py, l2["graphify"]["python"])
+ def test_1387_python3_cmd_regex_and_venv_symlink_preservation(self):
+  m, M = self.module, mock.Mock
+  from runtime import stores
+  for shim in ("C:\\bin\\python3.cmd", "C:\\bin\\python3.12.cmd", "C:\\bin\\python.bat"):
+   self.assertEqual([shim, "-m", "graphify"], m._store_command_prefix("graphify", shim))
+   self.assertEqual("init", m.mempalace_project_setup_action([shim, "-m", "mempalace", "init", "."]))
+   self.assertEqual(([shim, "-m", "graphify"], "extract"), m._graphify_setup_parts([shim, "-m", "graphify", "extract", "."]))
+   with mock.patch("runtime.dependencies.resolve_greenlit_command", return_value=shim):
+    self.assertIsNone(stores._recorded_tool("graphify"))
+  if os.name != "nt" and hasattr(os, "symlink"):
+   with _TD() as td:
+    base = Path(td)
+    real_py = base / "sys" / "python3.14"; real_py.parent.mkdir(); real_py.write_text("#!/bin/sh\n")
+    venv = base / "venv"; (venv / "bin").mkdir(parents=True)
+    (venv / "pyvenv.cfg").write_text("home = /usr/bin\n")
+    venv_py = venv / "bin" / "python"; venv_py.symlink_to(real_py)
+    exe = base / "tool.exe"; exe.write_bytes(b"")
+    cmd = base / "tool.cmd"; _wt(cmd, "@echo off\r\n")
+    spec = {"schemaVersion": 3, "dependencies": {"graphify": {"executables": ["graphify"], "probe": ["graphify", "--version"]}}}
+    with mock.patch.multiple(m, load_greenlit_commands=M(return_value={}), publish_user_tool_paths=mock.DEFAULT, _which_account_command=M(return_value=str(exe)), probe_account_dependency=M(return_value={"healthy": True, "version": "0.1", "detail": "ok", "launcherFallback": [str(venv_py)]})):
+     chosen = m.discover_account_commands(spec)[1]["graphify"]
+    self.assertEqual(str(venv_py.parent.resolve() / venv_py.name), chosen)
+    self.assertNotEqual(str(real_py.resolve()), chosen)
+    with mock.patch.multiple(m, load_greenlit_commands=M(return_value={}), publish_user_tool_paths=mock.DEFAULT, _which_account_command=M(return_value=str(exe)), probe_account_dependency=M(return_value={"healthy": True, "version": "0.1", "detail": "ok", "launcherFallback": [str(cmd)]})):
+     self.assertEqual(str(cmd.resolve()), m.discover_account_commands(spec)[1]["graphify"])
 if __name__ == "__main__":
  unittest.main()

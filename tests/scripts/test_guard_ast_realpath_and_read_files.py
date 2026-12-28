@@ -118,5 +118,25 @@ class T(unittest.TestCase):
    s.write_text(json.dumps([{"session_id":"old","realpath":"/o","read_at_ms":now-cc._READ_ROW_TTL_MS-1},{"session_id":"bad","realpath":"/b"},{"session_id":"inf","realpath":"/i","read_at_ms":float("inf")},{"session_id":"huge","realpath":"/h","read_at_ms":10**400},{"session_id":"fut","realpath":"/ft","read_at_ms":now+999999}]+[{"session_id":f"s{i}","realpath":f"/f{i}","read_at_ms":now-i} for i in range(cc._MAX_READ_ROWS+5)]),"utf-8")
    cc.record_read(s,"cur",f);rows=json.loads(s.read_text("utf-8"));sids={x["session_id"] for x in rows}
    self.assertEqual(cc._MAX_READ_ROWS,len(rows));self.assertNotIn("old",sids);self.assertNotIn("bad",sids);self.assertNotIn("inf",sids);self.assertNotIn("huge",sids);self.assertNotIn("fut",sids);self.assertIn("cur",sids);self.assertIn("s0",sids);self.assertNotIn(f"s{cc._MAX_READ_ROWS+4}",sids)
+ def test_1387_per_session_read_files_quota(self):
+  import json,time;from runtime import cob_crush as cc
+  with tempfile.TemporaryDirectory() as td:
+   r=Path(td);s,f=r/"rf.json",r/"b.txt";f.write_text("y","utf-8");now=int(time.time()*1000)
+   seed=([{"session_id":"light","realpath":f"/l{i}","read_at_ms":now-5000+i} for i in range(10)]
+         +[{"session_id":"heavy","realpath":f"/h{i}","read_at_ms":now-600+i} for i in range(600)])
+   s.write_text(json.dumps(seed),"utf-8")
+   cc.record_read(s,"heavy",f);rows=json.loads(s.read_text("utf-8"))
+   self.assertEqual(cc._MAX_READ_ROWS,len(rows))
+   self.assertEqual(10,sum(1 for x in rows if x["session_id"]=="light"))
+   self.assertEqual(cc._MAX_READ_ROWS-10,sum(1 for x in rows if x["session_id"]=="heavy"))
+   even=([{"session_id":"a","realpath":f"/a{i}","read_at_ms":now-1000+i} for i in range(300)]
+         +[{"session_id":"b","realpath":f"/b{i}","read_at_ms":now-500+i} for i in range(300)])
+   capped=cc._cap_read_rows(even,cc._MAX_READ_ROWS)
+   self.assertEqual(cc._MAX_READ_ROWS//2,sum(1 for x in capped if x["session_id"]=="a"))
+   self.assertEqual(cc._MAX_READ_ROWS//2,sum(1 for x in capped if x["session_id"]=="b"))
+   self.assertEqual([],cc._cap_read_rows(even,0))
+   self.assertEqual([],cc._cap_read_rows(even,-1))
+   self.assertEqual(1,len(cc._cap_read_rows([{"session_id":"x","realpath":"/p","read_at_ms":10},{"session_id":"x","realpath":"/p","read_at_ms":20},{"session_id":"bad"}],5)))
+   self.assertEqual(1,len(cc._cap_read_rows([{"session_id":"x","realpath":"/p","read_at_ms":10**400}],5)))
 if __name__ == "__main__":
  unittest.main()
