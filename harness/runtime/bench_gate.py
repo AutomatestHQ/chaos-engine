@@ -1,4 +1,4 @@
-"""Counterbalanced ABC-CBA bootstrap benchmark, Peak-RSS & ROG thermal/VRAM gate."""
+"""Counterbalanced ABC-CBA bootstrap benchmark, Peak-RSS & host thermal/VRAM gate."""
 from __future__ import annotations
 import argparse, glob, itertools, json, math, os, re, shlex, shutil, signal, statistics, subprocess, sys, time
 from collections.abc import Callable, Sequence
@@ -334,7 +334,7 @@ def evaluate_timings(
         "base_rss_mib": round(float(statistics.median(br)), 3) if br else None,
         "cand_rss_mib": round(float(statistics.median(cr)), 3) if cr else None, "win_rate_ci": wci,
     }
-def probe_rog_telemetry() -> dict[str, float | None]:
+def probe_host_telemetry() -> dict[str, float | None]:
     temps: list[float] = []
     for pat in ("/sys/class/thermal/thermal_zone*/temp", "/sys/class/hwmon/hwmon*/temp*_input"):
         for path in glob.glob(pat):
@@ -359,9 +359,9 @@ def _abort_guard(project: Path | None, status: str, detail: str, snap: dict[str,
         with p.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps({"t": round(time.time(), 3), "kind": "flaky_env", "tool_name": "bench_gate", "detail": detail[:500], "recoverable": True}, sort_keys=True) + "\n")
     return {"ok": False, "status": status, "reason": detail, "snapshot": snap, "waited_s": round(waited, 3)}
-def check_rog_guard(
+def check_host_guard(
     *, initial_cpu_c: float | None = None, project: Path | None = None,
-    probe_fn: Callable[[], dict[str, float | None]] = probe_rog_telemetry,
+    probe_fn: Callable[[], dict[str, float | None]] = probe_host_telemetry,
     sleep_fn: Callable[[float], None] = time.sleep, monotonic_fn: Callable[[], float] = time.monotonic, wait_s: float = THERMAL_WAIT_S,
 ) -> dict[str, Any]:
     snap = probe_fn(); cpu, gpu, vram = snap.get("cpu_c"), snap.get("gpu_c"), snap.get("vram_mib"); waited = 0.0
@@ -383,7 +383,7 @@ def check_rog_guard(
 def run_benchmark(
     base_cmd: str, cand_cmd: str, *, control_cmd: str | None = None, runs: int = DEFAULT_RUNS, max_runs: int = DEFAULT_MAX_RUNS,
     warmup: int = DEFAULT_WARMUP, min_gain_pct: float = DEFAULT_MIN_GAIN_PCT, max_mem_growth_pct: float = DEFAULT_MAX_MEM_GROWTH_PCT,
-    seed: int = 0, cwd: Path | None = None, project: Path | None = None, probe_fn: Callable[[], dict[str, float | None]] = probe_rog_telemetry,
+    seed: int = 0, cwd: Path | None = None, project: Path | None = None, probe_fn: Callable[[], dict[str, float | None]] = probe_host_telemetry,
 ) -> dict[str, Any]:
     r0 = max(MIN_RUNS, _nint("runs", runs))
     n_runs, n_max, n_warm = r0, max(r0, _nint("max_runs", max_runs)), _nint("warmup", warmup)
@@ -395,7 +395,7 @@ def run_benchmark(
     def _batch(start: int, count: int) -> dict[str, Any] | None:
         nonlocal init_c
         for r in range(count):
-            g = check_rog_guard(initial_cpu_c=init_c, project=project, probe_fn=probe_fn)
+            g = check_host_guard(initial_cpu_c=init_c, project=project, probe_fn=probe_fn)
             if not g["ok"]: return g
             if init_c is None and g["snapshot"].get("cpu_c") is not None: init_c = g["snapshot"]["cpu_c"]
             for s in sched[start + r]:

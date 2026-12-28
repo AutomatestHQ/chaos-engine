@@ -81,6 +81,15 @@ class SecretSandboxGuard19GHSATests(unittest.TestCase):
   self.assertTrue(any("allow-everything" in r for r in reasons))
   self.assertTrue(any("core.fsmonitor" in r for r in reasons))
 
+ def test_1393_signing_cli_chained_refusal_includes_standalone_hint(self) -> None:
+  chained = "/usr/bin/python3 tools/sign_license.py sign root.pem claims.json out.lic && python3 -c 'print(1)'"
+  reason = guard.indirect_secret_read_reason("Bash", {"command": chained}, (chained,))
+  self.assertIn("Blocked indirect secret read", reason)
+  self.assertIn("standalone", reason)
+  self.assertIn("sign_license.py", reason)
+  standalone = "/usr/bin/python3 tools/sign_license.py sign root.pem claims.json out.lic"
+  self.assertEqual(guard.indirect_secret_read_reason("Bash", {"command": standalone}, (standalone,)), "")
+
 
 if __name__ == "__main__":
  unittest.main()

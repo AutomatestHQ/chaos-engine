@@ -106,7 +106,7 @@ substitute on hosts without hooks. Skipping cleanup is a DoD miss.
 5. Then `--prune-after-task-cleanup` (`git worktree prune` + `git fetch --prune`).
 
 Never remove another stream's worktree, branch, or scratch. Never touch
-[delete-guard](execution-workflows.md#delete-guard) never-touch paths (`ROG*`, `yt`, Chrome/Chromium
+[delete-guard](execution-workflows.md#delete-guard) never-touch paths (`WORKSTATION*`, `yt`, Chrome/Chromium
 profiles); those refuse even with an owner code. Hygiene refuses `never-touch-path` without weakening the guard, and fails **closed** (`never-touch-check-unavailable`) if delete-guard cannot be imported — cleanup does not proceed open.
 
 ### Delete-guard interaction

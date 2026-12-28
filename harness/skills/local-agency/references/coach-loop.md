@@ -72,7 +72,7 @@ The writer must leave that line unchanged. Accept the draft only after
 that name non-existent files unless marked `NEW`. Fold every durable reject into
 this contract (keep it short).
 
-## Locked ROG writer stack
+## Locked workstation writer stack
 
 Prefer:
 
@@ -81,7 +81,7 @@ python3 .chaos-engine/skills/local-agency/scripts/dispatch.py --prefer llamacpp 
 ```
 
 Parent Shell must use `machineId` on the work machine. See
-[parent-rog-shell.md](parent-rog-shell.md). FreeToken remains optional; do not
+[parent-workstation-shell.md](parent-workstation-shell.md). FreeToken remains optional; do not
 claim READY from a box probe of the work-machine ports.
 
 ## Failure classes → coach move
@@ -121,5 +121,5 @@ Executor / Task prompts: `brief_path:` pointer plus the delta slice only; check 
 - Guide: local-agency.md (repo-only `chaos-engine/docs/guides/local-agency.md`)
 - CE brief builder: `runtime/ce_brief.py`
 - Design/spec contract: [design-turn-contract.md](design-turn-contract.md)
-- Parent ROG Shell: [parent-rog-shell.md](parent-rog-shell.md)
+- Parent workstation Shell: [parent-workstation-shell.md](parent-workstation-shell.md)
 - Delegation / review stays host: [delegation.md](../../../references/execution-workflows.md#delegation)

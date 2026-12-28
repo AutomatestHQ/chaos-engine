@@ -35,6 +35,7 @@ def _fake_source(root:Path)->None:
  payload=(
 "hooks/launch.py",
 "hooks/launch.js",
+"hooks/guard.py",
 "runtime/user_layer.py",
 "companions/style-card.md",
 "skills/chaos-engine/SKILL.md",
@@ -48,6 +49,10 @@ def _fake_source(root:Path)->None:
   path=root/"harness"/rel
   _mk(path.parent)
   _wt(path, rel+"\n")
+ for rel in ("scripts/ci/chaos_engine_harness_eval_suite.py","scripts/ci/ce_version.py","scripts/ci/env_doctor.py"):
+  path=root/rel
+  _mk(path.parent)
+  _wt(path, "#\n")
 def test_suite1_cross_tool_inheritance_suppression(tmp_path:Path,monkeypatch:pytest.MonkeyPatch)->None:
  launch_py=hooks_root(ROOT)/"launch.py"
  launch_js=hooks_root(ROOT)/"launch.js"
@@ -123,6 +128,7 @@ def test_suite2_legacy_hooks_companion_plugins_and_stale_cache_cleanup(tmp_path:
  for env_key in("CODEX_HOME","COPILOT_HOME","GROK_HOME","XDG_CONFIG_HOME"):
   monkeypatch.delenv(env_key,raising=False)
  _wt(home/".grok"/"hooks"/"chaos-engine.json", "{}\n")
+ monkeypatch.setattr(user_layer,"probe_user_hooks",lambda *_a,**_k:{"passed":True})
  user_layer.install_user_layer(home=home,project=project,source=src,commit="abc",hosts=("grok",))
  assert not(home/".grok"/"hooks"/"chaos-engine.json").exists()
 def test_suite3_official_eight_host_schema_conformance(tmp_path:Path,monkeypatch:pytest.MonkeyPatch)->None:
@@ -139,6 +145,7 @@ def test_suite3_official_eight_host_schema_conformance(tmp_path:Path,monkeypatch
  monkeypatch.setenv("CHAOS_ENGINE_USER_DIR",str(data))
  for env_key in("CODEX_HOME","COPILOT_HOME","GROK_HOME","XDG_CONFIG_HOME"):
   monkeypatch.delenv(env_key,raising=False)
+ monkeypatch.setattr(user_layer,"probe_user_hooks",lambda *_a,**_k:{"passed":True})
  user_layer.install_user_layer(home=home,project=tmp_path/"proj",source=src,commit="abc",hosts=("copilot","cursor","gemini","antigravity","codex","opencode"),)
  copilot=json.loads(_rt(home/".copilot"/"hooks"/"chaos-engine-user.json"))
  assert copilot["version"]==1

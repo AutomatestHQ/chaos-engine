@@ -10,10 +10,10 @@ machine's project checkout.
 
 1. `ListMachines` → confirm the work machine is `connected: true`.
 2. Parent `Shell` / `Read` / `AwaitShell` with `machineId=<work-machine-id>` and
-   cwd under `$CE_ROG_CHECKOUT` (or the adopter's configured work-machine
+   cwd under `$CE_HOST_CHECKOUT` (or the adopter's configured work-machine
    checkout path).
 3. Gate before claiming READY:
-   `python3 .chaos-engine/skills/local-agency/scripts/assert_parent_rog_shell.py`
+   `python3 .chaos-engine/skills/local-agency/scripts/assert_parent_host_shell.py`
    `python3 .chaos-engine/skills/local-agency/scripts/dispatch.py --prefer freetoken resolve`
    Prefer `--prefer llamacpp` when the locked local stack is the OpenAI-compat
    loopback on `:8080`.

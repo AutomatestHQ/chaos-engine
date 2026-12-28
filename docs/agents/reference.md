@@ -100,7 +100,7 @@ Full text: [settings](../reference/settings.md).
 | Name | Opt | Default | Effect | Source |
 | --- | --- | --- | --- | --- |
 |`ANTIGRAVITY_HOME`|value|`unset`|Override ba…|[owner](../../harness/runtime/learn_traces.py#L249)|
-|`CE_ALLOW_BOX_LOCAL_AGENCY`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/skills/local-agency/scripts/require_rog_freetoken.py#L18)|
+|`CE_ALLOW_BOX_LOCAL_AGENCY`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/skills/local-agency/scripts/require_host_freetoken.py#L15)|
 |`CE_DESKTOP_LOCK`|opt-in|`unset`|Optional fl…|[owner](../../scripts/agents/launch_headed_session.sh#L36)|
 |`CE_EVAL_SAFE_MODE`|opt-in|`unset`|Set to 1 to…|[owner](../../evals/eval_loader.py#L8)|
 |`CE_HOOKS_DISABLED`|opt-out|`unset`|Disable Cha…|[owner](../../harness/hooks/launch.py#L866)|
@@ -121,7 +121,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOSHUB_URL`|opt-in|`unset`|Base URL en…|[owner](../../harness/runtime/chaoshub_sync.py#L14)|
 |`CHAOS_ALLOW_MAIN_PUSH`|opt-in|`unset`|Allows a di…|[owner](../../harness/runtime/secret_guard.py#L13)|
 |`CHAOS_CONTROL_HTTP_URL`|value|`unset`|Optional lo…|[owner](../../addons/chaos-control-playbooks/scripts/chaos_ctl.py#L39)|
-|`CHAOS_DELETE_SHELL_TIMEOUT_S`|value|`60`|Timeout in…|[owner](../../harness/runtime/delete_guard_parts/03.py#L1534)|
+|`CHAOS_DELETE_SHELL_TIMEOUT_S`|value|`60`|Timeout in…|[owner](../../harness/runtime/delete_guard_parts/03.py#L1535)|
 |`CHAOS_ENGINE_ADDON_PATHS`|value|`unset`|Search path…|[owner](../../harness/runtime/addon_catalog.py#L25)|
 |`CHAOS_ENGINE_ALLOW_DOWNGRADE`|opt-in|`0`|Allow insta…|[owner](../../installer/bootstrap_parts/05.py#L806)|
 |`CHAOS_ENGINE_ALLOW_LINKED_WORKTREE`|value|`unset`|Set to 1 to…|[owner](../../installer/install_parts/06.py#L63)|
@@ -129,17 +129,17 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_ALLOW_NON_PROJECT`|opt-in|`0`|Allow proje…|[owner](../../installer/bootstrap_parts/05.py#L805)|
 |`CHAOS_ENGINE_APPLY_UPDATE`|value|`unset`|Set to 1 to…|[owner](../../harness/hooks/lifecycle.py#L558)|
 |`CHAOS_ENGINE_BACKUP_MAX_MB`|value|`50`|Maximum MiB…|[owner](../../harness/runtime/install_backup.py#L526)|
-|`CHAOS_ENGINE_BUILD_DSL`|opt-in|`0`|Build Chaos…|[owner](../../installer/bootstrap_parts/06.py#L570)|
+|`CHAOS_ENGINE_BUILD_DSL`|opt-in|`0`|Build Chaos…|[owner](../../installer/bootstrap_parts/06.py#L563)|
 |`CHAOS_ENGINE_CLIENT_NAME_DENYLIST`|value|`unset`|Comma-separ…|[owner](../../installer/bootstrap_parts/00.py#L1236)|
 |`CHAOS_ENGINE_CLIENT_PROBE_TIMEOUT`|value|`30`|Timeout in…|[owner](../../harness/runtime/hosts_parts/01.py#L426)|
 |`CHAOS_ENGINE_COMMIT_GATE_MODE`|value|`enforce`|Commit gate…|[owner](../../harness/runtime/pre_done_review.py#L1395)|
 |`CHAOS_ENGINE_COMPACT_REACK`|opt-in|`0`|Set to 1 to…|[owner](../../harness/hooks/lifecycle.py#L758)|
 |`CHAOS_ENGINE_CONTEXT_WINDOW`|value|`unset`|Explicit co…|[owner](../../harness/runtime/context_budget.py#L4)|
-|`CHAOS_ENGINE_DEBUG`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/06.py#L21)|
+|`CHAOS_ENGINE_DEBUG`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/06.py#L22)|
 |`CHAOS_ENGINE_DRAFT_SKILL_PRS`|opt-in|`unset`|Set to 1, w…|[owner](../../harness/runtime/draft_skill_pr.py#L7)|
 |`CHAOS_ENGINE_ENFORCE_PLAN_APPROVAL`|opt-in|`0`|When 1, tru…|[owner](../../harness/runtime/plan_gate.py#L19)|
 |`CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT`|opt-in|`unset`|Set to a tr…|[owner](../../harness/hooks/guard_parts/02.py#L1819)|
-|`CHAOS_ENGINE_EXECUTION_MODE`|opt-in|`single`|Delivery mo…|[owner](../../harness/hooks/delegation_gate_parts/01.py#L397)|
+|`CHAOS_ENGINE_EXECUTION_MODE`|opt-in|`single`|Delivery mo…|[owner](../../harness/hooks/delegation_gate_parts/01.py#L427)|
 |`CHAOS_ENGINE_EXTERNAL_BRAIN`|value|``|External sh…|[owner](../../harness/runtime/chaosbrain_heal.py#L684)|
 |`CHAOS_ENGINE_FILE_ISSUE`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/00.py#L1460)|
 |`CHAOS_ENGINE_FORCE_PATH_DIRS`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/hooks/launch.js#L246)|
@@ -161,9 +161,9 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_MEMPALACE_BACKEND`|value|`unset`|Palace back…|[owner](../../harness/runtime/stores_parts/00.py#L255)|
 |`CHAOS_ENGINE_MEMPALACE_MINE_CODE`|opt-in|`unset`|Set to 0 to…|[owner](../../harness/runtime/corpus_split.py#L27)|
 |`CHAOS_ENGINE_MODEL_SLOTS`|value|`unset`|Defers stor…|[owner](../../harness/runtime/stores_parts/01.py#L1399)|
-|`CHAOS_ENGINE_NO_INPUT`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/02.py#L1844)|
+|`CHAOS_ENGINE_NO_INPUT`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/02.py#L1856)|
 |`CHAOS_ENGINE_NO_OPTIMIZE`|opt-in|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/05.py#L223)|
-|`CHAOS_ENGINE_OPENCODE_WINDOWS_MIRROR`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/runtime/user_layer.py#L1444)|
+|`CHAOS_ENGINE_OPENCODE_WINDOWS_MIRROR`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/runtime/user_layer.py#L1452)|
 |`CHAOS_ENGINE_ORG_HUB`|opt-out|`unset`|Set to off…|[owner](../../harness/runtime/org_lessons_parts/constants.py#L44)|
 |`CHAOS_ENGINE_OVERWRITE_EDITS`|opt-in|`0`|Overwrite u…|[owner](../../installer/bootstrap_parts/05.py#L807)|
 |`CHAOS_ENGINE_OWNER_FINISH_GOAL`|value|`unset`|Goal string…|[owner](../../harness/runtime/task_ledger.py#L96)|
@@ -195,7 +195,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_TRACE`|opt-in|`off`|Opt-in loca…|[owner](../../harness/runtime/trace_recorder.py#L3)|
 |`CHAOS_ENGINE_UPSTREAM_REPO`|value|`unset`|Override up…|[owner](../../harness/hooks/session_scratch.py#L286)|
 |`CHAOS_ENGINE_USER_HOOKS`|value|`unset`|Hosts to wi…|[owner](../../installer/install_parts/07.py#L1673)|
-|`CHAOS_ENGINE_USER_LAUNCH`|value|`unset`|OpenCode us…|[owner](../../harness/runtime/user_layer.py#L388)|
+|`CHAOS_ENGINE_USER_LAUNCH`|value|`unset`|OpenCode us…|[owner](../../harness/runtime/user_layer.py#L389)|
 |`CHAOS_ENGINE_VERBOSE`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/00.py#L273)|
 |`CHAOS_ENGINE_WITHOUT`|opt-out|`unset`|Comma-separ…|[owner](../../harness/runtime/install_config.py#L346)|
 |`CHAOS_ENGINE_WRITER_HEALTH`|value|`unset`|Skips write…|[owner](../../harness/skills/local-agency/scripts/dispatch.py#L1189)|
@@ -303,7 +303,7 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_TIMEOUT`|Hook timed out.|[owner](../../harness/hooks/kernel_parts/00.py#L1551)|
 |`CE_UNKNOWN_EVENT`|Unknown hook event name.|[owner](../../harness/hooks/kernel_parts/01.py#L389)|
 |`CE_UNKNOWN_PHASE`|Unknown lifecycle phase.|[owner](../../harness/hooks/kernel_parts/01.py#L362)|
-|`CE_USER_CODEX_OVERRIDE`|Codex AGENTS.override a…|[owner](../../harness/runtime/user_layer.py#L1402)|
+|`CE_USER_CODEX_OVERRIDE`|Codex AGENTS.override a…|[owner](../../harness/runtime/user_layer.py#L1410)|
 |`CE_WIPED_RUNTIME`|Runtime tree wiped.|[owner](../../installer/install_parts/01.py#L586)|
 
 ## Commands

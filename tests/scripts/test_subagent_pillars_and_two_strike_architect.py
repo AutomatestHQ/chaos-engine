@@ -431,3 +431,40 @@ def test_1371_escalation_allows_chained_replan_and_teardown_blocks_edits(tmp_pat
  ):
   assert "architect replan" in intake.write_block("Bash", project, sid, commands=(bad,)), bad
  assert "architect replan" in intake.write_block("Write", project, sid)
+def test_1390_pre_pr_skill_doc_replan_clear_delete_guard_and_negated_closing(tmp_path: Path, monkeypatch) -> None:
+ bcli = _load("ce_bcli_1390", RUNTIME / "brain_cli.py")
+ esc = _load("ce_esc_1390", RUNTIME / "architect_escalation.py")
+ intake = _load("ce_intake_1390", RUNTIME / "architect_intake.py")
+ hm = _load("ce_hm_1390", RUNTIME / "harness_mindset.py")
+ dg = _load("ce_dg_1390", RUNTIME / "delete_guard.py")
+ repo = tmp_path / "r1390"; (repo / "scripts" / "ci").mkdir(parents=True)
+ _wt(repo / "scripts" / "ci" / "overlay_pre_push.py", "import sys\nif '--help' in sys.argv: print('usage: overlay'); raise SystemExit(0)\nraise SystemExit(2 if '--skill-doc' in sys.argv else 0)\n")
+ assert bcli.pre_pr_command(ROOT / "harness", ["--project", str(repo)], lambda _r, a: (repo, []), lambda p: p) == 0
+ child_sid, other_sid = "parent1390:agent:sub1", "sibling-other"
+ other_repo = tmp_path / "other1390"; other_repo.mkdir()
+ for p_dir, s_id in ((repo, child_sid), (repo, other_sid), (other_repo, "parent1390")):
+  for _ in range(2):
+   esc.note_edit(p_dir, s_id, "a.py")
+   esc.note_verification_failure(p_dir, s_id, tool="Bash", command="pytest", target="a.py")
+ assert intake.escalation_state(repo, child_sid) is not None and intake.escalation_state(repo, other_sid) is not None
+ monkeypatch.chdir(other_repo); monkeypatch.setenv("CHAOS_ENGINE_SESSION_ID", "parent1390")
+ assert esc.main(["replan", "--rca", "fixed", "--project", str(repo)]) == 0
+ assert intake.escalation_state(repo, child_sid) is None
+ assert intake.escalation_state(repo, other_sid) is not None and intake.escalation_state(other_repo, "parent1390") is not None
+ for bad in ("does not auto-close #1374", "does not automatically close #123", "doesn\u2019t close #9", "did not fix #10", "didn't resolve #11", "should not close #12", "shouldn't fix #13", "would not resolve #14", "must not close #15", "mustn\u2019t fix #16"):
+  assert hm.negated_closing_keyword_errors(bad), bad
+ assert hm.negated_closing_keyword_errors("Related to #1374\nCloses #1390\n`does not close #1374`") == []
+ wt = tmp_path / "wt1390"; wt.mkdir()
+ monkeypatch.setattr(dg, "_is_linked_worktree", lambda _p: True)
+ monkeypatch.setattr(dg, "_worktree_locked", lambda _p: False)
+ monkeypatch.setattr(dg, "_is_ce_store_snapshot_worktree", lambda _p: False)
+ monkeypatch.setattr(dg, "_remote_default_branch_ref", lambda _p: "origin/main")
+ monkeypatch.setattr(dg, "_branch_squash_merged_ok", lambda *_a: False)
+ monkeypatch.setattr(dg, "_git", lambda _p, *a: type("R", (), {"returncode": 0 if a[0] in {"status", "merge-base"} else 1, "stdout": ""})())
+ r_force = dg._worktree_remove_reason(wt, forced=True)
+ assert "omit `--force`" in r_force and "git status -s" in r_force and "delete-check --request-code" in r_force
+ monkeypatch.setattr(dg, "_git", lambda _p, *a: type("R", (), {"returncode": 0 if a[0] == "status" else 1, "stdout": ""})())
+ assert "git fetch origin" in dg._worktree_remove_reason(wt, forced=False)
+ monkeypatch.setattr(dg, "_git", lambda _p, *a: type("R", (), {"returncode": 0, "stdout": " M .chaos-engine-state/foo.json\n"})())
+ monkeypatch.setattr(dg, "_remaining_non_ce_dirty", lambda *_a, **_k: [".chaos-engine-state/foo.json"])
+ assert "git restore" in dg._worktree_remove_reason(wt, forced=False)

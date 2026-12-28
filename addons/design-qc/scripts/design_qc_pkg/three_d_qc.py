@@ -11,7 +11,7 @@ PROFILES_3D = {
  "mobile_ar": {"max_tris": 50_000, "max_draws": 8, "max_tex": 2048, "max_mib": 5.0, "watertight": False},
  "cad_solid": {"max_tris": 500_000, "max_draws": 64, "max_tex": 4096, "max_mib": 50.0, "watertight": True},
 }
-ROG_MAX_VRAM_MIB, CHUNK_ROWS = 4740.0, 65_536
+HOST_MAX_VRAM_MIB, CHUNK_ROWS = 4740.0, 65_536
 _COMP = {5120: ("b", 1, 127.0), 5121: ("B", 1, 255.0), 5122: ("h", 2, 32767.0), 5123: ("H", 2, 65535.0), 5125: ("I", 4, 4294967295.0), 5126: ("f", 4, 1.0)}
 _TN = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 _DENY = ("graphdeco-inria", "diff-gaussian-rasterization", "diffoctreerast", "trellis", "flexicubes", "instantmesh", "hunyuan3d", "cc-by-nc")
@@ -260,5 +260,5 @@ def splat_qc(path: str | Path, provenance_json: str | Path, *, width: int = 1920
   mad = _med(ds)
   if mad > 0.0 and (ffrac := sum(d > 6.0 * mad for d in ds) / len(ds)) > 0.015: errs.append(f"HB_SPLAT_FLOATERS: {ffrac:.4f}")
  vmib, pmib = (n*bps + width*height*64)/1048576.0, (n*0.85*36 + width*height*32)/1048576.0
- if vmib > ROG_MAX_VRAM_MIB: errs.append(f"HB_SPLAT_VRAM: {vmib:.1f} > {ROG_MAX_VRAM_MIB}")
+ if vmib > HOST_MAX_VRAM_MIB: errs.append(f"HB_SPLAT_VRAM: {vmib:.1f} > {HOST_MAX_VRAM_MIB}")
  return {"status": "fail" if errs else "pass", "splats": n, "estimated_vram_mib": round(vmib, 2), "fp16_sh0_pruned_vram_mib": round(pmib, 2), "anisotropy_ratio": round(aniso/n, 4) if n else 0.0, "dead_alpha_ratio": round(dead/n, 4) if n else 0.0, "floater_ratio": round(ffrac, 4), "errors": errs}

@@ -1045,7 +1045,8 @@ def _worktree_remove_reason(wt_path: Path, *, forced: bool, allow_unmerged: bool
         else []
     )
     if remaining:
-        return f"refused `git worktree remove`: `{wt_path}` has {len(remaining)} dirty/untracked file(s), e.g. {remaining[0]}"
+        ce_hint = "; for tracked .chaos-engine-state/ files run `git restore <path>` first (never `rm -rf .chaos-engine-state/`)" if any(".chaos-engine-state/" in r for r in remaining) else ""
+        return f"refused `git worktree remove`: `{wt_path}` has {len(remaining)} dirty/untracked file(s), e.g. {remaining[0]}{ce_hint}"
     if allow_unmerged:
         if wt_path.is_symlink():
             return f"refused `git worktree remove`: `{wt_path}` is a symlink"
@@ -1059,9 +1060,9 @@ def _worktree_remove_reason(wt_path: Path, *, forced: bool, allow_unmerged: bool
             head_branch = _git(wt_path, "symbolic-ref", "--short", "--quiet", "HEAD")
             branch_name = head_branch.stdout.strip() if head_branch.returncode == 0 else ""
             if not (branch_name and _branch_squash_merged_ok(wt_path, branch_name, remote_ref)):
-                return f"refused `git worktree remove`: `{wt_path}` HEAD is not merged into `{remote_ref}`"
+                return f"refused `git worktree remove`: `{wt_path}` HEAD is not merged into `{remote_ref}` (run `git fetch origin` + FF primary checkout in a separate command first, then rerun `git worktree remove`)"
     if forced and not dirty:
-        return f"refused `git worktree remove --force` on `{wt_path}`; omit `--force` after verifying clean and merged"
+        return f"refused `git worktree remove --force` on `{wt_path}`; check `git status -s` / merge status and omit `--force` for clean merged worktrees (`tool.py delete-check --request-code` is only for individual files/non-git deletions)"
     return ""
 def _branch_squash_merged_ok(repo: Path, branch: str, remote_ref: str) -> bool:
     """True when *branch* tip is proven squash- or rebase-merged via ``git cherry`` or ``gh pr list`` (#934)."""

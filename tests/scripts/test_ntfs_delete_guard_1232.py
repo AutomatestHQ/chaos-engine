@@ -259,7 +259,7 @@ class DeleteGuardRunnerConfig1232Test(unittest.TestCase):
   rdir=self._make_runner("runner",script)
   br=G.block_reason
   self.assertEqual("",br("./config.sh --url https://github.com/org/repo --token X",rdir,rdir))
-  self.assertEqual("",br("./config.sh --name rog-automatest-website --labels clean,linux",rdir,rdir))
+  self.assertEqual("",br("./config.sh --name runner-automatest-website --labels clean,linux",rdir,rdir))
   self.assertEqual("",br("bash ./config.sh --url x --labels clean",rdir,rdir))
   self.assertEqual("",br(f"cd {self.base}/runner && ./config.sh --labels clean",self.base,self.base))
   self.assertEqual("",br("bash -c 'cd . && ./config.sh --labels clean'",rdir,rdir))

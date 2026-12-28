@@ -52,7 +52,7 @@ if [ -n "$ce_py" ] && command -v curl >/dev/null 2>&1;then
 import sys,tarfile
 from pathlib import Path,PurePosixPath
 src,dst=Path(sys.argv[1]),Path(sys.argv[2]).resolve()
-w,ex,mm,mf,mt,px=("installer/","harness/","addons/"),{"VERSION","install.sh","install.ps1"},100000,2097152,33554432,None
+w,ex,mm,mf,mt,px=("installer/","harness/","addons/","hooks/"),{"VERSION","install.sh","install.ps1","install.py","bootstrap.py","tool.py","scripts/ci/chaos_engine_harness_eval_suite.py","scripts/ci/ce_version.py","scripts/ci/env_doctor.py"},100000,2097152,33554432,None
 c=t=0
 with tarfile.open(src,"r:gz")as tf:
  for m in tf:

@@ -102,32 +102,32 @@ See [delegation](../../harness/references/execution-workflows.md#delegation) and
 5. **Stall / complexity escalation (Rung 4):** if a free writer stalls (the delegation ladder's stall check) or fails acceptance checks on large/multi-file modules, cancel it, try another free model if available or record Rung 4 (`--root <worktree> --rung paid --free too-complex --effort low --tier cheapest --brief <brief-path> --why "<evidence>"`), and dispatch parallel cheapest-paid host subagents (e.g., `flash` / lowest sufficient tier) across the same file-disjoint worktrees.
 6. **Subagent edit receipt note:** a spawned subagent with a valid paid receipt may edit. The main session still records `rung=direct` for its own direct edit.
 
-## ROG FreeToken bind (#6021 / #6051)
+## Workstation FreeToken bind (#6021 / #6051)
 
 ### Hard blocker (platform)
 
 Grok Bot **Task / executor Shell has no `machineId` parameter** (confirmed in
 Task tool schema; children report `hostname=cursor` / box). Parent
-`ListMachines` + `Shell(machineId=…)` can reach ROG; Task cannot. FreeToken /
-llama on ROG `127.0.0.1:1919` / `:8080` are unreachable from Task writers.
+`ListMachines` + `Shell(machineId=…)` can reach the workstation; Task cannot. FreeToken /
+llama on workstation `127.0.0.1:1919` / `:8080` are unreachable from Task writers.
 
 ### Required workaround (harness)
 
 Until Grok Bot exposes `machineId` on Task → executor Shell/Read/AwaitShell:
 
-1. **Process-owner is the only ROG writer** for FreeToken / OpenCode / local-agency
-   delivery. Use parent Shell with the connected ROG `machineId` and checkout
-   `<local-path>/IdeaProjects/SHAFT_ENGINE`.
-2. **Do not** dispatch ROG implementers via `Task` expecting them to bind ROG.
+1. **Process-owner is the only workstation writer** for FreeToken / OpenCode / local-agency
+   delivery. Use parent Shell with the connected workstation `machineId` and checkout
+   `$CE_HOST_CHECKOUT` (configured work-machine checkout path).
+2. **Do not** dispatch workstation implementers via `Task` expecting them to bind the workstation.
    Task may still do box-safe work (docs on `/workspace`, GitHub API) but must
-   **not** claim ROG/FreeToken delivery.
+   **not** claim workstation/FreeToken delivery.
 3. Gates (fail closed on box):
-   - `python3 skills/local-agency/scripts/require_rog_freetoken.py check`
-   - `python3 skills/local-agency/scripts/assert_parent_rog_shell.py`
+   - `python3 skills/local-agency/scripts/require_host_freetoken.py check`
+   - `python3 skills/local-agency/scripts/assert_parent_host_shell.py`
    - `dispatch.py resolve --prefer freetoken`
-   Override only with `CE_ALLOW_BOX_LOCAL_AGENCY=1` (or `CE_ROG_CHECKOUT`).
+   Override only with `CE_ALLOW_BOX_LOCAL_AGENCY=1` (or `CE_HOST_CHECKOUT`).
 4. When a Task hits the gap, it must report verbatim:
-   `HARD_BLOCKER: Task Shell has no machineId` and stop — parent re-runs on ROG Shell.
+   `HARD_BLOCKER: Task Shell has no machineId` and stop — parent re-runs on workstation Shell.
 
 See issue #6051 (platform + harness) and living lesson under OmniRoute references.
 

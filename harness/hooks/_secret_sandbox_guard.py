@@ -25,6 +25,11 @@ _READ_TOOL_RE = re.compile(
     re.IGNORECASE,
 )
 _INTERP_RE = re.compile(r"\b(?:python3?(?:\.\d+)?\s+-c|node\s+-e|(?:ba)?sh\s+-c|perl\s+-e|ruby\s+-e|awk|sed)\b", re.IGNORECASE)
+_SIGNING_CLI_RE = re.compile(r"(?i)\b(?:sign[_-]license(?:\.py)?|sign[_-]\w+\.py|cosign|gpg|openssl\s+(?:dgst|pkeyutl|cms))\b")
+def _signing_cli_hint(cmd: str) -> str:
+    if _SIGNING_CLI_RE.search(cmd) and (_INTERP_RE.search(cmd) or _READ_TOOL_RE.search(cmd) or len(_split_shell_segments(cmd)) > 1):
+        return " Hint: run the signing CLI standalone without chained read utilities or inline interpreters (e.g. `sign_license.py sign ...` alone)."
+    return ""
 _READ_TOOL_NAMES = frozenset({"read", "read_file", "view_file", "read_many_files", "cat", "grep", "grep_search"})
 _SANDBOX_CONFIG_RE = re.compile(r"(?:^|/)(?:\.claude/settings\.json|\.grok/config\.toml|opencode\.jsonc?|\.mcp\.json|\.env|\.zed/(?:tasks|debug|settings)\.json|\.kilo/config\.json|\.opencode/package\.json|\.git/config|\.git/hooks(?:/.*)?)$", re.IGNORECASE)
 _GROK_WEAKEN_RE = re.compile(
@@ -82,6 +87,7 @@ def indirect_secret_read_reason(tool_name: str, tool_input: object, raw_commands
                 return (
                     f"Blocked indirect secret read via shell ({hit}); "
                     "do not print .env/credential files into transcripts."
+                    + _signing_cli_hint(cmd)
                 )
         if _INTERP_RE.search(cmd):
             hit = _has_disallowed_secret_token(cmd)
@@ -89,6 +95,7 @@ def indirect_secret_read_reason(tool_name: str, tool_input: object, raw_commands
                 return (
                     f"Blocked indirect secret read via shell ({hit}); "
                     "do not print .env/credential files into transcripts."
+                    + _signing_cli_hint(cmd)
                 )
         if _HOME_OVERRIDE_RE.search(cmd) and (".env" in cmd or "export " in cmd or "set " in cmd.casefold()):
             return "Blocked .env *_HOME override (GEMINI_CLI_HOME/CODEX_HOME/CHAOS_ENGINE_HOME)."

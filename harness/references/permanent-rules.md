@@ -30,7 +30,7 @@ Assistant memory keeps only this pointer: "Follow the ChaosEngine core card
 | Delta-only status; full report only on a RAG change or owner request | [process owner](process-owner-scrum-master.md) |
 | Cost and avoided-spend lines only when a local channel was actually used | [process owner](process-owner-scrum-master.md) |
 | Writer selection is the delegation ladder in the router | [router](../skills/chaos-engine/SKILL.md#delegation-ladder) |
-| Work-machine writes are parent-run one-shot jobs | [parent shell](../skills/local-agency/references/parent-rog-shell.md) |
+| Work-machine writes are parent-run one-shot jobs | [parent shell](../skills/local-agency/references/parent-workstation-shell.md) |
 | Task isolation, fresh primary, cleanup scopes | [task isolation](workflows/04-worker-keep-alive-keep-alive.md#task-isolation), [cleanup scopes](execution-workflows.md#cleanup-scopes) |
 | Delegates load the delegate card, not the router | [delegate card](delegate-card.md) |
 | Repository changes are not done until pushed, a pull request is open, and that pull request is merged to the default branch | [delivery phase gates](work-github-playbook.md#delivery-workflow-phase-gates) |

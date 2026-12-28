@@ -571,6 +571,8 @@ def _payload_from_args(args: argparse.Namespace, root: Path) -> dict:
     }
     if args.review_cap is not None:
         payload["review_cap"] = args.review_cap
+    if getattr(args, "owner_mandated", False):
+        payload["owner_mandated"] = True
     text = brief_text or str(args.why or "")
     fits = _load_runtime("runtime/capability_profile.py").brief_fits(
         text, "delegate", len(text.encode("utf-8"))
@@ -865,8 +867,41 @@ def outcome(args: argparse.Namespace) -> int:
         handle.write(json.dumps(row, ensure_ascii=False) + "\n")
     print(path.as_posix())
     return 0
+def _is_linked_worktree_dg(root: Path) -> bool:
+    dot_git = root / ".git"
+    if dot_git.is_symlink() and not dot_git.exists():
+        return True
+    if not dot_git.is_file():
+        return False
+    try:
+        line = dot_git.read_text(encoding="utf-8", errors="replace").splitlines()[0].strip().replace("\\", "/")
+    except (OSError, IndexError):
+        return True
+    low = line.casefold()
+    if not low.startswith("gitdir:"):
+        return False
+    target = low.split(":", 1)[1].strip()
+    return "/worktrees/" in target or target.startswith("worktrees/") or target.endswith("/worktrees") or target == "worktrees"
 def record(args: argparse.Namespace) -> int:
     root = project_root(Path(args.root).resolve())
+    if _is_linked_worktree_dg(root) and not getattr(args, "allow_worktree_state", False):
+        state_target = _state_dir_dg(root)
+        try:
+            in_worktree = state_target.resolve() == (root / ".chaos-engine-state").resolve() or root.resolve() in state_target.resolve().parents
+        except OSError:
+            in_worktree = True
+        if in_worktree:
+            print(
+                f"delegation ladder: refusing to write .chaos-engine-state/ inside linked worktree {root} "
+                "(omit --root <worktree> to use user-scope state, or pass --allow-worktree-state)",
+                file=sys.stderr,
+            )
+            return 2
+        if str(getattr(args, "root", ".") or ".") != ".":
+            print(
+                f"warning: --root points to linked git worktree {root}; routing receipt to {state_target}",
+                file=sys.stderr,
+            )
     prior, prior_problem = resolve_prior(root, str(args.prior or ""))
     if prior_problem:
         print(f"delegation ladder: {prior_problem}", file=sys.stderr)
@@ -882,7 +917,7 @@ def record(args: argparse.Namespace) -> int:
         print(f"delegation ladder: {problem}", file=sys.stderr)
         return 2
     task_class = str(getattr(args, "task_class", "") or "").strip()
-    if task_class:
+    if task_class and payload.get("owner_mandated") is not True:
         status = qualify_report(load_outcome_rows(root), task_class).splitlines()[0]
         if status != "qualified":
             print(f"unqualified rung for task class {task_class}", file=sys.stderr)
@@ -1013,6 +1048,8 @@ def _record_parser(sub: argparse._SubParsersAction) -> None:
     parser.add_argument("--multi-file", dest="multi_file", action="store_true")
     parser.add_argument("--follows-report", dest="follows_report", action="store_true")
     parser.add_argument("--review-cap", type=int, default=None)
+    parser.add_argument("--owner-mandated", dest="owner_mandated", action="store_true")
+    parser.add_argument("--allow-worktree-state", dest="allow_worktree_state", action="store_true")
     parser.add_argument("--task-class", dest="task_class", default="")
     parser.add_argument("--session-id", dest="session_id", default="")
     parser.add_argument("--root", default=".")

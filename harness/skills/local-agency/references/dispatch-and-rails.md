@@ -7,7 +7,7 @@ Detailed operational procedures for [local-agency](../SKILL.md).
 - Prefer **READY** local runtime: FreeToken (`:1919`), then Ollama/LM Studio/llamacpp ([local-openai-compat](../../local-runtimes/references/local-openai-compat.md)), then Colibri (`:8000`, [colibri](../../local-runtimes/references/colibri.md)).
 - Set ephemeral `OPENCODE_CONFIG` / `OPENCODE_CONFIG_CONTENT` with `enabled_providers` to the READY local provider (`--pure` only disables external plugins).
 - Never persist user config, run `ft launch`/`ft serve`, start servers, probe non-loopback URLs, silently fall back to cloud OmniRoute, or auto-install OpenCode without hardware check + owner approval. Missing OpenCode/runtime must not fail installer/doctor/status.
-- **ROG FreeToken bind:** Task/box writers must not claim FreeToken (`dispatch.py resolve --prefer freetoken` and `require_rog_freetoken.py` fail closed unless ROG hostname, operator ROG checkout, or `CE_ALLOW_BOX_LOCAL_AGENCY=1`). Process-owner Shell with `machineId` is mandatory on ROG.
+- **Workstation FreeToken bind:** Task/box writers must not claim FreeToken (`dispatch.py resolve --prefer freetoken` and `require_host_freetoken.py` fail closed unless workstation hostname, `CE_HOST_CHECKOUT`, or `CE_ALLOW_BOX_LOCAL_AGENCY=1`). Process-owner Shell with `machineId` is mandatory on the workstation.
 
 ## Probe, resolve, fan-out, and modes
 

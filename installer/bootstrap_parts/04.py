@@ -545,7 +545,7 @@ def download_source(
       out_root.mkdir(parents=True, exist_ok=True)
       try:
        import io as _io, tarfile as _tarfile
-       w, ex, mm, mf, mt, px = ("installer/", "harness/", "addons/"), {"VERSION", "install.sh", "install.ps1"}, 100000, 2097152, 33554432, None
+       mm, mf, mt, px = 100000, 2097152, 33554432, None
        cnt = tot = 0
        with _tarfile.open(fileobj=_io.BytesIO(tgz_bytes), mode="r:gz") as tf:
         for m in tf:
@@ -562,7 +562,7 @@ def download_source(
          elif ps[0] != px:
           raise ValueError("mixed tarball prefix")
          rel = "/".join(ps[1:])
-         if not (rel in ex or rel.startswith(w)):
+         if omitted_source_relative(PurePosixPath(rel)):
           continue
          target_p = (out_root / rel).resolve()
          if not target_p.is_relative_to(out_root):

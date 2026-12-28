@@ -1498,7 +1498,7 @@ def source_behind_advisory(project: Path | None) -> tuple[str, ...]:
 
     Only compares when ``<project>/…/chaos-engine`` exists as a source tree.
     Never falls back to the consumer project HEAD (that false-positive "behind
-    source HEAD" after a ROG/consumer install). Installer ``__file__`` fallback
+    source HEAD" after a workstation/consumer install). Installer ``__file__`` fallback
     alone is not enough to claim a source HEAD.
     """
     if project is None:
@@ -2068,6 +2068,40 @@ def complete_user_scope_install(project,*,source,commit,installer,reporter,remai
  rem=_step(reporter,remaining,rep_ver)
  verify=getattr(installer,"_verify_user_scope_install",None)or _verify_user_scope_install
  checked=verify(project,pay,data,source,skip_tools=skip_tools,provisioner=provisioner,controller=ctl)
+ shim=str(checked.get("shim")or"")
+ def _lrt(nm,*cs):
+  import importlib.util as _ilu
+  for c in cs:
+   if c.is_file():
+    pp=str(c.parents[1])
+    if pp not in sys.path:sys.path.insert(0,pp)
+    sp=_ilu.spec_from_file_location(nm,c)
+    if sp and sp.loader:
+     m=_ilu.module_from_spec(sp);pv=sys.modules.get(nm);sys.modules[nm]=m
+     try:sp.loader.exec_module(m);return m
+     except BaseException:
+      if pv is None:sys.modules.pop(nm,None)
+      else:sys.modules[nm]=pv
+      raise
+  return None
+ try:ul_heal=_lrt("ce_user_layer_heal_finish",pay/"runtime"/"user_layer.py",source/"harness"/"runtime"/"user_layer.py",source/"runtime"/"user_layer.py")
+ except Exception:ul_heal=None
+ healed_arts=None
+ if ul_heal is not None and callable(getattr(ul_heal,"heal_user_scope",None)):
+  try:
+   _hres=ul_heal.heal_user_scope(project,re_probe=False)
+   if isinstance(_hres,dict)and _hres.get("healed"):healed_arts=_hres["healed"]
+  except Exception:pass
+ doc_fn=getattr(installer,"_user_doctor_for_summary",None)or _user_doctor_for_summary
+ doctor=doc_fn(project,pay,source,commit)
+ if ul_heal is not None and callable(getattr(ul_heal,"write_user_heal_handoff",None)):
+  try:ul_heal.write_user_heal_handoff(project,doctor,state_root=_state)
+  except Exception:pass
+ doc_st=str((doctor or {}).get("status")or"").strip().lower()if isinstance(doctor,dict)else""
+ if doc_st in{"degraded","recovery-required","broken","failed","unhealthy"}:
+  return{"status":"verify-failed","scope":"user","root":str(data),"commit":commit,"shim":shim,"launch":str(checked.get("launch")or""),"doctor":doctor}
+ if shim:
+  _publish_user_shim(shim,install_args,home=home,data_root=data)
  reporter.complete(rep_ver,remaining=rem)
  migrated=False
  if migrate and(project/".chaos-engine").is_dir()and _migrate_project_to_user(installer,project):
@@ -2079,10 +2113,9 @@ def complete_user_scope_install(project,*,source,commit,installer,reporter,remai
   mod=_optim(project,(pay,))
   if mod is not None:
    healed_orphans=list(_call(mod,"heal_orphaned_project_hooks",Path(project),home=home,backup_dir=getattr(install_args,"_backup_dir",None),post_verify=True) or [])
- shim=str(checked.get("shim")or"")
- if shim:
-  _publish_user_shim(shim,install_args,home=home,data_root=data)
- result={"status":"installed","scope":"user","root":str(data),"commit":commit,"shim":shim,"launch":str(checked.get("launch")or"")}
+ result={"status":"installed","scope":"user","root":str(data),"commit":commit,"shim":shim,"launch":str(checked.get("launch")or""),"doctor":doctor}
+ if healed_arts:
+  result["healedArtifacts"]=healed_arts
  if healed_orphans:
   result["healedOrphanHooks"]=healed_orphans
  if checked.get("coexistence")=="project-wins"and not migrated and(project/".chaos-engine").is_dir():
@@ -2090,96 +2123,21 @@ def complete_user_scope_install(project,*,source,commit,installer,reporter,remai
  if migrated:
   result["migratedFromProject"]=True
  clean_rem=_step(reporter,remaining,"Clean up")
- if isinstance(layer,dict)and layer.get("deferred_finalize"):
-  import importlib.util
-  try:
-   ul_mod=None
-   for cand in(pay/"runtime"/"user_layer.py",source/"harness"/"runtime"/"user_layer.py",source/"runtime"/"user_layer.py"):
-    if cand.is_file():
-     spec=importlib.util.spec_from_file_location("ce_user_layer_fin",cand)
-     if spec is not None and spec.loader is not None:
-      ul_mod=importlib.util.module_from_spec(spec)
-      _prev=sys.modules.get(spec.name)
-      sys.modules[spec.name]=ul_mod
-      try:
-       spec.loader.exec_module(ul_mod)
-      except BaseException:
-       if _prev is None:
-        sys.modules.pop(spec.name,None)
-       else:
-        sys.modules[spec.name]=_prev
-       raise
-      break
-   if ul_mod is not None and callable(getattr(ul_mod,"finalize_user_layer_upgrade",None)):
-    ul_mod.finalize_user_layer_upgrade(home=home,data_root=data,commit=commit,previous_commit=str(layer.get("previousCommit")or""))
-  except Exception:
-   pass
+ if isinstance(layer,dict)and layer.get("deferred_finalize")and ul_heal is not None and callable(getattr(ul_heal,"finalize_user_layer_upgrade",None)):
+  try:ul_heal.finalize_user_layer_upgrade(home=home,data_root=data,commit=commit,previous_commit=str(layer.get("previousCommit")or""))
+  except Exception:pass
  bdir=getattr(install_args,"_backup_dir",None)if install_args is not None else None
  if bdir is not None:
   try:
-   import importlib.util as _ilu
-   for cand in(pay/"runtime"/"install_backup.py",source/"harness"/"runtime"/"install_backup.py"):
-    if cand.is_file():
-     spec=_ilu.spec_from_file_location("ce_ib_user_clean",cand)
-     if spec is not None and spec.loader is not None:
-      bmod=_ilu.module_from_spec(spec)
-      _prev=sys.modules.get(spec.name)
-      sys.modules[spec.name]=bmod
-      try:
-       spec.loader.exec_module(bmod)
-      except BaseException:
-       if _prev is None:
-        sys.modules.pop(spec.name,None)
-       else:
-        sys.modules[spec.name]=_prev
-       raise
-      keep_b=bool(getattr(install_args,"keep_backup",False)or os.environ.get("CHAOS_ENGINE_KEEP_BACKUP")=="1")
-      removed=bmod.cleanup_install_backup(Path(bdir),keep_backup=keep_b)
-      if callable(getattr(reporter,"note_substep",None)):
-       reporter.note_substep("Clean up","backup kept"if keep_b else("backup removed"if removed else""))
-      setattr(install_args,"_backup_cleaned",True)
-      break
-  except Exception:
-   pass
+   bmod=_lrt("ce_ib_user_clean",pay/"runtime"/"install_backup.py",source/"harness"/"runtime"/"install_backup.py")
+   if bmod is not None:
+    keep_b=bool(getattr(install_args,"keep_backup",False)or os.environ.get("CHAOS_ENGINE_KEEP_BACKUP")=="1")
+    removed=bmod.cleanup_install_backup(Path(bdir),keep_backup=keep_b)
+    if callable(getattr(reporter,"note_substep",None)):
+     reporter.note_substep("Clean up","backup kept"if keep_b else("backup removed"if removed else""))
+    setattr(install_args,"_backup_cleaned",True)
+  except Exception:pass
  reporter.complete("Clean up",remaining=clean_rem)
- ul_heal=None
- try:
-  import importlib.util as _ilu_h
-  for _cand in(pay/"runtime"/"user_layer.py",source/"harness"/"runtime"/"user_layer.py",source/"runtime"/"user_layer.py"):
-   if _cand.is_file():
-    _p_parent=str(_cand.parents[1])
-    if _p_parent not in sys.path:
-     sys.path.insert(0,_p_parent)
-    _hspec=_ilu_h.spec_from_file_location("ce_user_layer_heal_finish",_cand)
-    if _hspec is not None and _hspec.loader is not None:
-     _hmod=_ilu_h.module_from_spec(_hspec)
-     _prev=sys.modules.get(_hspec.name)
-     sys.modules[_hspec.name]=_hmod
-     try:
-      _hspec.loader.exec_module(_hmod)
-     except BaseException:
-      if _prev is None:
-       sys.modules.pop(_hspec.name,None)
-      else:
-       sys.modules[_hspec.name]=_prev
-      raise
-     ul_heal=_hmod
-     break
- except Exception:
-  ul_heal=None
- if ul_heal is not None and callable(getattr(ul_heal,"heal_user_scope",None)):
-  try:
-   _hres=ul_heal.heal_user_scope(project,re_probe=False)
-   if isinstance(_hres,dict)and _hres.get("healed"):
-    result["healedArtifacts"]=_hres["healed"]
-  except Exception:
-   pass
- doctor=_user_doctor_for_summary(project,pay,source,commit)
- if ul_heal is not None and callable(getattr(ul_heal,"write_user_heal_handoff",None)):
-  try:
-   ul_heal.write_user_heal_handoff(project,doctor,state_root=_state)
-  except Exception:
-   pass
  if callable(getattr(reporter,"success",None)):
   activated=_user_activated_hosts(data)
   reporter.success(project,doctor,activated,repository=repository or "AutomatestHQ/chaos-engine",scope="user",state_root=_state,coexistence=str(result.get("coexistence")or""))

@@ -3,9 +3,9 @@
 
 Clean-room Apache-2.0 helper inside `addons/chaos-control-playbooks/scripts/fleet_mesh_target_router.py`
 for `[CC-MESH-CE-E8]`.
-Resolves N-device fleet nicknames (`rog`, `phone`, `macbook`, `oneplus`, `winbox`) and explicit
-`dev-<platform>-<12hex>` IDs while preserving backward-compatible `desktop` -> `rog` and
-`mobile` -> `phone` aliases, enforcing `MAX_APPROVALS = 1`, blocking legacy `s25`, and adding `+0 B`
+Resolves N-device fleet nicknames (`workstation`, `phone`, `macbook`, `oneplus`, `winbox`) and explicit
+`dev-<platform>-<12hex>` IDs while preserving backward-compatible `desktop` -> `workstation` and
+`mobile` -> `phone` aliases, enforcing `MAX_APPROVALS = 1`, blocking deprecated legacy aliases, and adding `+0 B`
 to `always-loaded-budget.json`.
 """
 from __future__ import annotations
@@ -89,7 +89,7 @@ def route_multi_device_campaign(
         else:
             mobiles.append(n)
 
-    default_desktop, desktop_ambig = _pick_default(desktops, "rog")
+    default_desktop, desktop_ambig = _pick_default(desktops, "workstation")
     default_mobile, mobile_ambig = _pick_default(mobiles, "phone")
 
     routed_plan: list[dict[str, Any]] = []
@@ -101,13 +101,13 @@ def route_multi_device_campaign(
             raise FleetRouterError("ERR_INVALID_TARGET", "Target must be a non-empty string")
         raw_target = raw_target_val.strip()
         target_cf = raw_target.casefold()
-        if target_cf == "s25":
-            raise FleetRouterError("ERR_FORBIDDEN_S25_ALIAS", "Never target 's25'; use 'phone' or explicit device_id")
+        if target_cf == "legacy-phone":
+            raise FleetRouterError("ERR_FORBIDDEN_LEGACY_ALIAS", "Never target 'legacy-phone'; use 'phone' or explicit device_id")
 
         node: FleetTargetNode | None
         if target_cf == "desktop":
             if desktop_ambig:
-                raise FleetRouterError("ERR_AMBIGUOUS_TARGET", "Multiple desktop peers share nickname 'rog'")
+                raise FleetRouterError("ERR_AMBIGUOUS_TARGET", "Multiple desktop peers share nickname 'workstation'")
             node = default_desktop
         elif target_cf == "mobile":
             if mobile_ambig:
@@ -124,9 +124,9 @@ def route_multi_device_campaign(
             node = None
 
         if node is not None and (
-            node.nickname.strip().casefold() == "s25" or node.device_id.strip().casefold() == "s25"
+            node.nickname.strip().casefold() == "legacy-phone" or node.device_id.strip().casefold() == "legacy-phone"
         ):
-            raise FleetRouterError("ERR_FORBIDDEN_S25_ALIAS", "Never target 's25'; use 'phone' or explicit device_id")
+            raise FleetRouterError("ERR_FORBIDDEN_LEGACY_ALIAS", "Never target 'legacy-phone'; use 'phone' or explicit device_id")
         if node is None or node.online is not True:
             raise FleetRouterError("ERR_TARGET_UNAVAILABLE", f"Target {raw_target!r} unavailable in active fleet")
 

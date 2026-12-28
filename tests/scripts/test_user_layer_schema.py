@@ -3,13 +3,18 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import pytest
+from runtime import user_layer as _ul
 from runtime.user_layer import LIFECYCLE, install_user_layer
-PAYLOAD = ("hooks/launch.py", "runtime/user_layer.py", "companions/style-card.md", "skills/chaos-engine/SKILL.md", "skills/brain-retrieval/SKILL.md", "identity.md", "references/lifecycle-hooks.md", "tool.py", "install.py", )
+PAYLOAD = ("hooks/launch.py", "hooks/guard.py", "runtime/user_layer.py", "companions/style-card.md", "skills/chaos-engine/SKILL.md", "skills/brain-retrieval/SKILL.md", "identity.md", "references/lifecycle-hooks.md", "tool.py", "install.py", )
 def _source(root: Path) -> None:
  for relative in PAYLOAD:
   path = root / "harness" / relative
   path.parent.mkdir(parents=True, exist_ok=True)
   path.write_text(relative + "\n", encoding="utf-8")
+ for rel in ("scripts/ci/chaos_engine_harness_eval_suite.py", "scripts/ci/ce_version.py", "scripts/ci/env_doctor.py"):
+  p = root / rel
+  p.parent.mkdir(parents=True, exist_ok=True)
+  p.write_text("#\n", encoding="utf-8")
 def test_user_layer_payload_and_native_schemas(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
  source = tmp_path / "src"
  home = tmp_path / "home"
@@ -19,6 +24,7 @@ def test_user_layer_payload_and_native_schemas(tmp_path: Path, monkeypatch: pyte
  monkeypatch.setenv("CHAOS_ENGINE_USER_DIR", str(data))
  for key in ("CODEX_HOME", "COPILOT_HOME", "GROK_HOME"):
   monkeypatch.delenv(key, raising=False)
+ monkeypatch.setattr(_ul, "probe_user_hooks", lambda *_a, **_k: {"passed": True})
  result = install_user_layer(home=home, project=tmp_path / "proj", source=source, commit="abc", hooks=True, user_hooks=("claude", "codex", "cursor", "copilot", "gemini", "antigravity", "opencode"), )
  assert result["status"] == "installed"
  payload = data / "payload" / "abc"

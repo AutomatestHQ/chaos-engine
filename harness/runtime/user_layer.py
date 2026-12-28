@@ -45,6 +45,7 @@ UNVERIFIED_HOOK_HOSTS = frozenset({"cursor", "grok", "grok-bot", "openbot"})
 _UNSET = object()
 class HookProbeError(RuntimeError):
     """Raised when a user-layer hook fails the staged 4-case probe (#809)."""
+REQUIRED_PAYLOAD_FILES = ("skills/chaos-engine/SKILL.md", "hooks/guard.py", "tool.py", "scripts/ci/chaos_engine_harness_eval_suite.py", "scripts/ci/ce_version.py", "scripts/ci/env_doctor.py")
 LIFECYCLE = (
     "SessionStart",
     "UserPromptSubmit",
@@ -561,6 +562,10 @@ def _copy_payload(source: Path, payload: Path) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         if not target.is_file() or target.read_bytes() != origin.read_bytes():
             shutil.copyfile(origin, target)
+    req = REQUIRED_PAYLOAD_FILES if ((source / "VERSION").is_file() or (source / "installer").is_dir() or (source / "harness").is_dir()) else ("tool.py",)
+    missing = [r for r in req if not (payload / r).is_file()]
+    if missing:
+        raise FileNotFoundError(f"incomplete payload source {source}: missing {', '.join(missing)}")
 def write_current_forwarders(data_root: Path) -> tuple[Path, Path]:
     """Write commit-independent <data_root>/current/{launch.py,tool.py} forwarders."""
     current = data_root / "current"
@@ -641,7 +646,8 @@ def _windows_shim_py() -> str:
         "if entry == 'tool.py':\n"
         "    os.environ['CHAOS_ENGINE_USER_PAYLOAD'] = str(pay)\n"
         "    os.environ.setdefault('CHAOS_ENGINE_PROJECT_DIR', str(cwd))\n"
-        "raise SystemExit(subprocess.call([sys.executable, str(pay / entry), *argv]))\n"
+        "tgt = pay / entry if (pay / entry).is_file() else pay / 'installer' / entry\n"
+        "raise SystemExit(subprocess.call([sys.executable, str(tgt), *argv]))\n"
     )
 def _stale_local_cli_stub(managed_shim: Path) -> Path | None:
     """Detect stale non-symlink ~/.local/bin/chaosengine-harness import stub."""
@@ -762,7 +768,9 @@ if [ "$ENTRY" = "tool.py" ]; then
   export CHAOS_ENGINE_USER_PAYLOAD="$ROOT/payload/$COMMIT"
   export CHAOS_ENGINE_PROJECT_DIR="${{CHAOS_ENGINE_PROJECT_DIR:-$PWD}}"
 fi
-exec "$PY" "$ROOT/payload/$COMMIT/$ENTRY" "$@"
+TGT="$ROOT/payload/$COMMIT/$ENTRY"
+[ -f "$TGT" ] || TGT="$ROOT/payload/$COMMIT/installer/$ENTRY"
+exec "$PY" "$TGT" "$@"
 """
     _write_exec_if_changed(destination, text.encode("utf-8"))
     alias = destination_dir / "chaos-engine"
@@ -1646,13 +1654,7 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True, 
     for parent_dir in (data / "current", data / "bin"):
         if parent_dir.exists() and _is_link_or_junction(parent_dir):
             missing.append(str(parent_dir))
-    required_payload_files = (
-        "hooks/guard.py",
-        "tool.py",
-        "scripts/ci/chaos_engine_harness_eval_suite.py",
-        "scripts/ci/ce_version.py",
-        "scripts/ci/env_doctor.py",
-    )
+    required_payload_files = REQUIRED_PAYLOAD_FILES[1:]
     if payload is None:
         missing.append(str(data / "payload"))
     else:
