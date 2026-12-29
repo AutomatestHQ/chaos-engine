@@ -274,8 +274,8 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_DEPENDENCY_RECEIPT_MISSING`|Deps receipt missing.|[owner](../../installer/install_parts/01.py#L597)|
 |`CE_DIAGNOSTIC_UNAVAILABLE`|Diagnostic data missing.|[owner](../../installer/install_parts/08.py#L788)|
 |`CE_DUAL_GROK_HOOKS`|Duplicate Grok hooks.|[owner](../../installer/install_parts/05.py#L149)|
-|`CE_GROK_INSPECT_FAILED`|grok inspect failed.|[owner](../../harness/runtime/hosts_parts/06.py#L1058)|
-|`CE_GROK_PROJECT_UNBOUND`|Grok project hooks unbo…|[owner](../../harness/runtime/hosts_parts/06.py#L1106)|
+|`CE_GROK_INSPECT_FAILED`|grok inspect failed.|[owner](../../harness/runtime/hosts_parts/06.py#L1074)|
+|`CE_GROK_PROJECT_UNBOUND`|Grok project hooks unbo…|[owner](../../harness/runtime/hosts_parts/06.py#L1122)|
 |`CE_HOOKS_PROBE_FAILED`|Hook runtime probe fail…|[owner](../../installer/install_parts/04.py#L1477)|
 |`CE_HOSTS_RECEIPT_MISSING`|Hosts receipt missing.|[owner](../../installer/install_parts/01.py#L377)|
 |`CE_HOST_ADAPTER_DRIFT`|Host adapter receipt dr…|[owner](../../installer/install_parts/01.py#L631)|
