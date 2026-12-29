@@ -97,6 +97,11 @@ class TestPDCA2Suite(unittest.TestCase):
     "python3 installer/bootstrap.py --scope user --scope project",
     "python3 installer/bootstrap.py --scope=user --scope=both",
     "python3 installer/bootstrap.py --scope user --source /tmp/evil",
+    "python3 installer/bootstrap.py --scope user --repository attacker/evil",
+    "python3 installer/bootstrap.py --scope user --branch pwn",
+    "python3 installer/bootstrap.py --scope user --commit abcdef1234",
+    "python3 installer/bootstrap.py --scope user --no-hooks",
+    "python3 installer/bootstrap.py --scope user --project /tmp/other",
     "python3 installer/bootstrap.py --scope user && echo x > a.py",
    ):
     self.assertIsNotNone(DG._orchestrate_script_denial("Bash", {"command": bad_cmd}, (bad_cmd,), repo), bad_cmd)
@@ -141,6 +146,8 @@ class TestPDCA2Suite(unittest.TestCase):
    'env -S "gh issue close 99 -c \'fixed in abc1234\'"',
    'env --split-string="gh issue close 99 -c \'fixed in abc1234\'"',
    'env -iS "gh issue close 99 -c \'fixed in abc1234\'"',
+   'env -uMY_SECRET gh issue close 99 -c "fixed in abc1234"',
+   'env -CSubdir gh issue close 99 -c "fixed in abc1234"',
    'GH.EXE issue close 99 -c "fixed in abc1234"',
   ):
    msg = RP.check_gh_issue_close_command([cmd])
@@ -207,6 +214,14 @@ class TestPDCA2Suite(unittest.TestCase):
    trav = RP.check_ui_brand_governance(project_root=base / "pos_caliber_v21", changed_files=["../escape.css"], run_audit_script=False)
    self.assertFalse(trav["ok"])
    self.assertTrue(any("CE-CALIBER-V21-PATH-001" in f for f in trav["findings"]))
+   sym_out = base / "outside-brand.svg"
+   sym_out.write_text('<svg><rect fill="#005596"/></svg>', encoding="utf-8")
+   sym_proj = base / "sym_proj"
+   (sym_proj / "ui").mkdir(parents=True)
+   (sym_proj / "ui" / "chaos-hub.svg").symlink_to(sym_out)
+   sym_res = RP.check_ui_brand_governance(project_root=sym_proj, changed_files=["ui/chaos-hub.svg"], run_audit_script=False)
+   self.assertFalse(sym_res["ok"])
+   self.assertTrue(any("CE-CALIBER-V21-PATH-001" in f and "symlink" in f for f in sym_res["findings"]))
    shaft_bad = RP.check_ui_brand_governance(sources=MappingProxyType({"docs/brand/shaft/logo.svg": '<svg><rect fill="#C4162A"/></svg>'}), run_audit_script=False)
    self.assertFalse(shaft_bad["ok"])
    shaft_ok = RP.check_ui_brand_governance(sources={"web/shaft-docs.css": ".btn{color:#005596;}"}, run_audit_script=False)
@@ -276,6 +291,11 @@ class TestPDCA2Suite(unittest.TestCase):
    self.assertEqual(0, doc_proc.returncode, doc_proc.stderr)
    health = json.loads(doc_proc.stdout)
    self.assertEqual("degraded", health["status"], health)
+   strict_deg = subprocess.run(
+    [sys.executable, str(HARNESS / "tool.py"), "doctor", "--project", str(proj), "--retrieve-health", "--strict", "--json"],
+    cwd=proj, env=env, capture_output=True, text=True, timeout=30, check=False,
+   )
+   self.assertEqual(1, strict_deg.returncode, strict_deg.stdout)
    self.assertTrue(health["local_index"]["available"], health)
    self.assertTrue(health["local_index"]["within_budget"], health)
    self.assertLessEqual(float(health["local_index"]["latency_ms"]), 200.0, health)
@@ -301,6 +321,14 @@ class TestPDCA2Suite(unittest.TestCase):
    )
    self.assertEqual(0, strict_doc.returncode, strict_doc.stdout + strict_doc.stderr)
    self.assertEqual("healthy", json.loads(strict_doc.stdout)["status"])
+   # Healthy-store miss fallback sets degraded_external=False; malformed ledger JSON does not crash doctor
+   with mock.patch.object(RT, "_run_store", return_value={"store": "mempalace", "status": "skipped", "reason": "no-relevant-hits", "hits": [], "query": "retrieve failover"}), mock.patch.object(RT, "_store_pointer_configured", return_value=True):
+    miss_rec = RT.retrieve("retrieve failover", store="mempalace", project=proj, account=False)
+    self.assertEqual("local-index", miss_rec["store"])
+    self.assertFalse(miss_rec.get("degraded_external", True))
+   (proj / ".chaos-engine-state" / "retrieve-justification.json").write_text('["not-a-dict"]', encoding="utf-8")
+   corrupt_health = RT.retrieve_health_diagnostics(proj)
+   self.assertIn("local_index", corrupt_health)
    # Cold-cache empty workspace + healthy external store recovery unit checks
    cold = Path(td) / "cold-empty"
    cold.mkdir()

@@ -767,8 +767,8 @@ def worktree_concurrency_cap(path: Path | None = None) -> int:
     if best_fs in {"ntfs", "ntfs3", "fuseblk", "drvfs", "9p"}:
         return max_parallel_worktrees_windows
     return 4
-_BOOTSTRAP_USER_BOOL_FLAGS = frozenset({"--yes", "-y", "--dry-run", "--skip-tools", "--json", "--help", "-h", "--no-hooks", "--hooks"})
-_BOOTSTRAP_USER_VAL_FLAGS = frozenset({"--scope", "--branch", "--repository", "--commit", "--hosts", "--project"})
+_BOOTSTRAP_USER_BOOL_FLAGS = frozenset({"--yes", "-y", "--dry-run", "--skip-tools", "--json", "--help", "-h"})
+_BOOTSTRAP_USER_VAL_FLAGS = frozenset({"--scope", "--hosts"})
 def _is_builtin_maintenance_command(
     blobs: list[str], cwd: Path | None = None, root: Path | None = None
 ) -> bool:

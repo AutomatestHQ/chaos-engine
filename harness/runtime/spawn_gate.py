@@ -54,7 +54,7 @@ def _rw():
     parts=P(p).read_bytes().split(b"\0")
     if not parts or not parts[0]:continue
     exe=parts[0].rsplit(b"/",1)[-1]
-    if exe==b"Runner.Worker"or(exe in(b"dotnet",b"dotnet.exe")and len(parts)>1 and parts[1].rsplit(b"/",1)[-1]==b"Runner.Worker.dll"):c+=1
+    if exe==b"Runner.Worker"or(exe in(b"dotnet",b"dotnet.exe")and any(a.rsplit(b"/",1)[-1]==b"Runner.Worker.dll"for a in parts[1:])):c+=1
    except OSError:continue
   return c
  return _t(r,OSError)

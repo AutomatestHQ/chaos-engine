@@ -39,7 +39,8 @@ def retrieve_health_diagnostics(project: Path) -> dict[str, Any]:
  if rj_path.is_file() and not rj_path.is_symlink():
   try:
    doc = json.loads(rj_path.read_text(encoding="utf-8"))
-   for row in (doc.get("outcomes") or []):
+   raw_outcomes = doc.get("outcomes") if isinstance(doc, dict) else None
+   for row in (raw_outcomes if isinstance(raw_outcomes, list) else ()):
     if isinstance(row, dict) and row.get("status") == STATUS_DEGRADED and row.get("store") in {"mempalace", "graphify"}:
      recorded_degraded[str(row["store"])] = str(row.get("reason") or "degraded")
   except (OSError, ValueError):
@@ -338,9 +339,9 @@ def retrieve(
    if local is not None and local.get("hits"):
     was_degraded = outcome.get("status") == STATUS_DEGRADED
     outcome = dict(local)
+    outcome["degraded_external"] = bool(was_degraded)
     if was_degraded:
      diag = _degraded_store_diag(root, chosen, ext_reason)
-     outcome["degraded_external"] = True
      outcome["degraded_store"] = diag
      outcome["repair"] = diag["repair"]
   if outcome.get("status") == STATUS_DEGRADED and "degraded_store" not in outcome:
@@ -349,11 +350,15 @@ def retrieve(
    outcome["degraded_store"] = diag
    outcome.setdefault("repair", diag["repair"])
  receipt.update(outcome)
- if "latency_ms" not in receipt:
-  receipt["latency_ms"] = round((time.perf_counter() - _t0) * 1000.0, 2)
+ total_ms = round((time.perf_counter() - _t0) * 1000.0, 2)
  if receipt.get("store") == "local-index":
+  if "latency_ms" in receipt:
+   receipt["local_latency_ms"] = float(receipt["latency_ms"])
+  receipt["latency_ms"] = total_ms
   receipt.setdefault("latency_budget_ms", LOCAL_INDEX_LATENCY_BUDGET_MS)
-  receipt["within_budget"] = float(receipt["latency_ms"]) <= LOCAL_INDEX_LATENCY_BUDGET_MS
+  receipt["within_budget"] = total_ms <= LOCAL_INDEX_LATENCY_BUDGET_MS
+ else:
+  receipt["latency_ms"] = total_ms
  mindset = _mindset()
  if (
   account

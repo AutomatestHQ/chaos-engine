@@ -1027,10 +1027,13 @@ def _rj_lock(project: Path):
             import msvcrt as _m
             fh.seek(0, 2)
             if not fh.tell(): fh.write(b"\0"); fh.flush()
+            locked = False
             for _ in range(50):
                 fh.seek(0)
-                try: _m.locking(fh.fileno(), _m.LK_NBLCK, 1); break
+                try: _m.locking(fh.fileno(), _m.LK_NBLCK, 1); locked = True; break
                 except OSError: time.sleep(0.02)
+            if not locked:
+                raise TimeoutError(f"retrieve-justification lock timeout: {lp}")
             try: yield
             finally:
                 with contextlib.suppress(OSError): fh.seek(0); _m.locking(fh.fileno(), _m.LK_UNLCK, 1)
@@ -1087,20 +1090,13 @@ def record_store_outcome(
         return fresh
 def clear_backend_mismatch(project: Path) -> None:
     """Forget a recorded MemPalace backend mismatch so the next retrieve re-probes (#6212)."""
-    payload = _load_payload(project)
-    outcomes = payload.get("outcomes")
-    if not isinstance(outcomes, list):
-        return
-    payload["outcomes"] = [
-        item
-        for item in outcomes
-        if not (
-            isinstance(item, dict)
-            and item.get("store") == "mempalace"
-            and item.get("reason") == "backend-mismatch"
-        )
-    ]
-    _write_payload(project, payload)
+    with _rj_lock(project):
+        payload = _load_payload(project)
+        outcomes = payload.get("outcomes")
+        if not isinstance(outcomes, list):
+            return
+        payload["outcomes"] = [item for item in outcomes if not (isinstance(item, dict) and item.get("store") == "mempalace" and item.get("reason") == "backend-mismatch")]
+        _write_payload(project, payload)
 def backend_mismatch_recorded(project: Path) -> bool:
     """True when MemPalace backend-mismatch was already recorded for this project."""
     outcomes = _load_payload(project).get("outcomes")

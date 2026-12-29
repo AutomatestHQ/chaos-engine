@@ -69,7 +69,8 @@ _LAUNCHER_CONTEXT_RE = re.compile(r"(?:app_name|launcher_name|displayName|produc
 _MULTILINE_LAUNCHER_RE = re.compile(r"(?:<title[^>]*>|<string\s+[^>]*name\s*=\s*[\"'](?:app_name|launcher_name)[\"'][^>]*>)(.*?)(?:</title>|</string>)", re.I | re.S)
 _UI_SURFACE_RE = re.compile(r"(?:\.(?:svg|css|scss|html|htm|tsx|jsx|xml|desktop|plist|kt|swift|qml|json|md)$|(?:^|/)(?:ui|web|app|mobile|android|ios|res|brand|assets)/)", re.I)
 _VR_ICON_RAD_RE = re.compile(r"max_allowed_radius_dp[\"']?\s*[:=]\s*([0-9]+(?:\.[0-9]+)?)", re.I)
-_ENV_CLUSTER_S_RE = re.compile(r"^-[A-Za-z0-9]*S(.*)$")
+_VR_PATH_RE = re.compile(r"(?:^|[/._-])vr(?:[/._-]|$)", re.I)
+_ENV_CLUSTER_S_RE = re.compile(r"^-[i0v]*S(.*)$")
 _BRAND_GOVERNANCE_EXEMPT = frozenset({"docs/brand/palette.json", "addons/design-qc/brand/palette.json", "harness/references/ui-delivery.md"})
 def _strip_dot_slash(raw: str) -> str:
  norm = str(raw or "").replace("\\", "/")
@@ -193,6 +194,12 @@ def _strip_cmd_wrappers(toks: list[str]) -> list[str]:
      except ValueError: split_toks = raw_s.split()
      toks = toks[:i] + split_toks + toks[i + 1 :]
      continue
+    if tk in {"-u", "-C"} and i + 1 < len(toks):
+     i += 2
+     continue
+    if tk.startswith(("-u", "-C")) and len(tk) > 2:
+     i += 1
+     continue
     m_cs = _ENV_CLUSTER_S_RE.match(tk) if (tk.startswith("-") and not tk.startswith("--")) else None
     if m_cs is not None:
      tail = m_cs.group(1)
@@ -207,7 +214,7 @@ def _strip_cmd_wrappers(toks: list[str]) -> list[str]:
      except ValueError: split_toks = raw_s.split()
      toks = toks[:i] + split_toks + toks[nxt:]
      continue
-    i += 2 if tk in {"-u", "-C"} and i + 1 < len(toks) else 1
+    i += 1
    continue
   if b in {"timeout", "gtimeout"}:
    i += 1
@@ -339,6 +346,16 @@ def check_asr_qa_placeholder_fallback(source: str, path: str = "") -> dict:
      rs.add("single-element median")
   if rs: hits.append({"line": h.lineno, "path": path, "detail": "; ".join(sorted(rs))})
  return {"ok": not hits, "code": "OK" if not hits else "CE-SILENT-QA-FALLBACK-001", "hits": hits}
+def _has_symlink_component(root: Path, rel: str) -> bool:
+ rp = Path(rel)
+ if not rel or rp.is_absolute() or ".." in rp.parts or "\x00" in rel:
+  return False
+ cur = root / rp
+ while cur != root and cur != cur.parent:
+  if cur.is_symlink():
+   return True
+  cur = cur.parent
+ return False
 def _safe_contained_file(root: Path, rel: str) -> Path | None:
  """Return Path inside root only when relative, traversal-free, and symlink-free on leaf & ancestors."""
  rp = Path(rel)
@@ -380,6 +397,9 @@ def check_ui_brand_governance(
    if Path(rel).is_absolute() or ".." in Path(rel).parts:
     findings.append(f"CE-CALIBER-V21-PATH-001: unsafe changed_files path rejected: {rel}")
     continue
+   if _has_symlink_component(root, rel):
+    findings.append(f"CE-CALIBER-V21-PATH-001: symlink changed_files path rejected: {rel}")
+    continue
    cand = _safe_contained_file(root, rel)
    if cand is not None and _UI_SURFACE_RE.search(rel):
     try:
@@ -388,8 +408,9 @@ def check_ui_brand_governance(
     except OSError:
      pass
  if root is not None and not file_map and not changed_files:
+  _skip_dirs = frozenset({".git", "node_modules", ".venv", "__pycache__"})
   for cand in sorted(root.rglob("*")):
-   if not cand.is_file() or cand.is_symlink() or ".git" in cand.parts:
+   if not cand.is_file() or cand.is_symlink() or any(p in _skip_dirs for p in cand.relative_to(root).parts):
     continue
    rel = cand.relative_to(root).as_posix()
    if _safe_contained_file(root, rel) is not None and _UI_SURFACE_RE.search(rel):
@@ -410,23 +431,22 @@ def check_ui_brand_governance(
   elif is_chaos and _SAPPHIRE_RE.search(body):
    findings.append(f"CE-CALIBER-V21-COLOR-001: {rel} uses banned SHAFT-only #005596 Krypton Sapphire in Chaos* surface")
   seen_name_hits: set[tuple[int, str]] = set()
+  is_launcher_file = low_rel.endswith(("strings.xml", "androidmanifest.xml", ".desktop", "info.plist", "manifest.json"))
   for lineno, line in enumerate(body.splitlines(), 1):
-   m_ln = _CONCAT_LAUNCHER_RE.search(line)
-   if m_ln and (
-    _LAUNCHER_CONTEXT_RE.search(line)
-    or low_rel.endswith(("strings.xml", "androidmanifest.xml", ".desktop", "info.plist", "manifest.json"))
-   ):
-    tok = m_ln.group(1)
-    seen_name_hits.add((lineno, tok))
-    findings.append(f"CE-CALIBER-V21-NAME-001: {rel}:{lineno} uses non-spaced launcher/display name `{tok}`; use Space-Separated Title Case")
+   if is_launcher_file or _LAUNCHER_CONTEXT_RE.search(line):
+    for m_ln in _CONCAT_LAUNCHER_RE.finditer(line):
+     tok = m_ln.group(1)
+     if (lineno, tok) not in seen_name_hits:
+      seen_name_hits.add((lineno, tok))
+      findings.append(f"CE-CALIBER-V21-NAME-001: {rel}:{lineno} uses non-spaced launcher/display name `{tok}`; use Space-Separated Title Case")
   for mm in _MULTILINE_LAUNCHER_RE.finditer(body):
    inner = mm.group(1)
-   m_tok = _CONCAT_LAUNCHER_RE.search(inner)
-   if m_tok:
+   for m_tok in _CONCAT_LAUNCHER_RE.finditer(inner):
     ln_no = body.count("\n", 0, mm.start(1) + m_tok.start()) + 1
     if (ln_no, m_tok.group(1)) not in seen_name_hits:
+     seen_name_hits.add((ln_no, m_tok.group(1)))
      findings.append(f"CE-CALIBER-V21-NAME-001: {rel}:{ln_no} uses non-spaced launcher/display name `{m_tok.group(1)}`; use Space-Separated Title Case")
-  if "vr" in low_rel or "chaos vr" in low_body:
+  if _VR_PATH_RE.search(low_rel) or "chaos vr" in low_body:
    for m_rad in _VR_ICON_RAD_RE.finditer(body):
     if float(m_rad.group(1)) > 31.0:
      findings.append(f"CE-CALIBER-V21-ICON-001: {rel} Chaos VR adaptive icon max_allowed_radius_dp={m_rad.group(1)} > 31.0")

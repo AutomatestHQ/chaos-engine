@@ -1540,7 +1540,7 @@ def _retrieve_routed(
    diag = receipt.setdefault("degraded_store", _degraded_store_diag(root, p_store, ext_reason))
    receipt.setdefault("repair", diag["repair"])
    receipt["latency_ms"] = round((time.perf_counter() - _t0) * 1000.0, 2)
-   _commit_retrieve_receipt(root, p_store, cleaned, receipt)
+   if account: _commit_retrieve_receipt(root, p_store, cleaned, receipt)
    return receipt
  if not _is_miss(outcome):
   hit_store = str(outcome.get("store") or primary["store"])
@@ -1567,7 +1567,7 @@ def _retrieve_routed(
    diag = receipt.setdefault("degraded_store", _degraded_store_diag(root, str(fallback["store"]), str(second.get("reason") or "degraded")))
    receipt.setdefault("repair", diag["repair"])
    receipt["latency_ms"] = round((time.perf_counter() - _t0) * 1000.0, 2)
-   _commit_retrieve_receipt(root, str(fallback["store"]), cleaned, receipt)
+   if account: _commit_retrieve_receipt(root, str(fallback["store"]), cleaned, receipt)
    return receipt
   if _is_miss(second):
    receipt.update(second)
@@ -1595,7 +1595,10 @@ def _retrieve_routed(
    "\n".join(f"{hit['path']}:{hit.get('line', '')}" for hit in fused),
    _EXCERPT_WITH_HITS,
   )
- receipt.update({"status": STATUS_USED, "reason": "hits", "hits": fused, "excerpt": excerpt, "bytes": len(excerpt.encode("utf-8")), "latency_ms": round((time.perf_counter() - _t0) * 1000.0, 2)})
+ total_ms = round((time.perf_counter() - _t0) * 1000.0, 2)
+ receipt.update({"status": STATUS_USED, "reason": "hits", "hits": fused, "excerpt": excerpt, "bytes": len(excerpt.encode("utf-8")), "latency_ms": total_ms})
+ if receipt["store"] == "local-index":
+  receipt["within_budget"] = total_ms <= float(receipt.get("latency_budget_ms") or 200)
  if receipt["store"] == "graphify" or primary["store"] == "graphify":
   receipt["freshness"] = graph_freshness_field(root)
  _account(root, str(receipt["store"]), cleaned, receipt, account)
