@@ -767,8 +767,48 @@ def worktree_concurrency_cap(path: Path | None = None) -> int:
     if best_fs in {"ntfs", "ntfs3", "fuseblk", "drvfs", "9p"}:
         return max_parallel_worktrees_windows
     return 4
-_BOOTSTRAP_USER_BOOL_FLAGS = frozenset({"--yes", "-y", "--dry-run", "--skip-tools", "--json", "--help", "-h"})
+_BOOTSTRAP_USER_BOOL_FLAGS = frozenset({
+    "--yes", "-y", "--dry-run", "--skip-tools", "--json", "--help", "-h",
+    "--no-store-schedule", "--no-optimize", "-n", "-q",
+})
 _BOOTSTRAP_USER_VAL_FLAGS = frozenset({"--scope", "--hosts"})
+def _split_optional_cd_prefix(blob: str, base_cwd: Path, base_root: Path) -> tuple[str, Path, bool] | None:
+    """Allow at most one safe `cd <dir> && <cmd>` staying inside *base_root* with zero other shell metacharacters."""
+    if "&&" not in blob:
+        return (blob, base_cwd, False) if _SHELL_META_RE.search(blob) is None else None
+    parts = blob.split("&&")
+    if len(parts) != 2 or any(_SHELL_META_RE.search(p) is not None for p in parts):
+        return None
+    try:
+        cd_argv = shlex.split(parts[0], posix=(os.name != "nt"))
+    except ValueError:
+        return None
+    if len(cd_argv) == 2 and cd_argv[0] == "cd":
+        raw_dir = cd_argv[1]
+    elif len(cd_argv) == 3 and cd_argv[0] == "cd" and cd_argv[1] == "--":
+        raw_dir = cd_argv[2]
+    else:
+        return None
+    if not raw_dir or raw_dir in {"-", "~"} or raw_dir.startswith(("~", "$", "-")) or ".." in Path(raw_dir.replace("\\", "/")).parts:
+        return None
+    target = Path(raw_dir.replace("\\", "/"))
+    cand_dir = target if target.is_absolute() else (base_cwd / target)
+    try:
+        cur = cand_dir
+        while True:
+            if cur.is_symlink():
+                return None
+            if cur == base_cwd or cur == base_root or cur.parent == cur:
+                break
+            cur = cur.parent
+        if not cand_dir.is_dir():
+            return None
+        resolved_dir = cand_dir.resolve()
+    except OSError:
+        return None
+    if resolved_dir != base_root and base_root not in resolved_dir.parents:
+        return None
+    return parts[1].strip(), resolved_dir, True
 def _is_builtin_maintenance_command(
     blobs: list[str], cwd: Path | None = None, root: Path | None = None
 ) -> bool:
@@ -778,11 +818,16 @@ def _is_builtin_maintenance_command(
     base_root = (root or project_root(base_cwd)).resolve()
     expected_shrink = (base_root / "scripts" / "ci" / "hygiene_shrink.py").resolve()
     expected_bootstrap = (base_root / "installer" / "bootstrap.py").resolve()
+    expected_root_bootstrap = (base_root / "bootstrap.py").resolve()
     for blob in blobs:
-        if not isinstance(blob, str) or not blob.strip() or _SHELL_META_RE.search(blob) is not None:
+        if not isinstance(blob, str) or not blob.strip():
             return False
+        parsed = _split_optional_cd_prefix(blob, base_cwd, base_root)
+        if parsed is None:
+            return False
+        cmd_body, eff_cwd, used_cd = parsed
         try:
-            argv = shlex.split(blob, posix=(os.name != "nt"))
+            argv = shlex.split(cmd_body, posix=(os.name != "nt"))
         except ValueError:
             return False
         if len(argv) < 2:
@@ -793,22 +838,28 @@ def _is_builtin_maintenance_command(
         script_idx = 1
         if exe_name.casefold() in {"py", "py.exe"} and len(argv) >= 3 and re.fullmatch(r"-3(?:\.\d+)?", argv[1]):
             script_idx = 2
+        if script_idx >= len(argv):
+            return False
         script_tok = argv[script_idx].strip("\"'")
         if not script_tok or script_tok.startswith("-") or ".." in Path(script_tok.replace("\\", "/")).parts:
             return False
         raw_script = Path(script_tok.replace("\\", "/"))
-        cand = raw_script if raw_script.is_absolute() else (base_cwd / raw_script)
+        cand = raw_script if raw_script.is_absolute() else (eff_cwd / raw_script)
         try:
             resolved_cand = cand.resolve()
         except OSError:
             return False
-        if resolved_cand not in (expected_shrink, expected_bootstrap):
+        if used_cd:
+            allowed_targets = (expected_bootstrap, expected_root_bootstrap)
+        else:
+            allowed_targets = (expected_shrink, expected_bootstrap, expected_root_bootstrap)
+        if resolved_cand not in allowed_targets:
             return False
         cur = cand
         while True:
             if cur.is_symlink():
                 return False
-            if cur == base_cwd or cur == base_root or cur.parent == cur:
+            if cur == eff_cwd or cur == base_root or cur.parent == cur:
                 break
             cur = cur.parent
         idx = script_idx + 1

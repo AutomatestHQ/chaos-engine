@@ -1003,19 +1003,20 @@ def retrieved_since(project: Path, since: float) -> bool:
 def broad_search_context(project: Path, session_id: str | None) -> str | None:
     """One non-blocking line for the first broad search in this session."""
     now = time.time()
-    payload = _load_payload(project)
-    sessions = _live_sessions(payload, now)
-    key = _session_key(session_id)
-    row = sessions.get(key)
-    if not isinstance(row, dict) or not row.get("announce"):
-        return None
-    row = dict(row)
-    row["announce"] = False
-    row["updated"] = now
-    sessions[key] = row
-    payload["sessions"] = sessions
-    payload.setdefault("schemaVersion", 1)
-    _write_payload(project, payload)
+    with _rj_lock(project):
+        payload = _load_payload(project)
+        sessions = _live_sessions(payload, now)
+        key = _session_key(session_id)
+        row = sessions.get(key)
+        if not isinstance(row, dict) or not row.get("announce"):
+            return None
+        row = dict(row)
+        row["announce"] = False
+        row["updated"] = now
+        sessions[key] = row
+        payload["sessions"] = sessions
+        payload.setdefault("schemaVersion", 1)
+        _write_payload(project, payload)
     return _rewrite_cli_rj(BROAD_SEARCH_NOTE, project)
 @contextlib.contextmanager
 def _rj_lock(project: Path):
