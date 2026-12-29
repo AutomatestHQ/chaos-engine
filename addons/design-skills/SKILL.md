@@ -48,3 +48,4 @@ Pins: [INVENTORY.md](INVENTORY.md), [NOTICE.md](NOTICE.md), [license-cve-firewal
 - `scripts/aaa_subsystem_contract_governor.py` — AAA subsystem SPDX/firewall auditor, 4-breakpoint header capsule (1..3 subs, +0 B L1), 4-tier SRT/VFS & FastNoise2 DAG validator.
 - `scripts/caliber_v2_motion_and_component_governor.py` — Caliber v2.1 motion/UX laws (`[11]..[20]`), `[T01]..[T20]` polish, 12-component 8-state, `DESIGN.md` cap & prod-strip governor ([spec](references/web-craft/caliber-v21-shared-motion-and-components.md), [Chaos VR emblem](references/brand-chaos-vr-green-lantern.md)).
 - `scripts/caliber_future_app_scaffolder.py` — Turnkey Caliber v2.1 starter scaffolder (`android`/`ios`/`web`/`desktop`).
+- `scripts/caliber_ascii_meshic_governor.py` — Clean-room Meshic 9-effect compound SVG/RGBA PNG/ANSI compiler & license firewall.

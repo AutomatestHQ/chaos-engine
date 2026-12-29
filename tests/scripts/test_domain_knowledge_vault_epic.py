@@ -391,11 +391,25 @@ def test_scout_web_only_runtime_profile_and_pretooluse_firewall(tmp_path: Path, 
  for rel in (".grok/agents/chaos-engine-scout.md", ".claude/agents/chaos-engine-scout.md"):
   assert rel in hosts.ROLE_ADAPTER_PATHS and rel in hosts.managed_paths()
   txt = hosts.role_adapter_desired(rel).decode("utf-8")
-  assert "tools: WebSearch, WebFetch, web_search, web_fetch" in txt
-  assert "disallowedTools:" in txt
   if rel.startswith(".claude/"):
+   for mode_kw in ({}, {"legacy": True}, {"pre_ccbp": True}):
+    mt = hosts.role_adapter_desired(rel, **mode_kw).decode("utf-8")
+    assert "tools: WebSearch, WebFetch\n" in mt
+    assert "disallowedTools: Bash, Read, Write, Edit, Glob, Grep, Agent, Task\n" in mt
+    tl = "\n".join(l for l in mt.split("---", 2)[1].splitlines() if l.startswith(("tools:", "disallowedTools:")))
+    for non_claude in ("web_search", "web_fetch", "run_terminal_cmd", "run_terminal_command", "read_file", "search_replace", "write", "grep", "list_dir", "task"):
+     assert non_claude not in tl
+    pre = mt.replace("tools: WebSearch, WebFetch\n", "tools: WebSearch, WebFetch, web_search, web_fetch\n", 1).replace(
+     "disallowedTools: Bash, Read, Write, Edit, Glob, Grep, Agent, Task\n",
+     "disallowedTools: Bash, Read, Write, Edit, Glob, Grep, Agent, Task, run_terminal_cmd, run_terminal_command, read_file, search_replace, write, grep, list_dir, task\n",
+     1,
+    ).encode("utf-8")
+    base = {p: None for p in hosts.managed_paths()}
+    hosts.upgrade_before_images(tmp_path, base, {**base, rel: hosts.role_adapter_desired(rel)}, {**base, rel: pre})
    assert "mcpServers: []" in txt and "omitClaudeMd: true" in txt and "permissionMode: plan" in txt
   else:
+   assert "tools: WebSearch, WebFetch, web_search, web_fetch\n" in txt
+   assert "disallowedTools: Bash, Read, Write, Edit, Glob, Grep, Agent, Task, run_terminal_cmd, run_terminal_command, read_file, search_replace, write, grep, list_dir, task\n" in txt
    assert "mcpInheritance: none" in txt
  assert ".codex/agents/chaos-engine-scout.toml" in hosts.ROLE_ADAPTER_PATHS
  assert 'sandbox_mode = "read-only"' in hosts.role_adapter_desired(".codex/agents/chaos-engine-scout.toml").decode("utf-8")
