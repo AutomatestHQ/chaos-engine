@@ -2,6 +2,7 @@
 name: sealed-release-cicd
 description: Use when separating unsealed CI template builds from local sealed releases, preserving zero-relogin signing keys, or enforcing SHA-pinned CI and CWE-798 PII gates.
 license: MIT
+disable-model-invocation: true
 ---
 
 # Sealed Release CI/CD & Supply-Chain Hygiene

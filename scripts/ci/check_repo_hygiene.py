@@ -109,6 +109,7 @@ BUNDLE_CAP = 9500
 # 2026-12-28 (#1402): Measured census 22098958, 35826 B slack; pruning: none (+0 B L1).
 # 2026-12-28 (#1403): Measured census 22110014, 24770 B slack; pruning: none (+0 B L1).
 # 2026-12-29 (#1404): Measured census 22121397, 13387 B slack; pruning: none (+0 B L1).
+# 2026-12-29 (#1412): Measured census 22121751, 13033 B slack; pruning: none (+0 B L1).
 SIZE_CAP = 15 * 1024 * 1024 + 6256 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(

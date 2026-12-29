@@ -152,5 +152,5 @@ def test_p3_governor_mcpfs_and_bot_router(tmp_path: Path) -> None:
   deep = [deep]
  with pytest.raises(ValueError, match="depth"):
   mcp._sanitize_json_strings(deep, [])
- bot = _rt(HARNESS / "runtime" / "grok_bot_skill" / "SKILL.md")
+ bot = _rt(HARNESS / "runtime" / "ce-bot-router" / "SKILL.md")
  assert "chaos_bootstrap" not in bot and ".chaos-engine/" not in bot and "confirmation" in bot

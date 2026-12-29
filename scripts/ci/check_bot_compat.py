@@ -17,7 +17,7 @@ def discover_skill_dirs(repo_root: Path) -> list[Path]:
         if rp not in seen and rp.is_dir() and (rp / "SKILL.md").is_file() and not (rp / "SKILL.md").is_symlink():
             seen.add(rp); found.append(rp)
     _add(repo_root)
-    ce_bases = ("harness/skills", "skills", "addons", "harness/vendor", "harness/plugin-adapters", "harness/runtime/grok_bot_skill")
+    ce_bases = ("harness/skills", "skills", "addons", "harness/vendor", "harness/plugin-adapters", "harness/runtime/ce-bot-router")
     for rel in ce_bases:
         base = repo_root / rel
         if not base.is_dir() or base.is_symlink(): continue
