@@ -61,10 +61,10 @@ class VrGlassesAndByoaGovernorTests(unittest.TestCase):
 
     def test_blocks_copyleft_compound_and_polyform_vendoring(self) -> None:
         s = _valid_spec()
-        s["vendored_licenses"] = ["MIT", "polyform-shield-1.0.0", "GPL-3.0-only", "MIT AND AGPL-3.0", "All Rights Reserved", "CC-BY-NC-SA-4.0"]
+        s["vendored_licenses"] = ["MIT", "BSL-1.0", "BUSL-1.1", "polyform-shield-1.0.0", "GPLv3", "MIT AND AGPLv3", "All Rights Reserved", "CC\u2011BY\u2011NC4.0", "MPL-2.0"]
         res = audit_vr_experience_manifest(s)
         self.assertFalse(res["ok"])
-        self.assertEqual(len(res["violations"]), 5)
+        self.assertEqual(len(res["violations"]), 7)
 
     def test_blocks_mojang_asset_git_commits_even_when_byoa_false(self) -> None:
         s = _valid_spec()
@@ -104,7 +104,10 @@ class VrGlassesAndByoaGovernorTests(unittest.TestCase):
             {"vendored_licenses": {"GPL-3.0": False}},
             {"vendored_licenses": ["MIT\u200b"]},
             {"palette_hexes": ["#" + "005596" + "FF"]},
+            {"palette_hexes": ["#FF" + "005596"]},
             {"palette_hexes": ["0066b2"]},
+            {"palette_hexes": ["rgb(0,85,150)"]},
+            {"disclaimer": REQUIRED_MOJANG_NOTICE + "\u2028"},
             {"enables_minecraft_byoa": "yes"},
             {"commits_mojang_assets_to_git": "no"},
             {"canonical_mob_rigs": True},

@@ -20,9 +20,11 @@ FIREWALLED_UPSTREAM_LICENSES: frozenset[str] = frozenset({
     "CC-BY-NC-4.0", "PolyForm-Shield-1.0.0", "ARR",
 })
 _FIREWALLED_LIC_RE = re.compile(
-    r"(?:^|[^A-Z0-9])(?:L?GPL|AGPL|CC-BY-NC|CC-BY-SA|POLYFORM|SSPL|BSL|FSL|ARR|PROPRIETARY|ALL\s+RIGHTS\s+RESERVED)(?:$|[^A-Z0-9])",
+    r"(?:^|[^A-Z0-9])(?:(?:L?GPL|AGPL)(?:V?\d+)?|CC-BY-(?:NC|SA|ND)(?:-\d|\d|$)|POLYFORM|SSPL|BUSL|FSL|MPL|EPL|CDDL|GFDL|ELASTIC-2\.0|NOASSERTION|UNKNOWN|ARR|PROPRIETARY|ALL\s+RIGHTS\s+RESERVED)(?:$|[^A-Z0-9])",
     re.I,
 )
+_HEX_RE = re.compile(r"^#?(?:[0-9A-F]{3,4}|[0-9A-F]{6}|[0-9A-F]{8})\Z", re.I)
+_HYPHEN_NORM = str.maketrans({"\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2212": "-"})
 _FORBIDDEN_PERMS_UPPER: frozenset[str] = frozenset({
     "ANDROID.PERMISSION.CAMERA",
     "ANDROID.PERMISSION.RECORD_AUDIO",
@@ -34,7 +36,7 @@ REQUIRED_MOJANG_NOTICE = "NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR 
 
 
 def _has_ctrl(s: str) -> bool:
-    return any(unicodedata.category(c) in ("Cc", "Cf") for c in s)
+    return any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in s)
 
 
 def _num(v: object) -> float | None:
@@ -94,16 +96,15 @@ def audit_vr_experience_manifest(spec: Mapping[str, Any]) -> dict[str, Any]:
     for lic in _seq(spec, "vendored_licenses", violations):
         if not isinstance(lic, str) or not lic.strip() or _has_ctrl(lic):
             violations.append(f"COPYLEFT_OR_NC_VENDOR_INVALID:{lic}")
-        elif _FIREWALLED_LIC_RE.search(lic.strip()):
+        elif _FIREWALLED_LIC_RE.search(lic.strip().translate(_HYPHEN_NORM)):
             violations.append(f"COPYLEFT_OR_NC_VENDOR_TAINT:{lic.strip()}")
 
     for hx in _seq(spec, "palette_hexes", violations):
-        if not isinstance(hx, str) or not hx.strip() or _has_ctrl(hx):
+        if not isinstance(hx, str) or not hx.strip() or _has_ctrl(hx) or not _HEX_RE.fullmatch(hx.strip()):
             violations.append(f"BANNED_LEGACY_HEX_INVALID:{hx}")
         else:
             norm = hx.strip().upper().removeprefix("#")
-            rgb = norm[:6] if len(norm) == 8 else norm
-            if rgb in _BANNED_RGB:
+            if (len(norm) == 6 and norm in _BANNED_RGB) or (len(norm) == 8 and (norm[:6] in _BANNED_RGB or norm[2:] in _BANNED_RGB)):
                 violations.append(f"BANNED_LEGACY_HEX:{hx.strip()}")
 
     raw_commits = spec.get("commits_mojang_assets_to_git", False)
