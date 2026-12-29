@@ -49,3 +49,4 @@ Pins: [INVENTORY.md](INVENTORY.md), [NOTICE.md](NOTICE.md), [license-cve-firewal
 - `scripts/caliber_v2_motion_and_component_governor.py` — Caliber v2.1 motion/UX laws (`[11]..[20]`), `[T01]..[T20]` polish, 12-component 8-state, `DESIGN.md` cap & prod-strip governor ([spec](references/web-craft/caliber-v21-shared-motion-and-components.md), [Chaos VR emblem](references/brand-chaos-vr-green-lantern.md)).
 - `scripts/caliber_future_app_scaffolder.py` — Turnkey Caliber v2.1 starter scaffolder (`android`/`ios`/`web`/`desktop`).
 - `scripts/caliber_ascii_meshic_governor.py` — Clean-room Meshic 9-effect compound SVG/RGBA PNG/ANSI compiler & license firewall.
+- `scripts/pbr_visual_realism_governor.py` — Clean-room 12-primitive PBR realism governor, linear/sRGB ORM guard, mobile FP16/GI fallbacks & AgX/ACES/PBR-Neutral selector.
