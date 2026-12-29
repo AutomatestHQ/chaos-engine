@@ -45,18 +45,22 @@ _SURF_RE = re.compile(r"\b(?:ui|mobile|desktop|streaming|mirror|daemon|compose|k
 _CONT_RE = re.compile(r"(?:^|/)(?:[^/]+_(?:contract|guard|spec|tokens|kit)\.py|docs/.*|tests?/.*|test_[^/]+\.py|[^/]+_test\.py|[^/]+\.md)$", re.I)
 _ENT_RE = re.compile(r"(?:^|/)(?:MainActivity[^/]*|[^/]+(?:Activity|Service|Screen|View|Launcher|Tray|Window)\.(?:java|kt|py|tsx|jsx|swift)|[^/]*daemon[^/]*\.py|[^/]*(?:main|app|server|relay)\.(?:py|java|kt|ts|tsx|js|go|rs)|res/layout/[^/]+\.xml|[^/]+\.(?:qml|desktop))$", re.I)
 _RPC_RE = re.compile(r"^(?:handle_|rpc_|cmd_|dispatch_|mirror_|on_.*command|capture_frame|send_input|stream_)", re.I)
-_IO_RE = re.compile(r"\b(?:subprocess|os|socket|ctypes|open|write|read|send|sendall|recv|capture|grab|click|press|emit|inject|ioctl|xdotool|ydotool|libei|sendinput|cgevent|mss|cv2|ffmpeg|av|imagegrab|run|Popen|call|check_output|execute|actuate|backend|driver|client|relay|pipe|pump)\b", re.I)
+_IO_TOKS = frozenset({"subprocess", "socket", "ctypes", "open", "write", "read", "send", "sendall", "recv", "capture", "grab", "click", "press", "emit", "inject", "ioctl", "xdotool", "ydotool", "libei", "sendinput", "cgevent", "mss", "cv2", "ffmpeg", "av", "imagegrab", "run", "popen", "call", "check_output", "execute", "actuate", "backend", "driver", "client", "relay", "pipe", "pump", "dispatch", "invoke", "system", "spawn", "exec", "move", "key", "mouse", "frame", "screenshot", "encode", "decode"})
+_META_OS = frozenset({"getpid", "getppid", "getuid", "getcwd", "cpu_count", "path", "environ", "getenv"})
 _STUB_OK_RE = re.compile(r"(?:test_only|follow[-_ ]?up\s*[:#]?\s*#?\d+|tracked\s*[:#]?\s*#?\d+)", re.I)
 _HC_RE = re.compile(r"(?:^|/)(?:mobile|android|ios|client|web|app|ui)/|Activity\.(?:java|kt)$", re.I)
 _HR_RE = re.compile(r"(?:^|/)(?:relay|server|gateway|proxy)|relay[^/]*\.py$", re.I)
 _HH_RE = re.compile(r"(?:^|/)(?:desktop|host|daemon|agent)|daemon[^/]*\.py$", re.I)
+_TEST_PATH_RE = re.compile(r"(?:^|/)tests?/|test_[^/]+\.py$|_test\.py$", re.I)
 _WT_RE = re.compile(r"(?:wire|protocol|cross[_-]?boundary|parity|mirror).*test|test.*(?:wire|protocol|cross[_-]?boundary|parity|mirror)", re.I)
 _E2E_RE = re.compile(r"\b(?:e2e|live[- ]surface|decoded\s+frames?|screenshot|actuated|playwright|pytest|bare[- ]repo|verified\s+live|verification\s+receipt|adb\s+|pixel|frame\s+bytes|real\s+backend)\b", re.I)
-_SHA_RE = re.compile(r"(?:\b[0-9a-f]{7,40}\b|#\d+|merged\b|closed\s+by\b|resolved\s+by\b)", re.I)
+_SHA_RE = re.compile(r"(?:\b[0-9a-f]{7,40}\b|#\d+|\bmerged\b|\bclosed\s+by\b|\bresolved\s+by\b)", re.I)
+_ORD_CLOSE_RE = re.compile(r"\b(?:duplicate|dup\b|typo|docs?|readme|chore|stale|superseded|wontfix|not\s+a\s+bug|moved\s+to|tracked\s+in|no\s+longer\s+repro)\b", re.I)
 _CV_RE = re.compile(r"^v?\d+\.\d{8}\.\d+(?:[-+][\w.-]+)?$")
-_QA_K = frozenset({"wer", "cer", "score", "qa_pass", "passed", "bgm_ok", "ok", "asr_ok", "pass", "status"})
+_QA_K = frozenset({"wer", "cer", "qa_pass", "qa_ok", "bgm_ok", "asr_ok", "asr_score", "wer_score", "pronunciation_score"})
+_QA_CTX_RE = re.compile(r"\b(?:wer|cer|asr|whisper|qa|bgm|tts|voice|audio|transcri|pronunc|synth)\b", re.I)
 _AFB_RE = re.compile(r"#\s*allow-fallback\s*:\s*\S+", re.I)
-_LOG_RE = re.compile(r"\b(?:warn|warning|error|info|log|write|print)\b", re.I)
+_LOG_METH = frozenset({"warning", "warn", "error", "critical", "exception", "write"})
 def check_vertical_slice_entrypoint(title: str, labels=(), changed_files=()) -> dict:
  lbls = {str(x).strip().casefold() for x in (labels or ()) if str(x).strip()}
  if lbls & _EXEMPT_LBL: return {"ok": True, "code": "EXEMPT", "reason": "exempt label"}
@@ -65,65 +69,120 @@ def check_vertical_slice_entrypoint(title: str, labels=(), changed_files=()) -> 
  if fs and any(_ENT_RE.search(f) and not _CONT_RE.search(f) for f in fs) and not all(_CONT_RE.search(f) for f in fs):
   return {"ok": True, "code": "OK", "reason": "runtime entrypoint modified"}
  return {"ok": False, "code": "CE-CONTRACT-THEATER-001", "reason": f"contract-only diff ({len(fs)} files, 0 entrypoints) cannot close {title!r}"}
-def _ok_true(n) -> bool:
+def _ok_true(n, ok_vars: set[str] | None = None) -> bool:
+ if isinstance(n, _ast.Name) and ok_vars and n.id in ok_vars: return True
  if isinstance(n, _ast.Dict): return any(isinstance(k, _ast.Constant) and k.value == "ok" and isinstance(v, _ast.Constant) and v.value is True for k, v in zip(n.keys, n.values))
  if isinstance(n, _ast.Call) and isinstance(n.func, _ast.Name) and n.func.id == "dict":
   return any(kw.arg == "ok" and isinstance(kw.value, _ast.Constant) and kw.value.value is True for kw in n.keywords)
  return False
+def _is_io_call(call: _ast.Call) -> bool:
+ u = _ast.unparse(call.func)
+ parts = [p.casefold() for p in re.split(r"[._]+", u) if p]
+ if not parts: return False
+ if parts[0] == "os" and len(parts) >= 2 and parts[1] in _META_OS: return False
+ return any(p in _IO_TOKS for p in parts)
+def _walk_reachable(stmts) -> list[_ast.AST]:
+ out: list[_ast.AST] = []
+ def _rec(node):
+  if isinstance(node, _ast.If) and isinstance(node.test, _ast.Constant) and not node.test.value:
+   for s in node.orelse: _rec(s)
+   return
+  out.append(node)
+  for c in _ast.iter_child_nodes(node): _rec(c)
+ for s in stmts: _rec(s)
+ return out
 def check_anti_stub_rpc_ast(source: str, path: str = "") -> dict:
  try: tree = _ast.parse(source or "")
  except SyntaxError as exc: return {"ok": False, "code": "CE-ANTI-STUB-001", "hits": [{"line": exc.lineno or 1, "detail": exc.msg}]}
  lines, hits = (source or "").splitlines(), []
  for n in _ast.walk(tree):
   if not isinstance(n, (_ast.FunctionDef, _ast.AsyncFunctionDef)) or not _RPC_RE.search(n.name): continue
-  if _STUB_OK_RE.search("\n".join(lines[max(0, n.lineno - 2) : getattr(n, "end_lineno", n.lineno)])): continue
-  has_ok = any(_ok_true(s.value) for s in _ast.walk(n) if isinstance(s, _ast.Return) and s.value is not None)
-  has_io = any(isinstance(s, _ast.Await) or (isinstance(s, _ast.Call) and _IO_RE.search(_ast.unparse(s.func))) for s in _ast.walk(n))
+  hdr_end = n.body[0].end_lineno if (n.body and isinstance(n.body[0], _ast.Expr) and isinstance(n.body[0].value, _ast.Constant) and isinstance(n.body[0].value.value, str)) else n.lineno
+  hdr = "\n".join(lines[max(0, n.lineno - 2) : hdr_end])
+  if _STUB_OK_RE.search(hdr): continue
+  reach = _walk_reachable(n.body)
+  ok_vars = {t.id for s in reach if isinstance(s, _ast.Assign) and _ok_true(s.value) for t in s.targets if isinstance(t, _ast.Name)}
+  has_ok = any(_ok_true(s.value, ok_vars) for s in reach if isinstance(s, _ast.Return) and s.value is not None)
+  has_io = any(isinstance(s, _ast.Await) or (isinstance(s, _ast.Call) and _is_io_call(s)) for s in reach)
   if has_ok and not has_io: hits.append({"line": n.lineno, "function": n.name, "path": path, "detail": f"stubbed `{n.name}` returns ok:True without backend call"})
  return {"ok": not hits, "code": "OK" if not hits else "CE-ANTI-STUB-001", "hits": hits}
 def check_wire_schema_parity(changed_files=(), *, test_files=(), test_sources=None) -> dict:
- fs = [str(f).replace("\\", "/").lstrip("./") for f in (changed_files or ()) if str(f).strip()]
+ fs = [str(f).replace("\\", "/").lstrip("./") for f in (changed_files or ()) if str(f).strip() and not _TEST_PATH_RE.search(str(f).replace("\\", "/"))]
  hops = {h for f in fs for h, r in (("client", _HC_RE), ("relay", _HR_RE), ("host", _HH_RE)) if r.search(f)}
  if len(hops) < 2: return {"ok": True, "code": "NOT_APPLICABLE", "hops": sorted(hops)}
+ hop_toks = {"client": ("client", "mobile", "android", "stream.start", "stream.input"), "relay": ("relay", "gateway", "server"), "host": ("daemon", "host", "verify", "validator")}
  srcs = test_sources or {}
  for tf, b in srcs.items():
   lo = b.casefold()
-  if "relay" in lo and any(c in lo for c in ("client", "mobile", "android", "stream.start", "stream.input")) and any(h in lo for h in ("daemon", "host", "verify", "validator")):
-   return {"ok": True, "code": "OK", "hops": sorted(hops), "test": tf}
+  if all(any(t in lo for t in hop_toks[h]) for h in hops): return {"ok": True, "code": "OK", "hops": sorted(hops), "test": tf}
  if not srcs and any(_WT_RE.search(str(f).replace("\\", "/")) for f in (test_files or ())): return {"ok": True, "code": "OK", "hops": sorted(hops)}
- return {"ok": False, "code": "CE-WIRE-PARITY-001", "hops": sorted(hops), "reason": f"multi-hop ({','.join(sorted(hops))}) missing client->relay->host parity test"}
+ return {"ok": False, "code": "CE-WIRE-PARITY-001", "hops": sorted(hops), "reason": f"multi-hop ({','.join(sorted(hops))}) missing {'->'.join(sorted(hops))} parity test"}
 def check_issue_close_evidence(comment: str, *, labels=(), title: str = "", reason: str = "") -> dict:
  if str(reason or "").strip().casefold() == "not planned": return {"ok": True, "code": "EXEMPT", "reason": "not planned"}
  lbls = {str(x).strip().casefold() for x in (labels or ()) if str(x).strip()}
  if lbls & _EXEMPT_LBL: return {"ok": True, "code": "EXEMPT", "reason": "exempt label"}
  body = str(comment or "").strip()
  if _E2E_RE.search(body): return {"ok": True, "code": "OK", "reason": "e2e evidence"}
+ is_surf = bool(_SURF_RE.search(str(title or "")) or any(_SURF_RE.search(l) for l in lbls))
  if not body:
-  if _SURF_RE.search(str(title or "")) or any(_SURF_RE.search(l) for l in lbls): return {"ok": False, "code": "CE-E2E-CLOSURE-001", "reason": "missing E2E receipt"}
-  return {"ok": True, "code": "OK", "reason": "non-surface"}
- return {"ok": False, "code": "CE-E2E-CLOSURE-001", "reason": "SHA/PR ref without live E2E receipt" if _SHA_RE.search(body) else "missing E2E/live-surface receipt"}
+  return {"ok": False, "code": "CE-E2E-CLOSURE-001", "reason": "missing E2E receipt"} if is_surf else {"ok": True, "code": "OK", "reason": "non-surface"}
+ if not is_surf and _ORD_CLOSE_RE.search(body): return {"ok": True, "code": "OK", "reason": "non-surface rationale"}
+ if is_surf or _SHA_RE.search(body):
+  return {"ok": False, "code": "CE-E2E-CLOSURE-001", "reason": "SHA/PR ref without live E2E receipt" if _SHA_RE.search(body) else "missing E2E/live-surface receipt"}
+ return {"ok": True, "code": "OK", "reason": "ordinary non-surface close"}
+def _split_shell_segs(raw: str) -> list[str]:
+ segs, buf, q, i, n = [], [], "", 0, len(raw)
+ while i < n:
+  ch = raw[i]
+  if q:
+   if q == '"' and ch == "\\" and i + 1 < n: buf.extend((ch, raw[i + 1])); i += 2; continue
+   if ch == q: q = ""
+   buf.append(ch); i += 1; continue
+  if ch in ("'", '"'): q = ch; buf.append(ch); i += 1; continue
+  if raw[i : i + 2] in ("&&", "||"):
+   if (s := "".join(buf).strip()): segs.append(s)
+   buf = []; i += 2; continue
+  if ch in ";\n":
+   if (s := "".join(buf).strip()): segs.append(s)
+   buf = []; i += 1; continue
+  buf.append(ch); i += 1
+ if (s := "".join(buf).strip()): segs.append(s)
+ return segs
+def _iter_gh_close_rests(raw: str, depth: int = 0) -> list[list[str]]:
+ if depth > 3: return []
+ found: list[list[str]] = []
+ for seg in _split_shell_segs(raw):
+  try: toks = _shlex.split(seg)
+  except ValueError: toks = seg.split()
+  if not toks: continue
+  base0 = toks[0].replace("\\", "/").rsplit("/", 1)[-1].casefold().removesuffix(".exe")
+  if base0 in {"sh", "bash", "zsh", "dash"}:
+   for j, tk in enumerate(toks[1:], 1):
+    if tk == "-c" and j + 1 < len(toks): found.extend(_iter_gh_close_rests(toks[j + 1], depth + 1)); break
+  for idx, tk in enumerate(toks):
+   if tk.replace("\\", "/").rsplit("/", 1)[-1].casefold().removesuffix(".exe") != "gh": continue
+   j = idx + 1
+   while j < len(toks) and toks[j].startswith("-"):
+    j += 2 if toks[j] in {"-R", "--repo"} and j + 1 < len(toks) else 1
+   if j + 1 < len(toks) and toks[j] == "issue" and toks[j + 1] == "close": found.append(toks[j + 2 :])
+ return found
 def check_gh_issue_close_command(raw_cmds, ev=None, d=None) -> str:
  ev_d, ti_d = (ev if isinstance(ev, dict) else {}), (d if isinstance(d, dict) else {})
  labels, title = list(ev_d.get("issue_labels") or ti_d.get("issue_labels") or ()), str(ev_d.get("issue_title") or ti_d.get("issue_title") or "")
  for raw in raw_cmds or ():
   if not isinstance(raw, str) or "gh" not in raw or "issue" not in raw or "close" not in raw: continue
-  for seg in re.split(r"(?:&&|\|\||[;\n])", raw):
-   try: toks = _shlex.split(seg)
-   except ValueError: toks = seg.split()
-   for idx in range(max(0, len(toks) - 2)):
-    if Path(toks[idx]).name.casefold().removesuffix(".exe") != "gh" or toks[idx + 1] != "issue" or toks[idx + 2] != "close": continue
-    rest, comment, reason, i = toks[idx + 3 :], "", "", 0
-    while i < len(rest):
-     t = rest[i]
-     if t in {"-c", "--comment"} and i + 1 < len(rest): comment = rest[i + 1]; i += 2
-     elif t.startswith("--comment="): comment = t.split("=", 1)[1]; i += 1
-     elif t in {"-r", "--reason"} and i + 1 < len(rest): reason = rest[i + 1]; i += 2
-     elif t.startswith("--reason="): reason = t.split("=", 1)[1]; i += 1
-     else: i += 1
-    if re.search(r"\b(?:deferred-by-owner|architecture-spec)\b", comment, re.I): continue
-    if comment or title or labels:
-     res = check_issue_close_evidence(comment, labels=labels, title=title, reason=reason)
-     if not res["ok"]: return f"{res['code']}: {res['reason']}"
+  for rest in _iter_gh_close_rests(raw):
+   comment, reason, i = "", "", 0
+   while i < len(rest):
+    t = rest[i]
+    if t in {"-c", "--comment"} and i + 1 < len(rest): comment = rest[i + 1]; i += 2
+    elif t.startswith("--comment="): comment = t.split("=", 1)[1]; i += 1
+    elif t in {"-r", "--reason"} and i + 1 < len(rest): reason = rest[i + 1]; i += 2
+    elif t.startswith("--reason="): reason = t.split("=", 1)[1]; i += 1
+    else: i += 1
+   if comment or title or labels:
+    res = check_issue_close_evidence(comment, labels=labels, title=title, reason=reason)
+    if not res["ok"]: return f"{res['code']}: {res['reason']}"
  return ""
 def check_cloud_deployment_parity(expected_calver: str, expected_sha: str, health_payload, *, required_keys=()) -> dict:
  if not _CV_RE.fullmatch(str(expected_calver or "").strip()): return {"ok": False, "code": "CE-CLOUD-PARITY-001", "reason": "expected_calver not CalVer"}
@@ -132,37 +191,64 @@ def check_cloud_deployment_parity(expected_calver: str, expected_sha: str, healt
  ls = str(doc.get("git_sha") or doc.get("commit_sha") or doc.get("commit") or doc.get("sha") or "").strip()
  if not _CV_RE.fullmatch(lv) or lv != expected_calver.strip(): return {"ok": False, "code": "CE-CLOUD-PARITY-001", "reason": f"version {lv!r} != {expected_calver!r}"}
  es = str(expected_sha or "").strip().casefold()
- if es and (not ls or not (ls.casefold().startswith(es[:7]) or es.startswith(ls.casefold()[:7]))): return {"ok": False, "code": "CE-CLOUD-PARITY-001", "reason": f"sha {ls!r} != {expected_sha!r}"}
+ if es:
+  lsc = ls.casefold()
+  min_len = min(len(lsc), len(es))
+  if min_len < 7 or lsc[:min_len] != es[:min_len]: return {"ok": False, "code": "CE-CLOUD-PARITY-001", "reason": f"sha {ls!r} != {expected_sha!r}"}
  miss = [k for k in (required_keys or ()) if doc.get(k) is None]
  return {"ok": False, "code": "CE-CLOUD-PARITY-001", "reason": f"null keys: {','.join(miss)}"} if miss else {"ok": True, "code": "OK", "version": lv, "sha": ls}
-def _sent_qa(k: str, v) -> bool:
+def _sent_qa(k: str, v, qa_ctx: bool) -> bool:
  kl = str(k or "").casefold()
- if kl not in _QA_K or not isinstance(v, _ast.Constant): return False
- if kl in {"wer", "cer", "score"} and isinstance(v.value, (int, float)) and 0.0 <= float(v.value) <= 1.0: return True
- return (kl in {"qa_pass", "passed", "bgm_ok", "ok", "asr_ok", "pass"} and v.value is True) or (kl == "status" and str(v.value).casefold() in {"ok", "pass", "passed"})
+ if not isinstance(v, _ast.Constant): return False
+ is_num = isinstance(v.value, (int, float)) and not isinstance(v.value, bool)
+ if kl in {"wer", "cer", "asr_score", "wer_score", "pronunciation_score"} or (qa_ctx and kl == "score"):
+  return is_num and 0.0 <= float(v.value) <= 1.0
+ if kl in {"qa_pass", "qa_ok", "bgm_ok", "asr_ok"} or (qa_ctx and kl == "passed"):
+  return v.value is True
+ return False
+def _stmt_exits(stmt: _ast.AST) -> bool:
+ if isinstance(stmt, _ast.Raise): return True
+ if isinstance(stmt, _ast.Expr) and isinstance(stmt.value, _ast.Call):
+  fn = _ast.unparse(stmt.value.func)
+  if fn in {"sys.exit", "exit", "os._exit"}:
+   return not stmt.value.args or not (isinstance(stmt.value.args[0], _ast.Constant) and stmt.value.args[0].value == 0)
+ return False
+def _has_real_log_call(handler: _ast.ExceptHandler) -> bool:
+ for n in _ast.walk(handler):
+  if isinstance(n, _ast.Call):
+   u = _ast.unparse(n.func).casefold()
+   tail = u.rsplit(".", 1)[-1]
+   if tail in _LOG_METH and any(x in u for x in ("log", "warn", "stderr")): return True
+ return False
+def _guarded_allow_fallback(handler: _ast.ExceptHandler, seg: str) -> bool:
+ if not (_AFB_RE.search(seg) and _has_real_log_call(handler)): return False
+ for st in handler.body:
+  if isinstance(st, _ast.If) and "allow_fallback" in _ast.unparse(st.test):
+   if any(_stmt_exits(b) for b in st.body): return True
+ return False
 def check_asr_qa_placeholder_fallback(source: str, path: str = "") -> dict:
  try: tree = _ast.parse(source or "")
  except SyntaxError as exc: return {"ok": False, "code": "CE-SILENT-QA-FALLBACK-001", "hits": [{"line": exc.lineno or 1, "detail": exc.msg}]}
  lines, hits = (source or "").splitlines(), []
+ qa_ctx = bool(_QA_CTX_RE.search(path or "") or _QA_CTX_RE.search(source or ""))
  for h in _ast.walk(tree):
   if not isinstance(h, _ast.ExceptHandler): continue
+  if any(_stmt_exits(st) for st in h.body): continue
   seg = "\n".join(lines[max(0, h.lineno - 1) : getattr(h, "end_lineno", h.lineno)])
-  exits = any(isinstance(s, _ast.Raise) or (isinstance(s, _ast.Call) and _ast.unparse(s.func) in {"sys.exit", "exit", "os._exit"} and (not s.args or not (isinstance(s.args[0], _ast.Constant) and s.args[0].value == 0))) for s in _ast.walk(h))
-  af = "allow_fallback" in seg or "allow-fallback" in seg
-  if exits and (not af or (_LOG_RE.search(seg) and (_AFB_RE.search(seg) or "allow_fallback" in seg))): continue
+  if _guarded_allow_fallback(h, seg): continue
   rs = set()
   for s in _ast.walk(h):
    if isinstance(s, _ast.Assign):
     for t in s.targets:
-     if isinstance(t, _ast.Name) and _sent_qa(t.id, s.value): rs.add(f"sentinel `{t.id}`")
-     elif isinstance(t, _ast.Subscript) and isinstance(t.slice, _ast.Constant) and _sent_qa(str(t.slice.value), s.value): rs.add(f"sentinel `[{t.slice.value!r}]`")
+     if isinstance(t, _ast.Name) and _sent_qa(t.id, s.value, qa_ctx): rs.add(f"sentinel `{t.id}`")
+     elif isinstance(t, _ast.Subscript) and isinstance(t.slice, _ast.Constant) and _sent_qa(str(t.slice.value), s.value, qa_ctx): rs.add(f"sentinel `[{t.slice.value!r}]`")
    elif isinstance(s, _ast.Dict):
     for k, v in zip(s.keys, s.values):
-     if isinstance(k, _ast.Constant) and _sent_qa(str(k.value), v): rs.add(f"sentinel `{k.value}`")
+     if isinstance(k, _ast.Constant) and _sent_qa(str(k.value), v, qa_ctx): rs.add(f"sentinel `{k.value}`")
    elif isinstance(s, _ast.Call):
     if isinstance(s.func, _ast.Name) and s.func.id == "dict":
      for kw in s.keywords:
-      if kw.arg and _sent_qa(kw.arg, kw.value): rs.add(f"sentinel dict({kw.arg})")
+      if kw.arg and _sent_qa(kw.arg, kw.value, qa_ctx): rs.add(f"sentinel dict({kw.arg})")
     if len(s.args) == 1 and _ast.unparse(s.func).endswith("median") and isinstance(s.args[0], (_ast.List, _ast.Tuple)) and len(s.args[0].elts) == 1:
      rs.add("single-element median")
   if rs: hits.append({"line": h.lineno, "path": path, "detail": "; ".join(sorted(rs))})

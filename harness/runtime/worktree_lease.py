@@ -156,15 +156,16 @@ def prune_stale_merged_worktrees(repo: Path, target_branch: str = "origin/main",
  rp = Path(repo).resolve()
  lst = run_git(rp, "worktree", "list", "--porcelain")
  if lst.returncode != 0: return {"ok": False, "reason": lst.stderr.strip() or "worktree-list-failed", "pruned": [], "skipped": []}
- pruned, skipped = [], []
- pfx = tuple(str(Path(p).resolve()) for p in include_prefixes if str(p).strip())
+ pruned, skipped, primary = [], [], None
+ pfx = tuple(Path(p).resolve() for p in include_prefixes if str(p).strip())
  for ln in lst.stdout.splitlines():
   if not ln.startswith("worktree "): continue
   wt = Path(ln[9:].strip())
   try: res = wt.resolve()
   except OSError: skipped.append({"path": str(wt), "reason": "unresolvable"}); continue
-  if res == rp: continue
-  if pfx and not any(str(res).startswith(px) for px in pfx): skipped.append({"path": str(wt), "reason": "outside-prefix"}); continue
+  if primary is None: primary = res
+  if res == rp or res == primary: continue
+  if pfx and not any(res.is_relative_to(px) for px in pfx): skipped.append({"path": str(wt), "reason": "outside-prefix"}); continue
   dg_ok, dg_r = _check_delete_guard_safe(rp, wt)
   if not dg_ok: skipped.append({"path": str(wt), "reason": dg_r}); continue
   if wt.is_symlink() or not wt.is_dir(): skipped.append({"path": str(wt), "reason": "worktree-missing-or-symlink"}); continue
@@ -182,11 +183,13 @@ def prune_stale_merged_worktrees(repo: Path, target_branch: str = "origin/main",
   pruned.append({"path": str(wt), "head_sha": head, "removed": True})
  if not dry_run and pruned: run_git(rp, "worktree", "prune")
  return {"ok": True, "dry_run": bool(dry_run), "target_branch": target_branch, "pruned": pruned, "skipped": skipped}
-def _atomic_write_json(path: Path, data: dict) -> None:
+def _atomic_write_bytes(path: Path, raw: bytes) -> None:
  path.parent.mkdir(parents=True, exist_ok=True)
  tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
- tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+ tmp.write_bytes(raw)
  os.replace(tmp, path)
+def _atomic_write_json(path: Path, data: dict) -> None:
+ _atomic_write_bytes(path, (json.dumps(data, indent=2, sort_keys=True) + "\n").encode("utf-8"))
 def calver_atomic_release(repo: Path, tag: str, commit: str = "HEAD", *, remote: str = "origin", base_ref: str = "origin/main", message: str = "", meta_path: Path | None = None, upload_fn: Callable[[dict], None] | None = None, rollback_on_upload_fail: bool = True, dry_run: bool = False, allow_local_remote: bool = False) -> dict:
  """Verify commit on base_ref, create+push annotated CalVer tag, write RELEASE_META.json before Drive upload."""
  rp, ts = Path(repo), str(tag or "").strip()
@@ -204,13 +207,18 @@ def calver_atomic_release(repo: Path, tag: str, commit: str = "HEAD", *, remote:
  if dry_run: return {"ok": True, "dry_run": True, "tag": ts, "commit_sha": csha, "base_ref": base_ref, "uploaded": False}
  tg = run_git(rp, "tag", "-a", ts, "-m", message.strip() or f"Release {ts}", csha)
  if tg.returncode != 0: return {"ok": False, "reason": tg.stderr.strip() or "tag-create-failed", "tag": ts, "uploaded": False}
- tsha = run_git(rp, "rev-parse", f"refs/tags/{ts}").stdout.strip()
+ tr = run_git(rp, "rev-parse", "--verify", f"refs/tags/{ts}")
+ tsha = tr.stdout.strip() if tr.returncode == 0 else ""
+ if not tsha:
+  dl = run_git(rp, "tag", "-d", ts)
+  return {"ok": False, "reason": "tag-sha-unresolvable", "tag": ts, "rolled_back": dl.returncode == 0, "uploaded": False}
  ps = run_git(rp, *po, "push", _safe_ref(remote), f"refs/tags/{ts}")
  if ps.returncode != 0:
-  run_git(rp, "tag", "-d", ts)
-  return {"ok": False, "reason": f"tag-push-failed: {ps.stderr.strip()}", "tag": ts, "tag_sha": tsha, "rolled_back": True, "uploaded": False}
+  dl = run_git(rp, "tag", "-d", ts)
+  return {"ok": False, "reason": f"tag-push-failed: {ps.stderr.strip()}", "tag": ts, "tag_sha": tsha, "rolled_back": dl.returncode == 0, "uploaded": False}
  meta = {"schema_version": SCHEMA_VERSION, "tag": ts, "tag_sha": tsha, "commit_sha": csha, "base_ref": base_ref, "remote": remote, "tagged_at": dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z")}
  tm = Path(meta_path) if meta_path is not None else (rp / "RELEASE_META.json")
+ prior_meta = tm.read_bytes() if tm.is_file() else None
  _atomic_write_json(tm, meta)
  if upload_fn is not None:
   try: upload_fn(meta)
@@ -218,7 +226,9 @@ def calver_atomic_release(repo: Path, tag: str, commit: str = "HEAD", *, remote:
    rolled = False
    if rollback_on_upload_fail:
     r1, r2 = run_git(rp, *po, "push", _safe_ref(remote), f":refs/tags/{ts}"), run_git(rp, "tag", "-d", ts)
-    try: tm.unlink(missing_ok=True)
+    try:
+     if prior_meta is not None: _atomic_write_bytes(tm, prior_meta)
+     else: tm.unlink(missing_ok=True)
     except OSError: pass
     rolled = (r1.returncode == 0 and r2.returncode == 0)
    return {"ok": False, "reason": f"upload-failed: {exc}", "tag": ts, "tag_sha": tsha, "meta_path": str(tm), "rolled_back": rolled, "uploaded": False}

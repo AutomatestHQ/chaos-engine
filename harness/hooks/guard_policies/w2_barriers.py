@@ -1188,7 +1188,7 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
  if pol and pol.get("require_bound_ticket") is True and wr:
   tl=_rt("_ce_task_ledger","task_ledger.py")
   if tl is None or (tl.normalize_ticket_key(str(ev.get("ticket_key") or ""))==tl.UNTRACKED_TICKET and tl.resolve_ticket_key(workdir=cp)==tl.UNTRACKED_TICKET):return "CE-TICKET-REQUIRED"
- if cmds and "issue" in cmds and "close" in cmds and (qg:=_G["_policy"]("quality_gate") if callable(_G.get("_policy")) else None) and (cr:=qg.check_gh_issue_close_command(raw_cmds,ev,d)):return cr
+ if cmds and "issue" in cmds and "close" in cmds and (rp_m:=_rt("_ce_review_packet","review_packet.py")) and (cr:=rp_m.check_gh_issue_close_command(raw_cmds,ev,d)):return cr
  if r:=_check_cmd_bound(ev,tn,d,raw_cmds,cp):return r
  return ""
 _HBK=("last_assistant_message","lastAssistantMessage","message","summary","output","result","handback")

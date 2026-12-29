@@ -137,7 +137,10 @@ def test_daemon_forwards_lineage_env_and_inherits_parent_receipt(tmp_path: Path,
  )
  proc = subprocess.Popen([sys.executable, "-c", srv_code], env=srv_env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
  try:
-  ready_line = proc.stdout.readline().strip() if proc.stdout is not None else ""
+  ready_box = [""]
+  rt = threading.Thread(target=lambda: ready_box.__setitem__(0, proc.stdout.readline().strip() if proc.stdout is not None else ""), daemon=True)
+  rt.start(); rt.join(timeout=10.0)
+  ready_line = ready_box[0]
   assert ready_line == "READY", f"daemon failed ready={ready_line!r} rc={proc.poll()} err={proc.stderr.read() if proc.stderr and proc.poll() is not None else ''}"
   assert hook_daemon.worker_up(ep)
   monkeypatch.setenv("CE_HOOK_DAEMON", "1")

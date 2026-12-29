@@ -253,7 +253,7 @@ def work_github_directive(text: str) -> str:
     s = str(text or "")
     return _WORK_GITHUB_DIRECTIVE if any(not _WORK_GITHUB_NEG_RE.search(s[:m.start()]) for m in _WORK_GITHUB_RE.finditer(s)) else ""
 _ORCHESTRATOR_MODE_RE = re.compile(r"(?<![/\\\w.=?&#:-])(?:act\s+as\s+(?:an?\s+)?orchestrator|orchestrator\s+in\s+parallel|parallel[\s-]+implementation\s+mode|orchestrator\s+mode)(?![-/\\\w]|\.\w)", re.IGNORECASE)
-_ORCHESTRATOR_MODE_NEG_RE = re.compile(r"(?<!\bwhy\s)(?<!\bif\s)\b(?:do\s+not|don['\u2019]t|dont|never|not(?!\s+only\b)|avoid|without|stop|skip|cannot)\s+(?:(?:use|start|run|do|enter|switch\s+to|try\s+to)\s+)?[\"'`\u201c\u2018(]?$", re.IGNORECASE)
+_ORCHESTRATOR_MODE_NEG_RE = re.compile(r"(?<!\bwhy\s)(?<!\bif\s)\b(?:do\s+not|don['\u2019]t|dont|never|not(?!\s+only\b)|no|avoid|without|stop|skip|cannot|disable|leave|exit)\s+(?:(?:use|start|run|do|enter|switch\s+to|try\s+to|want(?:\s+to)?)\s+)?[\"'`\u201c\u2018(]?$", re.IGNORECASE)
 _ORCHESTRATOR_MODE_DIRECTIVE = (
     "orchestrator-mode: opt-in parallel-implementation protocol (default=single; "
     "PO groom >=5 epics/repo->kill, persistent Resource Watcher via tool.py spawn-gate, "

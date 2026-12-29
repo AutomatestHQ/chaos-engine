@@ -868,7 +868,7 @@ def _apply_prompt_execution_directives(prompt: str, session_id: str, project: Pa
     deleg = _delegation_module()
     if deleg is None:
         return
-    orchestrated_hit = bool(_ORCHESTRATED_PROMPT_RE.search(prompt) and not _NEGATED_ORCHESTRATED_RE.search(prompt))
+    orchestrated_hit = any(not _lifecycle._ORCHESTRATOR_MODE_NEG_RE.search(prompt[:m.start()]) for m in _ORCHESTRATED_PROMPT_RE.finditer(prompt))
     single_hit = bool(_NO_DELEGATION_PROMPT_RE.search(prompt) and not _NEGATED_SINGLE_MODE_RE.search(prompt))
     if orchestrated_hit and not single_hit:
         with contextlib.suppress(Exception):

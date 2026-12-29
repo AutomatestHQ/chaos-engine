@@ -385,7 +385,7 @@ def ask(path: Path, payload: str, *, tcp_port: int | None = None, connect_timeou
     """Send one payload. None when the worker is absent, so the caller cold-starts."""
     data = payload.encode("utf-8")
     for attempt in range(2):
-        client = None
+        client, sent = None, False
         try:
             if tcp_port is not None:
                 client = socket.create_connection(("127.0.0.1", int(tcp_port)), timeout=connect_timeout)
@@ -402,6 +402,7 @@ def ask(path: Path, payload: str, *, tcp_port: int | None = None, connect_timeou
                 client.connect(str(path))
             client.settimeout(io_timeout)
             client.sendall(data)
+            sent = True
             with contextlib.suppress(OSError):
                 client.shutdown(socket.SHUT_WR)
             chunks = []
@@ -415,8 +416,8 @@ def ask(path: Path, payload: str, *, tcp_port: int | None = None, connect_timeou
                     return None
                 chunks.append(piece)
             return b"".join(chunks).decode("utf-8")
-        except (ConnectionResetError, BrokenPipeError):
-            if attempt == 0:
+        except (ConnectionRefusedError, ConnectionResetError, BrokenPipeError):
+            if attempt == 0 and not sent:
                 time.sleep(0.025)
                 continue
             return None
@@ -479,12 +480,14 @@ def serve(
                 server.bind(str(tmp_sock))
                 with contextlib.suppress(OSError):
                     os.chmod(tmp_sock, 0o600)
+                server.listen(64)
                 os.replace(tmp_sock, path)
                 tmp_sock = None
             else:
                 server.bind(str(path))
                 with contextlib.suppress(OSError):
                     os.chmod(path, 0o600)
+                server.listen(64)
         except Exception:
             server.close()
             raise
@@ -498,7 +501,6 @@ def serve(
         with contextlib.suppress(OSError):
             st = os.lstat(path)
             bound_id = (st.st_dev, st.st_ino)
-        server.listen(64)
         server.settimeout(0.05)
         worker = Worker(clock, token=token, hooks_dir=hooks_dir)
     if ready_event is not None:

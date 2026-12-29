@@ -20,16 +20,16 @@ Hosts: 8 hook-integrated hosts + 2 instruction-only bots = 10 supported host tar
 ## Implement
 
 5 pillars: sticky tracker, caveman=ultra, ponytail=ultra, radio silence, ChaosBrain (`stop caveman|ponytail|radio silence`, `normal|verbose mode`).
-Architect bounds; Ponytail minimizes; Caveman stays between bots; briefs/plans/owner Qs stay prose. Authority: ethics/safety, push-back, owner on trade-offs.
+Architect sets design boundary; Ponytail minimizes inside it; Caveman fragments stay between bots. Briefs, respec/replan, owner questions stay full prose. Authority: ethics/safety, fact-grounded push-back, owner on reversible trade-offs.
 
 ### Delegation ladder
 
-`single` default (`--orchestrated`: [cycle](../../references/delivery-cycle.md)). Free-first at highest available reasoning effort -> cheapest paid; receipts: cycle.
+`single` default (`--orchestrated`: [cycle](../../references/delivery-cycle.md)). Free-first at highest available reasoning effort -> cheapest paid, lowest viable tier; receipts: cycle.
 
 ## Check and deliver
 
-Worktree -> one consolidated mega PR per cycle where applicable -> review -> Ready (`chaos-engine tool pre-done`). PDCA cap is 3, not a quota. Do review 1 with the self-accept push: one fresh-context adversarial review; hard-to-reverse: 2 sequential. A second failed review ends the chain. The gate refuses another. Review with no product-file change is not a stall while delegate-log progress counts. Pending check != success; stop at `blocking: unverifiable`. Learning Session after every final delivery. Two-Strike → `tool.py architect replan`. `X`-turn PDCA: [cycle](../../references/delivery-cycle.md#x-turn-pdca-loop).
+Worktree -> one consolidated mega PR per cycle where applicable -> review -> Ready (`chaos-engine tool pre-done`). PDCA cap is 3, not a quota. Do review 1 with the self-accept push: one fresh-context adversarial review; hard-to-reverse: 2 sequential. A second failed review ends the chain. The gate refuses another. Review with no product-file change is not a stall while delegate-log progress counts. A pending check is not success; stop at `blocking: unverifiable`. Learning Session after every final delivery. Two-Strike → `tool.py architect replan`. `X`-turn PDCA: [cycle](../../references/delivery-cycle.md#x-turn-pdca-loop).
 
 ## Route
 
-`agentskills.io`, `tool.py brain skill`, `chaos-engine tool brain catalog` (`catalog`); [overlays](../../references/skill-overlays.md); `"work github"`: [playbook](../../references/work-github-playbook.md#default-work-github-protocol-max-parallel-3-pdca); `"orchestrator mode"` (`single` default): [protocol](../../references/work-github-playbook.md#orchestrator-parallel-implementation-protocol).
+`agentskills.io`, `tool.py brain skill`, `chaos-engine tool brain catalog` (`catalog`); [overlays](../../references/skill-overlays.md); `"work github"`/`"orchestrator mode"`: [playbook](../../references/work-github-playbook.md#default-work-github-protocol-max-parallel-3-pdca).
