@@ -14,33 +14,46 @@ PROFILES = {
 _FW = (
   ("fsl", r"\bshinyobjectz/raea\b|\bFSL-1\.1(?:-ALv2)?\b|@raea/"),
   ("raea_io", r"\braea\.io\b"),
-  ("skill_inj", r"(?:~|\$HOME|/[^/\s]+/[^/\s]+)/\.claude/skills/raea\b"),
+  ("skill_inj", r"(?:~[^/\s]*|\$\{?HOME\}?|/(?:[^/\s]+/)*[^/\s]+)/\.claude/skills/raea\b"),
   ("weights", r"\bstable-audio-open\b|\bSA-1\.0\b|\braea\s+make\s+sao\b|\bsmart-turn-v3\b"),
 )
 _BRAND = {"automatest": "#005596", "shaft": "#005596", "chaos": "#C4162A", "omg": "#C4162A"}
 
 
 def _num(v):
-  return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+  if not isinstance(v, (int, float)) or isinstance(v, bool):
+    return False
+  try:
+    return math.isfinite(v)
+  except OverflowError:
+    return False
 
 
 def _flatten_text(v):
-  out = []
+  out, active = [], set()
   def walk(x):
-    if isinstance(x, bytes):
-      out.append(x.decode("utf-8", "replace"))
+    if isinstance(x, (bytes, bytearray, memoryview)):
+      out.append(bytes(x).decode("utf-8", "replace"))
     elif isinstance(x, str):
       out.append(x)
-    elif isinstance(x, Mapping):
-      for k, val in x.items():
-        walk(k); walk(val)
-    elif isinstance(x, Iterable):
-      for item in x:
-        walk(item)
+    elif isinstance(x, (Mapping, Iterable)):
+      oid = id(x)
+      if oid in active:
+        return
+      active.add(oid)
+      try:
+        if isinstance(x, Mapping):
+          for k, val in x.items():
+            walk(k); walk(val)
+        else:
+          for item in x:
+            walk(item)
+      finally:
+        active.discard(oid)
     else:
       out.append(str(x))
   walk(v)
-  return "\n".join(out).replace("\\/", "/").replace("\\", "/")
+  return re.sub(r"\\+", "/", "\n".join(out).replace("\\/", "/"))
 
 
 def audit_firewall(m):
@@ -55,7 +68,7 @@ def check_render_goal(s, stage="done"):
   if stage not in ("edit", "done"):
     return {"ok": False, "stage": stage, "issues": ["bad_stage"]}
   pr = s.get("profile", "short_9x16")
-  if pr not in PROFILES:
+  if not isinstance(pr, str) or pr not in PROFILES:
     return {"ok": False, "stage": stage, "issues": ["bad_profile"]}
   cx, cy, fps, cr, mf = PROFILES[pr]
   e = []
@@ -101,12 +114,22 @@ def decompile_single_clock_cues(b, bpm=120.0, fps=30):
   if isinstance(cues, (str, bytes)) or not isinstance(cues, (list, tuple)):
     raise ValueError("cues must be a list or tuple")
   bar = 240.0 * fps / bpm
+  if not math.isfinite(bar) or bar < 1.0:
+    raise ValueError("bar duration under 1 frame")
   out = []
   for i, c in enumerate(cues):
     f0, f1 = round(i * bar), round((i + 1) * bar)
     if f1 <= f0:
       raise ValueError("bar duration under 1 frame")
     out.append({"cue": c, "frame": f0, "end": f1, "bar": i + 1})
+  return out
+
+
+def _dedup(seq):
+  out = []
+  for x in seq:
+    if not any(x == y and type(x) is type(y) for y in out):
+      out.append(x)
   return out
 
 
@@ -120,14 +143,17 @@ def score_taste_fingerprint(sb, fp):
   exp = _BRAND[b]
   raw_av = fp.get("avoid", ())
   raw_tr = sb.get("traits", ())
-  if isinstance(raw_av, (str, bytes)) or not isinstance(raw_av, Iterable) or isinstance(raw_tr, (str, bytes)) or not isinstance(raw_tr, Iterable):
+  bad_types = (str, bytes, bytearray, memoryview, Mapping)
+  if isinstance(raw_av, bad_types) or not isinstance(raw_av, Iterable) or isinstance(raw_tr, bad_types) or not isinstance(raw_tr, Iterable):
     return {"ok": False, "score": 0.0, "brand": b, "violations": ["bad_traits"]}
-  traits = set(raw_tr)
-  avoid = list(dict.fromkeys(raw_av))
+  traits = list(raw_tr)
+  avoid = _dedup(raw_av)
   raw_acc = sb.get("accent", exp)
   a = isinstance(raw_acc, str) and raw_acc.strip().upper() == exp
   v = [x for x in avoid if x in traits] + ([] if a else ["bleed"])
-  tm = sb.get("tone") is not None and fp.get("tone") is not None and sb.get("tone") == fp.get("tone")
-  dm = sb.get("density") is not None and fp.get("density") is not None and sb.get("density") == fp.get("density")
+  st, ft = sb.get("tone"), fp.get("tone")
+  sd, fd = sb.get("density"), fp.get("density")
+  tm = st is not None and ft is not None and type(st) is not bool and type(ft) is not bool and st == ft
+  dm = sd is not None and fd is not None and type(sd) is not bool and type(fd) is not bool and sd == fd
   sc = round(max(0.0, (int(a) + int(tm) + int(dm)) / 3 - 0.3 * len(v)), 3)
   return {"ok": not v and sc >= 0.6, "score": sc, "brand": b, "violations": v}
