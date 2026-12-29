@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping
+import re
+import unicodedata
+from collections.abc import Mapping
 from typing import Any
 
 ALLOWED_DEPTH_MODELS: frozenset[str] = frozenset({
@@ -17,19 +19,26 @@ FIREWALLED_UPSTREAM_LICENSES: frozenset[str] = frozenset({
     "LGPL-2.1", "LGPL-3.0", "LGPL-3.0-or-later", "AGPL-3.0",
     "CC-BY-NC-4.0", "PolyForm-Shield-1.0.0", "ARR",
 })
-_FIREWALLED_UPPER: frozenset[str] = frozenset(x.upper() for x in FIREWALLED_UPSTREAM_LICENSES)
-_FORBIDDEN_PERMS: frozenset[str] = frozenset({
-    "android.permission.CAMERA",
-    "android.permission.RECORD_AUDIO",
-    "android.permission.QUERY_ALL_PACKAGES",
+_FIREWALLED_LIC_RE = re.compile(
+    r"(?:^|[^A-Z0-9])(?:L?GPL|AGPL|CC-BY-NC|CC-BY-SA|POLYFORM|SSPL|BSL|FSL|ARR|PROPRIETARY|ALL\s+RIGHTS\s+RESERVED)(?:$|[^A-Z0-9])",
+    re.I,
+)
+_FORBIDDEN_PERMS_UPPER: frozenset[str] = frozenset({
+    "ANDROID.PERMISSION.CAMERA",
+    "ANDROID.PERMISSION.RECORD_AUDIO",
+    "ANDROID.PERMISSION.QUERY_ALL_PACKAGES",
 })
-_BAD_ITER = (str, bytes, bytearray, memoryview, Mapping)
-BANNED_BRAND_HEXES: frozenset[str] = frozenset({"#" + "005596", "#" + "0066B2"})
+_BANNED_RGB: frozenset[str] = frozenset({"005596", "0066B2"})
+BANNED_BRAND_HEXES: frozenset[str] = frozenset({"#" + x for x in _BANNED_RGB})
 REQUIRED_MOJANG_NOTICE = "NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT."
 
 
+def _has_ctrl(s: str) -> bool:
+    return any(unicodedata.category(c) in ("Cc", "Cf") for c in s)
+
+
 def _num(v: object) -> float | None:
-    if not isinstance(v, (int, float)) or isinstance(v, bool):
+    if type(v) not in (int, float):
         return None
     try:
         fv = float(v)
@@ -39,10 +48,10 @@ def _num(v: object) -> float | None:
 
 
 def _seq(spec: Mapping[str, Any], key: str, violations: list[str]) -> list[object]:
-    raw = spec.get(key)
-    if raw is None:
+    if key not in spec:
         return []
-    if isinstance(raw, _BAD_ITER) or not isinstance(raw, Iterable):
+    raw = spec[key]
+    if not isinstance(raw, (list, tuple, set, frozenset)):
         violations.append(f"BAD_LIST:{key}")
         return []
     return list(raw)
@@ -68,44 +77,48 @@ def audit_vr_experience_manifest(spec: Mapping[str, Any]) -> dict[str, Any]:
 
     ipd_min = _num(spec.get("kid_ipd_min_mm", 50.0))
     ipd_max = _num(spec.get("kid_ipd_max_mm", 70.0))
-    if ipd_min is None or ipd_max is None or ipd_min <= 0.0 or ipd_min > ipd_max or ipd_min > 60.0 or ipd_max < 60.0:
+    if ipd_min is None or ipd_max is None or not (40.0 <= ipd_min <= 60.0 <= ipd_max <= 80.0) or ipd_max <= ipd_min:
         violations.append(f"CARDOO_IPD_RANGE_VIOLATION:{spec.get('kid_ipd_min_mm')}..{spec.get('kid_ipd_max_mm')}")
 
     raw_depth = spec.get("depth_model_id", "depth-anything-v2-small")
-    depth_model = raw_depth.strip().lower() if isinstance(raw_depth, str) else ""
+    depth_model = raw_depth.strip().lower() if isinstance(raw_depth, str) and not _has_ctrl(raw_depth) else ""
     if depth_model not in ALLOWED_DEPTH_MODELS:
         violations.append(f"NON_PERMISSIVE_OR_OVERSIZED_DEPTH_MODEL:{raw_depth}")
 
     for perm in _seq(spec, "android_permissions", violations):
-        if not isinstance(perm, str):
+        if not isinstance(perm, str) or not perm.strip() or _has_ctrl(perm):
             violations.append(f"COPPA_PERMISSION_INVALID:{perm}")
-        elif perm.strip() in _FORBIDDEN_PERMS:
+        elif perm.strip().upper() in _FORBIDDEN_PERMS_UPPER:
             violations.append(f"COPPA_PERMISSION_FORBIDDEN:{perm.strip()}")
 
     for lic in _seq(spec, "vendored_licenses", violations):
-        if not isinstance(lic, str):
+        if not isinstance(lic, str) or not lic.strip() or _has_ctrl(lic):
             violations.append(f"COPYLEFT_OR_NC_VENDOR_INVALID:{lic}")
-        elif lic.strip().upper() in _FIREWALLED_UPPER:
+        elif _FIREWALLED_LIC_RE.search(lic.strip()):
             violations.append(f"COPYLEFT_OR_NC_VENDOR_TAINT:{lic.strip()}")
 
     for hx in _seq(spec, "palette_hexes", violations):
-        if not isinstance(hx, str):
+        if not isinstance(hx, str) or not hx.strip() or _has_ctrl(hx):
             violations.append(f"BANNED_LEGACY_HEX_INVALID:{hx}")
-        elif hx.strip().upper() in BANNED_BRAND_HEXES:
-            violations.append(f"BANNED_LEGACY_HEX:{hx.strip()}")
+        else:
+            norm = hx.strip().upper().removeprefix("#")
+            rgb = norm[:6] if len(norm) == 8 else norm
+            if rgb in _BANNED_RGB:
+                violations.append(f"BANNED_LEGACY_HEX:{hx.strip()}")
+
+    raw_commits = spec.get("commits_mojang_assets_to_git", False)
+    if not isinstance(raw_commits, bool) or raw_commits:
+        violations.append("MOJANG_ASSET_REDISTRIBUTION_FORBIDDEN")
 
     raw_byoa = spec.get("enables_minecraft_byoa", False)
     if not isinstance(raw_byoa, bool):
         violations.append("BYOA_FLAG_INVALID")
     elif raw_byoa:
-        raw_commits = spec.get("commits_mojang_assets_to_git", False)
-        if not isinstance(raw_commits, bool) or raw_commits:
-            violations.append("MOJANG_ASSET_REDISTRIBUTION_FORBIDDEN")
         mobs = spec.get("canonical_mob_rigs", 0)
         if type(mobs) is not int or mobs < 16:
             violations.append("KNOCKOFF_INCOMPLETE_CHARACTER_SET")
         notice = spec.get("disclaimer", "")
-        if not isinstance(notice, str) or REQUIRED_MOJANG_NOTICE not in notice:
+        if not isinstance(notice, str) or _has_ctrl(notice) or notice.strip() != REQUIRED_MOJANG_NOTICE:
             violations.append("MISSING_MOJANG_NON_AFFILIATION_NOTICE")
 
     return {"ok": len(violations) == 0, "violations": violations, "l1_budget_delta_bytes": 0}
