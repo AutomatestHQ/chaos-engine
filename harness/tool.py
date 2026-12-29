@@ -1390,7 +1390,7 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
 _HOOKLESS_HOSTS = frozenset({
     "openbot", "aider", "grok-bot", "muse-cloud", "muse-code", "crush", "goose", "junie", "windsurf", "zed", "cline", "roo",
 })
-_ENTRY_GATED_TOOLS = frozenset({"architect", "worktree", "pre-done", "dod", "pr-attest", "mcp", "checkpoint"})
+_ENTRY_GATED_TOOLS = frozenset({"architect", "worktree", "release", "pre-done", "dod", "pr-attest", "mcp", "checkpoint"})
 def require_entry_receipt(installed_root: Path, tool: str, arguments: list[str] | None = None) -> int | None:
     """Fail closed (exit 2) for hookless hosts or CHAOS_ENGINE_REQUIRE_TOOL_ENTRY=1 before entry ack."""
     if tool not in _ENTRY_GATED_TOOLS or (arguments and arguments[0] in HELP_FLAGS):

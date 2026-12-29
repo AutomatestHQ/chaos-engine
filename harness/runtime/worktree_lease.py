@@ -166,7 +166,7 @@ def prune_stale_merged_worktrees(repo: Path, target_branch: str = "origin/main",
   if primary is None: primary = res
   if res == rp or res == primary: continue
   if pfx and not any(res.is_relative_to(px) for px in pfx): skipped.append({"path": str(wt), "reason": "outside-prefix"}); continue
-  dg_ok, dg_r = _check_delete_guard_safe(rp, wt)
+  dg_ok, dg_r = _check_delete_guard_safe(rp, res)
   if not dg_ok: skipped.append({"path": str(wt), "reason": dg_r}); continue
   if wt.is_symlink() or not wt.is_dir(): skipped.append({"path": str(wt), "reason": "worktree-missing-or-symlink"}); continue
   hr = run_git(wt, "rev-parse", "HEAD"); head = hr.stdout.strip()
@@ -186,8 +186,12 @@ def prune_stale_merged_worktrees(repo: Path, target_branch: str = "origin/main",
 def _atomic_write_bytes(path: Path, raw: bytes) -> None:
  path.parent.mkdir(parents=True, exist_ok=True)
  tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
- tmp.write_bytes(raw)
- os.replace(tmp, path)
+ try:
+  tmp.write_bytes(raw)
+  os.replace(tmp, path)
+ except BaseException:
+  tmp.unlink(missing_ok=True)
+  raise
 def _atomic_write_json(path: Path, data: dict) -> None:
  _atomic_write_bytes(path, (json.dumps(data, indent=2, sort_keys=True) + "\n").encode("utf-8"))
 def calver_atomic_release(repo: Path, tag: str, commit: str = "HEAD", *, remote: str = "origin", base_ref: str = "origin/main", message: str = "", meta_path: Path | None = None, upload_fn: Callable[[dict], None] | None = None, rollback_on_upload_fail: bool = True, dry_run: bool = False, allow_local_remote: bool = False) -> dict:
@@ -226,11 +230,12 @@ def calver_atomic_release(repo: Path, tag: str, commit: str = "HEAD", *, remote:
    rolled = False
    if rollback_on_upload_fail:
     r1, r2 = run_git(rp, *po, "push", _safe_ref(remote), f":refs/tags/{ts}"), run_git(rp, "tag", "-d", ts)
+    meta_ok = True
     try:
      if prior_meta is not None: _atomic_write_bytes(tm, prior_meta)
      else: tm.unlink(missing_ok=True)
-    except OSError: pass
-    rolled = (r1.returncode == 0 and r2.returncode == 0)
+    except OSError: meta_ok = False
+    rolled = (r1.returncode == 0 and r2.returncode == 0 and meta_ok)
    return {"ok": False, "reason": f"upload-failed: {exc}", "tag": ts, "tag_sha": tsha, "meta_path": str(tm), "rolled_back": rolled, "uploaded": False}
  return {"ok": True, "tag": ts, "tag_sha": tsha, "commit_sha": csha, "meta_path": str(tm), "uploaded": upload_fn is not None}
 def backfill_calver_tags(entries: list[dict] | tuple[dict, ...] = DEFAULT_20261229_BACKFILL, *, dry_run: bool = True, allow_local_remote: bool = False) -> dict:

@@ -39,25 +39,26 @@ SEMANTIC_REVIEW_GATES = (
  "cloud-deployment-parity",
  "asr-qa-fail-closed",
 )
-import ast as _ast, shlex as _shlex
+import ast as _ast, io as _io, shlex as _shlex, tokenize as _tokenize
 _EXEMPT_LBL = frozenset({"architecture-spec", "deferred-by-owner"})
 _SURF_RE = re.compile(r"\b(?:ui|mobile|desktop|streaming|mirror|daemon|compose|kmp|gui|tray|android|ios|vr)\b", re.I)
 _CONT_RE = re.compile(r"(?:^|/)(?:[^/]+_(?:contract|guard|spec|tokens|kit)\.py|docs/.*|tests?/.*|test_[^/]+\.py|[^/]+_test\.py|[^/]+\.md)$", re.I)
 _ENT_RE = re.compile(r"(?:^|/)(?:MainActivity[^/]*|[^/]+(?:Activity|Service|Screen|View|Launcher|Tray|Window)\.(?:java|kt|py|tsx|jsx|swift)|[^/]*daemon[^/]*\.py|[^/]*(?:main|app|server|relay)\.(?:py|java|kt|ts|tsx|js|go|rs)|res/layout/[^/]+\.xml|[^/]+\.(?:qml|desktop))$", re.I)
 _RPC_RE = re.compile(r"^(?:handle_|rpc_|cmd_|dispatch_|mirror_|on_.*command|capture_frame|send_input|stream_)", re.I)
-_IO_TOKS = frozenset({"subprocess", "socket", "ctypes", "open", "write", "read", "send", "sendall", "recv", "capture", "grab", "click", "press", "emit", "inject", "ioctl", "xdotool", "ydotool", "libei", "sendinput", "cgevent", "mss", "cv2", "ffmpeg", "av", "imagegrab", "run", "popen", "call", "check_output", "execute", "actuate", "backend", "driver", "client", "relay", "pipe", "pump", "dispatch", "invoke", "system", "spawn", "exec", "move", "key", "mouse", "frame", "screenshot", "encode", "decode"})
+_IO_TOKS = frozenset({"subprocess", "socket", "ctypes", "open", "write", "read", "send", "sendall", "recv", "capture", "grab", "click", "press", "emit", "inject", "ioctl", "xdotool", "ydotool", "libei", "sendinput", "cgevent", "mss", "cv2", "ffmpeg", "av", "imagegrab", "run", "popen", "call", "check_output", "execute", "actuate", "driver", "client", "relay", "pipe", "pump", "dispatch", "invoke", "system", "spawn", "exec", "screenshot", "encode", "decode"})
 _META_OS = frozenset({"getpid", "getppid", "getuid", "getcwd", "cpu_count", "path", "environ", "getenv"})
 _STUB_OK_RE = re.compile(r"(?:test_only|follow[-_ ]?up\s*[:#]?\s*#?\d+|tracked\s*[:#]?\s*#?\d+)", re.I)
 _HC_RE = re.compile(r"(?:^|/)(?:mobile|android|ios|client|web|app|ui)/|Activity\.(?:java|kt)$", re.I)
 _HR_RE = re.compile(r"(?:^|/)(?:relay|server|gateway|proxy)|relay[^/]*\.py$", re.I)
 _HH_RE = re.compile(r"(?:^|/)(?:desktop|host|daemon|agent)|daemon[^/]*\.py$", re.I)
-_TEST_PATH_RE = re.compile(r"(?:^|/)tests?/|test_[^/]+\.py$|_test\.py$", re.I)
+_TEST_PATH_RE = re.compile(r"(?:^|/)tests?/|test_[^/]+\.py$|_test\.py$|Tests?\.(?:java|kt|cs)$|\.(?:spec|test)\.[cm]?[jt]sx?$", re.I)
 _WT_RE = re.compile(r"(?:wire|protocol|cross[_-]?boundary|parity|mirror).*test|test.*(?:wire|protocol|cross[_-]?boundary|parity|mirror)", re.I)
 _E2E_RE = re.compile(r"\b(?:e2e|live[- ]surface|decoded\s+frames?|screenshot|actuated|playwright|pytest|bare[- ]repo|verified\s+live|verification\s+receipt|adb\s+|pixel|frame\s+bytes|real\s+backend)\b", re.I)
+_E2E_NEG_RE = re.compile(r"\b(?:no|not|without|never|zero|skip(?:ped)?|missing|untested|todo|lack(?:s|ing)?)\s+(?:live\s+)?$", re.I)
 _SHA_RE = re.compile(r"(?:\b[0-9a-f]{7,40}\b|#\d+|\bmerged\b|\bclosed\s+by\b|\bresolved\s+by\b)", re.I)
 _ORD_CLOSE_RE = re.compile(r"\b(?:duplicate|dup\b|typo|docs?|readme|chore|stale|superseded|wontfix|not\s+a\s+bug|moved\s+to|tracked\s+in|no\s+longer\s+repro)\b", re.I)
 _CV_RE = re.compile(r"^v?\d+\.\d{8}\.\d+(?:[-+][\w.-]+)?$")
-_QA_K = frozenset({"wer", "cer", "qa_pass", "qa_ok", "bgm_ok", "asr_ok", "asr_score", "wer_score", "pronunciation_score"})
+_HEX_SHA_RE = re.compile(r"^[0-9a-f]{7,40}$", re.I)
 _QA_CTX_RE = re.compile(r"\b(?:wer|cer|asr|whisper|qa|bgm|tts|voice|audio|transcri|pronunc|synth)\b", re.I)
 _AFB_RE = re.compile(r"#\s*allow-fallback\s*:\s*\S+", re.I)
 _LOG_METH = frozenset({"warning", "warn", "error", "critical", "exception", "write"})
@@ -84,8 +85,8 @@ def _is_io_call(call: _ast.Call) -> bool:
 def _walk_reachable(stmts) -> list[_ast.AST]:
  out: list[_ast.AST] = []
  def _rec(node):
-  if isinstance(node, _ast.If) and isinstance(node.test, _ast.Constant) and not node.test.value:
-   for s in node.orelse: _rec(s)
+  if isinstance(node, _ast.If) and isinstance(node.test, _ast.Constant):
+   for s in (node.body if node.test.value else node.orelse): _rec(s)
    return
   out.append(node)
   for c in _ast.iter_child_nodes(node): _rec(c)
@@ -102,6 +103,7 @@ def check_anti_stub_rpc_ast(source: str, path: str = "") -> dict:
   if _STUB_OK_RE.search(hdr): continue
   reach = _walk_reachable(n.body)
   ok_vars = {t.id for s in reach if isinstance(s, _ast.Assign) and _ok_true(s.value) for t in s.targets if isinstance(t, _ast.Name)}
+  ok_vars |= {s.target.id for s in reach if isinstance(s, _ast.AnnAssign) and s.value is not None and _ok_true(s.value) and isinstance(s.target, _ast.Name)}
   has_ok = any(_ok_true(s.value, ok_vars) for s in reach if isinstance(s, _ast.Return) and s.value is not None)
   has_io = any(isinstance(s, _ast.Await) or (isinstance(s, _ast.Call) and _is_io_call(s)) for s in reach)
   if has_ok and not has_io: hits.append({"line": n.lineno, "function": n.name, "path": path, "detail": f"stubbed `{n.name}` returns ok:True without backend call"})
@@ -111,18 +113,20 @@ def check_wire_schema_parity(changed_files=(), *, test_files=(), test_sources=No
  hops = {h for f in fs for h, r in (("client", _HC_RE), ("relay", _HR_RE), ("host", _HH_RE)) if r.search(f)}
  if len(hops) < 2: return {"ok": True, "code": "NOT_APPLICABLE", "hops": sorted(hops)}
  hop_toks = {"client": ("client", "mobile", "android", "stream.start", "stream.input"), "relay": ("relay", "gateway", "server"), "host": ("daemon", "host", "verify", "validator")}
- srcs = test_sources or {}
- for tf, b in srcs.items():
-  lo = b.casefold()
-  if all(any(t in lo for t in hop_toks[h]) for h in hops): return {"ok": True, "code": "OK", "hops": sorted(hops), "test": tf}
- if not srcs and any(_WT_RE.search(str(f).replace("\\", "/")) for f in (test_files or ())): return {"ok": True, "code": "OK", "hops": sorted(hops)}
+ if test_sources is not None:
+  for tf, b in test_sources.items():
+   lo = b.casefold()
+   if all(any(t in lo for t in hop_toks[h]) for h in hops): return {"ok": True, "code": "OK", "hops": sorted(hops), "test": tf}
+ elif any(_WT_RE.search(str(f).replace("\\", "/")) for f in (test_files or ())): return {"ok": True, "code": "OK", "hops": sorted(hops)}
  return {"ok": False, "code": "CE-WIRE-PARITY-001", "hops": sorted(hops), "reason": f"multi-hop ({','.join(sorted(hops))}) missing {'->'.join(sorted(hops))} parity test"}
+def _has_positive_e2e_evidence(body: str) -> bool:
+ return any(not _E2E_NEG_RE.search(body[:m.start()]) for m in _E2E_RE.finditer(body))
 def check_issue_close_evidence(comment: str, *, labels=(), title: str = "", reason: str = "") -> dict:
  if str(reason or "").strip().casefold() == "not planned": return {"ok": True, "code": "EXEMPT", "reason": "not planned"}
  lbls = {str(x).strip().casefold() for x in (labels or ()) if str(x).strip()}
  if lbls & _EXEMPT_LBL: return {"ok": True, "code": "EXEMPT", "reason": "exempt label"}
  body = str(comment or "").strip()
- if _E2E_RE.search(body): return {"ok": True, "code": "OK", "reason": "e2e evidence"}
+ if _has_positive_e2e_evidence(body): return {"ok": True, "code": "OK", "reason": "e2e evidence"}
  is_surf = bool(_SURF_RE.search(str(title or "")) or any(_SURF_RE.search(l) for l in lbls))
  if not body:
   return {"ok": False, "code": "CE-E2E-CLOSURE-001", "reason": "missing E2E receipt"} if is_surf else {"ok": True, "code": "OK", "reason": "non-surface"}
@@ -142,33 +146,59 @@ def _split_shell_segs(raw: str) -> list[str]:
   if raw[i : i + 2] in ("&&", "||"):
    if (s := "".join(buf).strip()): segs.append(s)
    buf = []; i += 2; continue
-  if ch in ";\n":
+  if ch in ";|\n":
    if (s := "".join(buf).strip()): segs.append(s)
    buf = []; i += 1; continue
   buf.append(ch); i += 1
  if (s := "".join(buf).strip()): segs.append(s)
  return segs
+def _strip_cmd_wrappers(toks: list[str]) -> list[str]:
+ i = 0
+ while i < len(toks):
+  t = toks[i]
+  if "=" in t and not t.startswith("-") and re.match(r"^[A-Za-z_]\w*=", t): i += 1; continue
+  b = t.replace("\\", "/").rsplit("/", 1)[-1].casefold().removesuffix(".exe")
+  if b in {"command", "nohup", "sudo", "nice"}:
+   i += 1
+   while i < len(toks) and toks[i].startswith("-"):
+    i += 2 if toks[i] in {"-n", "-u", "-g"} and i + 1 < len(toks) else 1
+   continue
+  if b == "env":
+   i += 1
+   while i < len(toks) and (toks[i].startswith("-") or ("=" in toks[i] and re.match(r"^[A-Za-z_]\w*=", toks[i]))):
+    i += 2 if toks[i] in {"-u", "-C", "-S"} and i + 1 < len(toks) else 1
+   continue
+  if b in {"timeout", "gtimeout"}:
+   i += 1
+   while i < len(toks) and toks[i].startswith("-"):
+    i += 2 if toks[i] in {"-s", "-k"} and i + 1 < len(toks) else 1
+   if i < len(toks): i += 1  # skip duration
+   continue
+  break
+ return toks[i:]
 def _iter_gh_close_rests(raw: str, depth: int = 0) -> list[list[str]]:
  if depth > 3: return []
  found: list[list[str]] = []
  for seg in _split_shell_segs(raw):
   try: toks = _shlex.split(seg)
   except ValueError: toks = seg.split()
+  toks = _strip_cmd_wrappers(toks)
   if not toks: continue
   base0 = toks[0].replace("\\", "/").rsplit("/", 1)[-1].casefold().removesuffix(".exe")
   if base0 in {"sh", "bash", "zsh", "dash"}:
    for j, tk in enumerate(toks[1:], 1):
-    if tk == "-c" and j + 1 < len(toks): found.extend(_iter_gh_close_rests(toks[j + 1], depth + 1)); break
-  for idx, tk in enumerate(toks):
-   if tk.replace("\\", "/").rsplit("/", 1)[-1].casefold().removesuffix(".exe") != "gh": continue
-   j = idx + 1
+    if (tk == "-c" or (tk.startswith("-") and not tk.startswith("--") and "c" in tk[1:])) and j + 1 < len(toks):
+     found.extend(_iter_gh_close_rests(toks[j + 1], depth + 1)); break
+   continue
+  if base0 == "gh":
+   j = 1
    while j < len(toks) and toks[j].startswith("-"):
     j += 2 if toks[j] in {"-R", "--repo"} and j + 1 < len(toks) else 1
    if j + 1 < len(toks) and toks[j] == "issue" and toks[j + 1] == "close": found.append(toks[j + 2 :])
  return found
 def check_gh_issue_close_command(raw_cmds, ev=None, d=None) -> str:
- ev_d, ti_d = (ev if isinstance(ev, dict) else {}), (d if isinstance(d, dict) else {})
- labels, title = list(ev_d.get("issue_labels") or ti_d.get("issue_labels") or ()), str(ev_d.get("issue_title") or ti_d.get("issue_title") or "")
+ ev_d = ev if isinstance(ev, dict) else {}
+ labels, title = list(ev_d.get("issue_labels") or ()), str(ev_d.get("issue_title") or "")
  for raw in raw_cmds or ():
   if not isinstance(raw, str) or "gh" not in raw or "issue" not in raw or "close" not in raw: continue
   for rest in _iter_gh_close_rests(raw):
@@ -177,8 +207,12 @@ def check_gh_issue_close_command(raw_cmds, ev=None, d=None) -> str:
     t = rest[i]
     if t in {"-c", "--comment"} and i + 1 < len(rest): comment = rest[i + 1]; i += 2
     elif t.startswith("--comment="): comment = t.split("=", 1)[1]; i += 1
+    elif t.startswith("-c="): comment = t[3:]; i += 1
+    elif t.startswith("-c") and len(t) > 2: comment = t[2:]; i += 1
     elif t in {"-r", "--reason"} and i + 1 < len(rest): reason = rest[i + 1]; i += 2
     elif t.startswith("--reason="): reason = t.split("=", 1)[1]; i += 1
+    elif t.startswith("-r="): reason = t[3:]; i += 1
+    elif t.startswith("-r") and len(t) > 2: reason = t[2:]; i += 1
     else: i += 1
    if comment or title or labels:
     res = check_issue_close_evidence(comment, labels=labels, title=title, reason=reason)
@@ -194,7 +228,7 @@ def check_cloud_deployment_parity(expected_calver: str, expected_sha: str, healt
  if es:
   lsc = ls.casefold()
   min_len = min(len(lsc), len(es))
-  if min_len < 7 or lsc[:min_len] != es[:min_len]: return {"ok": False, "code": "CE-CLOUD-PARITY-001", "reason": f"sha {ls!r} != {expected_sha!r}"}
+  if not _HEX_SHA_RE.fullmatch(lsc) or min_len < 7 or lsc[:min_len] != es[:min_len]: return {"ok": False, "code": "CE-CLOUD-PARITY-001", "reason": f"sha {ls!r} != {expected_sha!r}"}
  miss = [k for k in (required_keys or ()) if doc.get(k) is None]
  return {"ok": False, "code": "CE-CLOUD-PARITY-001", "reason": f"null keys: {','.join(miss)}"} if miss else {"ok": True, "code": "OK", "version": lv, "sha": ls}
 def _sent_qa(k: str, v, qa_ctx: bool) -> bool:
@@ -214,30 +248,39 @@ def _stmt_exits(stmt: _ast.AST) -> bool:
    return not stmt.value.args or not (isinstance(stmt.value.args[0], _ast.Constant) and stmt.value.args[0].value == 0)
  return False
 def _has_real_log_call(handler: _ast.ExceptHandler) -> bool:
- for n in _ast.walk(handler):
+ for n in _walk_reachable(handler.body):
   if isinstance(n, _ast.Call):
    u = _ast.unparse(n.func).casefold()
-   tail = u.rsplit(".", 1)[-1]
-   if tail in _LOG_METH and any(x in u for x in ("log", "warn", "stderr")): return True
+   if u.rsplit(".", 1)[-1] in _LOG_METH and any(x in u for x in ("log", "warn", "stderr")): return True
  return False
-def _guarded_allow_fallback(handler: _ast.ExceptHandler, seg: str) -> bool:
- if not (_AFB_RE.search(seg) and _has_real_log_call(handler)): return False
- for st in handler.body:
-  if isinstance(st, _ast.If) and "allow_fallback" in _ast.unparse(st.test):
-   if any(_stmt_exits(b) for b in st.body): return True
+def _is_negated_allow_fallback(test: _ast.AST) -> bool:
+ def _is_af_ref(expr: _ast.AST) -> bool:
+  return (isinstance(expr, _ast.Name) and expr.id == "allow_fallback") or (isinstance(expr, _ast.Attribute) and expr.attr == "allow_fallback")
+ if isinstance(test, _ast.UnaryOp) and isinstance(test.op, _ast.Not) and _is_af_ref(test.operand): return True
+ if isinstance(test, _ast.Compare) and len(test.ops) == 1 and len(test.comparators) == 1:
+  if isinstance(test.ops[0], (_ast.Is, _ast.Eq)) and _is_af_ref(test.left) and isinstance(test.comparators[0], _ast.Constant) and test.comparators[0].value is False: return True
  return False
+def _comment_lines_with_allow_fb(source: str) -> set[int]:
+ out: set[int] = set()
+ try:
+  for tok in _tokenize.generate_tokens(_io.StringIO(source or "").readline):
+   if tok.type == _tokenize.COMMENT and _AFB_RE.search(tok.string): out.add(tok.start[0])
+ except (_tokenize.TokenError, IndentationError): pass
+ return out
+def _guarded_allow_fallback(handler: _ast.ExceptHandler, af_comment_lines: set[int]) -> bool:
+ lo, hi = handler.lineno, getattr(handler, "end_lineno", handler.lineno)
+ if not (any(lo <= ln <= hi for ln in af_comment_lines) and _has_real_log_call(handler)): return False
+ return any(isinstance(st, _ast.If) and _is_negated_allow_fallback(st.test) and any(_stmt_exits(b) for b in st.body) for st in handler.body)
 def check_asr_qa_placeholder_fallback(source: str, path: str = "") -> dict:
  try: tree = _ast.parse(source or "")
  except SyntaxError as exc: return {"ok": False, "code": "CE-SILENT-QA-FALLBACK-001", "hits": [{"line": exc.lineno or 1, "detail": exc.msg}]}
- lines, hits = (source or "").splitlines(), []
- qa_ctx = bool(_QA_CTX_RE.search(path or "") or _QA_CTX_RE.search(source or ""))
+ hits, qa_ctx, af_lines = [], bool(_QA_CTX_RE.search(path or "") or _QA_CTX_RE.search(source or "")), _comment_lines_with_allow_fb(source or "")
  for h in _ast.walk(tree):
   if not isinstance(h, _ast.ExceptHandler): continue
   if any(_stmt_exits(st) for st in h.body): continue
-  seg = "\n".join(lines[max(0, h.lineno - 1) : getattr(h, "end_lineno", h.lineno)])
-  if _guarded_allow_fallback(h, seg): continue
+  if _guarded_allow_fallback(h, af_lines): continue
   rs = set()
-  for s in _ast.walk(h):
+  for s in _walk_reachable(h.body):
    if isinstance(s, _ast.Assign):
     for t in s.targets:
      if isinstance(t, _ast.Name) and _sent_qa(t.id, s.value, qa_ctx): rs.add(f"sentinel `{t.id}`")

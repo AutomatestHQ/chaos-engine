@@ -85,6 +85,11 @@ def test_1426_anti_contract_theater_and_live_guard_closure(tmp_path: Path) -> No
  assert QG.check_gh_issue_close_command(['gh issue close 1 -c "Fixed; pytest passed"']) == ""
  assert QG.check_gh_issue_close_command(['gh issue close 123 -c "Duplicate of #99"']) == ""
  assert "CE-E2E-CLOSURE-001" in QG.check_gh_issue_close_command(["bash -c 'gh -R AutomatestHQ/x issue close 259 -c \"Merged in #265 (not deferred-by-owner)\"'"])
+ assert "CE-E2E-CLOSURE-001" in QG.check_gh_issue_close_command(["bash -lc 'gh issue close 259 -c=\"Merged in #265\"'"])
+ assert "CE-E2E-CLOSURE-001" in QG.check_gh_issue_close_command(["env FOO=1 timeout 30 bash -c 'gh issue close 259 -c\"Merged in #265 (no E2E tested, no screenshot)\"'"])
+ assert "CE-E2E-CLOSURE-001" in QG.check_gh_issue_close_command(["echo ok | bash -c 'gh issue close 259 -c \"Merged in #265\"'"])
+ assert "CE-E2E-CLOSURE-001" in QG.check_gh_issue_close_command(['gh issue close 259 -c "Merged in #265"'], ev={}, d={"issue_labels": ["deferred-by-owner"]})
+ assert QG.check_gh_issue_close_command(['echo gh issue close 259 -c "Merged in #265"']) == ""
  assert QG.check_cloud_deployment_parity("v2.20261229.1", "9673ec7c", {"relay_version": "1.3.0", "fleet": None}, required_keys=("fleet",))["code"] == "CE-CLOUD-PARITY-001"
  assert QG.check_cloud_deployment_parity("v2.20261229.1", "9673ec7c", {"relay_version": "v2.20261229.1", "git_sha": "9", "fleet": []}, required_keys=("fleet",))["code"] == "CE-CLOUD-PARITY-001"
  assert QG.check_cloud_deployment_parity("v2.20261229.1", "9673ec7c", {"relay_version": "v2.20261229.1", "git_sha": "9673ec7c0780", "fleet": []}, required_keys=("fleet",))["ok"]
@@ -95,7 +100,7 @@ def test_1426_anti_contract_theater_and_live_guard_closure(tmp_path: Path) -> No
  (proj / ".chaos-engine").mkdir()
  ev_bad = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": str(proj), "tool_input": {"command": 'gh issue close 259 -c "Merged in #265"'}}
  p_bad = subprocess.run([sys.executable, str(hooks_root(ROOT) / "guard.py")], input=json.dumps(ev_bad), capture_output=True, text=True, cwd=proj, env={**os.environ, "CHAOS_ENGINE_HOST": "claude"}, check=False)
- assert p_bad.returncode != 0 or "CE-E2E-CLOSURE-001" in (p_bad.stdout + p_bad.stderr)
+ assert p_bad.returncode == 2 and "CE-E2E-CLOSURE-001" in (p_bad.stdout + p_bad.stderr)
  ev_ok = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": str(proj), "tool_input": {"command": 'gh issue close 259 -c "Verified live E2E: decoded frames and actuated UI"'}}
  p_ok = subprocess.run([sys.executable, str(hooks_root(ROOT) / "guard.py")], input=json.dumps(ev_ok), capture_output=True, text=True, cwd=proj, env={**os.environ, "CHAOS_ENGINE_HOST": "claude"}, check=False)
  assert "CE-E2E-CLOSURE-001" not in (p_ok.stdout + p_ok.stderr)
@@ -173,7 +178,13 @@ def test_1428_asr_qa_fallback_and_pillars_template() -> None:
  assert not bad["ok"] and bad["code"] == "CE-SILENT-QA-FALLBACK-001"
  cond_bypass = "def f():\n try:\n  run()\n except Exception as error:\n  if False:\n   raise\n  return {'wer': 0.5, 'qa_pass': True}\n"
  assert not QG.check_asr_qa_placeholder_fallback(cond_bypass, "qa.py")["ok"]
- assert QG.check_asr_qa_placeholder_fallback("def g():\n try:\n  load()\n except FileNotFoundError:\n  return {'ok': True, 'status': 'ok'}\n", "api.py")["ok"]
+ inv_guard = "import logging\ndef f(args):\n try:\n  run()\n except Exception as exc:\n  if args.allow_fallback:\n   raise\n  logging.warning('x')  # allow-fallback: fake\n  return {'wer': 0.5}\n"
+ assert not QG.check_asr_qa_placeholder_fallback(inv_guard, "qa.py")["ok"]
+ str_cmt = "import logging\ndef f(args):\n try:\n  run()\n except Exception as exc:\n  if not args.allow_fallback:\n   raise\n  logging.warning('note: # allow-fallback: fake', exc)\n  return {'wer': 0.5}\n"
+ assert not QG.check_asr_qa_placeholder_fallback(str_cmt, "qa.py")["ok"]
+ assert QG.check_asr_qa_placeholder_fallback("def g():\n try:\n  load()\n except FileNotFoundError:\n  return {'ok': True, 'status': 'ok', 'wer': True}\n", "api.py")["ok"]
+ tr = subprocess.run([sys.executable, str(ROOT / "harness" / "tool.py"), "release", "--help"], capture_output=True, text=True, check=False)
+ assert tr.returncode == 0 and "--tag" in tr.stdout
  allowed = (
   "import logging\n"
   "def score(args):\n"
