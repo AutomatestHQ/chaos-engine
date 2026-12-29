@@ -576,6 +576,16 @@ def hook_hot_path_hygiene(root: Path) -> list[str]:
     )
     if is_path_home and node.lineno not in safe_home_lines:
      flagged.append(f"{rel}:{node.lineno}:bare_Path_home")
+  if "guard_policies" in path.parts:
+   for node in ast.walk(tree):
+    if isinstance(node, ast.Import):
+     for alias in node.names:
+      if alias.name == "runtime" or alias.name.startswith("runtime."):
+       flagged.append(f"{rel}:{node.lineno}:guard_policy_direct_runtime_import:{alias.name}")
+    elif isinstance(node, ast.ImportFrom):
+     mod = node.module or ""
+     if mod == "runtime" or mod.startswith("runtime."):
+      flagged.append(f"{rel}:{node.lineno}:guard_policy_direct_runtime_import:{mod}")
  return flagged
 
 _DIRECT_SESSION_ENV_RE = re.compile(

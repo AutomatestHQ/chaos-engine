@@ -315,8 +315,20 @@ def anti_bypass_target_reason(tool_name: str, tool_input: object, raw_commands: 
                     "use read-only inspection without write ops/redirects, run chaosengine-harness CLI, or edit outside the agent."
                 )
     try:
-        from runtime.cob_crush import file_access_guard
-        access = file_access_guard(tool_name, tool_input, cwd, session_id=session_id, record_reads=record_reads)
+        cob_path = Path(__file__).resolve().parents[2] / "runtime" / "cob_crush.py"
+        if not cob_path.is_file():
+            return "File access guard failed closed."
+        loader = _G.get("_ce_load_module")
+        if callable(loader):
+            cob_mod = loader("_ce_cob_crush_ab", cob_path, cache=True)
+        else:
+            import sys as _sys
+            hroot = str(cob_path.parents[1])
+            if hroot not in _sys.path:
+                _sys.path.insert(0, hroot)
+            from hooks import _part_loader
+            cob_mod = _part_loader.load_module("_ce_cob_crush_ab", cob_path, cache=True)
+        access = cob_mod.file_access_guard(tool_name, tool_input, cwd, session_id=session_id, record_reads=record_reads)
         if access:
             return access
     except Exception:

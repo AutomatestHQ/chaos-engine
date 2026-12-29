@@ -174,3 +174,7 @@ demands a retry or derived-store refresh.
 ## Hybrid palace and the brain command
 
 MemPalace uses `hybrid` when `chroma.sqlite3` is present and `sqlite_exact` when it is not. `CHAOS_ENGINE_MEMPALACE_BACKEND` may pin `hybrid`, `chromadb`, or `sqlite_exact`. `tool.py brain` answers `kg-query`, `kg-add`, `tunnel`, and `explain`. Session start may include `.chaos-engine-state/brain-map.md`. The first broad grep in a session gets one soft redirect; the retry runs. See [brain-retrieval](../skills/brain-retrieval/SKILL.md).
+
+## Resilient local-index failover & latency telemetry (`#1432`)
+
+When an external store (`mempalace`, `graphify`, or `memory`) is unconfigured or degraded, `tool.py retrieve` fails over deterministically to `local-index` (`harness-index.json`, references, and `wiki/*.md`) under a **`<= 200ms` p95** latency budget (`latency_ms`, `latency_budget_ms: 200`, `within_budget`) and emits machine-readable `degraded_external: true`, `degraded_store: {store, reason, fallback, repair, doctor}`, and `repair`. The `retrieve-first` citation ledger accepts verified `local-index` fallback receipts cleanly to clear `retrieveOwed` without blocking subagents, while preserving the degraded external store outcome for `tool.py doctor --retrieve-health [--json]`.

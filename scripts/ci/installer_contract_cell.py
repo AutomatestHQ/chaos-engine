@@ -86,6 +86,19 @@ def _retry_delay_seconds(
 def _output_text(completed: subprocess.CompletedProcess[str]) -> str:
  return f"{completed.stdout or ''}{completed.stderr or ''}"
 
+_TRANSIENT_NET_MARKERS = (
+ "errno 104",
+ "connection reset by peer",
+ "winerror 10060",
+ "winerror 10054",
+ "remotedisconnected",
+ "chunkedencodingerror",
+ "unexpected_eof_while_reading",
+ "connection aborted",
+ "connection timed out",
+ "temporary failure in name resolution",
+)
+
 def _fetch_flake(completed: subprocess.CompletedProcess[str]) -> bool:
  text = _output_text(completed)
  if completed.returncode == 0:
@@ -93,6 +106,12 @@ def _fetch_flake(completed: subprocess.CompletedProcess[str]) -> bool:
  low = text.casefold()
  if "could not transfer " in low and any(
   tok in low for tok in ("http status: 429", "http status: 5", "status 5", "timed out", "connection reset")
+ ):
+  return True
+ if any(marker in low for marker in _TRANSIENT_NET_MARKERS):
+  return True
+ if "urlopen error" in low and any(
+  tok in low for tok in ("104", "10060", "10054", "reset", "timed out", "eof", "refused", "temporary")
  ):
   return True
  return "Failed to fetch" in text or "wget:" in text or "error: 618" in text

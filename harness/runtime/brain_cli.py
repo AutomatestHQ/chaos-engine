@@ -728,11 +728,34 @@ def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, sha
   rep = dm.audit_host_spec_drift(proj / "harness/runtime")
   print(json.dumps(rep) if "--json" in rem else f"drift:{rep['status']}")
   return 0 if rep["ok"] else 1
+ if "--retrieve-health" in rem:
+  ret_mod = load_mod("_ce_retrieve_health_doc", runtime_module(installed_root, "retrieve.py"))
+  rep = ret_mod.retrieve_health_diagnostics(proj)
+  if "--json" in rem:
+   print(json.dumps(rep, sort_keys=True))
+  else:
+   li = rep["local_index"]
+   print(f"retrieve-health: {rep['status']} (local-index={li['latency_ms']}ms/{li['budget_ms']}ms within_budget={li['within_budget']} hits={li['hits']})")
+   for ds in rep["degraded_stores"]:
+    print(f"  [degraded] {ds['store']}: {ds['reason']} -> fallback={ds['fallback']}; repair: {ds['repair']}")
+  return 1 if ("--strict" in rem and rep["status"] != "healthy") else 0
  rc = 0
  for inst in (installed_root / "install.py", installed_root.parent / "installer" / "install.py"):
   if inst.is_file():
    rc = subprocess.call([sys.executable, str(inst), "doctor", "--project", str(proj), *rem])  # nosec B603
    break
+ if "--json" not in rem:
+  ret_path = runtime_module(installed_root, "retrieve.py")
+  if ret_path.is_file():
+   try:
+    rep = load_mod("_ce_retrieve_health_doc", ret_path).retrieve_health_diagnostics(proj)
+    li = rep["local_index"]
+    deg = ",".join(d["store"] for d in rep["degraded_stores"]) or "none"
+    print(f"retrieve-health: {rep['status']} local-index={li['latency_ms']}ms/{li['budget_ms']}ms degraded={deg}")
+    for ds in rep["degraded_stores"]:
+     print(f"  [repair] {ds['store']}: {ds['repair']}")
+   except Exception:
+    pass
  for w in dm.check_claude_env_and_rules(proj): print(f"  [warn] {w}")
  pre_path = runtime_module(installed_root, "host_preflight.py")
  if pre_path.is_file():

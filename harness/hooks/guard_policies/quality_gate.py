@@ -96,20 +96,53 @@ _REVIEW_GATE_EXPORTS = frozenset({
     "check_file_fail_closed",
     "check_gh_issue_close_command",
     "check_issue_close_evidence",
+    "check_ui_brand_governance",
     "check_vertical_slice_entrypoint",
     "check_wire_schema_parity",
 })
+def _load_review_packet():
+    rp_path = Path(__file__).resolve().parents[2] / "runtime" / "review_packet.py"
+    if not rp_path.is_file():
+        return None
+    import sys as _sys
+    hroot = str(rp_path.parents[1])
+    if hroot not in _sys.path:
+        _sys.path.insert(0, hroot)
+    loader = _G.get("_ce_load_module")
+    if callable(loader):
+        return loader("_ce_review_packet_qg", rp_path, cache=True)
+    from hooks import _part_loader
+    return _part_loader.load_module("_ce_review_packet_qg", rp_path, cache=True)
+def ui_brand_pre_done_findings(obs: Mapping[str, object]) -> list[str]:
+    """Opt-in Caliber v2.1 UI/brand pre-done verification check (#1431)."""
+    if not isinstance(obs, Mapping):
+        return []
+    opt_in = bool(obs.get("ui_brand_gate") or obs.get("ui_brand_check") or obs.get("caliber_brand_check"))
+    is_ui_surface = str(obs.get("surface") or "").strip().casefold() == "ui" and obs.get("ui_brand_gate") is not False
+    if not (opt_in or is_ui_surface):
+        return []
+    rp = _load_review_packet()
+    if rp is None or not hasattr(rp, "check_ui_brand_governance"):
+        return ["CE-CALIBER-V21-GATE-001: review_packet UI/brand governance helper unavailable"]
+    root_raw = obs.get("project_root") or obs.get("root")
+    changed = obs.get("changed_files") or obs.get("sources") or ()
+    sources = obs.get("ui_sources") if isinstance(obs.get("ui_sources"), Mapping) else None
+    run_audit = obs.get("run_brand_audit_script", True) is not False
+    res = rp.check_ui_brand_governance(
+        project_root=Path(str(root_raw)) if root_raw else None,
+        changed_files=changed if isinstance(changed, (list, tuple, set)) else (),
+        sources=sources,
+        require_brand_audit=bool(obs.get("require_brand_audit")),
+        run_audit_script=run_audit,
+    )
+    if res.get("ok"):
+        return []
+    hits = res.get("findings") or []
+    return [f"ui-brand: {h}" for h in hits] or [f"ui-brand: {res.get('reason') or res.get('code')}"]
 def __getattr__(name: str):
     if name in _REVIEW_GATE_EXPORTS:
-        import sys as _sys
-        rp_path = Path(__file__).resolve().parents[2] / "runtime" / "review_packet.py"
-        if rp_path.is_file():
-            hroot = str(rp_path.parents[1])
-            if hroot not in _sys.path:
-                _sys.path.insert(0, hroot)
-            loader = _G.get("_ce_load_module")
-            if callable(loader):
-                return getattr(loader("_ce_review_packet_qg", rp_path, cache=True), name)
-        from runtime import review_packet as _rp
-        return getattr(_rp, name)
+        rp = _load_review_packet()
+        if rp is not None:
+            return getattr(rp, name)
+        raise ImportError(f"review_packet unavailable for {name}")
     raise AttributeError(name)

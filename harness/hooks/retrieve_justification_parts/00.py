@@ -67,7 +67,7 @@ def _overlay_module(name: str) -> Path:
     tree = Path(__file__).resolve().parents[1]
     nested = tree / "runtime" / name
     return nested if nested.is_file() else tree / name
-STORES = frozenset({"mempalace", "graphify"})
+STORES = frozenset({"mempalace", "graphify", "local-index"})
 RECEIPT_NAME = ".chaos-engine-state/retrieve-justification.json"
 CITATION_LIMIT = 200
 BLOCK_REASON = (
