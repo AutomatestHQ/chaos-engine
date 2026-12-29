@@ -46,3 +46,5 @@ Pins: [INVENTORY.md](INVENTORY.md), [NOTICE.md](NOTICE.md), [license-cve-firewal
 - `scripts/langextract_span_grounding_governor.py` — Clean-room DP + density-gated LCS span grounder, static-prefix/dynamic-suffix prompt layout, few-shot alignment gate & IoU multi-pass consensus.
 - `scripts/vr_glasses_and_byoa_governor.py` — Opt-in VR-glasses 15-modality depth firewall, pediatric IPD/parallax/acoustic/WCAG 2.3.1 clamp & zero-knockoff BYOA clean-room governor.
 - `scripts/aaa_subsystem_contract_governor.py` — AAA subsystem SPDX/firewall auditor, 4-breakpoint header capsule (1..3 subs, +0 B L1), 4-tier SRT/VFS & FastNoise2 DAG validator.
+- `scripts/caliber_v2_motion_and_component_governor.py` — Caliber v2.1 motion/UX laws (`[11]..[20]`), `[T01]..[T20]` polish, 12-component 8-state, `DESIGN.md` cap & prod-strip governor ([spec](references/web-craft/caliber-v21-shared-motion-and-components.md), [Chaos VR emblem](references/brand-chaos-vr-green-lantern.md)).
+- `scripts/caliber_future_app_scaffolder.py` — Turnkey Caliber v2.1 starter scaffolder (`android`/`ios`/`web`/`desktop`).
