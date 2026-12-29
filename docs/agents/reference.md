@@ -189,8 +189,9 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_SKILL_OVERLAY_PATH`|value|`unset`|Optional ov…|[owner](../../harness/runtime/skill_overlay.py#L179)|
 |`CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL`|opt-out|`unset`|Set to 1 to…|[owner](../../harness/hooks/entry_gate.py#L340)|
 |`CHAOS_ENGINE_SKIP_UPDATE_CHECK`|opt-out|`unset`|Set to 1 to…|[owner](../../harness/hooks/lifecycle.py#L561)|
-|`CHAOS_ENGINE_SKIP_WORKER_ENTRY`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/hooks/delegation_gate_parts/02.py#L958)|
+|`CHAOS_ENGINE_SKIP_WORKER_ENTRY`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/hooks/delegation_gate_parts/02.py#L967)|
 |`CHAOS_ENGINE_SMALL_WINDOW_THRESHOLD`|value|`256000`|Threshold b…|[owner](../../harness/runtime/context_budget.py#L46)|
+|`CHAOS_ENGINE_SPAWN_GATE_DOCKER`|opt-in|`1`|Set to 0 to…|[owner](../../harness/runtime/spawn_gate.py#L68)|
 |`CHAOS_ENGINE_STAGE_DIR`|internal|`unset`|Verified ex…|[owner](../../installer/bootstrap_parts/04.py#L500)|
 |`CHAOS_ENGINE_STORE_MAX_WALL_SECONDS`|value|`7200`|Upper wall-…|[owner](../../harness/runtime/stores_parts/00.py#L1535)|
 |`CHAOS_ENGINE_STORE_WALL_SECONDS`|value|`900`|Base wall-c…|[owner](../../harness/runtime/stores_parts/00.py#L1532)|
