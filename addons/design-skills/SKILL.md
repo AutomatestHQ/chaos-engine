@@ -43,3 +43,4 @@ Pins: [INVENTORY.md](INVENTORY.md), [NOTICE.md](NOTICE.md), [license-cve-firewal
 - `scripts/visual_ab_studio_governor.py` — Interactive Side-by-Side Visual A/B Picker Studio compiler, WOFF2/OTS verifier, `HB5` gate & ballot parser.
 - `scripts/kid_game_studio_governor.py` — Kid-safe educational game SPDX firewall (10 families/11 repos), ECD stealth, FSRS & WCAG 2.3.1 guard.
 - `scripts/raea_cleanroom_render_governor.py` — Clean-room FSL-1.1-ALv2/SA-1.0 firewall, 2-stage render goal gate, 120 BPM cue decompiler & taste fingerprint.
+- `scripts/langextract_span_grounding_governor.py` — Clean-room DP + density-gated LCS span grounder, 4-breakpoint prefix cache prompt layout, few-shot alignment gate & IoU multi-pass consensus.
