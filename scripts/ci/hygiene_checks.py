@@ -580,12 +580,19 @@ def hook_hot_path_hygiene(root: Path) -> list[str]:
    for node in ast.walk(tree):
     if isinstance(node, ast.Import):
      for alias in node.names:
-      if alias.name == "runtime" or alias.name.startswith("runtime."):
+      if alias.name in {"runtime", "harness.runtime"} or alias.name.startswith(("runtime.", "harness.runtime.")):
        flagged.append(f"{rel}:{node.lineno}:guard_policy_direct_runtime_import:{alias.name}")
     elif isinstance(node, ast.ImportFrom):
      mod = node.module or ""
-     if mod == "runtime" or mod.startswith("runtime."):
+     if mod in {"runtime", "harness.runtime"} or mod.startswith(("runtime.", "harness.runtime.")):
       flagged.append(f"{rel}:{node.lineno}:guard_policy_direct_runtime_import:{mod}")
+    elif isinstance(node, ast.Call):
+     fn = node.func
+     is_im = (isinstance(fn, ast.Name) and fn.id == "import_module") or (isinstance(fn, ast.Attribute) and fn.attr == "import_module")
+     if is_im and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+      target_mod = node.args[0].value
+      if target_mod in {"runtime", "harness.runtime"} or target_mod.startswith(("runtime.", "harness.runtime.")):
+       flagged.append(f"{rel}:{node.lineno}:guard_policy_direct_runtime_import:{target_mod}")
  return flagged
 
 _DIRECT_SESSION_ENV_RE = re.compile(

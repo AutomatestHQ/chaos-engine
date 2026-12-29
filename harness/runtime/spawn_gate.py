@@ -51,8 +51,10 @@ def _rw():
   c=0
   for p in glob.glob("/proc/[0-9]*/cmdline"):
    try:
-    b=P(p).read_bytes()
-    if b"Runner.Worker" in b:c+=1
+    parts=P(p).read_bytes().split(b"\0")
+    if not parts or not parts[0]:continue
+    exe=parts[0].rsplit(b"/",1)[-1]
+    if exe==b"Runner.Worker"or(exe in(b"dotnet",b"dotnet.exe")and len(parts)>1 and parts[1].rsplit(b"/",1)[-1]==b"Runner.Worker.dll"):c+=1
    except OSError:continue
   return c
  return _t(r,OSError)
@@ -65,7 +67,7 @@ def _parse_sz_gib(raw):
 def _dc():
  if os.environ.get("CHAOS_ENGINE_SPAWN_GATE_DOCKER","").strip()=="0"or not(dk:=shutil.which("docker")):return None
  def r():
-  o=S.run([dk,"system","df","--format","{{json .}}"],capture_output=True,text=True,timeout=2,check=False)
+  o=S.run([dk,"system","df","--format","{{json .}}"],stdin=S.DEVNULL,capture_output=True,text=True,timeout=2,check=False)
   if o.returncode!=0:return None
   for ln in o.stdout.splitlines():
    if not ln.strip():continue
@@ -79,10 +81,16 @@ def _ih():
   sd=os.environ.get("CHAOS_ENGINE_STATE_DIR","").strip()
   if sd:base=P(sd).expanduser()
   else:
-   xdg=os.environ.get("XDG_STATE_HOME","").strip()
    hm=os.environ.get("CHAOS_ENGINE_USER_HOME","").strip()
    h=P(hm).expanduser()if hm else P.home()
-   base=(P(xdg).expanduser()if xdg else h/".local"/"state")/"chaos-engine"
+   if os.name=="nt":
+    la=os.environ.get("LOCALAPPDATA","").strip()
+    base=(P(la).expanduser()if la else h/"AppData"/"Local")/"chaos-engine"/"state"
+   elif sys.platform=="darwin":
+    base=h/"Library"/"Application Support"/"chaos-engine"/"state"
+   else:
+    xdg=os.environ.get("XDG_STATE_HOME","").strip()
+    base=(P(xdg).expanduser()if xdg else h/".local"/"state")/"chaos-engine"
   f=base/"identity-health.jsonl"
   st=os.lstat(f)
   return round(st.st_size/1048576,2)if stat.S_ISREG(st.st_mode)else None

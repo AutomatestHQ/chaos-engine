@@ -729,7 +729,12 @@ def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, sha
   print(json.dumps(rep) if "--json" in rem else f"drift:{rep['status']}")
   return 0 if rep["ok"] else 1
  if "--retrieve-health" in rem:
-  ret_mod = load_mod("_ce_retrieve_health_doc", runtime_module(installed_root, "retrieve.py"))
+  ret_path = runtime_module(installed_root, "retrieve.py")
+  if not ret_path.is_file():
+   err_doc = {"status": "error", "error": "retrieve.py missing"}
+   print(json.dumps(err_doc, sort_keys=True) if "--json" in rem else "retrieve-health: error (retrieve.py missing)")
+   return 1
+  ret_mod = load_mod("_ce_retrieve_health_doc", ret_path)
   rep = ret_mod.retrieve_health_diagnostics(proj)
   if "--json" in rem:
    print(json.dumps(rep, sort_keys=True))
@@ -756,23 +761,23 @@ def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, sha
      print(f"  [repair] {ds['store']}: {ds['repair']}")
    except Exception:
     pass
- for w in dm.check_claude_env_and_rules(proj): print(f"  [warn] {w}")
- pre_path = runtime_module(installed_root, "host_preflight.py")
- if pre_path.is_file():
-  pre_mod = load_mod("_ce_host_preflight", pre_path)
-  for issue in pre_mod.doctor_issues(proj):
-   print(f"  [warn] {issue}")
-  if hasattr(pre_mod, "host_tuning_hints"):
-   for hint in pre_mod.host_tuning_hints(proj):
-    print(f"  [hint] {hint}")
- pane_mod = runtime_module(installed_root, "plan_pane.py")
- if pane_mod.is_file():
-  try:
-   line = load_mod("_chaos_engine_plan_pane_doc", pane_mod).doctor_line(proj)
-   if line:
-    print(line)
-  except Exception:
-   pass
+  for w in dm.check_claude_env_and_rules(proj): print(f"  [warn] {w}")
+  pre_path = runtime_module(installed_root, "host_preflight.py")
+  if pre_path.is_file():
+   pre_mod = load_mod("_ce_host_preflight", pre_path)
+   for issue in pre_mod.doctor_issues(proj):
+    print(f"  [warn] {issue}")
+   if hasattr(pre_mod, "host_tuning_hints"):
+    for hint in pre_mod.host_tuning_hints(proj):
+     print(f"  [hint] {hint}")
+  pane_mod = runtime_module(installed_root, "plan_pane.py")
+  if pane_mod.is_file():
+   try:
+    line = load_mod("_chaos_engine_plan_pane_doc", pane_mod).doctor_line(proj)
+    if line:
+     print(line)
+   except Exception:
+    pass
  return rc
 def extra_tool_command(installed_root: Path, tool: str, arguments: list[str], resolve_proj, shared_root, runtime_module, runpy_fn, load_mod) -> int:
  """Dispatch `self-heal`, `update-check`, and `siblings` (#894; keeps tool.py under 1700 lines)."""

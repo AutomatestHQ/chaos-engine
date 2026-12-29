@@ -33,13 +33,14 @@ def retrieve_health_diagnostics(project: Path) -> dict[str, Any]:
   "within_budget": within_budget,
   "hits": len(probe.get("hits") or []) if isinstance(probe, dict) else 0,
  }
- rj_path = root / ".chaos-engine-state" / "retrieve-justification.json"
+ rj_mod = _justification(root)
+ rj_path = rj_mod.receipt_path(root) if (rj_mod is not None and hasattr(rj_mod, "receipt_path")) else (root / ".chaos-engine-state" / "retrieve-justification.json")
  recorded_degraded: dict[str, str] = {}
- if rj_path.is_file():
+ if rj_path.is_file() and not rj_path.is_symlink():
   try:
    doc = json.loads(rj_path.read_text(encoding="utf-8"))
    for row in (doc.get("outcomes") or []):
-    if isinstance(row, dict) and row.get("status") == STATUS_DEGRADED and row.get("store") in {"mempalace", "graphify", "memory"}:
+    if isinstance(row, dict) and row.get("status") == STATUS_DEGRADED and row.get("store") in {"mempalace", "graphify"}:
      recorded_degraded[str(row["store"])] = str(row.get("reason") or "degraded")
   except (OSError, ValueError):
    pass
@@ -364,7 +365,7 @@ def retrieve(
   try:
    mindset.record_retrieve_usage(
     root,
-    store=chosen,
+    store=str(receipt.get("store") or chosen),
     hit_count=len(hits),
     byte_size=int(receipt.get("bytes") or 0),
     paths=paths,

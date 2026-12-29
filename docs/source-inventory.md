@@ -83,7 +83,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | bisect | stdlib | 63,483 | required | all | python | runtime | fails closed |
 | calendar | stdlib | 338 | required | all | python | runtime | fails closed |
 | codecs | stdlib | 106 | required | all | python | runtime | fails closed |
-| collections | stdlib | 6,8,34,35,63,66,68,70,78,82,105,118,124,125,127,129,132,133,138,139,146,152,153,154,182,183,185,188,189,197,208,209,210,222,235,237,238,261,265,270,283,288,303,339,340,345,346,347,348,354,371,374,378,379,380,386,393,394,395,419,422,428,429,434,443,460,467,486,487 | required | all | python | runtime | fails closed |
+| collections | stdlib | 6,8,34,35,63,66,68,70,78,82,105,118,124,125,127,129,132,133,138,139,146,152,153,154,182,183,185,188,189,197,208,209,210,222,235,237,238,261,265,270,283,288,303,339,340,345,346,347,348,354,370,371,374,378,379,380,386,393,394,395,419,422,428,429,434,443,460,467,486,487 | required | all | python | runtime | fails closed |
 | colorsys | stdlib | 61 | required | all | python | runtime | fails closed |
 | concurrent | stdlib | 42,422,486,487 | required | all | python | runtime | fails closed |
 | contextlib | stdlib | 112,114,118,132,135,138,144,150,151,153,154,183,188,189,190,196,210,222,236,247,264,286,289,291,294,299,300,303,333,345,350,362,365,368,379,386,388,400,404,406,415,422,429,450,470,486,487,495 | required | all | python | runtime | fails closed |
@@ -97,7 +97,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | email | stdlib | 486,487 | required | all | python | runtime | fails closed |
 | enum | stdlib | 177,344 | required | all | python | runtime | fails closed |
 | errno | stdlib | 27,60,82,83,110,118,121,122,137,138,141,151,183,197,222,264,294,299,348,400,404,421,442,500 | required | all | python | runtime | fails closed |
-| fcntl | stdlib | 27,114,136,151,183,200,222,224,247,289,294,340,341,400,404,406,496 | required | all | python | runtime | fails closed |
+| fcntl | stdlib | 27,114,136,144,151,183,200,222,224,247,289,294,340,341,400,404,406,496 | required | all | python | runtime | fails closed |
 | fnmatch | stdlib | 10,30,218,240,378,420,439,486,487 | required | all | python | runtime | fails closed |
 | functools | stdlib | 311,333 | required | all | python | runtime | fails closed |
 | glob | stdlib | 30,185,218,400 | required | all | python | runtime | fails closed |
@@ -117,7 +117,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | math | stdlib | 10,11,14,18,19,20,26,27,30,31,33,34,35,37,39,45,46,48,50,52,57,58,59,61,62,63,64,65,66,67,70,71,72,77,80,81,82,83,88,105,110,112,131,177,182,185,188,194,197,200,209,222,232,235,249,261,272,283,292,294,306,354,358,361,378,379,382,395,400,402,404,407,411,422,437,439,442,443,460,463,467,474,477,492 | required | all | python | runtime | fails closed |
 | mimetypes | stdlib | 49 | required | all | python | runtime | fails closed |
 | mmap | stdlib | 375 | required | all | python | runtime | fails closed |
-| msvcrt | stdlib | 27,136,151,183,200,222,224,247,289,294,400,404,406,496 | required | all | python | runtime | fails closed |
+| msvcrt | stdlib | 27,136,144,151,183,200,222,224,247,289,294,400,404,406,496 | required | all | python | runtime | fails closed |
 | multiprocessing | stdlib | 311 | required | all | python | runtime | fails closed |
 | ntpath | stdlib | 218 | required | all | python | runtime | fails closed |
 | os | stdlib | 1,7,10,12,26,27,30,42,45,49,60,72,73,77,82,83,90,101,105,107,108,110,112,115,118,124,125,126,131,132,135,136,137,138,140,141,144,146,150,151,152,153,154,161,177,178,179,181,182,183,184,185,188,189,190,192,193,194,196,197,199,200,203,204,206,208,210,211,218,219,222,227,228,229,230,231,233,235,237,240,245,247,248,249,253,254,258,260,261,262,264,270,273,274,275,276,277,279,280,281,282,283,286,287,289,291,292,293,294,296,297,298,299,300,301,303,306,308,311,315,316,319,321,330,336,337,338,339,340,341,342,347,348,349,350,352,353,354,355,356,358,361,362,363,365,367,368,370,372,376,378,379,380,381,382,383,384,386,387,388,392,393,395,396,399,400,401,402,404,406,408,409,411,414,416,418,419,420,421,422,423,424,425,426,427,428,430,431,434,435,436,438,439,440,442,443,444,447,448,450,452,459,462,463,466,467,470,471,472,477,479,480,482,484,486,487,492,493,495,503 | required | all | python | runtime | fails closed |

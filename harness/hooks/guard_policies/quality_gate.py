@@ -125,12 +125,21 @@ def ui_brand_pre_done_findings(obs: Mapping[str, object]) -> list[str]:
     if rp is None or not hasattr(rp, "check_ui_brand_governance"):
         return ["CE-CALIBER-V21-GATE-001: review_packet UI/brand governance helper unavailable"]
     root_raw = obs.get("project_root") or obs.get("root")
-    changed = obs.get("changed_files") or obs.get("sources") or ()
-    sources = obs.get("ui_sources") if isinstance(obs.get("ui_sources"), Mapping) else None
+    raw_sources = obs.get("sources")
+    sources = obs.get("ui_sources") if isinstance(obs.get("ui_sources"), Mapping) else (raw_sources if isinstance(raw_sources, Mapping) else None)
+    raw_changed = obs.get("changed_files")
+    if isinstance(raw_changed, (list, tuple, set)):
+        changed = tuple(raw_changed)
+    elif isinstance(raw_sources, (list, tuple, set)):
+        changed = tuple(raw_sources)
+    elif isinstance(sources, Mapping):
+        changed = tuple(sources.keys())
+    else:
+        changed = ()
     run_audit = obs.get("run_brand_audit_script", True) is not False
     res = rp.check_ui_brand_governance(
         project_root=Path(str(root_raw)) if root_raw else None,
-        changed_files=changed if isinstance(changed, (list, tuple, set)) else (),
+        changed_files=changed,
         sources=sources,
         require_brand_audit=bool(obs.get("require_brand_audit")),
         run_audit_script=run_audit,

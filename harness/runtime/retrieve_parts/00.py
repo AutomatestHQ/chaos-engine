@@ -829,7 +829,7 @@ def local_lexical_retrieve(project: Path, query: str, *, limit: int = 8) -> dict
  if not idx_path.is_file():
   idx_path = base / "harness-index.json"
  docs: list[dict[str, Any]] = []
- if idx_path.is_file():
+ if idx_path.is_file() and not idx_path.is_symlink():
   try:
    payload = json.loads(idx_path.read_text(encoding="utf-8"))
   except (OSError, ValueError):
@@ -868,28 +868,21 @@ def local_lexical_retrieve(project: Path, query: str, *, limit: int = 8) -> dict
     "token_set": set(toks),
     "snippet": f"{parent_skill}: {title}"[:180],
    })
+ proj_real = project.resolve()
  wiki_roots = [project / ".chaos-engine-user" / "wiki", project / "docs" / "business-kb"]
  for wiki_root in wiki_roots:
-  if not wiki_root.is_dir():
-   continue
+  if not wiki_root.is_dir() or wiki_root.is_symlink(): continue
   for md in sorted(wiki_root.rglob("*.md")):
-   if not md.is_file():
-    continue
+   if not md.is_file() or md.is_symlink(): continue
    try:
-    body = md.read_text(encoding="utf-8", errors="replace")[:8192]
-   except OSError:
-    continue
+    if not md.resolve().is_relative_to(proj_real): continue
+    with md.open("r", encoding="utf-8", errors="replace") as fh:
+     body = fh.read(8192)
+   except OSError: continue
    rel = md.relative_to(project).as_posix()
    first_h1 = next((ln[2:].strip() for ln in body.splitlines() if ln.startswith("# ")), md.stem)
    toks = _lex_tokens(f"{rel} {first_h1} {body}")
-   docs.append({
-    "path": rel,
-    "label": first_h1,
-    "kind": "wiki",
-    "tokens": toks,
-    "token_set": set(toks),
-    "snippet": " ".join(body.split())[:180],
-   })
+   docs.append({"path": rel, "label": first_h1, "kind": "wiki", "tokens": toks, "token_set": set(toks), "snippet": " ".join(body.split())[:180]})
  if not docs:
   return None
  n_docs = len(docs)
@@ -1535,19 +1528,19 @@ def _retrieve_routed(
  excerpts: list[str] = []
  if outcome.get("status") == STATUS_DEGRADED:
   ext_reason = str(outcome.get("reason") or "degraded")
-  if subprocess.run is _REAL_RUN and (
-   not _store_pointer_configured(root, str(primary["store"]))
-   or outcome.get("reason") == "dependency-pointer-missing"
-  ):
+  p_store = str(primary["store"])
+  if subprocess.run is _REAL_RUN and p_store in {"mempalace", "graphify", "memory"} and not outcome.get("blocking") and ext_reason not in {"backend-mismatch", "corrupt-quarantined"}:
    local = local_lexical_retrieve(root, cleaned)
-   if local is not None:
+   if local is not None and local.get("hits"):
     outcome = dict(local)
-    outcome["degraded_store"] = _degraded_store_diag(root, str(primary["store"]), ext_reason)
+    outcome["degraded_store"] = _degraded_store_diag(root, p_store, ext_reason)
     outcome["repair"] = outcome["degraded_store"]["repair"]
   if outcome.get("status") == STATUS_DEGRADED:
    receipt.update(outcome)
-   receipt.setdefault("degraded_store", _degraded_store_diag(root, str(primary["store"]), ext_reason))
+   diag = receipt.setdefault("degraded_store", _degraded_store_diag(root, p_store, ext_reason))
+   receipt.setdefault("repair", diag["repair"])
    receipt["latency_ms"] = round((time.perf_counter() - _t0) * 1000.0, 2)
+   _commit_retrieve_receipt(root, p_store, cleaned, receipt)
    return receipt
  if not _is_miss(outcome):
   hit_store = str(outcome.get("store") or primary["store"])
@@ -1571,6 +1564,10 @@ def _retrieve_routed(
   if second.get("status") == STATUS_DEGRADED:
    receipt.update(second)
    receipt["store"] = fallback["store"]
+   diag = receipt.setdefault("degraded_store", _degraded_store_diag(root, str(fallback["store"]), str(second.get("reason") or "degraded")))
+   receipt.setdefault("repair", diag["repair"])
+   receipt["latency_ms"] = round((time.perf_counter() - _t0) * 1000.0, 2)
+   _commit_retrieve_receipt(root, str(fallback["store"]), cleaned, receipt)
    return receipt
   if _is_miss(second):
    receipt.update(second)
