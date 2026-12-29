@@ -9,7 +9,7 @@ _K4='capabilityPolicySha256'
 _K5='sqlite_exact.sqlite3-wal'
 _K6='required-when-indexed'
 _K7='retrieval_runtime_status'
-import base64, contextlib, hashlib, io, json, os, shutil, sqlite3
+import base64, contextlib, hashlib, io, json, os, re, shutil, sqlite3
 import subprocess # nosec B404 - tests run the fixed local installer only.
 import sys, unittest
 import unittest.mock as mock
@@ -422,7 +422,7 @@ class ChaosEngineInstallerTest(ChaosEngineInstallerBase):
    project=_consumer(temporary)
    base_source=copy_source(Path(temporary)/"base-source")
    base_hosts_py=_harness_tree(base_source)/"runtime/hosts.py"
-   needle='        "antigravity": "AGENTS.md",\n'
+   needle_re=re.compile(r'(?m)^[ \t]*"antigravity"\s*:\s*"AGENTS\.md"\s*,\r?\n')
    targets=[base_hosts_py]
    part_dir=base_hosts_py.parent/"hosts_parts"
    if part_dir.is_dir():
@@ -430,7 +430,7 @@ class ChaosEngineInstallerTest(ChaosEngineInstallerBase):
    before="".join(_rt(path) for path in targets)
    after=[]
    for path in targets:
-    updated=_rt(path).replace(needle,"")
+    updated=needle_re.sub("",_rt(path))
     after.append(updated)
     _wt(path,updated)
    self._ne(before,"".join(after))

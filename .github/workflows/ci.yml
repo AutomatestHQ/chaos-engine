@@ -166,6 +166,9 @@ jobs:
           python3 scripts/ci/overlay_pre_push.py --skill-doc
           python3 scripts/ci/check_bot_compat.py
 
+      - name: Agent setup and byte budget
+        run: python3 scripts/ci/validate_agent_setup.py --skip-external
+
       - name: Skill OS portability
         run: python3 scripts/ci/validate_skill_os_portability.py --check
 

@@ -601,6 +601,7 @@ OFFLINE_RUN_REGISTRY: dict[str, OfflineCheck] = {
  "Link and anchor check": lambda root: _docs_mode_failures(root, "--links"),
  "Mermaid validation": lambda root: _docs_mode_failures(root, "--mermaid"),
  "Verify no test files stranded across shards": lambda r: _script_failures(r, "scripts/ci/run_test_shard.py", "ce_stranded_tests_offline", "stranded tests detected across shards", ["--total", "6", "--verify-no-stranded-tests"]),
+ "Agent setup and byte budget": lambda r: _script_failures(r, "scripts/ci/validate_agent_setup.py", "ce_agent_setup_offline", "agent setup or byte budget failed; run python3 scripts/ci/validate_agent_setup.py --skip-external", ["--skip-external", "--root", str(r)]),
  "Skill OS portability": lambda r: _script_failures(r, "scripts/ci/validate_skill_os_portability.py", "ce_os_portability_offline", "skill OS portability failed; run python3 scripts/ci/validate_skill_os_portability.py --check", ["--check", "--root", str(r)]),
  "Render snapshot PR diff": lambda r: _script_failures(r, "scripts/ci/render_snapshot.py", "ce_render_snapshot_offline", "render snapshot failed; run python3 scripts/ci/render_snapshot.py --root .", ["--root", str(r)]),
 }

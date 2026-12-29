@@ -767,48 +767,177 @@ def worktree_concurrency_cap(path: Path | None = None) -> int:
     if best_fs in {"ntfs", "ntfs3", "fuseblk", "drvfs", "9p"}:
         return max_parallel_worktrees_windows
     return 4
-_BOOTSTRAP_USER_BOOL_FLAGS = frozenset({"--yes", "-y", "--dry-run", "--skip-tools", "--json", "--help", "-h"})
+_BOOTSTRAP_USER_BOOL_FLAGS = frozenset({
+    "--yes", "-y", "--dry-run", "--skip-tools", "--json", "--help", "-h",
+    "--no-store-schedule", "--no-optimize", "-n", "-q",
+})
 _BOOTSTRAP_USER_VAL_FLAGS = frozenset({"--scope", "--hosts"})
+_SHELL_EXPAND_RE = re.compile(r"[\$`{}*?\[\]]")
+_WIN_EXPAND_RE = re.compile(r"[%^!]")
+_HOSTS_VAL_RE = re.compile(r"^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*(?:,[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)*$")
+def _strip_win_quote(tok: str) -> str | None:
+    if os.name != "nt":
+        return tok
+    if len(tok) >= 2 and tok[0] == tok[-1] and tok[0] in {'"', "'"}:
+        return tok[1:-1]
+    if tok[:1] in {'"', "'"} or tok[-1:] in {'"', "'"}:
+        return None
+    return tok
+def _strip_win_flag_token(tok: str) -> str | None:
+    if os.name != "nt":
+        return tok
+    if "=" in tok and tok[:1] not in {'"', "'"}:
+        k, v = tok.split("=", 1)
+        uk = _strip_win_quote(k)
+        uv = _strip_win_quote(v)
+        if uk is None or uv is None:
+            return None
+        return f"{uk}={uv}"
+    return _strip_win_quote(tok)
+def _is_trusted_python_exe(raw_exe: str) -> tuple[bool, str]:
+    exe_name = Path(raw_exe).name
+    if _PY_BIN.fullmatch(exe_name) is None:
+        return False, ""
+    if "/" not in raw_exe and "\\" not in raw_exe:
+        return True, exe_name
+    try:
+        return Path(raw_exe).resolve() == Path(sys.executable).resolve(), exe_name
+    except OSError:
+        return False, ""
+def _is_ce_root_bootstrap_shim(path: Path, base_root: Path) -> bool:
+    if not (base_root / "installer" / "bootstrap.py").is_file():
+        return False
+    try:
+        head = path.read_text(encoding="utf-8", errors="ignore")[:1024]
+    except OSError:
+        return False
+    return "SHIM_POLICY" in head and "installer" in head and "bootstrap.py" in head
+def _has_unsafe_shell_chars(text: str) -> bool:
+    if _SHELL_META_RE.search(text) is not None or _SHELL_EXPAND_RE.search(text) is not None:
+        return True
+    if os.name == "nt":
+        return _WIN_EXPAND_RE.search(text) is not None
+    return "\\" in text
+def _split_optional_cd_prefix(
+    blob: str, raw_cwd: Path, base_cwd: Path, raw_root: Path, base_root: Path
+) -> tuple[str, Path, Path, bool] | None:
+    """Allow at most one safe `cd <dir> && <cmd>` staying inside *base_root* with zero other shell metacharacters."""
+    if "&&" not in blob:
+        return (blob, raw_cwd, base_cwd, False) if not _has_unsafe_shell_chars(blob) else None
+    parts = blob.split("&&")
+    if len(parts) != 2 or any(_has_unsafe_shell_chars(p) for p in parts):
+        return None
+    try:
+        cd_raw = shlex.split(parts[0], posix=(os.name != "nt"))
+    except ValueError:
+        return None
+    cd_argv: list[str] = []
+    for item in cd_raw:
+        unq = _strip_win_quote(item)
+        if unq is None:
+            return None
+        cd_argv.append(unq)
+    if len(cd_argv) == 2 and cd_argv[0] == "cd":
+        raw_dir = cd_argv[1]
+    elif len(cd_argv) == 3 and cd_argv[0] == "cd" and cd_argv[1] == "--":
+        raw_dir = cd_argv[2]
+    else:
+        return None
+    if not raw_dir or raw_dir in {"-", "~"} or raw_dir.startswith(("~", "$", "-")):
+        return None
+    norm_dir = raw_dir.replace("\\", "/") if os.name == "nt" else raw_dir
+    if ".." in Path(norm_dir).parts:
+        return None
+    target = Path(norm_dir)
+    cand_dir = target if target.is_absolute() else (raw_cwd / target)
+    stop_dirs = {raw_cwd, raw_root, base_cwd, base_root}
+    try:
+        cur = cand_dir
+        while True:
+            if cur in stop_dirs:
+                if cur.is_symlink():
+                    return None
+                break
+            if cur.is_symlink():
+                return None
+            if cur.parent == cur:
+                break
+            cur = cur.parent
+        if not cand_dir.is_dir():
+            return None
+        resolved_dir = cand_dir.resolve()
+    except OSError:
+        return None
+    if resolved_dir != base_root and base_root not in resolved_dir.parents:
+        return None
+    return parts[1].strip(), cand_dir, resolved_dir, True
 def _is_builtin_maintenance_command(
     blobs: list[str], cwd: Path | None = None, root: Path | None = None
 ) -> bool:
     if not blobs:
         return False
-    base_cwd = (cwd or Path.cwd()).resolve()
-    base_root = (root or project_root(base_cwd)).resolve()
+    raw_cwd = Path(cwd) if cwd is not None else Path.cwd()
+    raw_root = Path(root) if root is not None else project_root(raw_cwd)
+    base_cwd = raw_cwd.resolve()
+    base_root = raw_root.resolve()
     expected_shrink = (base_root / "scripts" / "ci" / "hygiene_shrink.py").resolve()
     expected_bootstrap = (base_root / "installer" / "bootstrap.py").resolve()
+    expected_root_bootstrap = (base_root / "bootstrap.py").resolve()
     for blob in blobs:
-        if not isinstance(blob, str) or not blob.strip() or _SHELL_META_RE.search(blob) is not None:
+        if not isinstance(blob, str) or not blob.strip():
             return False
+        parsed = _split_optional_cd_prefix(blob, raw_cwd, base_cwd, raw_root, base_root)
+        if parsed is None:
+            return False
+        cmd_body, raw_eff_cwd, eff_cwd, used_cd = parsed
         try:
-            argv = shlex.split(blob, posix=(os.name != "nt"))
+            raw_argv = shlex.split(cmd_body, posix=(os.name != "nt"))
         except ValueError:
             return False
+        argv: list[str] = []
+        for item in raw_argv:
+            unq = _strip_win_flag_token(item)
+            if unq is None:
+                return False
+            argv.append(unq)
         if len(argv) < 2:
             return False
-        exe_name = Path(argv[0].strip("\"'")).name
-        if _PY_BIN.fullmatch(exe_name) is None:
+        ok_exe, exe_name = _is_trusted_python_exe(argv[0])
+        if not ok_exe:
             return False
         script_idx = 1
         if exe_name.casefold() in {"py", "py.exe"} and len(argv) >= 3 and re.fullmatch(r"-3(?:\.\d+)?", argv[1]):
             script_idx = 2
-        script_tok = argv[script_idx].strip("\"'")
-        if not script_tok or script_tok.startswith("-") or ".." in Path(script_tok.replace("\\", "/")).parts:
+        if script_idx >= len(argv):
             return False
-        raw_script = Path(script_tok.replace("\\", "/"))
-        cand = raw_script if raw_script.is_absolute() else (base_cwd / raw_script)
+        script_tok = argv[script_idx]
+        norm_script = script_tok.replace("\\", "/") if os.name == "nt" else script_tok
+        if not script_tok or script_tok.startswith("-") or ".." in Path(norm_script).parts:
+            return False
+        raw_script = Path(norm_script)
+        cand = raw_script if raw_script.is_absolute() else (raw_eff_cwd / raw_script)
         try:
             resolved_cand = cand.resolve()
         except OSError:
             return False
-        if resolved_cand not in (expected_shrink, expected_bootstrap):
+        if used_cd:
+            allowed_targets = (expected_bootstrap, expected_root_bootstrap)
+        else:
+            allowed_targets = (expected_shrink, expected_bootstrap, expected_root_bootstrap)
+        if resolved_cand not in allowed_targets:
             return False
+        if resolved_cand == expected_root_bootstrap and not _is_ce_root_bootstrap_shim(resolved_cand, base_root):
+            return False
+        stop_dirs = {raw_cwd, raw_root, base_cwd, base_root, raw_eff_cwd, eff_cwd}
         cur = cand
         while True:
+            if cur in stop_dirs:
+                if cur.is_symlink():
+                    return False
+                break
             if cur.is_symlink():
                 return False
-            if cur == base_cwd or cur == base_root or cur.parent == cur:
+            if cur.parent == cur:
                 break
             cur = cur.parent
         idx = script_idx + 1
@@ -831,15 +960,21 @@ def _is_builtin_maintenance_command(
                 if tok in _BOOTSTRAP_USER_BOOL_FLAGS:
                     idx += 1
                 elif tok in _BOOTSTRAP_USER_VAL_FLAGS and idx + 1 < len(argv) and not argv[idx + 1].startswith("-"):
+                    val = argv[idx + 1].strip()
                     if tok == "--scope":
                         scope_seen += 1
-                        effective_scope = argv[idx + 1].strip().casefold()
+                        effective_scope = val.casefold()
+                    elif _HOSTS_VAL_RE.fullmatch(val) is None:
+                        return False
                     idx += 2
                 elif "=" in tok and tok.split("=", 1)[0] in _BOOTSTRAP_USER_VAL_FLAGS:
                     k, v = tok.split("=", 1)
+                    val = v.strip()
                     if k == "--scope":
                         scope_seen += 1
-                        effective_scope = v.strip().casefold()
+                        effective_scope = val.casefold()
+                    elif _HOSTS_VAL_RE.fullmatch(val) is None:
+                        return False
                     idx += 1
                 else:
                     return False
