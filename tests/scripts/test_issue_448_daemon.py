@@ -135,9 +135,10 @@ def test_daemon_forwards_lineage_env_and_inherits_parent_receipt(tmp_path: Path,
   f"t = threading.Thread(target=hook_daemon.serve, args=(Path({str(ep)!r}),), kwargs={{'token': 'tok-1031', 'use_tcp': True, 'hooks_dir': Path({str(hooks_dir)!r}), 'ready_event': ready}}, daemon=True); "
   "t.start(); assert ready.wait(5.0); print('READY', flush=True); sys.stdin.readline()"
  )
- proc = subprocess.Popen([sys.executable, "-c", srv_code], env=srv_env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+ proc = subprocess.Popen([sys.executable, "-c", srv_code], env=srv_env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
  try:
-  assert proc.stdout is not None and proc.stdout.readline().strip() == "READY"
+  ready_line = proc.stdout.readline().strip() if proc.stdout is not None else ""
+  assert ready_line == "READY", f"daemon failed ready={ready_line!r} rc={proc.poll()} err={proc.stderr.read() if proc.stderr and proc.poll() is not None else ''}"
   assert hook_daemon.worker_up(ep)
   monkeypatch.setenv("CE_HOOK_DAEMON", "1")
   monkeypatch.setenv("CE_HOOK_DAEMON_SOCK", str(ep))
@@ -145,24 +146,32 @@ def test_daemon_forwards_lineage_env_and_inherits_parent_receipt(tmp_path: Path,
    monkeypatch.setenv(key, val)
   payload = json.dumps({"cmd": f"python3 {script}", "cwd": str(repo), "sid": "agy-child-1031"})
   res = hook_daemon.dispatch_via_daemon(payload, cwd=repo)
-  assert res is not None and res[0] == 0, res
+  assert res is not None and res[0] == 0, f"res={res!r} poll={proc.poll()}"
   assert json.loads(res[1]) == {"denial": None, "has_meta": True, "has_parent": True, "conv": "agy-child-1031", "root_conv": "agy-parent-1031"}
   for key in lineage:
    monkeypatch.delenv(key, raising=False)
   res2 = hook_daemon.dispatch_via_daemon(payload, cwd=repo)
-  assert res2 is not None and res2[0] == 0, res2
+  assert res2 is not None and res2[0] == 0, f"res2={res2!r} poll={proc.poll()}"
   out2 = json.loads(res2[1])
   assert out2["has_meta"] is False and out2["has_parent"] is False and out2["denial"] is not None
   assert out2["conv"] == "" and out2["root_conv"] == ""
  finally:
+  import contextlib
   if proc.stdin is not None:
-   try:
+   with contextlib.suppress(OSError):
     proc.stdin.write("\n")
     proc.stdin.flush()
+   with contextlib.suppress(OSError):
     proc.stdin.close()
-   except BrokenPipeError:
-    pass
-  proc.wait(timeout=5)
+  for stream in (proc.stdout, proc.stderr):
+   if stream is not None:
+    with contextlib.suppress(OSError):
+     stream.close()
+  try:
+   proc.wait(timeout=10)
+  except subprocess.TimeoutExpired:
+   proc.terminate()
+   proc.wait(timeout=5)
  worker = hook_daemon.Worker(time.monotonic, hooks_dir=hooks_dir)
  for key, val in lineage.items():
   monkeypatch.setenv(key, val)

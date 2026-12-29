@@ -2,7 +2,14 @@
 from __future__ import annotations
 import argparse, ast, datetime as dt, hashlib, json, os, re, shutil, subprocess, sys  # nosec B404
 from pathlib import Path
+from collections.abc import Callable
 SCHEMA_VERSION = 1
+_CALVER_TAG_RE = re.compile(r"^v\d+\.\d{8}\.\d+$")
+DEFAULT_20261229_BACKFILL: tuple[dict[str, str], ...] = (
+    {"repo": "AutomatestHQ/chaos-vr", "tag": "v1.20261229.11", "base_ref": "origin/main"},
+    {"repo": "AutomatestHQ/chaos-terminal", "tag": "v4.20261229.9", "base_ref": "origin/main"},
+    {"repo": "AutomatestHQ/chaos-control", "tag": "v4.20261229.8", "base_ref": "origin/main"},
+)
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 _GIT_KEEP = frozenset({"GIT_TERMINAL_PROMPT", "GIT_ASKPASS", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"})
 _GIT_REF_OK = re.compile(r"^[A-Za-z0-9._/@^{}~:-]+$")
@@ -131,20 +138,131 @@ def harvest_gotcha(reason: str, *, symbols: list[str] | None = None, conflict_fi
         t = Path(out_path); t.parent.mkdir(parents=True, exist_ok=True)
         with t.open("a", encoding="utf-8", errors="replace") as f: f.write(json.dumps(cap, sort_keys=True) + "\n")
     return cap
+def _status_non_state_lines(stdout: str) -> tuple[list[str], list[str]]:
+ u, s = [], []
+ for raw in (stdout or "").splitlines():
+  if not raw.strip(): continue
+  rel = raw[3:].strip().strip('"').replace("\\", "/")
+  (s if rel == ".chaos-engine-state" or rel.startswith(".chaos-engine-state/") else u).append(raw)
+ return u, s
+def _check_delete_guard_safe(repo: Path, wt: Path) -> tuple[bool, str]:
+ try:
+  from runtime import delete_guard as dg
+  if hasattr(dg, "is_protected_path") and dg.is_protected_path(wt): return False, "delete-guard-protected"
+ except Exception: pass
+ return (False, "delete-guard-protected") if (".chaos-engine" in wt.parts or wt.name in {".git", ".chaos-engine", ".chaos-engine-state"}) else (True, "ok")
+def prune_stale_merged_worktrees(repo: Path, target_branch: str = "origin/main", *, dry_run: bool = False, include_prefixes: tuple[str, ...] = ()) -> dict:
+ """Safely prune stale merged secondary worktrees without --force, respecting delete guards."""
+ rp = Path(repo).resolve()
+ lst = run_git(rp, "worktree", "list", "--porcelain")
+ if lst.returncode != 0: return {"ok": False, "reason": lst.stderr.strip() or "worktree-list-failed", "pruned": [], "skipped": []}
+ pruned, skipped = [], []
+ pfx = tuple(str(Path(p).resolve()) for p in include_prefixes if str(p).strip())
+ for ln in lst.stdout.splitlines():
+  if not ln.startswith("worktree "): continue
+  wt = Path(ln[9:].strip())
+  try: res = wt.resolve()
+  except OSError: skipped.append({"path": str(wt), "reason": "unresolvable"}); continue
+  if res == rp: continue
+  if pfx and not any(str(res).startswith(px) for px in pfx): skipped.append({"path": str(wt), "reason": "outside-prefix"}); continue
+  dg_ok, dg_r = _check_delete_guard_safe(rp, wt)
+  if not dg_ok: skipped.append({"path": str(wt), "reason": dg_r}); continue
+  if wt.is_symlink() or not wt.is_dir(): skipped.append({"path": str(wt), "reason": "worktree-missing-or-symlink"}); continue
+  hr = run_git(wt, "rev-parse", "HEAD"); head = hr.stdout.strip()
+  if hr.returncode != 0 or not head: skipped.append({"path": str(wt), "reason": "unreadable-head"}); continue
+  if run_git(rp, "merge-base", "--is-ancestor", "--", head, _safe_ref(target_branch)).returncode != 0: skipped.append({"path": str(wt), "reason": "unmerged-head", "head_sha": head}); continue
+  st = run_git(wt, "status", "--porcelain")
+  if st.returncode != 0: skipped.append({"path": str(wt), "reason": "status-failed", "head_sha": head}); continue
+  ud, so = _status_non_state_lines(st.stdout)
+  if ud: skipped.append({"path": str(wt), "reason": "dirty-worktree", "head_sha": head}); continue
+  if so: skipped.append({"path": str(wt), "reason": "state-dir-present-no-force", "head_sha": head}); continue
+  if dry_run: pruned.append({"path": str(wt), "head_sha": head, "removed": False, "dry_run": True}); continue
+  rem = run_git(rp, "worktree", "remove", str(wt))
+  if rem.returncode != 0: skipped.append({"path": str(wt), "reason": rem.stderr.strip() or "remove-failed", "head_sha": head}); continue
+  pruned.append({"path": str(wt), "head_sha": head, "removed": True})
+ if not dry_run and pruned: run_git(rp, "worktree", "prune")
+ return {"ok": True, "dry_run": bool(dry_run), "target_branch": target_branch, "pruned": pruned, "skipped": skipped}
+def _atomic_write_json(path: Path, data: dict) -> None:
+ path.parent.mkdir(parents=True, exist_ok=True)
+ tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+ tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+ os.replace(tmp, path)
+def calver_atomic_release(repo: Path, tag: str, commit: str = "HEAD", *, remote: str = "origin", base_ref: str = "origin/main", message: str = "", meta_path: Path | None = None, upload_fn: Callable[[dict], None] | None = None, rollback_on_upload_fail: bool = True, dry_run: bool = False, allow_local_remote: bool = False) -> dict:
+ """Verify commit on base_ref, create+push annotated CalVer tag, write RELEASE_META.json before Drive upload."""
+ rp, ts = Path(repo), str(tag or "").strip()
+ if not _CALVER_TAG_RE.fullmatch(ts): return {"ok": False, "reason": "invalid-calver-tag", "tag": ts, "uploaded": False}
+ cr, br = run_git(rp, "rev-parse", "--verify", "--end-of-options", _safe_ref(commit)), run_git(rp, "rev-parse", "--verify", "--end-of-options", _safe_ref(base_ref))
+ csha, bsha = (cr.stdout.strip() if cr.returncode == 0 else ""), (br.stdout.strip() if br.returncode == 0 else "")
+ if not csha or not bsha: return {"ok": False, "reason": "unresolved-ref", "tag": ts, "uploaded": False}
+ if run_git(rp, "merge-base", "--is-ancestor", "--", csha, bsha).returncode != 0: return {"ok": False, "reason": "commit-not-on-base", "tag": ts, "commit_sha": csha, "base_ref": base_ref, "uploaded": False}
+ lt = run_git(rp, "tag", "-l", "--", ts)
+ if lt.returncode == 0 and ts in {ln.strip() for ln in lt.stdout.splitlines() if ln.strip()}: return {"ok": False, "reason": "duplicate-tag", "tag": ts, "uploaded": False}
+ po = ("-c", "protocol.file.allow=always") if allow_local_remote else ()
+ rt = run_git(rp, *po, "ls-remote", "--tags", _safe_ref(remote), f"refs/tags/{ts}")
+ if rt.returncode != 0: return {"ok": False, "reason": f"remote-query-failed: {rt.stderr.strip()}", "tag": ts, "uploaded": False}
+ if rt.stdout.strip(): return {"ok": False, "reason": "duplicate-tag", "tag": ts, "uploaded": False}
+ if dry_run: return {"ok": True, "dry_run": True, "tag": ts, "commit_sha": csha, "base_ref": base_ref, "uploaded": False}
+ tg = run_git(rp, "tag", "-a", ts, "-m", message.strip() or f"Release {ts}", csha)
+ if tg.returncode != 0: return {"ok": False, "reason": tg.stderr.strip() or "tag-create-failed", "tag": ts, "uploaded": False}
+ tsha = run_git(rp, "rev-parse", f"refs/tags/{ts}").stdout.strip()
+ ps = run_git(rp, *po, "push", _safe_ref(remote), f"refs/tags/{ts}")
+ if ps.returncode != 0:
+  run_git(rp, "tag", "-d", ts)
+  return {"ok": False, "reason": f"tag-push-failed: {ps.stderr.strip()}", "tag": ts, "tag_sha": tsha, "rolled_back": True, "uploaded": False}
+ meta = {"schema_version": SCHEMA_VERSION, "tag": ts, "tag_sha": tsha, "commit_sha": csha, "base_ref": base_ref, "remote": remote, "tagged_at": dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z")}
+ tm = Path(meta_path) if meta_path is not None else (rp / "RELEASE_META.json")
+ _atomic_write_json(tm, meta)
+ if upload_fn is not None:
+  try: upload_fn(meta)
+  except Exception as exc:
+   rolled = False
+   if rollback_on_upload_fail:
+    r1, r2 = run_git(rp, *po, "push", _safe_ref(remote), f":refs/tags/{ts}"), run_git(rp, "tag", "-d", ts)
+    try: tm.unlink(missing_ok=True)
+    except OSError: pass
+    rolled = (r1.returncode == 0 and r2.returncode == 0)
+   return {"ok": False, "reason": f"upload-failed: {exc}", "tag": ts, "tag_sha": tsha, "meta_path": str(tm), "rolled_back": rolled, "uploaded": False}
+ return {"ok": True, "tag": ts, "tag_sha": tsha, "commit_sha": csha, "meta_path": str(tm), "uploaded": upload_fn is not None}
+def backfill_calver_tags(entries: list[dict] | tuple[dict, ...] = DEFAULT_20261229_BACKFILL, *, dry_run: bool = True, allow_local_remote: bool = False) -> dict:
+ out = []
+ for it in entries:
+  rp, tag = it.get("repo_path"), str(it.get("tag") or "")
+  if not rp or not Path(rp).is_dir(): out.append({"repo": it.get("repo", ""), "tag": tag, "ok": False, "reason": "repo-path-missing"}); continue
+  r = calver_atomic_release(Path(rp), tag, str(it.get("commit") or it.get("base_ref") or "origin/main"), base_ref=str(it.get("base_ref") or "origin/main"), dry_run=dry_run, allow_local_remote=allow_local_remote)
+  out.append({"repo": it.get("repo", str(rp)), "tag": tag, "ok": True, "skipped": "already-tagged"} if (not r["ok"] and r.get("reason") == "duplicate-tag") else {"repo": it.get("repo", str(rp)), **r})
+ return {"ok": all(r.get("ok") for r in out), "dry_run": bool(dry_run), "results": out}
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="tool.py worktree")
     sp = ap.add_subparsers(dest="cmd", required=True)
-    for nm, req in (("lease", ("--base",)), ("preflight", ()), ("cleanup", ("--worktree",)), ("harvest", ("--reason",))):
+    for nm, req in (("lease", ("--base",)), ("preflight", ()), ("cleanup", ("--worktree",)), ("prune-stale", ()), ("release", ("--tag",)), ("backfill-tags", ()), ("harvest", ("--reason",))):
         p = sp.add_parser(nm); p.add_argument("--repo", default="."); p.add_argument("--salt", default=""); p.add_argument("--out", default="")
         for r in req: p.add_argument(r, required=True)
         if nm in ("lease", "preflight"): p.add_argument("--head", default="HEAD")
-        if nm in ("preflight", "cleanup"): p.add_argument("--target", default="main")
+        if nm in ("preflight", "cleanup", "prune-stale"): p.add_argument("--target", default="origin/main" if nm == "prune-stale" else "main")
         if nm == "cleanup": p.add_argument("--remote-authorized", choices=("yes", "no", "offline"), default="offline")
+        if nm == "prune-stale":
+            p.add_argument("--dry-run", action="store_true")
+            p.add_argument("--prefix", action="append", default=[])
+        if nm == "release":
+            p.add_argument("--commit", default="HEAD")
+            p.add_argument("--remote", default="origin")
+            p.add_argument("--base-ref", default="origin/main")
+            p.add_argument("--message", default="")
+            p.add_argument("--meta-path", default="")
+            p.add_argument("--dry-run", action="store_true")
+        if nm == "backfill-tags":
+            p.add_argument("--spec-json", default="")
+            p.add_argument("--execute", action="store_true")
         if nm == "harvest": p.add_argument("--symbol", action="append", default=[]); p.add_argument("--file", action="append", default=[]); p.add_argument("--strikes", type=int, default=2)
     a = ap.parse_args(argv)
     if a.cmd == "lease": res = build_lease_payload(Path(a.repo), a.base, a.head, repo_salt=a.salt)
     elif a.cmd == "preflight": res = preflight_merge(Path(a.repo), a.head, a.target, repo_salt=a.salt)
     elif a.cmd == "cleanup": res = cleanup_worktree(Path(a.repo), Path(a.worktree), a.target, remote_authorized={"yes": True, "no": False, "offline": None}[a.remote_authorized])
+    elif a.cmd == "prune-stale": res = prune_stale_merged_worktrees(Path(a.repo), a.target, dry_run=a.dry_run, include_prefixes=tuple(a.prefix))
+    elif a.cmd == "release": res = calver_atomic_release(Path(a.repo), a.tag, a.commit, remote=a.remote, base_ref=a.base_ref, message=a.message, meta_path=Path(a.meta_path) if a.meta_path else None, dry_run=a.dry_run)
+    elif a.cmd == "backfill-tags":
+        entries = json.loads(Path(a.spec_json).read_text(encoding="utf-8")) if a.spec_json else DEFAULT_20261229_BACKFILL
+        res = backfill_calver_tags(entries, dry_run=not a.execute)
     else: res = harvest_gotcha(a.reason, symbols=a.symbol, conflict_files=a.file, strike_count=a.strikes, repo_salt=a.salt, out_path=Path(a.out) if a.out else None)
     txt = json.dumps(res, indent=2)
     if a.out and a.cmd != "harvest": Path(a.out).write_text(txt + "\n", encoding="utf-8")

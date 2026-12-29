@@ -40,6 +40,18 @@ GitHub MCP. If a host already has GitHub MCP, leave it unchanged.
 - **A (Closeout, RSI & Learning Session):** One root-owned session per final delivery wave (never delegates/intermediate pushes): deduplicate lessons vs open/closed issues, file net-new upstream RSI issues, land Learning Session PR (`skip-release-notes`; bare `gh pr merge <N>` on `merge_queue`, else `--merge`), sync ChaosBrain (`vault lint` `ok: true`), confirm zero orphan `mempalace_fast_mine.py`, feed next iteration.
 - **10-host parity:** 8 hook-integrated hosts (`UserPromptSubmit`/`PreInvocation` hint + `SKILL.md`); 2 bots Grok Bot & OpenBot (`bot-entry.md` + `tool.py entry` + `keywords.json`).
 
+## Orchestrator Parallel Implementation Protocol
+
+Opt-in when the owner explicitly invokes orchestrator / parallel-implementation mode (`act as orchestrator`, `orchestrator in parallel`, `parallel implementation mode`, `orchestrator mode`). **`single` strictly remains the default execution mode across all 10 supported hosts** (8 hook-integrated hosts + Grok Bot & OpenBot) whenever orchestrator mode is not requested or is negated (`do not act as orchestrator`, `single mode`).
+
+1. **PO Full Backlog Grooming → kill:** Expand, deduplicate (add, never remove scope), ground against live `origin/<default>`, and enrich issues; when full backlog grooming is requested, ensure `>= 5` high-value self-contained epics per active repo (flagging tiny profile/archive repos explicitly rather than inventing filler), then kill PO on handoff.
+2. **Persistent Resource Watcher:** Step up via `tool.py spawn-gate` to monitor CPU/RAM/worktrees/subagent concurrency and heavy-build mutex (`$(tool.py spawn-gate --lock-path)`) throughout the run.
+3. **Disjoint Parallel Workstreams:** Zero overlapping repos/files across concurrent streams; delegate each stream to a top-tier Delivery Lead authorized to delegate coding, testing, fresh-context adversarial reviews, and read-only specialist consultations (e.g., Brand UX / Architecture Consultant for pre-authorized owner decisions without stopping).
+4. **Caliber v2.1 UI/UX & Anti-Contract-Theater E2E:** Enforce Caliber v2.1 UI/UX standardization across UI/web/mobile/desktop/SVG/report surfaces and mandatory real E2E user journey tests (blocking contract-only closure of UI/runtime epics and stubbed `ok: True` handlers).
+5. **Review & Merge Discipline:** 1x ordinary or 2x sequential fresh-context adversarial review (never parallel, max 2/PR) → standard `--merge --match-head-commit <sha>` or bare `gh pr merge <N>` on `merge_queue` repos (never `--auto`).
+6. **3 Full PDCA Cycles:** **PDCA-1** targets closing all existing open PRs & issues + RSI + Learning Session filing net-new RSI issues; **PDCA-2** delivers the highest-priority wave of newly groomed epics + PDCA-1 RSI; **PDCA-3** delivers the next wave + PDCA-2 RSI → final ecosystem green + Terminal Learning Session.
+7. **Enduring Owner Principles & Release Hygiene:** Favor *more is better* in features/polish/E2E coverage, *less is better* in code footprint (`caveman=ultra`, `ponytail=ultra`), and high user-value-added decisions. For CalVer releases (`v<MAJOR>.<YYYYMMDD>.<INDEX>`), run `tool.py release` (or `tool.py worktree release`) to verify `origin/main` ancestry, create+push the annotated tag, and write `RELEASE_META.json` before Drive upload; backfill missing `v*.20261229.*` tags (`AutomatestHQ/chaos-vr`, `AutomatestHQ/chaos-terminal`, `AutomatestHQ/chaos-control`) via `tool.py worktree backfill-tags --dry-run` first, and prune stale merged worktrees safely (non-force) via `tool.py worktree prune-stale`.
+
 ## Harness program
 
 Skip planning questions only when the owner explicitly asked for unattended planning.

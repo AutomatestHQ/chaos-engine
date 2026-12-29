@@ -21,11 +21,12 @@ _REQUIRED_PILLAR_TOKENS = (
     "mempalace",
     "memory",
 )
-_INLINE_PILLAR_REMEDIATION = (
-    "Include: Essential Pillars: caveman=ultra; ponytail=ultra; radio silence; "
+ESSENTIAL_PILLARS_TEMPLATE = (
+    "Essential Pillars: caveman=ultra; ponytail=ultra; radio silence; "
     "Graphify (tool.py brain explain); MemPalace (tool.py retrieve --store mempalace); "
     "Memory (tool.py memory query)."
 )
+_INLINE_PILLAR_REMEDIATION = f"Copy-paste:\n{ESSENTIAL_PILLARS_TEMPLATE}"
 _OFF_CATALOG_RE = re.compile(
     r"off(?:\s+only)?:\s*stop caveman,\s*stop ponytail[^.\n)]*",
     re.IGNORECASE,

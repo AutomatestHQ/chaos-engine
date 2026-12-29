@@ -89,3 +89,13 @@ def test_quality_block(event: dict, event_name: str, tool_name: str, tool_input:
     if not isinstance(report, dict) or report.get("ok", True):
         return None
     return _G["_deny"](event, event_name, tool_name, append_gap_exit2(host, quality_reason(report)))
+from runtime.review_packet import (  # noqa: E402
+    check_anti_stub_rpc_ast,
+    check_asr_qa_placeholder_fallback,
+    check_cloud_deployment_parity,
+    check_file_fail_closed,
+    check_gh_issue_close_command,
+    check_issue_close_evidence,
+    check_vertical_slice_entrypoint,
+    check_wire_schema_parity,
+)

@@ -811,11 +811,11 @@ _NEGATED_SINGLE_MODE_RE = _LazyPattern(
     re.IGNORECASE,
 )
 _ORCHESTRATED_PROMPT_RE = _LazyPattern(
-    r"\b(?:act as orchestrator|orchestrate-only|orchestrated mode|use subagents|delegate this)\b",
+    r"\b(?:act as (?:an? )?orchestrator|orchestrate-only|orchestrated mode|orchestrator in parallel|parallel[\s-]+implementation mode|orchestrator mode|use subagents|delegate this)\b",
     re.IGNORECASE,
 )
 _NEGATED_ORCHESTRATED_RE = _LazyPattern(
-    r"\b(?:do not|don't|don\u2019t|not|never|avoid)\s+(?:act as orchestrator|use subagents|orchestrated mode)\b",
+    r"\b(?:do not|don't|don\u2019t|not|never|avoid)\s+(?:(?:use|enter|run)\s+)?(?:act as (?:an? )?orchestrator|use subagents|orchestrated mode|orchestrator in parallel|parallel[\s-]+implementation mode|orchestrator mode)\b",
     re.IGNORECASE,
 )
 _UNPUSHED_PROMPT_RE = _LazyPattern(
@@ -894,7 +894,7 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
             module.reset_session(session_id)
     prompt = event.get("prompt") or event.get("user_prompt") or ""
     intake = ""
-    wg_line = _lifecycle.work_github_directive(prompt) if isinstance(prompt, str) else ""
+    wg_line = "\n".join(x for x in (_lifecycle.work_github_directive(prompt), _lifecycle.orchestrator_mode_directive(prompt)) if x) if isinstance(prompt, str) else ""
     proj = _architect_project(event)
     if isinstance(prompt, str):
         proj_root = _plan_repo_root(proj)

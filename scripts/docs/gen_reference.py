@@ -593,7 +593,7 @@ def render_agent(root: Path) -> str:
  for row in load_keywords(root):
   phrase = f"`{_cell(row.get('phrases', [''] )[0])}`"
   out.append(
-   f"|{phrase}|{_cell(row.get('kind', ''))}|{_cell(row.get('enforced_by', ''))}|{_cell(_clip(str(row.get('effect', '')), 24))}|{_own(AGENT_MD, _keyword_sources(row))}|"
+   f"|{phrase}|{_cell(row.get('kind', ''))}|{_cell(row.get('enforced_by', ''))}|{_cell(_clip(str(row.get('effect', '')), 20))}|{_own(AGENT_MD, _keyword_sources(row))}|"
   )
  out.extend([
   "",
@@ -605,7 +605,7 @@ def render_agent(root: Path) -> str:
  for row in load_status_codes(root):
   sites = [str(item) for item in row.get("emitted_by") or []][:1]
   out.append(
-   f"|`{_cell(row.get('code', ''))}`|{_cell(_clip(str(row.get('meaning', '')), 24))}|{_own(AGENT_MD, sites, symbol=str(row.get('code', '')), root=root)}|"
+   f"|`{_cell(row.get('code', ''))}`|{_cell(_clip(str(row.get('meaning', '')), 20))}|{_own(AGENT_MD, sites, symbol=str(row.get('code', '')), root=root)}|"
   )
  out.extend([
   "",
