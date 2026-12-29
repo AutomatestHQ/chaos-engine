@@ -22,6 +22,11 @@
   <a href="https://www.automatest.org/"><img src="https://img.shields.io/badge/by-Automatest-00335C.svg" alt="By Automatest"></a>
 </p>
 
+<p align="center">
+  <strong>2-Minute Architecture &amp; Live 03:46 Install Walkthrough:</strong>
+  <a href="https://youtu.be/y8qPs1lcnTw">Prompts Suggest. Mechanical Hooks Enforce. | Chaos Engine Caliber 2.0</a>
+</p>
+
 Most AI coding setups rely on copy-pasted `CLAUDE.md`, `AGENTS.md`, and `.cursor/rules` files that dump **40–50 KB** into every turn, drift across teammates' tools, and silently lose authority when context fills up.
 
 ChaosEngine gives **Claude Code**, **Codex**, **Grok CLI / Grok Build**, **GitHub Copilot CLI**, **OpenCode**, **Antigravity**, **Cursor**, and **Gemini CLI** (plus instruction-only bots **Grok Bot** and **OpenBot**) one deterministic lifecycle: **Research -> Plan -> Implement -> Verify -> Adversarial Review -> Learn**.
