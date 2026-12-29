@@ -767,6 +767,8 @@ def worktree_concurrency_cap(path: Path | None = None) -> int:
     if best_fs in {"ntfs", "ntfs3", "fuseblk", "drvfs", "9p"}:
         return max_parallel_worktrees_windows
     return 4
+_BOOTSTRAP_USER_BOOL_FLAGS = frozenset({"--yes", "-y", "--dry-run", "--skip-tools", "--json", "--help", "-h"})
+_BOOTSTRAP_USER_VAL_FLAGS = frozenset({"--scope", "--hosts"})
 def _is_builtin_maintenance_command(
     blobs: list[str], cwd: Path | None = None, root: Path | None = None
 ) -> bool:
@@ -774,43 +776,74 @@ def _is_builtin_maintenance_command(
         return False
     base_cwd = (cwd or Path.cwd()).resolve()
     base_root = (root or project_root(base_cwd)).resolve()
-    expected = (base_root / "scripts" / "ci" / "hygiene_shrink.py").resolve()
+    expected_shrink = (base_root / "scripts" / "ci" / "hygiene_shrink.py").resolve()
+    expected_bootstrap = (base_root / "installer" / "bootstrap.py").resolve()
     for blob in blobs:
         if not isinstance(blob, str) or not blob.strip() or _SHELL_META_RE.search(blob) is not None:
             return False
         try:
-            argv = shlex.split(blob)
+            argv = shlex.split(blob, posix=(os.name != "nt"))
         except ValueError:
             return False
-        if len(argv) < 2 or _PY_BIN.fullmatch(Path(argv[0]).name) is None:
+        if len(argv) < 2:
             return False
-        script_tok = argv[1]
-        if not script_tok or script_tok.startswith("-") or ".." in Path(script_tok).parts:
+        exe_name = Path(argv[0].strip("\"'")).name
+        if _PY_BIN.fullmatch(exe_name) is None:
             return False
-        raw_script = Path(script_tok)
+        script_idx = 1
+        if exe_name.casefold() in {"py", "py.exe"} and len(argv) >= 3 and re.fullmatch(r"-3(?:\.\d+)?", argv[1]):
+            script_idx = 2
+        script_tok = argv[script_idx].strip("\"'")
+        if not script_tok or script_tok.startswith("-") or ".." in Path(script_tok.replace("\\", "/")).parts:
+            return False
+        raw_script = Path(script_tok.replace("\\", "/"))
         cand = raw_script if raw_script.is_absolute() else (base_cwd / raw_script)
         try:
-            if cand.resolve() != expected:
-                return False
+            resolved_cand = cand.resolve()
         except OSError:
             return False
+        if resolved_cand not in (expected_shrink, expected_bootstrap):
+            return False
         cur = cand
-        for _ in range(4):
+        while True:
             if cur.is_symlink():
                 return False
             if cur == base_cwd or cur == base_root or cur.parent == cur:
                 break
             cur = cur.parent
-        idx = 2
-        while idx < len(argv):
-            tok = argv[idx]
-            if tok in _MAINT_BOOL_FLAGS:
-                idx += 1
-            elif tok == "--limit" and idx + 1 < len(argv) and argv[idx + 1].isdigit() and int(argv[idx + 1]) > 0:
-                idx += 2
-            elif tok.startswith("--limit=") and tok[8:].isdigit() and int(tok[8:]) > 0:
-                idx += 1
-            else:
+        idx = script_idx + 1
+        if resolved_cand == expected_shrink:
+            while idx < len(argv):
+                tok = argv[idx]
+                if tok in _MAINT_BOOL_FLAGS:
+                    idx += 1
+                elif tok == "--limit" and idx + 1 < len(argv) and argv[idx + 1].isascii() and argv[idx + 1].isdigit() and int(argv[idx + 1]) > 0:
+                    idx += 2
+                elif tok.startswith("--limit=") and tok[8:].isascii() and tok[8:].isdigit() and int(tok[8:]) > 0:
+                    idx += 1
+                else:
+                    return False
+        else:
+            effective_scope: str | None = None
+            scope_seen = 0
+            while idx < len(argv):
+                tok = argv[idx]
+                if tok in _BOOTSTRAP_USER_BOOL_FLAGS:
+                    idx += 1
+                elif tok in _BOOTSTRAP_USER_VAL_FLAGS and idx + 1 < len(argv) and not argv[idx + 1].startswith("-"):
+                    if tok == "--scope":
+                        scope_seen += 1
+                        effective_scope = argv[idx + 1].strip().casefold()
+                    idx += 2
+                elif "=" in tok and tok.split("=", 1)[0] in _BOOTSTRAP_USER_VAL_FLAGS:
+                    k, v = tok.split("=", 1)
+                    if k == "--scope":
+                        scope_seen += 1
+                        effective_scope = v.strip().casefold()
+                    idx += 1
+                else:
+                    return False
+            if scope_seen != 1 or effective_scope != "user":
                 return False
     return True
 def _orchestrate_script_denial(

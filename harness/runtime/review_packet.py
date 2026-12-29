@@ -54,7 +54,7 @@ _HH_RE = re.compile(r"(?:^|/)(?:desktop|host|daemon|agent)|daemon[^/]*\.py$", re
 _TEST_PATH_RE = re.compile(r"(?:^|/)tests?/|test_[^/]+\.py$|_test\.py$|Tests?\.(?:java|kt|cs)$|\.(?:spec|test)\.[cm]?[jt]sx?$", re.I)
 _WT_RE = re.compile(r"(?:wire|protocol|cross[_-]?boundary|parity|mirror).*test|test.*(?:wire|protocol|cross[_-]?boundary|parity|mirror)", re.I)
 _E2E_RE = re.compile(r"\b(?:e2e|live[- ]surface|decoded\s+frames?|screenshot|actuated|playwright|pytest|bare[- ]repo|verified\s+live|verification\s+receipt|adb\s+|pixel|frame\s+bytes|real\s+backend)\b", re.I)
-_E2E_NEG_RE = re.compile(r"\b(?:no|not|without|never|zero|skip(?:ped)?|missing|untested|todo|lack(?:s|ing)?)\s+(?:live\s+)?$", re.I)
+_E2E_NEG_RE = re.compile(r"\b(?:no|not|without|never|zero|skip(?:ped|ping)?|missing|untested|todo|lack(?:s|ing)?)(?:\s*[:\-–—]\s*|\s+)(?:(?:live|real|any|yet|ran|passing)\s+)*$", re.I)
 _SHA_RE = re.compile(r"(?:\b[0-9a-f]{7,40}\b|#\d+|\bmerged\b|\bclosed\s+by\b|\bresolved\s+by\b)", re.I)
 _ORD_CLOSE_RE = re.compile(r"\b(?:duplicate|dup\b|typo|docs?|readme|chore|stale|superseded|wontfix|not\s+a\s+bug|moved\s+to|tracked\s+in|no\s+longer\s+repro)\b", re.I)
 _CV_RE = re.compile(r"^v?\d+\.\d{8}\.\d+(?:[-+][\w.-]+)?$")
@@ -62,11 +62,26 @@ _HEX_SHA_RE = re.compile(r"^[0-9a-f]{7,40}$", re.I)
 _QA_CTX_RE = re.compile(r"\b(?:wer|cer|asr|whisper|qa|bgm|tts|voice|audio|transcri|pronunc|synth)\b", re.I)
 _AFB_RE = re.compile(r"#\s*allow-fallback\s*:\s*\S+", re.I)
 _LOG_METH = frozenset({"warning", "warn", "error", "critical", "exception", "write"})
+_SAPPHIRE_RE = re.compile(r"#005596\b", re.I)
+_SHAFT_BANNED_RE = re.compile(r"#(?:c4162a|526378)\b", re.I)
+_CONCAT_LAUNCHER_RE = re.compile(r"\b(ChaosControl|ChaosTerminal|ChaosVR|ChaosHub|ChaosEngine|ChaosCut)\b")
+_LAUNCHER_CONTEXT_RE = re.compile(r"(?:app_name|launcher_name|displayName|productName|short_name|aria-label|<title|android:label|CFBundleDisplayName|CFBundleName|^Name=|\"name\"\s*:)", re.I | re.M)
+_MULTILINE_LAUNCHER_RE = re.compile(r"(?:<title[^>]*>|<string\s+[^>]*name\s*=\s*[\"'](?:app_name|launcher_name)[\"'][^>]*>)(.*?)(?:</title>|</string>)", re.I | re.S)
+_UI_SURFACE_RE = re.compile(r"(?:\.(?:svg|css|scss|html|htm|tsx|jsx|xml|desktop|plist|kt|swift|qml|json|md)$|(?:^|/)(?:ui|web|app|mobile|android|ios|res|brand|assets)/)", re.I)
+_VR_ICON_RAD_RE = re.compile(r"max_allowed_radius_dp[\"']?\s*[:=]\s*([0-9]+(?:\.[0-9]+)?)", re.I)
+_VR_PATH_RE = re.compile(r"(?:^|[/._-])vr(?:[/._-]|$)", re.I)
+_ENV_CLUSTER_S_RE = re.compile(r"^-[i0v]*S(.*)$")
+_BRAND_GOVERNANCE_EXEMPT = frozenset({"docs/brand/palette.json", "addons/design-qc/brand/palette.json", "harness/references/ui-delivery.md"})
+def _strip_dot_slash(raw: str) -> str:
+ norm = str(raw or "").replace("\\", "/")
+ while norm.startswith("./"):
+  norm = norm[2:]
+ return norm
 def check_vertical_slice_entrypoint(title: str, labels=(), changed_files=()) -> dict:
  lbls = {str(x).strip().casefold() for x in (labels or ()) if str(x).strip()}
  if lbls & _EXEMPT_LBL: return {"ok": True, "code": "EXEMPT", "reason": "exempt label"}
  if not (_SURF_RE.search(str(title or "")) or any(_SURF_RE.search(l) for l in lbls)): return {"ok": True, "code": "NOT_APPLICABLE", "reason": "non-surface"}
- fs = [str(f).replace("\\", "/").lstrip("./") for f in (changed_files or ()) if str(f).strip()]
+ fs = [_strip_dot_slash(f) for f in (changed_files or ()) if str(f).strip()]
  if fs and any(_ENT_RE.search(f) and not _CONT_RE.search(f) for f in fs) and not all(_CONT_RE.search(f) for f in fs):
   return {"ok": True, "code": "OK", "reason": "runtime entrypoint modified"}
  return {"ok": False, "code": "CE-CONTRACT-THEATER-001", "reason": f"contract-only diff ({len(fs)} files, 0 entrypoints) cannot close {title!r}"}
@@ -109,7 +124,7 @@ def check_anti_stub_rpc_ast(source: str, path: str = "") -> dict:
   if has_ok and not has_io: hits.append({"line": n.lineno, "function": n.name, "path": path, "detail": f"stubbed `{n.name}` returns ok:True without backend call"})
  return {"ok": not hits, "code": "OK" if not hits else "CE-ANTI-STUB-001", "hits": hits}
 def check_wire_schema_parity(changed_files=(), *, test_files=(), test_sources=None) -> dict:
- fs = [str(f).replace("\\", "/").lstrip("./") for f in (changed_files or ()) if str(f).strip() and not _TEST_PATH_RE.search(str(f).replace("\\", "/"))]
+ fs = [_strip_dot_slash(f) for f in (changed_files or ()) if str(f).strip() and not _TEST_PATH_RE.search(str(f).replace("\\", "/"))]
  hops = {h for f in fs for h, r in (("client", _HC_RE), ("relay", _HR_RE), ("host", _HH_RE)) if r.search(f)}
  if len(hops) < 2: return {"ok": True, "code": "NOT_APPLICABLE", "hops": sorted(hops)}
  hop_toks = {"client": ("client", "mobile", "android", "stream.start", "stream.input"), "relay": ("relay", "gateway", "server"), "host": ("daemon", "host", "verify", "validator")}
@@ -166,7 +181,40 @@ def _strip_cmd_wrappers(toks: list[str]) -> list[str]:
   if b == "env":
    i += 1
    while i < len(toks) and (toks[i].startswith("-") or ("=" in toks[i] and re.match(r"^[A-Za-z_]\w*=", toks[i]))):
-    i += 2 if toks[i] in {"-u", "-C", "-S"} and i + 1 < len(toks) else 1
+    tk = toks[i]
+    if tk in {"-S", "--split-string"} and i + 1 < len(toks):
+     raw_s = toks[i + 1]
+     try: split_toks = _shlex.split(raw_s)
+     except ValueError: split_toks = raw_s.split()
+     toks = toks[:i] + split_toks + toks[i + 2 :]
+     continue
+    if tk.startswith("--split-string="):
+     raw_s = tk.split("=", 1)[1]
+     try: split_toks = _shlex.split(raw_s)
+     except ValueError: split_toks = raw_s.split()
+     toks = toks[:i] + split_toks + toks[i + 1 :]
+     continue
+    if tk in {"-u", "-C"} and i + 1 < len(toks):
+     i += 2
+     continue
+    if tk.startswith(("-u", "-C")) and len(tk) > 2:
+     i += 1
+     continue
+    m_cs = _ENV_CLUSTER_S_RE.match(tk) if (tk.startswith("-") and not tk.startswith("--")) else None
+    if m_cs is not None:
+     tail = m_cs.group(1)
+     if tail:
+      raw_s, nxt = tail, i + 1
+     elif i + 1 < len(toks):
+      raw_s, nxt = toks[i + 1], i + 2
+     else:
+      i += 1
+      continue
+     try: split_toks = _shlex.split(raw_s)
+     except ValueError: split_toks = raw_s.split()
+     toks = toks[:i] + split_toks + toks[nxt:]
+     continue
+    i += 1
    continue
   if b in {"timeout", "gtimeout"}:
    i += 1
@@ -200,7 +248,9 @@ def check_gh_issue_close_command(raw_cmds, ev=None, d=None) -> str:
  ev_d = ev if isinstance(ev, dict) else {}
  labels, title = list(ev_d.get("issue_labels") or ()), str(ev_d.get("issue_title") or "")
  for raw in raw_cmds or ():
-  if not isinstance(raw, str) or "gh" not in raw or "issue" not in raw or "close" not in raw: continue
+  if not isinstance(raw, str): continue
+  low_raw = raw.casefold()
+  if "gh" not in low_raw or "issue" not in low_raw or "close" not in low_raw: continue
   for rest in _iter_gh_close_rests(raw):
    comment, reason, i = "", "", 0
    while i < len(rest):
@@ -296,6 +346,135 @@ def check_asr_qa_placeholder_fallback(source: str, path: str = "") -> dict:
      rs.add("single-element median")
   if rs: hits.append({"line": h.lineno, "path": path, "detail": "; ".join(sorted(rs))})
  return {"ok": not hits, "code": "OK" if not hits else "CE-SILENT-QA-FALLBACK-001", "hits": hits}
+def _has_symlink_component(root: Path, rel: str) -> bool:
+ rp = Path(rel)
+ if not rel or rp.is_absolute() or ".." in rp.parts or "\x00" in rel:
+  return False
+ cur = root / rp
+ while cur != root and cur != cur.parent:
+  if cur.is_symlink():
+   return True
+  cur = cur.parent
+ return False
+def _safe_contained_file(root: Path, rel: str) -> Path | None:
+ """Return Path inside root only when relative, traversal-free, and symlink-free on leaf & ancestors."""
+ rp = Path(rel)
+ if not rel or rp.is_absolute() or ".." in rp.parts or "\x00" in rel:
+  return None
+ cand = root / rp
+ cur = cand
+ while cur != root and cur != cur.parent:
+  if cur.is_symlink():
+   return None
+  cur = cur.parent
+ try:
+  if not cand.resolve(strict=False).is_relative_to(root):
+   return None
+  return cand if cand.is_file() else None
+ except OSError:
+  return None
+def check_ui_brand_governance(
+ project_root: Path | None = None,
+ *,
+ changed_files=(),
+ sources=None,
+ require_brand_audit: bool = False,
+ run_audit_script: bool = True,
+) -> dict:
+ """Caliber v2.1 UI/brand governance gate (#1431): color partition, Space-Separated Title Case, VR icon parity, audit scripts."""
+ from collections.abc import Mapping as _Mapping
+ findings: list[str] = []
+ root = Path(project_root).resolve() if project_root else None
+ file_map: dict[str, str] = {}
+ if isinstance(sources, _Mapping):
+  for k, v in sources.items():
+   file_map[_strip_dot_slash(str(k))] = str(v or "")
+ for raw_f in changed_files or ():
+  rel = _strip_dot_slash(str(raw_f))
+  if not rel or rel in file_map:
+   continue
+  if root is not None:
+   if Path(rel).is_absolute() or ".." in Path(rel).parts:
+    findings.append(f"CE-CALIBER-V21-PATH-001: unsafe changed_files path rejected: {rel}")
+    continue
+   if _has_symlink_component(root, rel):
+    findings.append(f"CE-CALIBER-V21-PATH-001: symlink changed_files path rejected: {rel}")
+    continue
+   cand = _safe_contained_file(root, rel)
+   if cand is not None and _UI_SURFACE_RE.search(rel):
+    try:
+     if cand.stat().st_size <= 512_000:
+      file_map[rel] = cand.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+     pass
+ if root is not None and not file_map and not changed_files:
+  _skip_dirs = frozenset({".git", "node_modules", ".venv", "__pycache__"})
+  for cand in sorted(root.rglob("*")):
+   if not cand.is_file() or cand.is_symlink() or any(p in _skip_dirs for p in cand.relative_to(root).parts):
+    continue
+   rel = cand.relative_to(root).as_posix()
+   if _safe_contained_file(root, rel) is not None and _UI_SURFACE_RE.search(rel):
+    try:
+     if cand.stat().st_size <= 512_000:
+      file_map[rel] = cand.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+     continue
+ for rel, body in sorted(file_map.items()):
+  low_rel = rel.casefold()
+  low_body = body.casefold()
+  if low_rel in _BRAND_GOVERNANCE_EXEMPT:
+   continue
+  is_shaft = low_rel.startswith("docs/brand/shaft/") or "/shaft/" in f"/{low_rel}" or ("shaft" in low_rel and "chaos" not in low_rel)
+  is_chaos = (not is_shaft) and ("chaos" in low_rel or "chaos" in low_body)
+  if is_shaft and _SHAFT_BANNED_RE.search(body):
+   findings.append(f"CE-CALIBER-V21-COLOR-001: {rel} uses Chaos*-only token (#C4162A/#526378) in SHAFT surface")
+  elif is_chaos and _SAPPHIRE_RE.search(body):
+   findings.append(f"CE-CALIBER-V21-COLOR-001: {rel} uses banned SHAFT-only #005596 Krypton Sapphire in Chaos* surface")
+  seen_name_hits: set[tuple[int, str]] = set()
+  is_launcher_file = low_rel.endswith(("strings.xml", "androidmanifest.xml", ".desktop", "info.plist", "manifest.json"))
+  for lineno, line in enumerate(body.splitlines(), 1):
+   if is_launcher_file or _LAUNCHER_CONTEXT_RE.search(line):
+    for m_ln in _CONCAT_LAUNCHER_RE.finditer(line):
+     tok = m_ln.group(1)
+     if (lineno, tok) not in seen_name_hits:
+      seen_name_hits.add((lineno, tok))
+      findings.append(f"CE-CALIBER-V21-NAME-001: {rel}:{lineno} uses non-spaced launcher/display name `{tok}`; use Space-Separated Title Case")
+  for mm in _MULTILINE_LAUNCHER_RE.finditer(body):
+   inner = mm.group(1)
+   for m_tok in _CONCAT_LAUNCHER_RE.finditer(inner):
+    ln_no = body.count("\n", 0, mm.start(1) + m_tok.start()) + 1
+    if (ln_no, m_tok.group(1)) not in seen_name_hits:
+     seen_name_hits.add((ln_no, m_tok.group(1)))
+     findings.append(f"CE-CALIBER-V21-NAME-001: {rel}:{ln_no} uses non-spaced launcher/display name `{m_tok.group(1)}`; use Space-Separated Title Case")
+  if _VR_PATH_RE.search(low_rel) or "chaos vr" in low_body:
+   for m_rad in _VR_ICON_RAD_RE.finditer(body):
+    if float(m_rad.group(1)) > 31.0:
+     findings.append(f"CE-CALIBER-V21-ICON-001: {rel} Chaos VR adaptive icon max_allowed_radius_dp={m_rad.group(1)} > 31.0")
+ audit_ran = False
+ if run_audit_script and root is not None:
+  import sys as _sys
+  for script_rel in ("scripts/ci/audit_brand_surfaces.py", "scripts/ci/check_caliber_brand.py"):
+   sp = _safe_contained_file(root, script_rel)
+   if sp is not None:
+    audit_ran = True
+    try:
+     proc = subprocess.run([_sys.executable, str(sp), "--root", str(root)], cwd=root, capture_output=True, text=True, timeout=60, check=False)
+     if proc.returncode != 0:
+      raw_out = (proc.stderr or proc.stdout or "").strip()
+      lines = raw_out.splitlines()
+      detail = lines[0][:160] if lines else f"exit {proc.returncode}"
+      findings.append(f"CE-CALIBER-V21-AUDIT-001: {script_rel} failed: {detail}")
+    except (OSError, subprocess.SubprocessError) as exc:
+     findings.append(f"CE-CALIBER-V21-AUDIT-001: {script_rel} error: {exc}")
+ if require_brand_audit and not audit_ran:
+  findings.append("CE-CALIBER-V21-AUDIT-001: required repo brand audit script (audit_brand_surfaces.py / check_caliber_brand.py) not found")
+ return {
+  "ok": not findings,
+  "code": "OK" if not findings else "CE-CALIBER-V21-001",
+  "findings": findings,
+  "audit_ran": audit_ran,
+  "checked_files": sorted(file_map),
+ }
 def check_file_fail_closed(path: Path, *, mode: str = "all") -> dict:
  src = Path(path).read_text(encoding="utf-8", errors="replace")
  c = {}

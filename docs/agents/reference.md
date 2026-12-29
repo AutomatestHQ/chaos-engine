@@ -137,7 +137,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_BUILD_DSL`|opt-in|`0`|Build Chaos…|[owner](../../installer/bootstrap_parts/06.py#L563)|
 |`CHAOS_ENGINE_CLIENT_NAME_DENYLIST`|value|`unset`|Comma-separ…|[owner](../../installer/bootstrap_parts/00.py#L1236)|
 |`CHAOS_ENGINE_CLIENT_PROBE_TIMEOUT`|value|`30`|Timeout in…|[owner](../../harness/runtime/hosts_parts/01.py#L426)|
-|`CHAOS_ENGINE_COMMIT_GATE_MODE`|value|`enforce`|Commit gate…|[owner](../../harness/runtime/pre_done_review.py#L1395)|
+|`CHAOS_ENGINE_COMMIT_GATE_MODE`|value|`enforce`|Commit gate…|[owner](../../harness/runtime/pre_done_review.py#L1402)|
 |`CHAOS_ENGINE_COMPACT_REACK`|opt-in|`0`|Set to 1 to…|[owner](../../harness/hooks/lifecycle.py#L770)|
 |`CHAOS_ENGINE_CONTEXT_WINDOW`|value|`unset`|Explicit co…|[owner](../../harness/runtime/context_budget.py#L4)|
 |`CHAOS_ENGINE_DEBUG`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/06.py#L22)|
@@ -162,7 +162,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_LOCAL_RUNTIME_SERVICE`|value|`unset`|Optional pa…|[owner](../../harness/skills/local-runtimes/scripts/local-openai-compat/budget.py#L453)|
 |`CHAOS_ENGINE_LOOPBACK_URL`|value|`unset`|Optional lo…|[owner](../../harness/runtime/context_budget.py#L6)|
 |`CHAOS_ENGINE_MANAGED_PYTHON_VERSION`|value|`unset`|Python vers…|[owner](../../install.ps1#L665)|
-|`CHAOS_ENGINE_MEMORY`|opt-out|`unset`|Override or…|[owner](../../harness/runtime/retrieve_parts/00.py#L775)|
+|`CHAOS_ENGINE_MEMORY`|opt-out|`unset`|Override or…|[owner](../../harness/runtime/retrieve_parts/00.py#L774)|
 |`CHAOS_ENGINE_MEMORY_DIR`|value|`unset`|External us…|[owner](../../harness/hooks/retrieve_justification_parts/01.py#L1040)|
 |`CHAOS_ENGINE_MEMPALACE_BACKEND`|value|`unset`|Palace back…|[owner](../../harness/runtime/stores_parts/00.py#L255)|
 |`CHAOS_ENGINE_MEMPALACE_MINE_CODE`|opt-in|`unset`|Set to 0 to…|[owner](../../harness/runtime/corpus_split.py#L27)|
@@ -189,8 +189,9 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_SKILL_OVERLAY_PATH`|value|`unset`|Optional ov…|[owner](../../harness/runtime/skill_overlay.py#L179)|
 |`CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL`|opt-out|`unset`|Set to 1 to…|[owner](../../harness/hooks/entry_gate.py#L340)|
 |`CHAOS_ENGINE_SKIP_UPDATE_CHECK`|opt-out|`unset`|Set to 1 to…|[owner](../../harness/hooks/lifecycle.py#L561)|
-|`CHAOS_ENGINE_SKIP_WORKER_ENTRY`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/hooks/delegation_gate_parts/02.py#L934)|
+|`CHAOS_ENGINE_SKIP_WORKER_ENTRY`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/hooks/delegation_gate_parts/02.py#L967)|
 |`CHAOS_ENGINE_SMALL_WINDOW_THRESHOLD`|value|`256000`|Threshold b…|[owner](../../harness/runtime/context_budget.py#L46)|
+|`CHAOS_ENGINE_SPAWN_GATE_DOCKER`|opt-out|`1`|Set to 0 to…|[owner](../../harness/runtime/spawn_gate.py#L68)|
 |`CHAOS_ENGINE_STAGE_DIR`|internal|`unset`|Verified ex…|[owner](../../installer/bootstrap_parts/04.py#L500)|
 |`CHAOS_ENGINE_STORE_MAX_WALL_SECONDS`|value|`7200`|Upper wall-…|[owner](../../harness/runtime/stores_parts/00.py#L1535)|
 |`CHAOS_ENGINE_STORE_WALL_SECONDS`|value|`900`|Base wall-c…|[owner](../../harness/runtime/stores_parts/00.py#L1532)|

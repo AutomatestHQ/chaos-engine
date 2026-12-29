@@ -45,10 +45,60 @@ def _fn():
 def _cb():
  if(v:=_rd("/sys/devices/system/cpu/cpufreq/boost"))in("0","1"):return v=="1"
  if(v:=_rd("/sys/devices/system/cpu/intel_pstate/no_turbo"))in("0","1"):return v=="0"
+def _rw():
+ if not sys.platform.startswith("linux"):return None
+ def r():
+  c=0
+  for p in glob.glob("/proc/[0-9]*/cmdline"):
+   try:
+    parts=P(p).read_bytes().split(b"\0")
+    if not parts or not parts[0]:continue
+    exe=parts[0].rsplit(b"/",1)[-1]
+    if exe==b"Runner.Worker"or(exe in(b"dotnet",b"dotnet.exe")and any(a.rsplit(b"/",1)[-1]==b"Runner.Worker.dll"for a in parts[1:])):c+=1
+   except OSError:continue
+  return c
+ return _t(r,OSError)
+def _parse_sz_gib(raw):
+ m=re.search(r"([0-9]+(?:\.[0-9]+)?)\s*([KMGT]?i?B)\b",str(raw or""),re.I)
+ if not m:return None
+ v,u=float(m.group(1)),m.group(2).lower()
+ mult={"b":1/_G,"kb":1e3/_G,"kib":1024/_G,"mb":1e6/_G,"mib":1048576/_G,"gb":1e9/_G,"gib":1.0,"tb":1e12/_G,"tib":1024.0}.get(u)
+ return round(v*mult,2)if mult is not None else None
+def _dc():
+ if os.environ.get("CHAOS_ENGINE_SPAWN_GATE_DOCKER","").strip()=="0"or not(dk:=shutil.which("docker")):return None
+ def r():
+  o=S.run([dk,"system","df","--format","{{json .}}"],stdin=S.DEVNULL,capture_output=True,text=True,timeout=2,check=False)
+  if o.returncode!=0:return None
+  for ln in o.stdout.splitlines():
+   if not ln.strip():continue
+   row=json.loads(ln)
+   if isinstance(row,dict)and"build" in str(row.get("Type","")).lower():
+    return _parse_sz_gib(row.get("Reclaimable"))
+  return None
+ return _t(r,(*_E,json.JSONDecodeError))
+def _ih():
+ def r():
+  sd=os.environ.get("CHAOS_ENGINE_STATE_DIR","").strip()
+  if sd:base=P(sd).expanduser()
+  else:
+   hm=os.environ.get("CHAOS_ENGINE_USER_HOME","").strip()
+   h=P(hm).expanduser()if hm else P.home()
+   if os.name=="nt":
+    la=os.environ.get("LOCALAPPDATA","").strip()
+    base=(P(la).expanduser()if la else h/"AppData"/"Local")/"chaos-engine"/"state"
+   elif sys.platform=="darwin":
+    base=h/"Library"/"Application Support"/"chaos-engine"/"state"
+   else:
+    xdg=os.environ.get("XDG_STATE_HOME","").strip()
+    base=(P(xdg).expanduser()if xdg else h/".local"/"state")/"chaos-engine"
+  f=base/"identity-health.jsonl"
+  st=os.lstat(f)
+  return round(st.st_size/1048576,2)if stat.S_ISREG(st.st_mode)else None
+ return _t(r,OSError)
 def probe_sensors(path=None):
  l=sys.platform.startswith("linux");g,e=_gp();r=_rd("/sys/firmware/acpi/platform_profile")if l else None
  ld=getattr(os,"getloadavg",None);leg=os.name!="nt"and _dl()!="/tmp/ce-heavy-build.lock"and P("/tmp/ce-heavy-build.lock").exists()
- return dict(cpu_c=_cp()if l else None,gpu_c=g,gpu_probe_error=e,loadavg_1m=_t(lambda:float(ld()[0]))if callable(ld)else None,mem_avail_gib=_mm(),disk_free_gib=_t(lambda:shutil.disk_usage("."if path is None else str(path)).free/_G),platform_profile=r.lower()if r else None,custom_fan_curve=_fn()if l else None,cpu_boost=_cb()if l else None,legacy_tmp_lock=leg)
+ return dict(cpu_c=_cp()if l else None,gpu_c=g,gpu_probe_error=e,loadavg_1m=_t(lambda:float(ld()[0]))if callable(ld)else None,mem_avail_gib=_mm(),disk_free_gib=_t(lambda:shutil.disk_usage("."if path is None else str(path)).free/_G),platform_profile=r.lower()if r else None,custom_fan_curve=_fn()if l else None,cpu_boost=_cb()if l else None,legacy_tmp_lock=leg,runner_worker_count=_rw(),docker_cache_reclaimable_gib=_dc(),identity_health_mb=_ih())
 def evaluate_spawn_gate(sensors=None,*,ok_max=4,require_gpu=False,lock_path=None):
  s=probe_sensors()if sensors is None else sensors;p,t,a=[],[],[]
  for k,h,x,y in(("cpu_c",1,84,76),("gpu_c",1,80,72),("loadavg_1m",1,7,4),("mem_avail_gib",0,6,10),("disk_free_gib",0,15,30)):
@@ -66,6 +116,9 @@ def evaluate_spawn_gate(sensors=None,*,ok_max=4,require_gpu=False,lock_path=None
  if s.get("custom_fan_curve")is False:t.append("custom_fan_curve=inactive")
  st,mc,sg=("PAUSE",0,60)if p else("THROTTLE",1,60)if t else("OK",max(0,int(ok_max)),30);lp=str(lock_path or _dl())
  if s.get("legacy_tmp_lock")is True and lp!="/tmp/ce-heavy-build.lock":a.append("advisory:legacy_lock_present=/tmp/ce-heavy-build.lock")
+ if(rwc:=_n(s.get("runner_worker_count")))is not None and rwc>=1:a.append(f"advisory:runner_worker_count={int(rwc)}(ci_contention)")
+ if(dc:=_n(s.get("docker_cache_reclaimable_gib")))is not None and dc>=20.0:a.append(f"advisory:docker_buildkit_cache_reclaimable_gib={dc:.1f}>=20")
+ if(ih:=_n(s.get("identity_health_mb")))is not None and ih>250.0:a.append(f"advisory:identity_health_mb={ih:.1f}>250")
  return dict(status=st,max_concurrent=mc,stagger_s=sg,heavy_build_mutex=dict(lock_path=lp,max_slots=1,nice=12,ionice_class=3,posix_prefix=["flock","-x",lp,"nice","-n","12","ionice","-c","3"]),reasons=p+t+a,sensors=dict(s))
 @C.contextmanager
 def heavy_build_mutex(lock_path=None):

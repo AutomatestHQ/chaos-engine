@@ -67,7 +67,7 @@ def _overlay_module(name: str) -> Path:
     tree = Path(__file__).resolve().parents[1]
     nested = tree / "runtime" / name
     return nested if nested.is_file() else tree / name
-STORES = frozenset({"mempalace", "graphify"})
+STORES = frozenset({"mempalace", "graphify", "local-index"})
 RECEIPT_NAME = ".chaos-engine-state/retrieve-justification.json"
 CITATION_LIMIT = 200
 BLOCK_REASON = (
@@ -1017,6 +1017,32 @@ def broad_search_context(project: Path, session_id: str | None) -> str | None:
     payload.setdefault("schemaVersion", 1)
     _write_payload(project, payload)
     return _rewrite_cli_rj(BROAD_SEARCH_NOTE, project)
+@contextlib.contextmanager
+def _rj_lock(project: Path):
+    lp = receipt_path(project).with_suffix(".lock")
+    lp.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(lp), os.O_CREAT | os.O_RDWR | (0 if os.name == "nt" else getattr(os, "O_NOFOLLOW", 0)), 0o600)
+    with os.fdopen(fd, "a+b") as fh:
+        if os.name == "nt":
+            import msvcrt as _m
+            fh.seek(0, 2)
+            if not fh.tell(): fh.write(b"\0"); fh.flush()
+            locked = False
+            for _ in range(50):
+                fh.seek(0)
+                try: _m.locking(fh.fileno(), _m.LK_NBLCK, 1); locked = True; break
+                except OSError: time.sleep(0.02)
+            if not locked:
+                raise TimeoutError(f"retrieve-justification lock timeout: {lp}")
+            try: yield
+            finally:
+                with contextlib.suppress(OSError): fh.seek(0); _m.locking(fh.fileno(), _m.LK_UNLCK, 1)
+        else:
+            import fcntl as _f
+            _f.flock(fh.fileno(), _f.LOCK_EX)
+            try: yield
+            finally:
+                with contextlib.suppress(OSError): _f.flock(fh.fileno(), _f.LOCK_UN)
 def record_store_outcome(
     project: Path,
     store: str,
@@ -1030,67 +1056,47 @@ def record_store_outcome(
     chosen = str(store or "").casefold()
     if chosen not in STORES:
         return []
-    payload_in = _load_payload(project)
-    citations = payload_in.get("citations")
-    current = [item for item in citations if isinstance(item, str)] if isinstance(citations, list) else []
-    fresh = _citable_citations(project, text) if status == "used" else []
-    for path in fresh:
-        if path not in current:
-            current.append(path)
-    current = current[-CITATION_LIMIT:]
-    outcomes = payload_in.get("outcomes")
-    kept = [item for item in outcomes if isinstance(item, dict)] if isinstance(outcomes, list) else []
-    if status == "used" and chosen == "mempalace":
-        kept = [
-            item
-            for item in kept
-            if not (
-                isinstance(item, dict)
-                and item.get("store") == "mempalace"
-                and item.get("reason") == "backend-mismatch"
-            )
-        ]
-    if status in _FAIL_OPEN:
-        outcome = {"store": chosen, "status": status, "query": str(query or "")[:500]}
-        if reason:
-            outcome["reason"] = str(reason)[:120]
-        kept.append(outcome)
-        kept = kept[-32:]
-    sessions = _live_sessions(payload_in)
-    clears = status in {"used", "skipped", "degraded"}
-    if clears:
-        _apply_retrieved(sessions, _receipt_session(payload_in, session_id))
-    payload = {
-        "schemaVersion": 1,
-        "store": chosen,
-        "citations": current,
-        "outcomes": kept,
-        "sessions": sessions,
-    }
-    if not clears and isinstance(payload_in.get("awaitingReceipt"), str):
-        payload["awaitingReceipt"] = payload_in["awaitingReceipt"]
-    previous = payload_in.get("indexState")
-    if isinstance(previous, dict):
-        payload["indexState"] = previous
-    _write_payload(project, payload)
-    _note_cited_paths(project, fresh)
-    return fresh
+    with _rj_lock(project):
+        payload_in = _load_payload(project)
+        citations = payload_in.get("citations")
+        current = [item for item in citations if isinstance(item, str)] if isinstance(citations, list) else []
+        fresh = _citable_citations(project, text) if status == "used" else []
+        for path in fresh:
+            if path not in current:
+                current.append(path)
+        current = current[-CITATION_LIMIT:]
+        outcomes = payload_in.get("outcomes")
+        kept = [item for item in outcomes if isinstance(item, dict)] if isinstance(outcomes, list) else []
+        if status == "used":
+            kept = [item for item in kept if not (isinstance(item, dict) and item.get("store") == chosen and item.get("status") == "degraded")]
+        if status in _FAIL_OPEN:
+            outcome = {"store": chosen, "status": status, "query": str(query or "")[:500]}
+            if reason:
+                outcome["reason"] = str(reason)[:120]
+            kept.append(outcome)
+            kept = kept[-32:]
+        sessions = _live_sessions(payload_in)
+        clears = status in {"used", "skipped", "degraded"}
+        if clears:
+            _apply_retrieved(sessions, _receipt_session(payload_in, session_id))
+        payload = {"schemaVersion": 1, "store": chosen, "citations": current, "outcomes": kept, "sessions": sessions}
+        if not clears and isinstance(payload_in.get("awaitingReceipt"), str):
+            payload["awaitingReceipt"] = payload_in["awaitingReceipt"]
+        previous = payload_in.get("indexState")
+        if isinstance(previous, dict):
+            payload["indexState"] = previous
+        _write_payload(project, payload)
+        _note_cited_paths(project, fresh)
+        return fresh
 def clear_backend_mismatch(project: Path) -> None:
     """Forget a recorded MemPalace backend mismatch so the next retrieve re-probes (#6212)."""
-    payload = _load_payload(project)
-    outcomes = payload.get("outcomes")
-    if not isinstance(outcomes, list):
-        return
-    payload["outcomes"] = [
-        item
-        for item in outcomes
-        if not (
-            isinstance(item, dict)
-            and item.get("store") == "mempalace"
-            and item.get("reason") == "backend-mismatch"
-        )
-    ]
-    _write_payload(project, payload)
+    with _rj_lock(project):
+        payload = _load_payload(project)
+        outcomes = payload.get("outcomes")
+        if not isinstance(outcomes, list):
+            return
+        payload["outcomes"] = [item for item in outcomes if not (isinstance(item, dict) and item.get("store") == "mempalace" and item.get("reason") == "backend-mismatch")]
+        _write_payload(project, payload)
 def backend_mismatch_recorded(project: Path) -> bool:
     """True when MemPalace backend-mismatch was already recorded for this project."""
     outcomes = _load_payload(project).get("outcomes")

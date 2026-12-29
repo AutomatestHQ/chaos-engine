@@ -849,6 +849,13 @@ def mechanical_problems(obs: dict) -> list[str]:
  found.extend(_parity_ledger_findings(obs))
  found.extend(_review_model_findings(obs))
  found.extend(_ceremony_findings(obs))
+ if obs.get("ui_brand_gate") or obs.get("ui_brand_check") or obs.get("caliber_brand_check") or (str(obs.get("surface") or "").strip().casefold() == "ui" and obs.get("ui_brand_gate") is not False):
+  qg_path = Path(__file__).resolve().parents[1] / "hooks" / "guard_policies" / "quality_gate.py"
+  if qg_path.is_file():
+   qg_mod = _ce_load_module("_ce_pre_done_quality_gate", qg_path, cache=True)
+   found.extend(qg_mod.ui_brand_pre_done_findings(obs))
+  else:
+   found.append("ui-brand: quality_gate.py unavailable for UI/brand pre-done verification")
  found.extend(_runtime_sibling("credits").pre_done_credits_problems(obs, Path(str(root)) if root else None))
  if obs.get("pr_merged") and (obs.get("session_worktrees") or obs.get("session_branches")):
   guard = _runtime_sibling("delete_guard")

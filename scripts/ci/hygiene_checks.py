@@ -576,6 +576,25 @@ def hook_hot_path_hygiene(root: Path) -> list[str]:
     )
     if is_path_home and node.lineno not in safe_home_lines:
      flagged.append(f"{rel}:{node.lineno}:bare_Path_home")
+  if "guard_policies" in path.parts:
+   for node in ast.walk(tree):
+    if isinstance(node, ast.Import):
+     for alias in node.names:
+      if alias.name in {"runtime", "harness.runtime"} or alias.name.startswith(("runtime.", "harness.runtime.")):
+       flagged.append(f"{rel}:{node.lineno}:guard_policy_direct_runtime_import:{alias.name}")
+    elif isinstance(node, ast.ImportFrom):
+     mod = node.module or ""
+     if mod in {"runtime", "harness.runtime"} or mod.startswith(("runtime.", "harness.runtime.")) or any(a.name == "runtime" for a in node.names):
+      flagged.append(f"{rel}:{node.lineno}:guard_policy_direct_runtime_import:{mod or 'runtime'}")
+    elif isinstance(node, ast.Call):
+     fn = node.func
+     is_im = (isinstance(fn, ast.Name) and fn.id == "import_module") or (isinstance(fn, ast.Attribute) and fn.attr == "import_module")
+     if is_im:
+      arg_node = node.args[0] if node.args else next((kw.value for kw in node.keywords if kw.arg == "name"), None)
+      if isinstance(arg_node, ast.Constant) and isinstance(arg_node.value, str):
+       target_mod = arg_node.value
+       if target_mod in {"runtime", "harness.runtime"} or target_mod.startswith(("runtime.", "harness.runtime.")):
+        flagged.append(f"{rel}:{node.lineno}:guard_policy_direct_runtime_import:{target_mod}")
  return flagged
 
 _DIRECT_SESSION_ENV_RE = re.compile(

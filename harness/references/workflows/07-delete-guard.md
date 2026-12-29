@@ -35,8 +35,8 @@ expanding globs. Each target is checked:
 - Unsure parse (`$VAR`, command substitution, `xargs rm`, non-literal Python
   paths): refused. Rewrite with literal paths.
 
-#### Literal-path recipe (`#1349`)
-Before calling `--request-code`, expand every glob/variable with `realpath` and print the literal absolute paths. Blocked shapes: `$(...)`, backticks, `$VAR`, pipes, `xargs`, `bash -c`, `eval`, subshells.
+#### Literal-path recipe (`#1349`, `#489`)
+Before calling `--request-code` or `git worktree remove`, expand every glob/variable with `realpath` and print the literal absolute paths. Blocked shapes: `$(...)`, backticks, `$VAR`, bash `for` loops (e.g. `for wt in ...; do git worktree remove "$wt"; done`), pipes, `xargs`, `bash -c`, `eval`, subshells. Pass each literal worktree path explicitly per invocation (e.g. `git worktree remove /tmp/wt-<slug>`).
 1. `python3 .chaos-engine/tool.py delete-check --request-code /abs/path/one /abs/path/two`
 2. Owner types the one-time code directly in that session's own terminal (relayed codes never count).
 3. `python3 .chaos-engine/tool.py delete-check --code <code> --command 'rm -rf -- /abs/path/one /abs/path/two'`
