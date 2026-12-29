@@ -5,78 +5,78 @@ from pathlib import Path
 import pytest
 TURNS = load("ce_unchanged_turns_366", runtime_root(ROOT) / "unchanged_turns.py")
 def _touch(root: Path, name: str, text: str) -> str:
-    path = root / name
-    _wt(path, text)
-    fingerprint = TURNS.fingerprint(root)
-    assert fingerprint
-    return fingerprint
+ path = root / name
+ _wt(path, text)
+ fingerprint = TURNS.fingerprint(root)
+ assert fingerprint
+ return fingerprint
 def test_fingerprint_ignores_caches_and_git_metadata(tmp_path: Path) -> None:
-    before = _touch(tmp_path, "src.py", "print(1)\n")
-    git = tmp_path / ".git" / "objects"
-    git.mkdir(parents=True)
-    _wt(git / "ab", "blob")
-    cache = tmp_path / "__pycache__"
-    cache.mkdir()
-    (cache / "src.pyc").write_bytes(b"\x00\x01")
-    (tmp_path / ".pytest_cache" / "v").mkdir(parents=True)
-    _wt(tmp_path / ".pytest_cache" / "v" / "note", "x")
-    assert TURNS.fingerprint(tmp_path) == before
-    _touch(tmp_path, "src.py", "print(2)\n")
-    assert TURNS.fingerprint(tmp_path) != before
+ before = _touch(tmp_path, "src.py", "print(1)\n")
+ git = tmp_path / ".git" / "objects"
+ git.mkdir(parents=True)
+ _wt(git / "ab", "blob")
+ cache = tmp_path / "__pycache__"
+ cache.mkdir()
+ (cache / "src.pyc").write_bytes(b"\x00\x01")
+ (tmp_path / ".pytest_cache" / "v").mkdir(parents=True)
+ _wt(tmp_path / ".pytest_cache" / "v" / "note", "x")
+ assert TURNS.fingerprint(tmp_path) == before
+ _touch(tmp_path, "src.py", "print(2)\n")
+ assert TURNS.fingerprint(tmp_path) != before
 def test_edit_then_two_unchanged_turns_stop(tmp_path: Path) -> None:
-    first = _touch(tmp_path, "src.py", "one\n")
-    second = _touch(tmp_path, "src.py", "two\n")
-    state: dict = {}
-    TURNS.check_turn(state, task_type="implement", delegate="writer-a", before=first, after=second, completed=True)
-    TURNS.check_turn(state, task_type="implement", delegate="writer-a", before=second, after=second, completed=True)
-    with pytest.raises(TURNS.UnchangedTurnsError) as caught:
-        TURNS.check_turn(state, task_type="fix", delegate="writer-a", before=second, after=second, completed=True, )
-    message = str(caught.value)
-    assert "writer-a" in message
-    assert "2" in message
-    assert "recovery" in message.casefold()
+ first = _touch(tmp_path, "src.py", "one\n")
+ second = _touch(tmp_path, "src.py", "two\n")
+ state: dict = {}
+ TURNS.check_turn(state, task_type="implement", delegate="writer-a", before=first, after=second, completed=True)
+ TURNS.check_turn(state, task_type="implement", delegate="writer-a", before=second, after=second, completed=True)
+ with pytest.raises(TURNS.UnchangedTurnsError) as caught:
+  TURNS.check_turn(state, task_type="fix", delegate="writer-a", before=second, after=second, completed=True, )
+ message = str(caught.value)
+ assert "writer-a" in message
+ assert "2" in message
+ assert "recovery" in message.casefold()
 def test_alternating_edits_do_not_stop(tmp_path: Path) -> None:
-    state: dict = {}
-    current = _touch(tmp_path, "src.py", "v1\n")
-    sequence = ("v2\n", "v2\n", "v3\n", "v3\n")
-    for text in sequence:
-        nxt = _touch(tmp_path, "src.py", text)
-        TURNS.check_turn(state, task_type="implement", delegate="writer-a", before=current, after=nxt, completed=True)
-        current = nxt
+ state: dict = {}
+ current = _touch(tmp_path, "src.py", "v1\n")
+ sequence = ("v2\n", "v2\n", "v3\n", "v3\n")
+ for text in sequence:
+  nxt = _touch(tmp_path, "src.py", text)
+  TURNS.check_turn(state, task_type="implement", delegate="writer-a", before=current, after=nxt, completed=True)
+  current = nxt
 def test_check_and_conversation_turns_do_not_count(tmp_path: Path) -> None:
-    fingerprint = _touch(tmp_path, "src.py", "same\n")
-    state: dict = {}
-    for task_type in ("check", "conversation"):
-        TURNS.check_turn(state, task_type=task_type, delegate="writer-a", before=fingerprint, after=fingerprint, completed=True, )
-        TURNS.check_turn(state, task_type=task_type, delegate="writer-a", before=fingerprint, after=fingerprint, completed=True, )
-    assert state.get("streak", 0) == 0
-    TURNS.check_turn(state, task_type="implement", delegate="writer-a", before=fingerprint, after=fingerprint, completed=True)
-    TURNS.check_turn(state, task_type="check", delegate="writer-a", before=fingerprint, after=fingerprint, completed=True)
-    with pytest.raises(TURNS.UnchangedTurnsError):
-        TURNS.check_turn(state, task_type="implement", delegate="writer-a", before=fingerprint, after=fingerprint, completed=True, )
+ fingerprint = _touch(tmp_path, "src.py", "same\n")
+ state: dict = {}
+ for task_type in ("check", "conversation"):
+  TURNS.check_turn(state, task_type=task_type, delegate="writer-a", before=fingerprint, after=fingerprint, completed=True, )
+  TURNS.check_turn(state, task_type=task_type, delegate="writer-a", before=fingerprint, after=fingerprint, completed=True, )
+ assert state.get("streak", 0) == 0
+ TURNS.check_turn(state, task_type="implement", delegate="writer-a", before=fingerprint, after=fingerprint, completed=True)
+ TURNS.check_turn(state, task_type="check", delegate="writer-a", before=fingerprint, after=fingerprint, completed=True)
+ with pytest.raises(TURNS.UnchangedTurnsError):
+  TURNS.check_turn(state, task_type="implement", delegate="writer-a", before=fingerprint, after=fingerprint, completed=True, )
 def test_unreadable_fingerprint_resets_the_baseline() -> None:
-    state = {"streak": 1}
-    TURNS.check_turn(state, task_type="implement", delegate="writer-a", before=None, after="abc", completed=True)
-    assert state["streak"] == 1
-    TURNS.check_turn(state, task_type="fix", delegate="writer-a", before="", after="", completed=True)
-    assert state["streak"] == 1
-    TURNS.check_turn(state, task_type="implement", delegate="writer-a", before="abc", after="def", completed=True)
-    assert state["streak"] == 0
-    TURNS.check_turn(state, task_type="implement", delegate="writer-a", before="abc", after="abc", completed=True)
-    assert state["streak"] == 1
+ state = {"streak": 1}
+ TURNS.check_turn(state, task_type="implement", delegate="writer-a", before=None, after="abc", completed=True)
+ assert state["streak"] == 1
+ TURNS.check_turn(state, task_type="fix", delegate="writer-a", before="", after="", completed=True)
+ assert state["streak"] == 1
+ TURNS.check_turn(state, task_type="implement", delegate="writer-a", before="abc", after="def", completed=True)
+ assert state["streak"] == 0
+ TURNS.check_turn(state, task_type="implement", delegate="writer-a", before="abc", after="abc", completed=True)
+ assert state["streak"] == 1
 def test_an_incomplete_turn_does_not_count() -> None:
-    state: dict = {}
-    TURNS.check_turn(state, task_type="implement", delegate="writer-a", before="abc", after="abc", completed=False)
-    TURNS.check_turn(state, task_type="implement", delegate="writer-a", before="abc", after="abc", completed=False)
-    assert state.get("streak", 0) == 0
+ state: dict = {}
+ TURNS.check_turn(state, task_type="implement", delegate="writer-a", before="abc", after="abc", completed=False)
+ TURNS.check_turn(state, task_type="implement", delegate="writer-a", before="abc", after="abc", completed=False)
+ assert state.get("streak", 0) == 0
 def test_same_brief_retry_escalates_after_three_misses() -> None:
-    assert TURNS.same_brief_retry(["miss"]) is None
-    assert TURNS.same_brief_retry(["miss", "close"]) is None
-    assert TURNS.same_brief_retry(["broken", "miss"]) is None
-    assert TURNS.same_brief_retry(["miss", "miss"]) == "same-brief-retry"
-    assert TURNS.same_brief_retry(["miss", "close", "close"]) == "same-brief-retry"
-    assert TURNS.same_brief_retry(["close", "miss", "miss", "miss"]) == "escalate"
+ assert TURNS.same_brief_retry(["miss"]) is None
+ assert TURNS.same_brief_retry(["miss", "close"]) is None
+ assert TURNS.same_brief_retry(["broken", "miss"]) is None
+ assert TURNS.same_brief_retry(["miss", "miss"]) == "same-brief-retry"
+ assert TURNS.same_brief_retry(["miss", "close", "close"]) == "same-brief-retry"
+ assert TURNS.same_brief_retry(["close", "miss", "miss", "miss"]) == "escalate"
 def test_this_module_does_not_add_a_pdca_cap() -> None:
-    source = _rt(runtime_root(ROOT) / "unchanged_turns.py")
-    assert "PDCA" not in source or "does not change the PDCA cap" in source
-    assert "guard" not in source
+ source = _rt(runtime_root(ROOT) / "unchanged_turns.py")
+ assert "PDCA" not in source or "does not change the PDCA cap" in source
+ assert "guard" not in source

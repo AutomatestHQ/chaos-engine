@@ -20,7 +20,7 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
             sys.path.insert(0, _r)
         from hooks import _part_loader
     return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-SUPPORTED_VERSIONS = frozenset({"3.8.0", "3.10.0", "3.11.0", "3.12.0"})
+SUPPORTED_VERSIONS = frozenset({"3.8.0", "3.10.0", "3.11.0", "3.12.0", "3.12.1"})
 DEFAULT_MINE_NICE = 10
 DEFAULT_THERMAL_PAUSE_C = 88.0
 DEFAULT_THERMAL_RESUME_C = 78.0

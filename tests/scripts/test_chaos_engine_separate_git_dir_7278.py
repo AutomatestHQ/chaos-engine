@@ -10,34 +10,34 @@ from pathlib import Path
 GIT = shutil.which("git") or "git"
 def load(): return load_mod('ce_stores_7278', runtime_root(ROOT) / 'stores.py', register=False)
 def git(cwd: Path, *args: str) -> None:
-    subprocess.run([GIT, *args], cwd=cwd, check=True, capture_output=True)
+ subprocess.run([GIT, *args], cwd=cwd, check=True, capture_output=True)
 class SeparateGitDir7278Test(unittest.TestCase):
-    def test_separate_git_dir_resolves_to_the_worktree(self):
-        stores = load()
-        with _TD() as temporary:
-            base = Path(temporary).resolve()
-            git(base, "init", "-q", "--separate-git-dir", str(base / "ws.git"), "work")
-            work = base / "work"
-            self.assertEqual(work, stores.resolve_primary_root(work))
-            self.assertEqual(work / "graphify-out", stores.resolve_graph_out(work))
-    def test_plain_repo_is_unchanged(self):
-        stores = load()
-        with _TD() as temporary:
-            work = Path(temporary).resolve()
-            git(work, "init", "-q")
-            self.assertEqual(work, stores.resolve_primary_root(work))
-            self.assertEqual(work / "graphify-out", stores.resolve_graph_out(work))
-    def test_explicit_user_scope_keys_the_worktree(self):
-        stores = load()
-        with _TD() as temporary:
-            base = Path(temporary).resolve()
-            git(base, "init", "-q", "--separate-git-dir", str(base / "ws.git"), "work")
-            work = base / "work"
-            with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_SCOPE": "user", "XDG_DATA_HOME": str(base / "xdg")}, ):
-                state = stores.user_scoped_project_state(work)
-                self.assertIsNotNone(state)
-                self.assertEqual(state / "graphify-out", stores.resolve_graph_out(work))
-                self.assertFalse(str(state).startswith(str(work)))
-                self.assertFalse(str(state).startswith(str(base / "ws.git")))
+ def test_separate_git_dir_resolves_to_the_worktree(self):
+  stores = load()
+  with _TD() as temporary:
+   base = Path(temporary).resolve()
+   git(base, "init", "-q", "--separate-git-dir", str(base / "ws.git"), "work")
+   work = base / "work"
+   self.assertEqual(work, stores.resolve_primary_root(work))
+   self.assertEqual(work / "graphify-out", stores.resolve_graph_out(work))
+ def test_plain_repo_is_unchanged(self):
+  stores = load()
+  with _TD() as temporary:
+   work = Path(temporary).resolve()
+   git(work, "init", "-q")
+   self.assertEqual(work, stores.resolve_primary_root(work))
+   self.assertEqual(work / "graphify-out", stores.resolve_graph_out(work))
+ def test_explicit_user_scope_keys_the_worktree(self):
+  stores = load()
+  with _TD() as temporary:
+   base = Path(temporary).resolve()
+   git(base, "init", "-q", "--separate-git-dir", str(base / "ws.git"), "work")
+   work = base / "work"
+   with unittest.mock.patch.dict(os.environ, {"CHAOS_ENGINE_SCOPE": "user", "XDG_DATA_HOME": str(base / "xdg")}, ):
+    state = stores.user_scoped_project_state(work)
+    self.assertIsNotNone(state)
+    self.assertEqual(state / "graphify-out", stores.resolve_graph_out(work))
+    self.assertFalse(str(state).startswith(str(work)))
+    self.assertFalse(str(state).startswith(str(base / "ws.git")))
 if __name__ == "__main__":
-    unittest.main()
+ unittest.main()

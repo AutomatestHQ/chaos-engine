@@ -1212,6 +1212,7 @@ SCRIPT_TOOLS = {
     "patch": "safe_patch.py",
     "snapshot": "worktree_snapshot.py",
     "repomap": "repomap.py",
+    "admin-merge-receipt": "hooks/guard_policies/admin_receipt_cli.py",
 }
 def script_tool(installed_root: Path, tool: str, arguments: list[str]) -> int:
     if tool in LOAD_STAMP_GATED and not load_stamp_fresh(installed_root):

@@ -6,9 +6,9 @@ ensure_import_path(ROOT)
 RUNNER = skills_root(ROOT) / "local-runtimes" / "scripts" / "omniroute" / "runner.py"
 PACKAGE = RUNNER.parent / "runner_pkg"
 def test_runner_facade_exposes_main_and_the_body_moved() -> None:
-    module = load_mod('omniroute_runner_448', RUNNER, register=False)
-    assert callable(module.main)
-    assert callable(module.probe)
-    modules = [path for path in PACKAGE.glob("*.py") if path.name != "__init__.py"]
-    assert len(modules) >= 2
-    assert RUNNER.stat().st_size < sum(path.stat().st_size for path in modules)
+ module = load_mod('omniroute_runner_448', RUNNER, register=False)
+ assert callable(module.main)
+ assert callable(module.probe)
+ modules = [path for path in PACKAGE.glob("*.py") if path.name != "__init__.py"]
+ assert len(modules) >= 2
+ assert RUNNER.stat().st_size < sum(path.stat().st_size for path in modules)

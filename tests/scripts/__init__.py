@@ -20,79 +20,79 @@ from . import repo_state_guard
 GUARD_ENV = "CHAOS_ENGINE_TEST_REPO_GUARD"
 REPOSITORY = Path(__file__).resolve().parents[2]
 def _git(*arguments: str) -> str | None:
-    try:
-        completed = subprocess.run(  # nosec B603 B607 - fixed read-only git argv.
-            ["git", *arguments],
-            cwd=str(REPOSITORY),
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return completed.stdout if completed.returncode == 0 else None
+ try:
+  completed = subprocess.run(  # nosec B603 B607 - fixed read-only git argv.
+   ["git", *arguments],
+   cwd=str(REPOSITORY),
+   capture_output=True,
+   text=True,
+   timeout=30,
+   check=False,
+  )
+ except (OSError, subprocess.SubprocessError):
+  return None
+ return completed.stdout if completed.returncode == 0 else None
 def repository_state() -> dict | None:
-    head, branch, status = (
-        _git("rev-parse", "HEAD"),
-        _git("rev-parse", "--abbrev-ref", "HEAD"),
-        _git("status", "--porcelain"),
-    )
-    if head is None or branch is None or status is None:
-        return None
-    return {
-        "head": head.strip(),
-        "branch": branch.strip(),
-        "dirty": frozenset(line for line in status.splitlines() if line.strip()),
-    }
+ head, branch, status = (
+  _git("rev-parse", "HEAD"),
+  _git("rev-parse", "--abbrev-ref", "HEAD"),
+  _git("status", "--porcelain"),
+ )
+ if head is None or branch is None or status is None:
+  return None
+ return {
+  "head": head.strip(),
+  "branch": branch.strip(),
+  "dirty": frozenset(line for line in status.splitlines() if line.strip()),
+ }
 def destroyed_work(before: dict, after: dict) -> list[str]:
-    """Name what the run destroyed. New files are fine; lost edits are not."""
-    reasons = []
-    if before["branch"] != after["branch"]:
-        reasons.append(f"branch moved {before['branch']} -> {after['branch']}")
-    if before["head"] != after["head"]:
-        reasons.append(f"HEAD moved {before['head'][:12]} -> {after['head'][:12]}")
-    lost = sorted(before["dirty"] - after["dirty"])
-    if lost:
-        reasons.append("local edits discarded: " + ", ".join(lost[:10]))
-    return reasons
+ """Name what the run destroyed. New files are fine; lost edits are not."""
+ reasons = []
+ if before["branch"] != after["branch"]:
+  reasons.append(f"branch moved {before['branch']} -> {after['branch']}")
+ if before["head"] != after["head"]:
+  reasons.append(f"HEAD moved {before['head'][:12]} -> {after['head'][:12]}")
+ lost = sorted(before["dirty"] - after["dirty"])
+ if lost:
+  reasons.append("local edits discarded: " + ", ".join(lost[:10]))
+ return reasons
 def _arm() -> None:
-    common = _git("rev-parse", "--git-common-dir")
-    if common is None:
-        return
-    path = Path(common.strip())
-    if not path.is_absolute():
-        path = REPOSITORY / path
-    protected = [item for item in os.environ.get(GUARD_ENV, "").split(os.pathsep) if item]
-    resolved = str(path.resolve())
-    if resolved not in protected:
-        protected.append(resolved)
-    os.environ[GUARD_ENV] = os.pathsep.join(protected)
-    roots = repo_state_guard.checkout_roots(REPOSITORY) or [REPOSITORY]
-    before = {}
-    for root in roots:
-        earlier = repo_state_guard.snapshot(root)
-        if earlier.get("head"):
-            before[root] = earlier
-    if not before:
-        return
-    owner = os.getpid()
-    def verify() -> None:
-        if os.getpid() != owner:
-            return
-        reasons = []
-        for root, earlier in before.items():
-            reasons.extend(
-                f"{root}: {item}"
-                for item in repo_state_guard.differences(earlier, repo_state_guard.snapshot(root))
-            )
-        if reasons:
-            print(
-                "tests.scripts changed the repository under test (#6239): "
-                + "; ".join(reasons),
-                file=sys.stderr,
-            )
-            sys.stderr.flush()
-            os._exit(70)
-    atexit.register(verify)
+ common = _git("rev-parse", "--git-common-dir")
+ if common is None:
+  return
+ path = Path(common.strip())
+ if not path.is_absolute():
+  path = REPOSITORY / path
+ protected = [item for item in os.environ.get(GUARD_ENV, "").split(os.pathsep) if item]
+ resolved = str(path.resolve())
+ if resolved not in protected:
+  protected.append(resolved)
+ os.environ[GUARD_ENV] = os.pathsep.join(protected)
+ roots = repo_state_guard.checkout_roots(REPOSITORY) or [REPOSITORY]
+ before = {}
+ for root in roots:
+  earlier = repo_state_guard.snapshot(root)
+  if earlier.get("head"):
+   before[root] = earlier
+ if not before:
+  return
+ owner = os.getpid()
+ def verify() -> None:
+  if os.getpid() != owner:
+   return
+  reasons = []
+  for root, earlier in before.items():
+   reasons.extend(
+    f"{root}: {item}"
+    for item in repo_state_guard.differences(earlier, repo_state_guard.snapshot(root))
+   )
+  if reasons:
+   print(
+    "tests.scripts changed the repository under test (#6239): "
+    + "; ".join(reasons),
+    file=sys.stderr,
+   )
+   sys.stderr.flush()
+   os._exit(70)
+ atexit.register(verify)
 _arm()

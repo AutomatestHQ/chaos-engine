@@ -47,9 +47,9 @@ def test_shared_rules_unclosed_and_orphan_end_fail(tmp_path: Path) -> None:
 def test_shared_rules_nested_start_fails(tmp_path: Path) -> None:
  digest = "0" * 64
  nested = (
-  f"<!-- ce-shared-rules:start source={_SOURCE_SHA} sha256={digest} -->\n"
-  f"<!-- ce-shared-rules:start source={_SOURCE_SHA} sha256={digest} -->\n"
-  "<!-- ce-shared-rules:end -->\n"
+ f"<!-- ce-shared-rules:start source={_SOURCE_SHA} sha256={digest} -->\n"
+ f"<!-- ce-shared-rules:start source={_SOURCE_SHA} sha256={digest} -->\n"
+ "<!-- ce-shared-rules:end -->\n"
  )
  _wt(tmp_path / "AGENTS.md", nested)
  assert any("nested_shared_rules_start" in f for f in shared_rules_stamp_failures(tmp_path))
@@ -76,7 +76,7 @@ def test_shared_rules_bom_and_non_utf8(tmp_path: Path) -> None:
  (tmp_path / "AGENTS.md").write_bytes(b"\xef\xbb\xbf" + _stamped(body).encode("utf-8"))
  assert shared_rules_stamp_failures(tmp_path) == []
  (tmp_path / "AGENTS.md").write_bytes(
-  b"\xef\xbb\xbf<!-- ce-shared-rules:start source=short sha256=bad -->\ntampered\n"
+ b"\xef\xbb\xbf<!-- ce-shared-rules:start source=short sha256=bad -->\ntampered\n"
  )
  failures = shared_rules_stamp_failures(tmp_path)
  assert "AGENTS.md:1:invalid_shared_rules_header:<!-- ce-shared-rules:start source=short sha256=bad -->" in failures
@@ -95,11 +95,11 @@ def test_shared_rules_invalid_header_no_cascade_and_extra_space(tmp_path: Path) 
  assert len(failures) == 1
  assert "invalid_shared_rules_header" in failures[0]
  nested_invalid = (
-  "## This repository\nlocal\n"
-  "<!-- ce-shared-rules:start source=short sha256=bad -->\n"
-  f"<!-- ce-shared-rules:start source={_SOURCE_SHA} sha256={'0' * 64} -->\n"
-  "<!-- ce-shared-rules:end -->\n"
-  "stray after invalid block\n"
+ "## This repository\nlocal\n"
+ "<!-- ce-shared-rules:start source=short sha256=bad -->\n"
+ f"<!-- ce-shared-rules:start source={_SOURCE_SHA} sha256={'0' * 64} -->\n"
+ "<!-- ce-shared-rules:end -->\n"
+ "stray after invalid block\n"
  )
  _wt(tmp_path / "AGENTS.md", nested_invalid)
  failures = shared_rules_stamp_failures(tmp_path)
@@ -179,10 +179,10 @@ def test_adr_index_rejects_comment_fence_substring_and_bad_utf8_readme(tmp_path:
  assert adr_index_failures(tmp_path) == ["docs/adrs/README.md:unreadable_adr_index:cannot decode README.md as UTF-8"]
  _wt(adrs / "0006-visible.md", "# ADR 0006\n")
  _wt(adrs / "README.md", "```html\n<!-- unclosed\n```\n"
-  "- [0003](0003-real.md)\n"
-  "- [0004](0004-upper.MD)\n"
-  "- [0005](archive/0005-nested.md)\n"
-  "- 0006-<!-- note -->visible.md\n")
+ "- [0003](0003-real.md)\n"
+ "- [0004](0004-upper.MD)\n"
+ "- [0005](archive/0005-nested.md)\n"
+ "- 0006-<!-- note -->visible.md\n")
  failures = adr_index_failures(tmp_path)
  assert not any("0003-real.md" in f for f in failures)
  assert not any("0004-upper.MD" in f for f in failures)

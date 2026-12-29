@@ -8,51 +8,51 @@ from pathlib import Path
 HOSTS = _HARNESS / "runtime" / "hosts.py"
 INSTALLER = installer_entry(ROOT, "install.py")
 class HostDirectoryDriftTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.hosts = load(HOSTS, "ce_issue_627_hosts")
-        cls.install = load(INSTALLER, "ce_issue_627_install")
-    def setUp(self):
-        self._temporary = _TD()
-        self.addCleanup(self._temporary.cleanup)
-        self.project = Path(self._temporary.name) / "consumer"
-        self.project.joinpath(".chaos-engine/skills/chaos-engine").mkdir(parents=True)
-        self.project.joinpath(".chaos-engine/skills/chaos-engine/SKILL.md").write_text("# C\n")
-        self.receipt = self.hosts.install(self.project)
-    def _owned_directory(self, relative: str = ".claude/rules") -> Path:
-        return self.project / relative
-    def test_receipt_paths_compare_case_insensitively_on_windows(self):
-        upper = dict(self.receipt)
-        upper["createdDirectories"] = [item.upper() for item in self.receipt["createdDirectories"]]
-        if os.name != "nt":
-            with self.assertRaisesRegex(ValueError, "directory ownership is invalid"):
-                self.hosts.receipt_directories(upper)
-        with mock.patch.object(self.hosts.os.path, "normcase", side_effect=lambda value: value.casefold()):
-            self.assertEqual(len(upper["createdDirectories"]), len(self.hosts.receipt_directories(upper)), )
-    def test_os_metadata_does_not_block_directory_removal(self):
-        self.hosts.prepare_uninstall(self.project)
-        owned = self._owned_directory()
-        for name in ("desktop.ini", "Thumbs.db", ".DS_Store"):
-            _wt(owned.joinpath(name), "os metadata\n")
-        self.hosts.finalize_uninstall(self.project)
-        self.assertFalse(owned.exists())
-    def test_missing_marker_with_only_owned_files_is_restamped(self):
-        owned = self._owned_directory()
-        marker = owned / self.hosts.DIRECTORY_MARKER
-        marker.unlink()
-        self.hosts.prepare_created_directories(self.project, self.receipt)
-        self.assertEqual(self.hosts.directory_marker(self.project, self.receipt, ".claude/rules"), marker.read_bytes(), )
-        self.hosts.verify_created_directories(self.project, self.receipt)
-    def test_missing_marker_with_foreign_file_still_collides(self):
-        owned = self._owned_directory()
-        (owned / self.hosts.DIRECTORY_MARKER).unlink()
-        _wt(owned.joinpath("foreign.txt"), "user\n")
-        with self.assertRaisesRegex(ValueError, "directory claim collision"):
-            self.hosts.prepare_created_directories(self.project, self.receipt)
-    def test_verify_missing_marker_with_owned_files_is_healable_drift(self):
-        (self._owned_directory() / self.hosts.DIRECTORY_MARKER).unlink()
-        with self.assertRaisesRegex(ValueError, "host directory marker drift") as caught:
-            self.hosts.verify_created_directories(self.project, self.receipt)
-        self.assertTrue(self.install._is_healable_host_drift(caught.exception))
+ @classmethod
+ def setUpClass(cls):
+  cls.hosts = load(HOSTS, "ce_issue_627_hosts")
+  cls.install = load(INSTALLER, "ce_issue_627_install")
+ def setUp(self):
+  self._temporary = _TD()
+  self.addCleanup(self._temporary.cleanup)
+  self.project = Path(self._temporary.name) / "consumer"
+  self.project.joinpath(".chaos-engine/skills/chaos-engine").mkdir(parents=True)
+  self.project.joinpath(".chaos-engine/skills/chaos-engine/SKILL.md").write_text("# C\n")
+  self.receipt = self.hosts.install(self.project)
+ def _owned_directory(self, relative: str = ".claude/rules") -> Path:
+  return self.project / relative
+ def test_receipt_paths_compare_case_insensitively_on_windows(self):
+  upper = dict(self.receipt)
+  upper["createdDirectories"] = [item.upper() for item in self.receipt["createdDirectories"]]
+  if os.name != "nt":
+   with self.assertRaisesRegex(ValueError, "directory ownership is invalid"):
+    self.hosts.receipt_directories(upper)
+  with mock.patch.object(self.hosts.os.path, "normcase", side_effect=lambda value: value.casefold()):
+   self.assertEqual(len(upper["createdDirectories"]), len(self.hosts.receipt_directories(upper)), )
+ def test_os_metadata_does_not_block_directory_removal(self):
+  self.hosts.prepare_uninstall(self.project)
+  owned = self._owned_directory()
+  for name in ("desktop.ini", "Thumbs.db", ".DS_Store"):
+   _wt(owned.joinpath(name), "os metadata\n")
+  self.hosts.finalize_uninstall(self.project)
+  self.assertFalse(owned.exists())
+ def test_missing_marker_with_only_owned_files_is_restamped(self):
+  owned = self._owned_directory()
+  marker = owned / self.hosts.DIRECTORY_MARKER
+  marker.unlink()
+  self.hosts.prepare_created_directories(self.project, self.receipt)
+  self.assertEqual(self.hosts.directory_marker(self.project, self.receipt, ".claude/rules"), marker.read_bytes(), )
+  self.hosts.verify_created_directories(self.project, self.receipt)
+ def test_missing_marker_with_foreign_file_still_collides(self):
+  owned = self._owned_directory()
+  (owned / self.hosts.DIRECTORY_MARKER).unlink()
+  _wt(owned.joinpath("foreign.txt"), "user\n")
+  with self.assertRaisesRegex(ValueError, "directory claim collision"):
+   self.hosts.prepare_created_directories(self.project, self.receipt)
+ def test_verify_missing_marker_with_owned_files_is_healable_drift(self):
+  (self._owned_directory() / self.hosts.DIRECTORY_MARKER).unlink()
+  with self.assertRaisesRegex(ValueError, "host directory marker drift") as caught:
+   self.hosts.verify_created_directories(self.project, self.receipt)
+  self.assertTrue(self.install._is_healable_host_drift(caught.exception))
 if __name__ == "__main__":
-    unittest.main()
+ unittest.main()

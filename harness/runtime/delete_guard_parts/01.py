@@ -705,75 +705,56 @@ def _has_symlink_below(anchor: Path, target: Path) -> bool:
   if cur.is_symlink():
    return True
  return False
-def _mv_same_fs_non_overwrite(
- sources: list[tuple[str, str | None]],
- dest_operand: tuple[str, str | None],
- rest: list[str],
- cwd: Path,
-) -> bool:
- """Narrow same-FS atomic ``mv -n`` allowance; rejects cross-FS, overwrite flags, traversal, symlinks, trash, and repo escapes."""
- if not sources or not _mv_flags_strict_no_clobber(rest):
-  return False
+_ARCHIVE_MEDIA_EXTS = frozenset({".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v", ".wav", ".mp3", ".flac", ".aac", ".m4a", ".ogg", ".opus", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic", ".tiff", ".tif", ".bmp", ".svg", ".psd", ".raw", ".arw", ".cr2", ".dng", ".srt", ".vtt", ".ass"})
+def _mv_same_fs_non_overwrite(sources: list[tuple[str, str | None]], dest_operand: tuple[str, str | None], rest: list[str], cwd: Path, *, archive_media: bool = False) -> bool:
+ """Narrow same-FS atomic ``mv -n`` allowance; ``archive_media=True`` restricts to sibling ``Archive/`` regular media (#1405)."""
+ if not sources or not _mv_flags_strict_no_clobber(rest): return False
  dest_raw, dest_mask = dest_operand
- if ".." in re.split(r"[/\\]", dest_raw):
-  return False
+ if ".." in re.split(r"[/\\]", dest_raw): return False
  dest = _literal_mv_dest(dest_raw, dest_mask, cwd)
- if dest is None or dest.as_posix() == "/dev/null" or ".git" in dest.parts or dest.is_symlink():
-  return False
- if any(p.casefold() in _MV_TRASH_NAMES or p.casefold().startswith(".trash-") for p in dest.parts):
-  return False
+ if dest is None or dest.as_posix() == "/dev/null" or ".git" in dest.parts or dest.is_symlink(): return False
+ if any(p.casefold() in _MV_TRASH_NAMES or p.casefold().startswith(".trash-") for p in dest.parts): return False
  dest_is_dir = dest.is_dir()
- if dest.exists() and not dest_is_dir:
-  return False
+ if archive_media and (dest.name != "Archive" or not dest_is_dir): return False
+ if dest.exists() and not dest_is_dir: return False
  dest_parent = dest if dest_is_dir else dest.parent
- if dest_parent.is_symlink() or not dest_parent.is_dir():
-  return False
+ if dest_parent.is_symlink() or not dest_parent.is_dir(): return False
  try:
-  dest_parent_st = os.lstat(dest_parent)
-  dest_parent_real = Path(os.path.realpath(dest_parent))
-  cwd_real = cwd.resolve()
+  dest_parent_st, dest_parent_real, cwd_real = os.lstat(dest_parent), Path(os.path.realpath(dest_parent)), cwd.resolve()
  except OSError:
   return False
  dest_real = dest_parent_real if dest_is_dir else (dest_parent_real / dest.name)
- if never_touch(dest) or never_touch(dest_real):
-  return False
+ if (archive_media and dest_real.name != "Archive") or never_touch(dest) or never_touch(dest_real): return False
  seen_names: set[str] = set()
  for src_raw, src_mask in sources:
-  if not src_raw or src_raw.endswith(("/", os.sep)) or ".." in re.split(r"[/\\]", src_raw):
-   return False
+  if not src_raw or src_raw.endswith(("/", os.sep)) or ".." in re.split(r"[/\\]", src_raw): return False
   src = _literal_mv_dest(src_raw, src_mask, cwd)
-  if src is None or ".git" in src.parts or src.is_symlink() or src.name in {"", ".", ".."}:
-   return False
+  if src is None or ".git" in src.parts or src.is_symlink() or src.name in {"", ".", ".."}: return False
+  if archive_media and src.suffix.lower() not in _ARCHIVE_MEDIA_EXTS: return False
   if dest_is_dir:
    landing = dest / src.name
-   if src.name in seen_names or landing.exists() or landing.is_symlink() or never_touch(landing):
-    return False
+   if src.name in seen_names or os.path.lexists(landing) or never_touch(landing): return False
    seen_names.add(src.name)
   try:
-   src_st, src_parent_st = os.lstat(src), os.lstat(src.parent)
-   src_real = Path(os.path.realpath(src))
+   src_st, src_parent_st, src_real = os.lstat(src), os.lstat(src.parent), Path(os.path.realpath(src))
    common_abs = Path(os.path.commonpath([str(src), str(dest)]))
    common_real = Path(os.path.realpath(common_abs))
   except (OSError, ValueError):
    return False
-  if src_st.st_dev != src_parent_st.st_dev or src_st.st_dev != dest_parent_st.st_dev:
-   return False
-  if os.name == "nt" and src.drive.casefold() != dest.drive.casefold():
-   return False
-  if len(common_real.parts) < 3 or _has_symlink_below(common_abs, src) or _has_symlink_below(common_abs, dest):
-   return False
-  if src_real == dest_real or src_real in dest_real.parents or src_real == cwd_real or src_real in cwd_real.parents:
-   return False
-  if src.is_dir() and ((src / ".git").exists() or (src / ".git").is_symlink()):
-   return False
-  if never_touch(src) or never_touch(src_real):
-   return False
+  if archive_media and (not stat.S_ISREG(src_st.st_mode) or src_real.parent != dest_real.parent): return False
+  if src_st.st_dev != src_parent_st.st_dev or src_st.st_dev != dest_parent_st.st_dev: return False
+  if os.name == "nt" and src.drive.casefold() != dest.drive.casefold(): return False
+  if len(common_real.parts) < (2 if archive_media else 3) or _has_symlink_below(common_abs, src) or _has_symlink_below(common_abs, dest): return False
+  if src_real == dest_real or src_real in dest_real.parents or src_real == cwd_real or src_real in cwd_real.parents: return False
+  if src.is_dir() and ((src / ".git").exists() or (src / ".git").is_symlink()): return False
+  if never_touch(src) or never_touch(src_real): return False
   src_top = _git(src.parent, "rev-parse", "--show-toplevel")
   if src_top.returncode == 0 and src_top.stdout.strip():
    repo = Path(src_top.stdout.strip()).resolve()
-   if dest_real != repo and repo not in dest_real.parents:
-    return False
+   if dest_real != repo and repo not in dest_real.parents: return False
  return True
+def _mv_archive_sibling_non_overwrite(sources: list[tuple[str, str | None]], dest_operand: tuple[str, str | None], rest: list[str], cwd: Path) -> bool:
+ return _mv_same_fs_non_overwrite(sources, dest_operand, rest, cwd, archive_media=True)
 def _segment_targets(
  arguments: list[str],
  cwd: Path,
@@ -807,6 +788,7 @@ def _segment_targets(
   if not cwd_computed and (
    _mv_preserves_in_repo(sources, dest, cwd)
    or _mv_same_fs_non_overwrite(sources, dest, rest, cwd)
+   or _mv_archive_sibling_non_overwrite(sources, dest, rest, cwd)
   ):
    return []
   if entries:

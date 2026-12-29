@@ -7,28 +7,28 @@ from pathlib import Path
 REMOVED = re.compile(r"(?<!\.)chaos-engine/(?:skills|references|companions)/")
 def load_publisher(path: Path): return load_mod('grok_model_load_overlay_paths', path, register=False)
 class CompanionsOverlayPathTests(unittest.TestCase):
-    def test_publish_into_an_overlay_emits_dot_paths(self) -> None:
-        with _TD() as temporary:
-            project = Path(temporary)
-            overlay = project / ".chaos-engine"
-            skill = overlay / "skills" / "chaos-engine" / "SKILL.md"
-            skill.parent.mkdir(parents=True)
-            _wt(skill, "# skill\n")
-            _wt(overlay / "identity.md", "# identity\n")
-            installed = overlay / "grok_model_load.py"
-            installed.write_bytes((runtime_root(ROOT) / "grok_model_load.py").read_bytes())
-            self.assertFalse((project / "chaos-engine" / "skills").exists())
-            module = load_publisher(installed)
-            written = module.publish(project)
-            card = project / ".grok" / "rules" / "companions.md"
-            self.assertIn(card.as_posix(), written)
-            text = _rt(card)
-            self.assertEqual(text, module.COMPANIONS)
-            self.assertIsNone(REMOVED.search(text), REMOVED.findall(text))
-            self.assertIn(".chaos-engine/skills/<name>/SKILL.md", text)
-            self.assertIn(".chaos-engine/references/roles.md", text)
-            self.assertIn(".chaos-engine/references/execution-workflows.md", text)
-            self.assertIn(".chaos-engine/companions/ethics-card.md", text)
-            self.assertIn(".chaos-engine/references/iterative-flow.md", text)
+ def test_publish_into_an_overlay_emits_dot_paths(self) -> None:
+  with _TD() as temporary:
+   project = Path(temporary)
+   overlay = project / ".chaos-engine"
+   skill = overlay / "skills" / "chaos-engine" / "SKILL.md"
+   skill.parent.mkdir(parents=True)
+   _wt(skill, "# skill\n")
+   _wt(overlay / "identity.md", "# identity\n")
+   installed = overlay / "grok_model_load.py"
+   installed.write_bytes((runtime_root(ROOT) / "grok_model_load.py").read_bytes())
+   self.assertFalse((project / "chaos-engine" / "skills").exists())
+   module = load_publisher(installed)
+   written = module.publish(project)
+   card = project / ".grok" / "rules" / "companions.md"
+   self.assertIn(card.as_posix(), written)
+   text = _rt(card)
+   self.assertEqual(text, module.COMPANIONS)
+   self.assertIsNone(REMOVED.search(text), REMOVED.findall(text))
+   self.assertIn(".chaos-engine/skills/<name>/SKILL.md", text)
+   self.assertIn(".chaos-engine/references/roles.md", text)
+   self.assertIn(".chaos-engine/references/execution-workflows.md", text)
+   self.assertIn(".chaos-engine/companions/ethics-card.md", text)
+   self.assertIn(".chaos-engine/references/iterative-flow.md", text)
 if __name__ == "__main__":
-    unittest.main()
+ unittest.main()

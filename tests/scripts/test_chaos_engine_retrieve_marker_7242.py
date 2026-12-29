@@ -7,31 +7,31 @@ from runtime.repo_layout import tool_entry  # noqa: E402
 CE = ROOT
 STUB = ("from pathlib import Path\n" "def retrieved_since(project, since):\n" "    marker = Path(project) / 'retrieved'\n" "    return marker.is_file() and float(marker.read_text()) >= since\n")
 class RetrieveMarkerTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.tool = load(tool_entry(CE), "ce_tool_retrieve_7242")
-    def _installed(self, tmp: Path, entry_time: int) -> Path:
-        root = tmp / ".chaos-engine"
-        (root / "hooks").mkdir(parents=True)
-        (root / "runtime").mkdir()
-        _wt(root / "hooks/retrieve_justification.py", STUB)
-        _wt(root / "runtime/entry-stamp", f"abc {entry_time}")
-        return root
-    def test_work_checkpoint_is_owed_without_a_retrieve_since_entry(self):
-        with _TD() as tmp:
-            root = self._installed(Path(tmp), 1000)
-            self.assertTrue(self.tool.retrieve_owed(root, ["TASK", "step"]))
-            _wt(Path(tmp) / "retrieved", "999")
-            self.assertTrue(self.tool.retrieve_owed(root, ["TASK", "step"]), "retrieve before entry is stale")
-            _wt(Path(tmp) / "retrieved", "1001")
-            self.assertFalse(self.tool.retrieve_owed(root, ["TASK", "step"]))
-    def test_start_budget_and_done_are_never_gated(self):
-        with _TD() as tmp:
-            root = self._installed(Path(tmp), 1000)
-            for arguments in (["TASK", "--start"], ["TASK", "--budget"], ["TASK", "done"]):
-                with self.subTest(arguments=arguments):
-                    self.assertFalse(self.tool.retrieve_owed(root, arguments))
-    def test_refusal_names_the_retrieve_command(self):
-        self.assertIn("tool.py retrieve --store graphify|mempalace", self.tool.RETRIEVE_REFUSAL)
+ @classmethod
+ def setUpClass(cls):
+  cls.tool = load(tool_entry(CE), "ce_tool_retrieve_7242")
+ def _installed(self, tmp: Path, entry_time: int) -> Path:
+  root = tmp / ".chaos-engine"
+  (root / "hooks").mkdir(parents=True)
+  (root / "runtime").mkdir()
+  _wt(root / "hooks/retrieve_justification.py", STUB)
+  _wt(root / "runtime/entry-stamp", f"abc {entry_time}")
+  return root
+ def test_work_checkpoint_is_owed_without_a_retrieve_since_entry(self):
+  with _TD() as tmp:
+   root = self._installed(Path(tmp), 1000)
+   self.assertTrue(self.tool.retrieve_owed(root, ["TASK", "step"]))
+   _wt(Path(tmp) / "retrieved", "999")
+   self.assertTrue(self.tool.retrieve_owed(root, ["TASK", "step"]), "retrieve before entry is stale")
+   _wt(Path(tmp) / "retrieved", "1001")
+   self.assertFalse(self.tool.retrieve_owed(root, ["TASK", "step"]))
+ def test_start_budget_and_done_are_never_gated(self):
+  with _TD() as tmp:
+   root = self._installed(Path(tmp), 1000)
+   for arguments in (["TASK", "--start"], ["TASK", "--budget"], ["TASK", "done"]):
+    with self.subTest(arguments=arguments):
+     self.assertFalse(self.tool.retrieve_owed(root, arguments))
+ def test_refusal_names_the_retrieve_command(self):
+  self.assertIn("tool.py retrieve --store graphify|mempalace", self.tool.RETRIEVE_REFUSAL)
 if __name__ == "__main__":
-    unittest.main()
+ unittest.main()

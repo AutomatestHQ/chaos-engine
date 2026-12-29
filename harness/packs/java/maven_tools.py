@@ -107,9 +107,9 @@ __all__ = (
     "surefire_watch_main",
     "main",
 )
-MAVEN_TOOLS_JAR_SUFFIX = "ChaosEngine/tools/maven-tools-mcp/3.4.1/maven-tools-mcp-3.4.1.jar"
-MAVEN_TOOLS_MCP_VERSION = "3.4.1"
-MAVEN_TOOLS_MCP_COMMIT = "33878374f4ba24256d47c6e802f83ffaf17a7eea"
+MAVEN_TOOLS_JAR_SUFFIX = "ChaosEngine/tools/maven-tools-mcp/3.4.2/maven-tools-mcp-3.4.2.jar"
+MAVEN_TOOLS_MCP_VERSION = "3.4.2"
+MAVEN_TOOLS_MCP_COMMIT = "7bce8141d0ab846340d57c405f3c1f0d0b5b0a70"
 MAVEN_TOOLS_MCP_RECEIPT = "install-receipt.json"
 MAVEN_TOOLS_CACHE_LOCK = ".cache.lock"
 MAVEN_TOOLS_CACHE_LOCK_MAGIC = b"chaos-engine-maven-tools-cache-lock-v1\n"

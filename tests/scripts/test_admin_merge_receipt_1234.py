@@ -203,4 +203,29 @@ f'bash -c "{M_R}" && echo hi',
 f'bash -c "{M_R}" > /tmp/leak',
 ):
     self.assertNotEqual("",RECEIPT.admin_merge_block((bad,),cwd=root,issue_verifier=ok_v,repo_resolver=lambda _p:REPO),bad)
+ def test_admin_merge_receipt_cli_validates_and_writes_0600(self)->None:
+  cli=_load("ce_admin_receipt_cli_1405",hooks_root(ROOT)/"guard_policies"/"admin_receipt_cli.py")
+  with _TD()as tmp:
+   root=Path(tmp)
+   out=root/".chaos-engine-state"/"admin-merge-receipt.json"
+   rc=cli.main(["--repo",REPO,"--pr-number","1234","--review-rounds","2","--ci-rounds","2","--p1-failures","0","--followup-issue",ISSUE_URL],cwd=root,issue_verifier=_ok_verifier)
+   self.assertEqual(0,rc)
+   self.assertTrue(out.is_file())
+   if os.name!="nt":self.assertEqual(0o600,out.stat().st_mode&0o777)
+   self.assertEqual("",RECEIPT.validate_admin_receipt_file(out,target_repo=REPO,target_pr=1234,issue_verifier=_ok_verifier))
+   bad_rc=cli.main(["--repo",REPO,"--pr-number","1234","--review-rounds","2","--ci-rounds","2","--p1-failures","1","--followup-issue",ISSUE_URL],cwd=root,issue_verifier=_ok_verifier)
+   self.assertEqual(2,bad_rc)
+   unverified_rc=cli.main(["--repo",REPO,"--pr-number","1234","--review-rounds","2","--ci-rounds","2","--p1-failures","0","--followup-issue",ISSUE_URL],cwd=root,issue_verifier=_bad_verifier)
+   self.assertEqual(2,unverified_rc)
+   sym_dir=root/"sym";sym_dir.mkdir()
+   sym=sym_dir/"admin-merge-receipt.json";sym.symlink_to(out)
+   self.assertEqual(2,cli.main(["--repo",REPO,"--pr-number","1234","--review-rounds","2","--ci-rounds","2","--p1-failures","0","--followup-issue",ISSUE_URL,"--out",str(sym)],cwd=root,issue_verifier=_ok_verifier))
+   sym_anc=root/"sym_anc";sym_anc.symlink_to(sym_dir)
+   self.assertEqual(2,cli.main(["--repo",REPO,"--pr-number","1234","--review-rounds","2","--ci-rounds","2","--p1-failures","0","--followup-issue",ISSUE_URL,"--out",str(sym_anc/"sub"/"admin-merge-receipt.json")],cwd=root,issue_verifier=_ok_verifier))
+   self.assertEqual(2,cli.main(["--repo",REPO,"--pr-number","1234","--review-rounds","2","--ci-rounds","2","--p1-failures","0","--followup-issue",ISSUE_URL,"--out",str(sym_anc/".."/"escape"/"admin-merge-receipt.json")],cwd=root,issue_verifier=_ok_verifier))
+   file_parent=root/"not_a_dir";file_parent.write_text("x",encoding="utf-8")
+   self.assertEqual(2,cli.main(["--repo",REPO,"--pr-number","1234","--review-rounds","2","--ci-rounds","2","--p1-failures","0","--followup-issue",ISSUE_URL,"--out",str(file_parent/"admin-merge-receipt.json")],cwd=root,issue_verifier=_ok_verifier))
+   self.assertEqual(2,cli.main(["--repo",REPO,"--pr-number","1234","--review-rounds","2","--ci-rounds","2","--p1-failures","0","--followup-issue",ISSUE_URL,"--out",""],cwd=root,issue_verifier=_ok_verifier))
+   tool=_load("ce_tool_1405",ROOT/"harness"/"tool.py")
+   self.assertEqual("hooks/guard_policies/admin_receipt_cli.py",tool.SCRIPT_TOOLS["admin-merge-receipt"])
 if __name__=="__main__":unittest.main()

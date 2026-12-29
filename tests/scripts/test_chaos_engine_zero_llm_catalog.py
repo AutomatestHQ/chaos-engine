@@ -8,34 +8,34 @@ CATALOG = references_root(ROOT) / "zero-llm-catalog.md"
 def load_install():
  path = installer_entry(ROOT, 'install.py'); return load_mod('ce_install_zero_llm', path)
 class ZeroLlmCatalogTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.install = load_install()
-    def test_catalog_lists_doctor_and_fix_next_only(self):
-        text = _rt(CATALOG)
-        self.assertIn("--fix-next-only", text)
-        self.assertIn("doctor --project", text)
-        self.assertIn("zero-llm", text.casefold())
-        self.assertIn("repair --project", text)
-        self.assertIn("heal-route.md", text)
-        self.assertIn("harness-learn.md", text)
-        self.assertIn("tool.py catalog", text)
-        self.assertLessEqual(len(text.encode("utf-8")), 600)
-        harness_learn = _rt(references_root(ROOT) / "harness-learn.md")
-        self.assertIn("silent_verify.py", harness_learn)
-        self.assertIn("significance.py", harness_learn)
-        self.assertIn("skill_compress_audit.py", harness_learn)
-        retrieve_first = _rt(references_root(ROOT) / "retrieve-first.md")
-        self.assertIn("heuristics --top", retrieve_first)
-    def test_format_fix_next_only_emits_component_lines(self):
-        document = {"components": {"core": {"status": "recovery-required", "taskImpact": "required", "code": "CE_CORE_MISSING", }, "memory": {"status": "healthy", "taskImpact": "advisory"}, }}
-        rendered = self.install.format_fix_next_only(document)
-        self.assertIn("core:", rendered)
-        self.assertNotIn("memory:", rendered)
-        self.assertNotIn("ChaosEngine doctor:", rendered)
-    def test_fix_next_only_rejects_json_combo(self):
-        args = self.install.parser().parse_args(["doctor", "--project", ".", "--json", "--fix-next-only"])
-        with self.assertRaises(ValueError):
-            self.install.validate_install_options(args)
+ @classmethod
+ def setUpClass(cls):
+  cls.install = load_install()
+ def test_catalog_lists_doctor_and_fix_next_only(self):
+  text = _rt(CATALOG)
+  self.assertIn("--fix-next-only", text)
+  self.assertIn("doctor --project", text)
+  self.assertIn("zero-llm", text.casefold())
+  self.assertIn("repair --project", text)
+  self.assertIn("heal-route.md", text)
+  self.assertIn("harness-learn.md", text)
+  self.assertIn("tool.py catalog", text)
+  self.assertLessEqual(len(text.encode("utf-8")), 600)
+  harness_learn = _rt(references_root(ROOT) / "harness-learn.md")
+  self.assertIn("silent_verify.py", harness_learn)
+  self.assertIn("significance.py", harness_learn)
+  self.assertIn("skill_compress_audit.py", harness_learn)
+  retrieve_first = _rt(references_root(ROOT) / "retrieve-first.md")
+  self.assertIn("heuristics --top", retrieve_first)
+ def test_format_fix_next_only_emits_component_lines(self):
+  document = {"components": {"core": {"status": "recovery-required", "taskImpact": "required", "code": "CE_CORE_MISSING", }, "memory": {"status": "healthy", "taskImpact": "advisory"}, }}
+  rendered = self.install.format_fix_next_only(document)
+  self.assertIn("core:", rendered)
+  self.assertNotIn("memory:", rendered)
+  self.assertNotIn("ChaosEngine doctor:", rendered)
+ def test_fix_next_only_rejects_json_combo(self):
+  args = self.install.parser().parse_args(["doctor", "--project", ".", "--json", "--fix-next-only"])
+  with self.assertRaises(ValueError):
+   self.install.validate_install_options(args)
 if __name__ == "__main__":
-    unittest.main()
+ unittest.main()
