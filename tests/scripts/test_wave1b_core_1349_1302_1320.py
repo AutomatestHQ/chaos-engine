@@ -120,7 +120,7 @@ class Wave1BCoreTests(unittest.TestCase):
         lrc = skill_lint.main([str(dst), "--bot-compat"])
       self.assertEqual(0, lrc, lbuf.getvalue())
     self.assertIn("deprecated: true", _rt(ROOT / "addons/artcraft-suite/skills/video-restore-relight/SKILL.md"))
-    self.assertIn("bot-runtime-contract.md", _rt(HARNESS / "runtime/grok_bot_skill/SKILL.md"))
+    self.assertIn("bot-runtime-contract.md", _rt(HARNESS / "runtime/ce-bot-router/SKILL.md"))
   def test_1320_cockpit_presenter_version_transition_and_hidpi_sync(self) -> None:
     self.assertEqual(0, ce_ui_ignition.map_operation_to_cockpit_stage("Check project"))
     self.assertEqual(1, ce_ui_ignition.map_operation_to_cockpit_stage("Download source"))

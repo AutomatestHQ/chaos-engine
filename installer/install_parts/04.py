@@ -544,7 +544,7 @@ _INSTRUCTION_ONLY_GAPS = {
  "openbot": "GAP-OPENBOT-HOOKS",
 }
 GROK_BOT_PRIVATE_SKILL_NAME = "ce-bot-router"
-GROK_BOT_PRIVATE_SKILL_RELATIVE = "runtime/grok_bot_skill/SKILL.md"
+GROK_BOT_PRIVATE_SKILL_RELATIVE = "runtime/ce-bot-router/SKILL.md"
 _SELF_ENFORCED_COMMANDS = (
  "entry --full",
  "retrieve",

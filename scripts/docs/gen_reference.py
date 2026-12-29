@@ -539,6 +539,11 @@ def render_agent(root: Path) -> str:
     version = _version(root)
     lines_by_key = _catalog_lines(root)
     out: list[str] = [
+        "---",
+        "name: ce-reference",
+        "description: ChaosEngine generated agent reference.",
+        "---",
+        "",
         "# ChaosEngine agent reference",
         "",
         f"Version {version}.",
