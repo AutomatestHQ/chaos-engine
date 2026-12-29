@@ -1,6 +1,6 @@
 """Unit & real E2E tests for PDCA-3 issues #1442 and #1433."""
 from __future__ import annotations
-import contextlib, json, os, re, shutil, subprocess, sys, tempfile, types, unittest
+import concurrent.futures, contextlib, json, os, re, shutil, subprocess, sys, tempfile, types, unittest
 from pathlib import Path
 from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,6 +37,9 @@ class TestPDCA3Suite(unittest.TestCase):
  def test_1442_broad_search_context_locks_rj_and_announces_once(self) -> None:
   with tempfile.TemporaryDirectory(prefix="ce-1442-bsc-") as td:
    proj = Path(td)
+   # Absent ledger must return None without creating .chaos-engine-state
+   self.assertIsNone(RJ.broad_search_context(proj, "s-absent"))
+   self.assertFalse((proj / ".chaos-engine-state").exists())
    RJ._mark_session(proj, "s-bsc-1442", owe=True)
    lock_calls: list[Path] = []
    orig_lock = RJ._rj_lock
@@ -53,6 +56,11 @@ class TestPDCA3Suite(unittest.TestCase):
    self.assertIsNone(second)
    self.assertEqual([proj, proj], lock_calls)
    self.assertTrue(RJ.receipt_path(proj).with_suffix(".lock").is_file())
+   # Concurrent contention: exactly one thread announces
+   RJ._mark_session(proj, "s-race-1442", owe=True)
+   with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+    results = list(pool.map(lambda _i: RJ.broad_search_context(proj, "s-race-1442"), range(8)))
+   self.assertEqual(1, sum(1 for r in results if r is not None), results)
 
  def test_1442_windows_rj_lock_timeout_and_retry_mocked(self) -> None:
   with tempfile.TemporaryDirectory(prefix="ce-1442-winlock-") as td:
@@ -123,7 +131,7 @@ class TestPDCA3Suite(unittest.TestCase):
    DG.set_execution_mode(repo, "orchestrated")
    for ok_cmd in (
     "python3 installer/bootstrap.py --scope user",
-    "python3 installer/bootstrap.py --scope user --yes --no-store-schedule --no-optimize -q",
+    "python3 installer/bootstrap.py --scope user --hosts claude,codex --yes --no-store-schedule --no-optimize -q",
     "python3 bootstrap.py --scope=user --dry-run",
     f"cd {repo} && python3 installer/bootstrap.py --scope user --yes",
     f"cd -- {repo} && python3 bootstrap.py --scope user",
@@ -134,6 +142,9 @@ class TestPDCA3Suite(unittest.TestCase):
     "python3 installer/bootstrap.py --scope project",
     "python3 installer/bootstrap.py --scope both",
     "python3 installer/bootstrap.py --scope user --scope project",
+    "python3 installer/bootstrap.py --scope user --hosts {claude,--scope,project}",
+    "python3 installer/bootstrap.py --scope user --hosts $EVIL",
+    "python3 installer/bootstrap.py --scope user --hosts claude*",
     "python3 installer/bootstrap.py --scope user --source /tmp/evil",
     "python3 installer/bootstrap.py --scope user --repository attacker/evil",
     "python3 installer/bootstrap.py --scope user --branch pwn",
@@ -145,6 +156,11 @@ class TestPDCA3Suite(unittest.TestCase):
     f"cd {repo} && python3 scripts/ci/hygiene_shrink.py --dry-run",
    ):
     self.assertIsNotNone(DG._orchestrate_script_denial("Bash", {"command": bad_cmd}, (bad_cmd,), repo), bad_cmd)
+   # Windows quote-stripping & %VAR% rejection
+   with mock.patch.object(DG.os, "name", "nt"):
+    self.assertEqual("user", DG._strip_win_quote('"user"'))
+    self.assertIsNone(DG._strip_win_quote('"unterminated'))
+    self.assertTrue(DG._has_unsafe_shell_chars("py -3 installer/bootstrap.py --scope user --hosts %EVIL%"))
 
  def test_1433_ten_host_e2e_routing_single_default_and_essential_pillars(self) -> None:
   parity = json.loads((ROOT / "scripts" / "ci" / "agent_harness_parity.json").read_text(encoding="utf-8"))
@@ -154,9 +170,9 @@ class TestPDCA3Suite(unittest.TestCase):
   tool_py = str(HARNESS / "tool.py")
   with tempfile.TemporaryDirectory(prefix="ce-1433-10host-") as td:
    base = Path(td)
-   proj = build_installed_project(base / "workspace")
    for host, (prompt_ev, pre_ev, _wrap, _field, deny_rc) in _HOOK_HOST_EVENTS.items():
     with self.subTest(host=host):
+     proj = build_installed_project(base / f"ws-{host}")
      env = {
       **os.environ,
       "TMPDIR": str(base), "TEMP": str(base), "TMP": str(base),
@@ -164,8 +180,8 @@ class TestPDCA3Suite(unittest.TestCase):
       "CHAOS_ENGINE_STATE_DIR": str(base / f"state-{host}"),
       "CHAOS_ENGINE_USER_HOME": str(base / f"home-{host}"),
      }
-     def _invoke(payload: dict[str, object], _env=env) -> subprocess.CompletedProcess[str]:
-      return subprocess.run([sys.executable, guard_py], input=json.dumps(payload), capture_output=True, text=True, cwd=proj, env=_env, timeout=30, check=False)
+     def _invoke(payload: dict[str, object], _env=env, _proj=proj) -> subprocess.CompletedProcess[str]:
+      return subprocess.run([sys.executable, guard_py], input=json.dumps(payload), capture_output=True, text=True, cwd=_proj, env=_env, timeout=30, check=False)
      # 1) Plain prompt -> single by default, no orchestrator directive
      sid_def = f"s-1433-{host}-def"
      r_def = _invoke({"hook_event_name": prompt_ev, "session_id": sid_def, "cwd": str(proj), "prompt": "fix typo in README"})
@@ -195,17 +211,18 @@ class TestPDCA3Suite(unittest.TestCase):
      r_ok = _invoke({"hook_event_name": pre_ev, "session_id": sid_def, "cwd": str(proj), "tool_name": "invoke_subagent", "tool_input": {"subagent_type": "research", "prompt": DG.ESSENTIAL_PILLARS_TEMPLATE + "\ninspect the repo read-only"}})
      self.assertNotIn("Essential Pillars:", r_ok.stdout + r_ok.stderr)
    # 5) Instruction-only bots: Grok Bot & OpenBot E2E
+   bot_proj = build_installed_project(base / "ws-bots")
    self.assertTrue({"grok-bot", "openbot"} <= set(HOSTS.INSTRUCTION_ONLY_HOSTS))
-   (proj / "AGENTS.md").write_text(HOSTS.agents_md_block(project=proj), encoding="utf-8")
-   self.assertEqual("healthy", HOSTS.openbot_skill_contract_status(proj)["status"])
+   (bot_proj / "AGENTS.md").write_text(HOSTS.agents_md_block(project=bot_proj), encoding="utf-8")
+   self.assertEqual("healthy", HOSTS.openbot_skill_contract_status(bot_proj)["status"])
    bot_env = {**os.environ, "CHAOS_ENGINE_STATE_DIR": str(base / "state-bot"), "CHAOS_ENGINE_USER_HOME": str(base / "home-bot"), "CHAOS_ENGINE_STORE_REFRESH": "0"}
-   bp_paste = subprocess.run([sys.executable, tool_py, "entry", "--bot-paste"], cwd=proj, env={**bot_env, "CHAOS_ENGINE_HOST": "grok-bot"}, capture_output=True, text=True, timeout=30, check=False)
+   bp_paste = subprocess.run([sys.executable, tool_py, "entry", "--bot-paste"], cwd=bot_proj, env={**bot_env, "CHAOS_ENGINE_HOST": "grok-bot"}, capture_output=True, text=True, timeout=30, check=False)
    self.assertEqual(0, bp_paste.returncode, bp_paste.stderr)
    self.assertIn("ChaosEngine bot entry", bp_paste.stdout)
    self.assertIn("skills/chaos-engine/SKILL.md", bp_paste.stdout)
    for bot_host in ("grok-bot", "openbot"):
     with self.subTest(host=bot_host):
-     bp = subprocess.run([sys.executable, tool_py, "entry", "--full"], cwd=proj, env={**bot_env, "CHAOS_ENGINE_HOST": bot_host}, capture_output=True, text=True, timeout=30, check=False)
+     bp = subprocess.run([sys.executable, tool_py, "entry", "--full"], cwd=bot_proj, env={**bot_env, "CHAOS_ENGINE_HOST": bot_host}, capture_output=True, text=True, timeout=30, check=False)
      self.assertEqual(0, bp.returncode, bp.stderr)
      self.assertIn("single", bp.stdout)
      self.assertIn("orchestrator mode", bp.stdout)
@@ -226,8 +243,10 @@ class TestPDCA3Suite(unittest.TestCase):
   self.assertLessEqual(by_surface["harness/skills/chaos-engine/SKILL.md"]["bytes"], VAS.SKILL_MD_MAX_BYTES)
   self.assertLessEqual(by_surface["docs/agents/reference.md"]["bytes"], VAS.AGENT_REF_MAX_BYTES)
   self.assertLessEqual(by_surface["llms.txt"]["bytes"], VAS.LLMS_MAX_BYTES)
-  self.assertEqual(7083, by_surface["harness/manifests/always-loaded-budget.json"]["bytes"])
-  # Headroom alert & hard cap enforcement in clean temp dir
+  al_bytes = by_surface["harness/manifests/always-loaded-budget.json"]["bytes"]
+  self.assertGreater(al_bytes, 0)
+  self.assertLessEqual(al_bytes, VAS.ALWAYS_LOADED_MAX_BYTES)
+  # Headroom alert, CRLF normalization & hard cap enforcement in clean temp dir
   with tempfile.TemporaryDirectory(prefix="ce-1433-budget-") as td:
    t = Path(td)
    for rel in (
@@ -242,6 +261,10 @@ class TestPDCA3Suite(unittest.TestCase):
     shutil.copy2(ROOT / rel, dst)
    skill_p = t / "harness" / "skills" / "chaos-engine" / "SKILL.md"
    base_bytes = skill_p.read_bytes()
+   # CRLF line endings must not false-fail budget
+   skill_p.write_bytes(base_bytes.replace(b"\n", b"\r\n"))
+   crlf_rep = VAS.byte_budget_report(t)
+   self.assertEqual([], crlf_rep["errors"], crlf_rep)
    # Warn when headroom < 16 B (2535 B <= 2544 B)
    skill_p.write_bytes(base_bytes + b" " * (2535 - len(base_bytes)))
    warn_rep = VAS.byte_budget_report(t)

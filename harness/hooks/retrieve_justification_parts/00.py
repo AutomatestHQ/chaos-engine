@@ -1002,6 +1002,8 @@ def retrieved_since(project: Path, since: float) -> bool:
     )
 def broad_search_context(project: Path, session_id: str | None) -> str | None:
     """One non-blocking line for the first broad search in this session."""
+    if not receipt_path(project).is_file():
+        return None
     now = time.time()
     with _rj_lock(project):
         payload = _load_payload(project)

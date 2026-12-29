@@ -50,3 +50,6 @@ Pins: [INVENTORY.md](INVENTORY.md), [NOTICE.md](NOTICE.md), [license-cve-firewal
 - `scripts/caliber_future_app_scaffolder.py` — Turnkey Caliber v2.1 starter scaffolder (`android`/`ios`/`web`/`desktop`).
 - `scripts/caliber_ascii_meshic_governor.py` — Clean-room Meshic 9-effect compound SVG/RGBA PNG/ANSI compiler & license firewall.
 - `scripts/pbr_visual_realism_governor.py` — Clean-room 12-primitive PBR realism governor, linear/sRGB ORM guard, mobile FP16/GI fallbacks & AgX/ACES/PBR-Neutral selector.
+- `scripts/byte_cap_video_governor.py` — Clean-room byte-cap bitrate solver, resolution/FPS degradation ladder, SPDX firewall & ByteCapBench 5-gate contract.
+- `scripts/vr_cinema_media_core_governor.py` — Wave CMC real-time VR cinema media core clean-room governor, SPDX firewall & frame/audio-budget contract.
+- `scripts/vr_nav_diagnostics_and_caliber_test_governor.py` — Mobile/VR predictive-back, zero-PII ring-diagnostics, Caliber v2.1 parity & 4-layer VR test governor.

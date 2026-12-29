@@ -772,26 +772,52 @@ _BOOTSTRAP_USER_BOOL_FLAGS = frozenset({
     "--no-store-schedule", "--no-optimize", "-n", "-q",
 })
 _BOOTSTRAP_USER_VAL_FLAGS = frozenset({"--scope", "--hosts"})
+_SHELL_EXPAND_RE = re.compile(r"[\$`{}*?\[\]]")
+_WIN_EXPAND_RE = re.compile(r"[%^!]")
+_HOSTS_VAL_RE = re.compile(r"^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*(?:,[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)*$")
+def _strip_win_quote(tok: str) -> str | None:
+    if os.name != "nt":
+        return tok
+    if len(tok) >= 2 and tok[0] == tok[-1] and tok[0] in {'"', "'"}:
+        return tok[1:-1]
+    if tok[:1] in {'"', "'"} or tok[-1:] in {'"', "'"}:
+        return None
+    return tok
+def _has_unsafe_shell_chars(text: str) -> bool:
+    if _SHELL_META_RE.search(text) is not None or _SHELL_EXPAND_RE.search(text) is not None:
+        return True
+    if os.name == "nt":
+        return _WIN_EXPAND_RE.search(text) is not None
+    return "\\" in text
 def _split_optional_cd_prefix(blob: str, base_cwd: Path, base_root: Path) -> tuple[str, Path, bool] | None:
     """Allow at most one safe `cd <dir> && <cmd>` staying inside *base_root* with zero other shell metacharacters."""
     if "&&" not in blob:
-        return (blob, base_cwd, False) if _SHELL_META_RE.search(blob) is None else None
+        return (blob, base_cwd, False) if not _has_unsafe_shell_chars(blob) else None
     parts = blob.split("&&")
-    if len(parts) != 2 or any(_SHELL_META_RE.search(p) is not None for p in parts):
+    if len(parts) != 2 or any(_has_unsafe_shell_chars(p) for p in parts):
         return None
     try:
-        cd_argv = shlex.split(parts[0], posix=(os.name != "nt"))
+        cd_raw = shlex.split(parts[0], posix=(os.name != "nt"))
     except ValueError:
         return None
+    cd_argv: list[str] = []
+    for item in cd_raw:
+        unq = _strip_win_quote(item)
+        if unq is None:
+            return None
+        cd_argv.append(unq)
     if len(cd_argv) == 2 and cd_argv[0] == "cd":
         raw_dir = cd_argv[1]
     elif len(cd_argv) == 3 and cd_argv[0] == "cd" and cd_argv[1] == "--":
         raw_dir = cd_argv[2]
     else:
         return None
-    if not raw_dir or raw_dir in {"-", "~"} or raw_dir.startswith(("~", "$", "-")) or ".." in Path(raw_dir.replace("\\", "/")).parts:
+    if not raw_dir or raw_dir in {"-", "~"} or raw_dir.startswith(("~", "$", "-")):
         return None
-    target = Path(raw_dir.replace("\\", "/"))
+    norm_dir = raw_dir.replace("\\", "/") if os.name == "nt" else raw_dir
+    if ".." in Path(norm_dir).parts:
+        return None
+    target = Path(norm_dir)
     cand_dir = target if target.is_absolute() else (base_cwd / target)
     try:
         cur = cand_dir
@@ -827,12 +853,18 @@ def _is_builtin_maintenance_command(
             return False
         cmd_body, eff_cwd, used_cd = parsed
         try:
-            argv = shlex.split(cmd_body, posix=(os.name != "nt"))
+            raw_argv = shlex.split(cmd_body, posix=(os.name != "nt"))
         except ValueError:
             return False
+        argv: list[str] = []
+        for item in raw_argv:
+            unq = _strip_win_quote(item)
+            if unq is None:
+                return False
+            argv.append(unq)
         if len(argv) < 2:
             return False
-        exe_name = Path(argv[0].strip("\"'")).name
+        exe_name = Path(argv[0]).name
         if _PY_BIN.fullmatch(exe_name) is None:
             return False
         script_idx = 1
@@ -840,10 +872,11 @@ def _is_builtin_maintenance_command(
             script_idx = 2
         if script_idx >= len(argv):
             return False
-        script_tok = argv[script_idx].strip("\"'")
-        if not script_tok or script_tok.startswith("-") or ".." in Path(script_tok.replace("\\", "/")).parts:
+        script_tok = argv[script_idx]
+        norm_script = script_tok.replace("\\", "/") if os.name == "nt" else script_tok
+        if not script_tok or script_tok.startswith("-") or ".." in Path(norm_script).parts:
             return False
-        raw_script = Path(script_tok.replace("\\", "/"))
+        raw_script = Path(norm_script)
         cand = raw_script if raw_script.is_absolute() else (eff_cwd / raw_script)
         try:
             resolved_cand = cand.resolve()
@@ -882,15 +915,21 @@ def _is_builtin_maintenance_command(
                 if tok in _BOOTSTRAP_USER_BOOL_FLAGS:
                     idx += 1
                 elif tok in _BOOTSTRAP_USER_VAL_FLAGS and idx + 1 < len(argv) and not argv[idx + 1].startswith("-"):
+                    val = argv[idx + 1].strip()
                     if tok == "--scope":
                         scope_seen += 1
-                        effective_scope = argv[idx + 1].strip().casefold()
+                        effective_scope = val.casefold()
+                    elif _HOSTS_VAL_RE.fullmatch(val) is None:
+                        return False
                     idx += 2
                 elif "=" in tok and tok.split("=", 1)[0] in _BOOTSTRAP_USER_VAL_FLAGS:
                     k, v = tok.split("=", 1)
+                    val = v.strip()
                     if k == "--scope":
                         scope_seen += 1
-                        effective_scope = v.strip().casefold()
+                        effective_scope = val.casefold()
+                    elif _HOSTS_VAL_RE.fullmatch(val) is None:
+                        return False
                     idx += 1
                 else:
                     return False

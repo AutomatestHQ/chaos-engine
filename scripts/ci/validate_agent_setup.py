@@ -6,7 +6,9 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -93,6 +95,28 @@ def _budget_entry(label: str, size: int, max_bytes: int, warn_headroom: int) -> 
  }
 
 
+def _lf_utf8_bytes(path: Path) -> int:
+ """Measure LF-normalized UTF-8 byte length so Windows CRLF checkouts do not false-fail."""
+ return len(path.read_text(encoding="utf-8").encode("utf-8"))
+
+
+def _run_isolated_script(root: Path, script: Path, args: list[str], label: str) -> list[str]:
+ env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+ proc = subprocess.run(
+  [sys.executable, str(script), *args],
+  cwd=root,
+  env=env,
+  capture_output=True,
+  text=True,
+  timeout=120,
+  check=False,
+ )
+ if proc.returncode == 0:
+  return []
+ lines = [ln.strip() for ln in (proc.stderr + "\n" + proc.stdout).splitlines() if ln.strip()]
+ return [f"{label}: {ln}" for ln in lines] or [f"{label}: exited {proc.returncode}"]
+
+
 def byte_budget_report(
  root: Path,
  *,
@@ -113,19 +137,19 @@ def byte_budget_report(
  if not skill_path.is_file():
   errors.append("missing harness/skills/chaos-engine/SKILL.md")
  else:
-  rows.append(_budget_entry("harness/skills/chaos-engine/SKILL.md", skill_path.stat().st_size, SKILL_MD_MAX_BYTES, skill_warn_headroom))
+  rows.append(_budget_entry("harness/skills/chaos-engine/SKILL.md", _lf_utf8_bytes(skill_path), SKILL_MD_MAX_BYTES, skill_warn_headroom))
 
  ref_path = root / "docs" / "agents" / "reference.md"
  if not ref_path.is_file():
   errors.append("missing docs/agents/reference.md")
  else:
-  rows.append(_budget_entry("docs/agents/reference.md", ref_path.stat().st_size, AGENT_REF_MAX_BYTES, ref_warn_headroom))
+  rows.append(_budget_entry("docs/agents/reference.md", _lf_utf8_bytes(ref_path), AGENT_REF_MAX_BYTES, ref_warn_headroom))
 
  llms_path = root / "llms.txt"
  if not llms_path.is_file():
   errors.append("missing llms.txt")
  else:
-  rows.append(_budget_entry("llms.txt", llms_path.stat().st_size, LLMS_MAX_BYTES, llms_warn_headroom))
+  rows.append(_budget_entry("llms.txt", _lf_utf8_bytes(llms_path), LLMS_MAX_BYTES, llms_warn_headroom))
 
  budget_path = root / "harness" / "manifests" / "always-loaded-budget.json"
  if not budget_path.is_file():
@@ -173,7 +197,12 @@ def _host_parity_roster_errors(root: Path) -> list[str]:
   parity = json.loads(parity_path.read_text(encoding="utf-8"))
  except (OSError, ValueError) as exc:
   return [f"invalid agent_harness_parity.json: {exc}"]
- hosts = set(parity.get("hosts") or ())
+ if not isinstance(parity, dict) or not isinstance(parity.get("hosts"), list):
+  return ["invalid agent_harness_parity.json: root must be object with list 'hosts'"]
+ host_list = [h for h in parity["hosts"] if isinstance(h, str)]
+ if len(host_list) != len(parity["hosts"]) or len(host_list) != len(set(host_list)):
+  errors.append("10-host parity roster contains non-string or duplicate host entries")
+ hosts = set(host_list)
  if hosts != EXPECTED_ALL_HOSTS:
   errors.append(f"10-host parity roster mismatch: got {sorted(hosts)}, expected {sorted(EXPECTED_ALL_HOSTS)}")
  refs = references_root(root)
@@ -196,6 +225,7 @@ def validate_agent_setup(
  """Run zero-drift, 10-host roster, guidance cap, and byte-budget headroom checks."""
  del skip_external
  root = Path(root).resolve()
+ same_repo = root == _REPO.resolve()
  errors: list[str] = []
  warnings: list[str] = []
 
@@ -213,19 +243,25 @@ def validate_agent_setup(
  gen_ref_path = root / "scripts" / "docs" / "gen_reference.py"
  if not gen_ref_path.is_file():
   errors.append("missing scripts/docs/gen_reference.py")
- else:
+ elif same_repo:
   gen_mod = _load_script(gen_ref_path, "ce_validate_setup_gen_ref")
   errors.extend(f"gen_reference: {item}" for item in gen_mod.check(root))
+ else:
+  errors.extend(_run_isolated_script(root, gen_ref_path, ["--check"], "gen_reference"))
 
  readme_val_path = root / "scripts" / "ci" / "validate_chaos_engine_readme.py"
  if not readme_val_path.is_file():
   errors.append("missing scripts/ci/validate_chaos_engine_readme.py")
- else:
+ elif same_repo:
   readme_mod = _load_script(readme_val_path, "ce_validate_setup_readme")
   errors.extend(f"readme_inventory: {item}" for item in readme_mod.validate(root))
+ else:
+  errors.extend(_run_isolated_script(root, readme_val_path, ["--root", str(root)], "readme_inventory"))
 
  guidance_path = root / "scripts" / "ci" / "validate_agent_guidance.py"
- if guidance_path.is_file():
+ if not guidance_path.is_file():
+  errors.append("missing scripts/ci/validate_agent_guidance.py")
+ elif same_repo:
   gmod = _load_script(guidance_path, "ce_validate_setup_guidance")
   errors.extend(gmod.ghost_findings(root))
   errors.extend(gmod.root_and_host_entry_cap_findings(root))
@@ -237,6 +273,8 @@ def validate_agent_setup(
     errors.extend(gmod.mandated_chain_errors(root, bdoc))
    except (OSError, ValueError, KeyError, TypeError) as exc:
     errors.append(f"invalid agent_guidance_budget.json: {exc}")
+ else:
+  errors.extend(_run_isolated_script(root, guidance_path, ["--root", str(root)], "agent_guidance"))
 
  if strict_headroom and warnings:
   errors.extend(f"strict-headroom: {w}" for w in warnings)
