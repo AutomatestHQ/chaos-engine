@@ -118,16 +118,26 @@ class TestPDCA3Suite(unittest.TestCase):
    (repo / "src").mkdir()
    (repo / "src" / "app.py").write_text("x = 1\n", encoding="utf-8")
    bs_body = 'from pathlib import Path\nPath("src/app.py").write_text("hi", encoding="utf-8")\n'
+   shim_body = '"""Root forwarder for installer/bootstrap.py (SHIM_POLICY)."""\n' + bs_body
    (repo / "installer" / "bootstrap.py").write_text(bs_body, encoding="utf-8")
-   (repo / "bootstrap.py").write_text(bs_body, encoding="utf-8")
+   (repo / "bootstrap.py").write_text(shim_body, encoding="utf-8")
    (repo / "scripts" / "ci").mkdir(parents=True)
    (repo / "scripts" / "ci" / "hygiene_shrink.py").write_text(bs_body, encoding="utf-8")
    outside = base / "outside"
    outside.mkdir()
    (outside / "installer").mkdir()
    (outside / "installer" / "bootstrap.py").write_text(bs_body, encoding="utf-8")
-   link_repo = base / "repo-link"
-   link_repo.symlink_to(repo)
+   consumer = base / "consumer"
+   (consumer / ".git").mkdir(parents=True)
+   (consumer / "src").mkdir()
+   (consumer / "src" / "app.py").write_text("x = 1\n", encoding="utf-8")
+   (consumer / "bootstrap.py").write_text(bs_body, encoding="utf-8")
+   DG.set_execution_mode(consumer, "orchestrated")
+   link_repo: Path | None = base / "repo-link"
+   try:
+    link_repo.symlink_to(repo)
+   except (OSError, NotImplementedError):
+    link_repo = None
    DG.set_execution_mode(repo, "orchestrated")
    for ok_cmd in (
     "python3 installer/bootstrap.py --scope user",
@@ -138,13 +148,14 @@ class TestPDCA3Suite(unittest.TestCase):
    ):
     self.assertIsNone(DG._orchestrate_script_denial("Bash", {"command": ok_cmd}, (ok_cmd,), repo), ok_cmd)
    self.assertIsNone(DG._orchestrate_script_denial("Bash", {"command": f"cd {repo} && python3 installer/bootstrap.py --scope user"}, (f"cd {repo} && python3 installer/bootstrap.py --scope user",), repo / "sub"))
-   for bad_cmd in (
+   bad_cmds = [
     "python3 installer/bootstrap.py --scope project",
     "python3 installer/bootstrap.py --scope both",
     "python3 installer/bootstrap.py --scope user --scope project",
     "python3 installer/bootstrap.py --scope user --hosts {claude,--scope,project}",
     "python3 installer/bootstrap.py --scope user --hosts $EVIL",
     "python3 installer/bootstrap.py --scope user --hosts claude*",
+    "/tmp/evil/python3 installer/bootstrap.py --scope user",
     "python3 installer/bootstrap.py --scope user --source /tmp/evil",
     "python3 installer/bootstrap.py --scope user --repository attacker/evil",
     "python3 installer/bootstrap.py --scope user --branch pwn",
@@ -152,13 +163,19 @@ class TestPDCA3Suite(unittest.TestCase):
     "python3 installer/bootstrap.py --scope user --mode replace",
     f"cd {repo} && python3 installer/bootstrap.py --scope user && echo x > src/app.py",
     f"cd {outside} && python3 installer/bootstrap.py --scope user",
-    f"cd {link_repo} && python3 installer/bootstrap.py --scope user",
     f"cd {repo} && python3 scripts/ci/hygiene_shrink.py --dry-run",
-   ):
+   ]
+   if link_repo is not None:
+    bad_cmds.append(f"cd {link_repo} && python3 installer/bootstrap.py --scope user")
+   for bad_cmd in bad_cmds:
     self.assertIsNotNone(DG._orchestrate_script_denial("Bash", {"command": bad_cmd}, (bad_cmd,), repo), bad_cmd)
+   # Consumer repo with non-CE root bootstrap.py must remain denied
+   self.assertIsNotNone(DG._orchestrate_script_denial("Bash", {"command": "python3 bootstrap.py --scope user"}, ("python3 bootstrap.py --scope user",), consumer))
    # Windows quote-stripping & %VAR% rejection
    with mock.patch.object(DG.os, "name", "nt"):
     self.assertEqual("user", DG._strip_win_quote('"user"'))
+    self.assertEqual("--scope=user", DG._strip_win_flag_token('--scope="user"'))
+    self.assertEqual("--hosts=claude,codex", DG._strip_win_flag_token('--hosts="claude,codex"'))
     self.assertIsNone(DG._strip_win_quote('"unterminated'))
     self.assertTrue(DG._has_unsafe_shell_chars("py -3 installer/bootstrap.py --scope user --hosts %EVIL%"))
 
@@ -180,6 +197,7 @@ class TestPDCA3Suite(unittest.TestCase):
       "CHAOS_ENGINE_STATE_DIR": str(base / f"state-{host}"),
       "CHAOS_ENGINE_USER_HOME": str(base / f"home-{host}"),
      }
+     env.pop("CHAOS_ENGINE_EXECUTION_MODE", None)
      def _invoke(payload: dict[str, object], _env=env, _proj=proj) -> subprocess.CompletedProcess[str]:
       return subprocess.run([sys.executable, guard_py], input=json.dumps(payload), capture_output=True, text=True, cwd=_proj, env=_env, timeout=30, check=False)
      # 1) Plain prompt -> single by default, no orchestrator directive
@@ -209,6 +227,7 @@ class TestPDCA3Suite(unittest.TestCase):
      self.assertIn("Essential Pillars:", combined_miss)
      self.assertIn("caveman=ultra", combined_miss)
      r_ok = _invoke({"hook_event_name": pre_ev, "session_id": sid_def, "cwd": str(proj), "tool_name": "invoke_subagent", "tool_input": {"subagent_type": "research", "prompt": DG.ESSENTIAL_PILLARS_TEMPLATE + "\ninspect the repo read-only"}})
+     self.assertEqual(0, r_ok.returncode, r_ok.stdout + r_ok.stderr)
      self.assertNotIn("Essential Pillars:", r_ok.stdout + r_ok.stderr)
    # 5) Instruction-only bots: Grok Bot & OpenBot E2E
    bot_proj = build_installed_project(base / "ws-bots")

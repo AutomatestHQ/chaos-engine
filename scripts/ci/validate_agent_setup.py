@@ -102,19 +102,48 @@ def _lf_utf8_bytes(path: Path) -> int:
 
 def _run_isolated_script(root: Path, script: Path, args: list[str], label: str) -> list[str]:
  env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
- proc = subprocess.run(
-  [sys.executable, str(script), *args],
-  cwd=root,
-  env=env,
-  capture_output=True,
-  text=True,
-  timeout=120,
-  check=False,
- )
+ try:
+  proc = subprocess.run(
+   [sys.executable, str(script), *args],
+   cwd=root,
+   env=env,
+   capture_output=True,
+   text=True,
+   encoding="utf-8",
+   errors="replace",
+   timeout=120,
+   check=False,
+  )
+ except (OSError, subprocess.SubprocessError) as exc:
+  return [f"{label}: execution failed ({exc})"]
  if proc.returncode == 0:
   return []
  lines = [ln.strip() for ln in (proc.stderr + "\n" + proc.stdout).splitlines() if ln.strip()]
  return [f"{label}: {ln}" for ln in lines] or [f"{label}: exited {proc.returncode}"]
+
+
+def _mandated_chain_errors_offline(root: Path) -> list[str]:
+ budget_cfg = root / "scripts" / "ci" / "agent_guidance_budget.json"
+ if not budget_cfg.is_file():
+  return []
+ try:
+  bdoc = json.loads(budget_cfg.read_text(encoding="utf-8"))
+  chain = bdoc["mandated_chain"]
+  cap = int(chain["max_bytes"])
+  hosts = list(chain["hosts"])
+ except (OSError, ValueError, KeyError, TypeError) as exc:
+  return [f"invalid agent_guidance_budget.json: {exc}"]
+ total = 0
+ for rel in ("AGENTS.md", "identity.md", "skills/chaos-engine/SKILL.md"):
+  p = root / "harness" / rel
+  if not p.is_file():
+   p = root / rel
+  if p.is_file():
+   try:
+    total += _lf_utf8_bytes(p)
+   except (OSError, UnicodeError) as exc:
+    return [f"unreadable mandated chain file {rel}: {exc}"]
+ return [f"{host} always-loaded chain exceeds {cap}" for host in hosts if total > cap]
 
 
 def byte_budget_report(
@@ -131,25 +160,23 @@ def byte_budget_report(
  errors: list[str] = []
  warnings: list[str] = []
 
+ def _measure_surface(label: str, path: Path, cap: int, warn_h: int) -> None:
+  if not path.is_file():
+   errors.append(f"missing {label}")
+   return
+  try:
+   size = _lf_utf8_bytes(path)
+  except (OSError, UnicodeError) as exc:
+   errors.append(f"unreadable {label}: {exc}")
+   return
+  rows.append(_budget_entry(label, size, cap, warn_h))
+
  skill_path = root / "harness" / "skills" / "chaos-engine" / "SKILL.md"
  if not skill_path.is_file():
   skill_path = skills_root(root) / "chaos-engine" / "SKILL.md"
- if not skill_path.is_file():
-  errors.append("missing harness/skills/chaos-engine/SKILL.md")
- else:
-  rows.append(_budget_entry("harness/skills/chaos-engine/SKILL.md", _lf_utf8_bytes(skill_path), SKILL_MD_MAX_BYTES, skill_warn_headroom))
-
- ref_path = root / "docs" / "agents" / "reference.md"
- if not ref_path.is_file():
-  errors.append("missing docs/agents/reference.md")
- else:
-  rows.append(_budget_entry("docs/agents/reference.md", _lf_utf8_bytes(ref_path), AGENT_REF_MAX_BYTES, ref_warn_headroom))
-
- llms_path = root / "llms.txt"
- if not llms_path.is_file():
-  errors.append("missing llms.txt")
- else:
-  rows.append(_budget_entry("llms.txt", _lf_utf8_bytes(llms_path), LLMS_MAX_BYTES, llms_warn_headroom))
+ _measure_surface("harness/skills/chaos-engine/SKILL.md", skill_path, SKILL_MD_MAX_BYTES, skill_warn_headroom)
+ _measure_surface("docs/agents/reference.md", root / "docs" / "agents" / "reference.md", AGENT_REF_MAX_BYTES, ref_warn_headroom)
+ _measure_surface("llms.txt", root / "llms.txt", LLMS_MAX_BYTES, llms_warn_headroom)
 
  budget_path = root / "harness" / "manifests" / "always-loaded-budget.json"
  if not budget_path.is_file():
@@ -158,7 +185,10 @@ def byte_budget_report(
   errors.append("missing harness/manifests/always-loaded-budget.json")
  else:
   try:
-   al_bytes = int(json.loads(budget_path.read_text(encoding="utf-8"))["bytes"])
+   raw_al = json.loads(budget_path.read_text(encoding="utf-8"))["bytes"]
+   if isinstance(raw_al, bool) or not isinstance(raw_al, int):
+    raise TypeError("bytes must be an integer")
+   al_bytes = raw_al
   except (OSError, ValueError, KeyError, TypeError) as exc:
    errors.append(f"invalid always-loaded-budget.json: {exc}")
   else:
@@ -275,6 +305,7 @@ def validate_agent_setup(
     errors.append(f"invalid agent_guidance_budget.json: {exc}")
  else:
   errors.extend(_run_isolated_script(root, guidance_path, ["--root", str(root)], "agent_guidance"))
+  errors.extend(_mandated_chain_errors_offline(root))
 
  if strict_headroom and warnings:
   errors.extend(f"strict-headroom: {w}" for w in warnings)
