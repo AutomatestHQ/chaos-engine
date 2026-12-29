@@ -95,10 +95,16 @@ def role_adapter_desired(relative: str, *, legacy: bool = False, pre_ccbp: bool 
   hardened = host == "claude" and not (legacy or pre_ccbp)
   if role == "scout":
    mcp = "mcpServers: []\nomitClaudeMd: true\npermissionMode: plan\n" if hardened else "mcpInheritance: none\n"
+   tools = "WebSearch, WebFetch" if host == "claude" else "WebSearch, WebFetch, web_search, web_fetch"
+   disallowed = (
+    "Bash, Read, Write, Edit, Glob, Grep, Agent, Task"
+    if host == "claude"
+    else "Bash, Read, Write, Edit, Glob, Grep, Agent, Task, run_terminal_cmd, run_terminal_command, read_file, search_replace, write, grep, list_dir, task"
+   )
    return (
     f"---\nname: chaos-engine-{role}\ndescription: {responsibility}\n"
-    "tools: WebSearch, WebFetch, web_search, web_fetch\n"
-    "disallowedTools: Bash, Read, Write, Edit, Glob, Grep, Agent, Task, run_terminal_cmd, run_terminal_command, read_file, search_replace, write, grep, list_dir, task\n"
+    f"tools: {tools}\n"
+    f"disallowedTools: {disallowed}\n"
     f"{mcp}---\n\n{body}\n"
    ).encode()
   tools = (
@@ -238,7 +244,17 @@ def upgrade_before_images(
    desired = role_adapter_desired(relative)
    legacy = role_adapter_desired(relative, legacy=True)
    prior = role_adapter_desired(relative, pre_ccbp=True)
-   if isinstance(observed, bytes) and observed in {desired, legacy, prior} - {None}:
+   accepted = {desired, legacy, prior} - {None}
+   if relative == ".claude/agents/chaos-engine-scout.md":
+    for img in tuple(accepted):
+     accepted.add(
+      img.replace(b"tools: WebSearch, WebFetch\n", b"tools: WebSearch, WebFetch, web_search, web_fetch\n", 1).replace(
+       b"disallowedTools: Bash, Read, Write, Edit, Glob, Grep, Agent, Task\n",
+       b"disallowedTools: Bash, Read, Write, Edit, Glob, Grep, Agent, Task, run_terminal_cmd, run_terminal_command, read_file, search_replace, write, grep, list_dir, task\n",
+       1,
+      )
+     )
+   if isinstance(observed, bytes) and observed in accepted:
     continue
    if keep_edits:
     if kept_edited is not None:
