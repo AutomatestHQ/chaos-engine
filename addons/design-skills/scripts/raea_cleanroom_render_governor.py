@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: MIT
+from collections.abc import Iterable, Mapping
+import math
 import re
 
 PROFILES = {
@@ -10,56 +12,122 @@ PROFILES = {
   "canvas": (640, 360, 60, 4.5, 10),
 }
 _FW = (
-  ("fsl", r"shinyobjectz/raea\b|FSL-1\.1(?:-ALv2)?"),
-  ("raea_io", r"raea\.io(?:/(?:api|telemetry|bug|swipe|cloud|install))?"),
-  ("skill_inj", r"~/\.claude/skills/raea"),
-  ("weights", r"stable-audio-open|SA-1\.0|raea\s+make\s+sao|smart-turn-v3"),
+  ("fsl", r"\bshinyobjectz/raea\b|\bFSL-1\.1(?:-ALv2)?\b|@raea/"),
+  ("raea_io", r"\braea\.io\b"),
+  ("skill_inj", r"(?:~|\$HOME|/[^/\s]+/[^/\s]+)/\.claude/skills/raea\b"),
+  ("weights", r"\bstable-audio-open\b|\bSA-1\.0\b|\braea\s+make\s+sao\b|\bsmart-turn-v3\b"),
 )
 _BRAND = {"automatest": "#005596", "shaft": "#005596", "chaos": "#C4162A", "omg": "#C4162A"}
 
 
+def _num(v):
+  return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _flatten_text(v):
+  out = []
+  def walk(x):
+    if isinstance(x, bytes):
+      out.append(x.decode("utf-8", "replace"))
+    elif isinstance(x, str):
+      out.append(x)
+    elif isinstance(x, Mapping):
+      for k, val in x.items():
+        walk(k); walk(val)
+    elif isinstance(x, Iterable):
+      for item in x:
+        walk(item)
+    else:
+      out.append(str(x))
+  walk(v)
+  return "\n".join(out).replace("\\/", "/").replace("\\", "/")
+
+
 def audit_firewall(m):
-  h = [k for k, pat in _FW if re.search(pat, repr(m), re.I)]
+  text = _flatten_text(m)
+  h = [k for k, pat in _FW if re.search(pat, text, re.I)]
   return {"ok": not h, "blocked": h}
 
 
 def check_render_goal(s, stage="done"):
+  if not isinstance(s, Mapping):
+    return {"ok": False, "stage": stage, "issues": ["bad_spec"]}
+  if stage not in ("edit", "done"):
+    return {"ok": False, "stage": stage, "issues": ["bad_stage"]}
   pr = s.get("profile", "short_9x16")
-  if stage not in ("edit", "done") or pr not in PROFILES:
+  if pr not in PROFILES:
     return {"ok": False, "stage": stage, "issues": ["bad_profile"]}
   cx, cy, fps, cr, mf = PROFILES[pr]
   e = []
-  if pr in ("short_9x16", "omg_9x16"):
-    if s.get("center", (cx, cy)) != (540, 960):
+  is_v = pr in ("short_9x16", "omg_9x16")
+  if "center" in s:
+    c = s["center"]
+    if not isinstance(c, (tuple, list)) or len(c) != 2 or not (_num(c[0]) and _num(c[1])) or tuple(c) != (cx, cy):
       e.append("center")
-    x0, x1 = s.get("safe_x", (72, 1008))
-    if x0 < 72 or x1 > 1008:
+  if "safe_x" in s:
+    sx = s["safe_x"]
+    lo, hi = (72, 1008) if is_v else (0, 2 * cx)
+    if not isinstance(sx, (tuple, list)) or len(sx) != 2 or not (_num(sx[0]) and _num(sx[1])) or not (lo <= sx[0] < sx[1] <= hi):
       e.append("safe_x")
-    if s.get("companion_x2", 772) > 772:
+  if "companion_x2" in s:
+    x2 = s["companion_x2"]
+    lim = 772 if is_v else 2 * cx
+    if not _num(x2) or not (0 <= x2 <= lim):
       e.append("companion_x2")
   if stage == "done":
-    if s.get("reading_grace_s", 0.1) < 0.1:
+    rg = s.get("reading_grace_s", 0.1)
+    if not _num(rg) or rg < 0.1:
       e.append("grace")
-    if s.get("clause_hold_frames", round(0.4 * fps)) < round(0.4 * fps):
+    ch = s.get("clause_hold_frames", round(0.4 * fps))
+    if not _num(ch) or ch < round(0.4 * fps):
       e.append("hold")
-    if s.get("contrast", cr) < cr:
+    ct = s.get("contrast", cr)
+    if not _num(ct) or ct < cr:
       e.append("wcag")
-    if s.get("frozen_run_frames", 0) > mf:
+    fr = s.get("frozen_run_frames", 0)
+    if not _num(fr) or not (0 <= fr <= mf):
       e.append("freeze")
-    if abs(s.get("lufs", -14.0) + 14.0) > 0.25 or s.get("true_peak_dbtp", -1.5) > -1.5:
+    lf = s.get("lufs", -14.0)
+    tp = s.get("true_peak_dbtp", -1.5)
+    if not _num(lf) or not _num(tp) or abs(lf + 14.0) > 0.25 or tp > -1.5:
       e.append("loudness")
   return {"ok": not e, "stage": stage, "profile": pr, "issues": e}
 
 
 def decompile_single_clock_cues(b, bpm=120.0, fps=30):
-  n = round(240.0 * fps / bpm)
-  return [{"cue": c, "frame": i * n, "end": (i + 1) * n, "bar": i + 1} for i, c in enumerate(b.get("cues", ()))]
+  if not isinstance(b, Mapping) or not _num(bpm) or not _num(fps) or bpm <= 0 or fps <= 0:
+    raise ValueError("invalid clock spec")
+  cues = b.get("cues", ())
+  if isinstance(cues, (str, bytes)) or not isinstance(cues, (list, tuple)):
+    raise ValueError("cues must be a list or tuple")
+  bar = 240.0 * fps / bpm
+  out = []
+  for i, c in enumerate(cues):
+    f0, f1 = round(i * bar), round((i + 1) * bar)
+    if f1 <= f0:
+      raise ValueError("bar duration under 1 frame")
+    out.append({"cue": c, "frame": f0, "end": f1, "bar": i + 1})
+  return out
 
 
 def score_taste_fingerprint(sb, fp):
-  b = sb.get("brand", "automatest").lower()
-  exp = _BRAND.get(b, "#005596")
-  a = str(sb.get("accent", exp)).upper() == exp
-  v = [x for x in fp.get("avoid", ()) if x in sb.get("traits", ())] + ([] if a else ["bleed"])
-  sc = round(max(0.0, (a + (sb.get("tone") == fp.get("tone")) + (sb.get("density") == fp.get("density"))) / 3 - 0.3 * len(v)), 3)
+  if not isinstance(sb, Mapping) or not isinstance(fp, Mapping):
+    return {"ok": False, "score": 0.0, "brand": "", "violations": ["bad_spec"]}
+  raw_b = sb.get("brand", "automatest")
+  b = raw_b.strip().lower() if isinstance(raw_b, str) else ""
+  if b not in _BRAND:
+    return {"ok": False, "score": 0.0, "brand": b, "violations": ["unknown_brand"]}
+  exp = _BRAND[b]
+  raw_av = fp.get("avoid", ())
+  raw_tr = sb.get("traits", ())
+  if isinstance(raw_av, (str, bytes)) or not isinstance(raw_av, Iterable) or isinstance(raw_tr, (str, bytes)) or not isinstance(raw_tr, Iterable):
+    return {"ok": False, "score": 0.0, "brand": b, "violations": ["bad_traits"]}
+  traits = set(raw_tr)
+  avoid = list(dict.fromkeys(raw_av))
+  raw_acc = sb.get("accent", exp)
+  a = isinstance(raw_acc, str) and raw_acc.strip().upper() == exp
+  v = [x for x in avoid if x in traits] + ([] if a else ["bleed"])
+  tm = sb.get("tone") is not None and fp.get("tone") is not None and sb.get("tone") == fp.get("tone")
+  dm = sb.get("density") is not None and fp.get("density") is not None and sb.get("density") == fp.get("density")
+  sc = round(max(0.0, (int(a) + int(tm) + int(dm)) / 3 - 0.3 * len(v)), 3)
   return {"ok": not v and sc >= 0.6, "score": sc, "brand": b, "violations": v}
