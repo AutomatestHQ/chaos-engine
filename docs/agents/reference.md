@@ -110,8 +110,8 @@ Full text: [settings](../reference/settings.md).
 |`CE_EVAL_SAFE_MODE`|opt-in|`unset`|Set to 1 to…|[owner](../../evals/eval_loader.py#L8)|
 |`CE_HOOKS_DISABLED`|opt-out|`unset`|Disable Cha…|[owner](../../harness/hooks/launch.py#L872)|
 |`CE_HOOK_DAEMON`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/hooks/hook_daemon.py#L1)|
-|`CE_HOOK_DAEMON_SOCK`|value|`unset`|Unix socket…|[owner](../../harness/hooks/hook_daemon.py#L545)|
-|`CE_HOOK_SESSION`|value|`unset`|Session id…|[owner](../../harness/hooks/hook_daemon.py#L544)|
+|`CE_HOOK_DAEMON_SOCK`|value|`unset`|Unix socket…|[owner](../../harness/hooks/hook_daemon.py#L560)|
+|`CE_HOOK_SESSION`|value|`unset`|Session id…|[owner](../../harness/hooks/hook_daemon.py#L559)|
 |`CE_HOOK_TRACE`|value|`unset`|Write hook…|[owner](../../harness/hooks/launch.py#L908)|
 |`CE_MAX_HEADED_SESSIONS`|value|`3`|Maximum con…|[owner](../../scripts/agents/launch_headed_session.sh#L35)|
 |`CE_OPENCODE_GUARD_TIMEOUT_MS`|value|`unset`|Timeout in…|[owner](../../harness/runtime/hook_surfaces.py#L177)|
@@ -132,13 +132,13 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_ALLOW_LINKED_WORKTREE`|value|`unset`|Set to 1 to…|[owner](../../installer/install_parts/06.py#L63)|
 |`CHAOS_ENGINE_ALLOW_MISSING_EVAL`|opt-out|`unset`|Set to 1 to…|[owner](../../harness/runtime/silent_verify.py#L108)|
 |`CHAOS_ENGINE_ALLOW_NON_PROJECT`|opt-in|`0`|Allow proje…|[owner](../../installer/bootstrap_parts/05.py#L805)|
-|`CHAOS_ENGINE_APPLY_UPDATE`|value|`unset`|Set to 1 to…|[owner](../../harness/hooks/lifecycle.py#L558)|
+|`CHAOS_ENGINE_APPLY_UPDATE`|value|`unset`|Set to 1 to…|[owner](../../harness/hooks/lifecycle.py#L570)|
 |`CHAOS_ENGINE_BACKUP_MAX_MB`|value|`50`|Maximum MiB…|[owner](../../harness/runtime/install_backup.py#L526)|
 |`CHAOS_ENGINE_BUILD_DSL`|opt-in|`0`|Build Chaos…|[owner](../../installer/bootstrap_parts/06.py#L563)|
 |`CHAOS_ENGINE_CLIENT_NAME_DENYLIST`|value|`unset`|Comma-separ…|[owner](../../installer/bootstrap_parts/00.py#L1236)|
 |`CHAOS_ENGINE_CLIENT_PROBE_TIMEOUT`|value|`30`|Timeout in…|[owner](../../harness/runtime/hosts_parts/01.py#L426)|
 |`CHAOS_ENGINE_COMMIT_GATE_MODE`|value|`enforce`|Commit gate…|[owner](../../harness/runtime/pre_done_review.py#L1395)|
-|`CHAOS_ENGINE_COMPACT_REACK`|opt-in|`0`|Set to 1 to…|[owner](../../harness/hooks/lifecycle.py#L758)|
+|`CHAOS_ENGINE_COMPACT_REACK`|opt-in|`0`|Set to 1 to…|[owner](../../harness/hooks/lifecycle.py#L770)|
 |`CHAOS_ENGINE_CONTEXT_WINDOW`|value|`unset`|Explicit co…|[owner](../../harness/runtime/context_budget.py#L4)|
 |`CHAOS_ENGINE_DEBUG`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/06.py#L22)|
 |`CHAOS_ENGINE_DRAFT_SKILL_PRS`|opt-in|`unset`|Set to 1, w…|[owner](../../harness/runtime/draft_skill_pr.py#L7)|
@@ -173,14 +173,14 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_ORG_HUB`|opt-out|`unset`|Set to off…|[owner](../../harness/runtime/org_lessons_parts/constants.py#L44)|
 |`CHAOS_ENGINE_OVERWRITE_EDITS`|opt-in|`0`|Overwrite u…|[owner](../../installer/bootstrap_parts/05.py#L807)|
 |`CHAOS_ENGINE_OWNER_FINISH_GOAL`|value|`unset`|Goal string…|[owner](../../harness/runtime/task_ledger.py#L96)|
-|`CHAOS_ENGINE_PLAN_TASK`|value|`session`|Delegation…|[owner](../../harness/hooks/delegation_gate_parts/03.py#L109)|
+|`CHAOS_ENGINE_PLAN_TASK`|value|`session`|Delegation…|[owner](../../harness/hooks/delegation_gate_parts/03.py#L110)|
 |`CHAOS_ENGINE_PLATFORM`|value|`unset`|Overrides p…|[owner](../../harness/hooks/launch.js#L244)|
 |`CHAOS_ENGINE_PLAYWRIGHT_MCP_VERSION`|value|`unset`|Playwright…|[owner](../../harness/runtime/mcp_cli_config.py#L24)|
 |`CHAOS_ENGINE_PROBE_TIMEOUT_SECONDS`|value|`30`|Timeout in…|[owner](../../harness/runtime/dependencies_parts/00.py#L75)|
 |`CHAOS_ENGINE_PROJECT_ROOT`|value|`unset`|Override th…|[owner](../../harness/hooks/reflection.py#L1164)|
 |`CHAOS_ENGINE_QUIET`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/00.py#L229)|
-|`CHAOS_ENGINE_RELEASE_FEED`|value|`unset`|Override UR…|[owner](../../harness/hooks/lifecycle.py#L516)|
-|`CHAOS_ENGINE_RELEASE_VERSION`|value|`unset`|Pin target…|[owner](../../harness/hooks/lifecycle.py#L517)|
+|`CHAOS_ENGINE_RELEASE_FEED`|value|`unset`|Override UR…|[owner](../../harness/hooks/lifecycle.py#L528)|
+|`CHAOS_ENGINE_RELEASE_VERSION`|value|`unset`|Pin target…|[owner](../../harness/hooks/lifecycle.py#L529)|
 |`CHAOS_ENGINE_REVIEW_CAP_LIFT`|opt-in|`unset`|Owner lift…|[owner](../../harness/hooks/delegation_gate_parts/00.py#L93)|
 |`CHAOS_ENGINE_SHAFT_AUTO_TOOLS`|value|`unset`|1=auto-prov…|[owner](../../harness/packs/shaft/sync.py#L1109)|
 |`CHAOS_ENGINE_SHAFT_FORCE`|opt-in|`unset`|When 1, byp…|[owner](../../harness/packs/shaft/provision.py#L172)|
@@ -188,7 +188,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_SKILL_CACHE`|value|`unset`|Override th…|[owner](../../harness/runtime/skill_overlay.py#L73)|
 |`CHAOS_ENGINE_SKILL_OVERLAY_PATH`|value|`unset`|Optional ov…|[owner](../../harness/runtime/skill_overlay.py#L179)|
 |`CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL`|opt-out|`unset`|Set to 1 to…|[owner](../../harness/hooks/entry_gate.py#L340)|
-|`CHAOS_ENGINE_SKIP_UPDATE_CHECK`|opt-out|`unset`|Set to 1 to…|[owner](../../harness/hooks/lifecycle.py#L549)|
+|`CHAOS_ENGINE_SKIP_UPDATE_CHECK`|opt-out|`unset`|Set to 1 to…|[owner](../../harness/hooks/lifecycle.py#L561)|
 |`CHAOS_ENGINE_SKIP_WORKER_ENTRY`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/hooks/delegation_gate_parts/02.py#L934)|
 |`CHAOS_ENGINE_SMALL_WINDOW_THRESHOLD`|value|`256000`|Threshold b…|[owner](../../harness/runtime/context_budget.py#L46)|
 |`CHAOS_ENGINE_STAGE_DIR`|internal|`unset`|Verified ex…|[owner](../../installer/bootstrap_parts/04.py#L500)|
@@ -217,99 +217,100 @@ Full text: [keywords](../reference/keywords.md).
 
 | Phrase | Kind | Enforced by | Effect | Source |
 | --- | --- | --- | --- | --- |
-|`--allow-cloud`|owner-phrase|prose|Allows the OmniRoute cl…|[owner](../../harness/references/execution-workflows.md#L1)|
-|`babysit and merge it when green`|owner-phrase|prose|Selects the watch, fix,…|[owner](../../harness/references/work-github-playbook.md#L1)|
-|`blocking: unverifiable`|status-token|prose|The only allowed stop w…|[owner](../../harness/skills/chaos-engine/SKILL.md#check-and-deliver)|
-|`CE_BRIEF_LOCATORS:`|brief-marker|code|Closing line that lists…|[owner](../../harness/skills/local-agency/scripts/design_turn_gate.py#L11)|
-|`ce_load: required`|brief-marker|code|A local worker brief mu…|[owner](../../harness/skills/local-agency/scripts/worker_ce_entry.py#L24)|
-|`delegate`|owner-phrase|code|Selects a writer. The r…|[owner](../../harness/hooks/delegation_gate.py#L1)|
-|`delegate card`|brief-marker|prose|Short card a dispatched…|[owner](../../harness/references/delegate-card.md#L1)|
-|`deliver`|owner-phrase|prose|Keep going until the in…|[owner](../../harness/references/execution-workflows.md#L1)|
-|`do not merge`|owner-phrase|code|Counts as out of scope…|[owner](../../harness/hooks/guard_parts/00.py#L274)|
-|`Done`|status-token|prose|Say Done only after the…|[owner](../../harness/skills/pre-done-self-review/SKILL.md#L1)|
-|`HALT`|status-token|prose|Named stop that ends de…|[owner](../../harness/references/execution-workflows.md#L1)|
-|`ICM this`|owner-phrase|prose|Routes to the advisory…|[owner](../../harness/runtime/harness_index.py#L161)|
-|`Learning Session`|ritual|code|Required after every fi…|[owner](../../harness/hooks/guard_parts/00.py#L252)|
-|`NEEDS-HUMAN`|status-token|prose|Human-only blocker rout…|[owner](../../harness/references/execution-workflows.md#L1)|
-|`normal mode`|owner-phrase|code|Turns off both companio…|[owner](../../harness/hooks/lifecycle.py#L234)|
-|`ORCHESTRATOR + PARALLEL IMPLEMENTERS`|workflow|prose|Owner opt-in for file-d…|[owner](../../harness/references/execution-workflows.md#L1)|
-|`ORCHESTRATOR + SINGLE IMPLEMENTER`|workflow|prose|Default orchestrated mo…|[owner](../../harness/references/execution-workflows.md#L1)|
-|`out of scope`|owner-phrase|code|Marks a named pull requ…|[owner](../../harness/hooks/guard_parts/00.py#L266)|
-|`PDCA cap`|ritual|prose|At most three Plan-Do-C…|[owner](../../harness/references/delivery-cycle.md#L1)|
-|`person-only attestation`|principle|prose|The agent will not sit…|[owner](../../harness/companions/ethics-card.md#L1)|
-|`chaos-engine:agentic`|pr-marker|code|Marks an agentic pull r…|[owner](../../harness/hooks/guard_parts/00.py#L1270)|
-|`proceed unattended`|owner-phrase|prose|Enables adaptive follow…|[owner](../../harness/references/process-owner-scrum-master.md#L1)|
-|`process-owner`|role|prose|Scrum-master only when…|[owner](../../harness/references/roles.md#L1)|
-|`radio silence`|mode|code|Blocks owner-visible st…|[owner](../../harness/runtime/radio_silence.py#L7)|
-|`rung=free`|receipt-token|code|Delegation receipt fiel…|[owner](../../harness/hooks/delegation_gate.py#L1)|
-|`retrieve: used`|receipt-token|code|Required record of the…|[owner](../../harness/hooks/guard_parts/00.py#L1)|
-|`review_cap`|receipt-token|code|Two adversarial reviews…|[owner](../../harness/hooks/delegation_gate.py#L23)|
-|`implementer`|role|code|Implements one bounded…|[owner](../../harness/hooks/kernel.py#L25)|
-|`mechanical-helper`|role|code|Deterministic reversibl…|[owner](../../harness/hooks/kernel.py#L28)|
-|`orchestrator`|role|code|Plans, synthesizes, and…|[owner](../../harness/hooks/kernel.py#L24)|
-|`reviewer`|role|code|Independent read-only a…|[owner](../../harness/hooks/kernel.py#L26)|
-|`tester`|role|code|Reproduces behavior and…|[owner](../../harness/hooks/kernel.py#L27)|
-|`SOLO`|workflow|prose|One tightly coupled cha…|[owner](../../harness/references/execution-workflows.md#L1)|
-|`explicit status request`|owner-phrase|prose|Forces a fresh poll of…|[owner](../../harness/references/execution-workflows.md#L1)|
-|`step back`|principle|prose|After two failed attemp…|[owner](../../harness/identity.md#principles)|
-|`stop caveman`|owner-phrase|code|Turns off the Caveman c…|[owner](../../harness/hooks/lifecycle.py#L237)|
-|`stop ponytail`|owner-phrase|code|Turns off the Ponytail…|[owner](../../harness/hooks/lifecycle.py#L239)|
-|`supersede`|owner-phrase|prose|Open one replacing pull…|[owner](../../harness/skills/kanban/SKILL.md#L1)|
-|`tool.py entry`|owner-phrase|code|Hookless bots pass a st…|[owner](../../harness/tool.py#L486)|
-|`one file`|mode|code|Triage depth selects a…|[owner](../../harness/hooks/lifecycle.py#L50)|
-|`work as orchestrator`|owner-phrase|prose|Selects orchestrated mo…|[owner](../../harness/references/execution-workflows.md#L1)|
-|`work github`|owner-phrase|code|Runs default max-parall…|[owner](../../harness/hooks/lifecycle.py#L251)|
-|`X-turn PDCA loop`|ritual|prose|Runs X consecutive Plan…|[owner](../../harness/references/delivery-cycle.md#x-turn-pdca-loop)|
+|`--allow-cloud`|owner-phrase|prose|Allows the OmniRout…|[owner](../../harness/references/execution-workflows.md#L1)|
+|`babysit and merge it when green`|owner-phrase|prose|Selects the watch,…|[owner](../../harness/references/work-github-playbook.md#L1)|
+|`blocking: unverifiable`|status-token|prose|The only allowed st…|[owner](../../harness/skills/chaos-engine/SKILL.md#check-and-deliver)|
+|`CE_BRIEF_LOCATORS:`|brief-marker|code|Closing line that l…|[owner](../../harness/skills/local-agency/scripts/design_turn_gate.py#L11)|
+|`ce_load: required`|brief-marker|code|A local worker brie…|[owner](../../harness/skills/local-agency/scripts/worker_ce_entry.py#L24)|
+|`delegate`|owner-phrase|code|Selects a writer. T…|[owner](../../harness/hooks/delegation_gate.py#L1)|
+|`delegate card`|brief-marker|prose|Short card a dispat…|[owner](../../harness/references/delegate-card.md#L1)|
+|`deliver`|owner-phrase|prose|Keep going until th…|[owner](../../harness/references/execution-workflows.md#L1)|
+|`do not merge`|owner-phrase|code|Counts as out of sc…|[owner](../../harness/hooks/guard_parts/00.py#L274)|
+|`Done`|status-token|prose|Say Done only after…|[owner](../../harness/skills/pre-done-self-review/SKILL.md#L1)|
+|`HALT`|status-token|prose|Named stop that end…|[owner](../../harness/references/execution-workflows.md#L1)|
+|`ICM this`|owner-phrase|prose|Routes to the advis…|[owner](../../harness/runtime/harness_index.py#L161)|
+|`Learning Session`|ritual|code|Required after ever…|[owner](../../harness/hooks/guard_parts/00.py#L252)|
+|`NEEDS-HUMAN`|status-token|prose|Human-only blocker…|[owner](../../harness/references/execution-workflows.md#L1)|
+|`normal mode`|owner-phrase|code|Turns off both comp…|[owner](../../harness/hooks/lifecycle.py#L234)|
+|`ORCHESTRATOR + PARALLEL IMPLEMENTERS`|workflow|prose|Owner opt-in for fi…|[owner](../../harness/references/execution-workflows.md#L1)|
+|`ORCHESTRATOR + SINGLE IMPLEMENTER`|workflow|prose|Default orchestrate…|[owner](../../harness/references/execution-workflows.md#L1)|
+|`act as orchestrator`|owner-phrase|code|Opt-in 10-host Orch…|[owner](../../harness/hooks/lifecycle.py#L263)|
+|`out of scope`|owner-phrase|code|Marks a named pull…|[owner](../../harness/hooks/guard_parts/00.py#L266)|
+|`PDCA cap`|ritual|prose|At most three Plan-…|[owner](../../harness/references/delivery-cycle.md#L1)|
+|`person-only attestation`|principle|prose|The agent will not…|[owner](../../harness/companions/ethics-card.md#L1)|
+|`chaos-engine:agentic`|pr-marker|code|Marks an agentic pu…|[owner](../../harness/hooks/guard_parts/00.py#L1270)|
+|`proceed unattended`|owner-phrase|prose|Enables adaptive fo…|[owner](../../harness/references/process-owner-scrum-master.md#L1)|
+|`process-owner`|role|prose|Scrum-master only w…|[owner](../../harness/references/roles.md#L1)|
+|`radio silence`|mode|code|Blocks owner-visibl…|[owner](../../harness/runtime/radio_silence.py#L7)|
+|`rung=free`|receipt-token|code|Delegation receipt…|[owner](../../harness/hooks/delegation_gate.py#L1)|
+|`retrieve: used`|receipt-token|code|Required record of…|[owner](../../harness/hooks/guard_parts/00.py#L1)|
+|`review_cap`|receipt-token|code|Two adversarial rev…|[owner](../../harness/hooks/delegation_gate.py#L23)|
+|`implementer`|role|code|Implements one boun…|[owner](../../harness/hooks/kernel.py#L25)|
+|`mechanical-helper`|role|code|Deterministic rever…|[owner](../../harness/hooks/kernel.py#L28)|
+|`orchestrator`|role|code|Plans, synthesizes,…|[owner](../../harness/hooks/kernel.py#L24)|
+|`reviewer`|role|code|Independent read-on…|[owner](../../harness/hooks/kernel.py#L26)|
+|`tester`|role|code|Reproduces behavior…|[owner](../../harness/hooks/kernel.py#L27)|
+|`SOLO`|workflow|prose|One tightly coupled…|[owner](../../harness/references/execution-workflows.md#L1)|
+|`explicit status request`|owner-phrase|prose|Forces a fresh poll…|[owner](../../harness/references/execution-workflows.md#L1)|
+|`step back`|principle|prose|After two failed at…|[owner](../../harness/identity.md#principles)|
+|`stop caveman`|owner-phrase|code|Turns off the Cavem…|[owner](../../harness/hooks/lifecycle.py#L237)|
+|`stop ponytail`|owner-phrase|code|Turns off the Ponyt…|[owner](../../harness/hooks/lifecycle.py#L239)|
+|`supersede`|owner-phrase|prose|Open one replacing…|[owner](../../harness/skills/kanban/SKILL.md#L1)|
+|`tool.py entry`|owner-phrase|code|Hookless bots pass…|[owner](../../harness/tool.py#L486)|
+|`one file`|mode|code|Triage depth select…|[owner](../../harness/hooks/lifecycle.py#L50)|
+|`work as orchestrator`|owner-phrase|prose|Selects orchestrate…|[owner](../../harness/references/execution-workflows.md#L1)|
+|`work github`|owner-phrase|code|Runs default max-pa…|[owner](../../harness/hooks/lifecycle.py#L251)|
+|`X-turn PDCA loop`|ritual|prose|Runs X consecutive…|[owner](../../harness/references/delivery-cycle.md#x-turn-pdca-loop)|
 
 ## Status codes
 
 | Code | Meaning | Source |
 | --- | --- | --- |
-|`CE_CANCELLED`|Cancelled before finish.|[owner](../../harness/hooks/kernel_parts/00.py#L1542)|
+|`CE_CANCELLED`|Cancelled before fi…|[owner](../../harness/hooks/kernel_parts/00.py#L1542)|
 |`CE_CONFIG_INVALID`|Invalid config file.|[owner](../configuration.md#L15)|
-|`CE_CONFIG_REPLACE_FROM_FILE`|replace forbidden in co…|[owner](../configuration.md#L5)|
-|`CE_CONFIG_SECRET`|Secret key in config fi…|[owner](../configuration.md#L5)|
-|`CE_CORE_MISSING`|Core overlay missing.|[owner](../../installer/install_parts/01.py#L554)|
-|`CE_DELETE_GUARD`|Unsafe delete blocked.|[owner](../../harness/runtime/instruction_mode.py#L283)|
-|`CE_DEPENDENCY_RECEIPT_MISSING`|Deps receipt missing.|[owner](../../installer/install_parts/01.py#L597)|
-|`CE_DIAGNOSTIC_UNAVAILABLE`|Diagnostic data missing.|[owner](../../installer/install_parts/08.py#L788)|
-|`CE_DUAL_GROK_HOOKS`|Duplicate Grok hooks.|[owner](../../installer/install_parts/05.py#L149)|
+|`CE_CONFIG_REPLACE_FROM_FILE`|replace forbidden i…|[owner](../configuration.md#L5)|
+|`CE_CONFIG_SECRET`|Secret key in confi…|[owner](../configuration.md#L5)|
+|`CE_CORE_MISSING`|Core overlay missin…|[owner](../../installer/install_parts/01.py#L554)|
+|`CE_DELETE_GUARD`|Unsafe delete block…|[owner](../../harness/runtime/instruction_mode.py#L283)|
+|`CE_DEPENDENCY_RECEIPT_MISSING`|Deps receipt missin…|[owner](../../installer/install_parts/01.py#L597)|
+|`CE_DIAGNOSTIC_UNAVAILABLE`|Diagnostic data mis…|[owner](../../installer/install_parts/08.py#L788)|
+|`CE_DUAL_GROK_HOOKS`|Duplicate Grok hook…|[owner](../../installer/install_parts/05.py#L149)|
 |`CE_GROK_INSPECT_FAILED`|grok inspect failed.|[owner](../../harness/runtime/hosts_parts/06.py#L1074)|
-|`CE_GROK_PROJECT_UNBOUND`|Grok project hooks unbo…|[owner](../../harness/runtime/hosts_parts/06.py#L1122)|
-|`CE_HOOKS_PROBE_FAILED`|Hook runtime probe fail…|[owner](../../installer/install_parts/04.py#L1477)|
-|`CE_HOSTS_RECEIPT_MISSING`|Hosts receipt missing.|[owner](../../installer/install_parts/01.py#L377)|
-|`CE_HOST_ADAPTER_DRIFT`|Host adapter receipt dr…|[owner](../../installer/install_parts/01.py#L631)|
-|`CE_IDENTITY_DEGRADED`|Weak/missing host sessi…|[owner](../../harness/hooks/kernel_parts/01.py#L424)|
-|`CE_INVALID_RULESET`|Invalid hook ruleset.|[owner](../../harness/hooks/kernel_parts/01.py#L351)|
-|`CE_INVALID_TRANSITION`|Invalid lifecycle trans…|[owner](../../harness/hooks/kernel_parts/01.py#L465)|
-|`CE_LIFECYCLE_STATE`|Lifecycle state error.|[owner](../../harness/hooks/kernel_parts/01.py#L700)|
-|`CE_LIVESEO_WRITEOUT`|LiveSEO writeout marker.|[owner](../../addons/design-qc/scripts/liveseo_gates.py#L46)|
-|`CE_MANAGED_PYTHON_MISSING`|Managed Python missing.|[owner](../../installer/install_parts/04.py#L1475)|
-|`CE_MEMORY_ORIGIN_MAIN_DESYNC`|Primary HEAD != origin/…|[owner](../../harness/runtime/hosts_parts/01.py#L392)|
-|`CE_MEMPALACE_UNINITIALIZED`|MemPalace uninitialized.|[owner](../../harness/runtime/hosts_parts/01.py#L292)|
-|`CE_MODE_CONSUMER_CONFLICT`|--consumer conflicts re…|[owner](../../harness/runtime/instruction_mode.py#L302)|
-|`CE_MODE_REPLACE_BACKUP`|Replace backup failed.|[owner](../../harness/runtime/instruction_mode.py#L340)|
-|`CE_MODE_REPLACE_DIRTY`|Dirty file blocks repla…|[owner](../../harness/runtime/instruction_mode.py#L318)|
-|`CE_MODE_REPLACE_NEEDS_YES`|Non-TTY replace needs -…|[owner](../../harness/runtime/instruction_mode.py#L312)|
-|`CE_MODE_REPLACE_SOURCE_TREE`|Refused on source tree.|[owner](../../harness/runtime/instruction_mode.py#L305)|
-|`CE_MODE_REPLACE_UNSUPPORTED`|Replace unsupported her…|[owner](../../installer/bootstrap_parts/05.py#L528)|
-|`CE_MODE_RESTORE_STAMP`|Bad restore backup stam…|[owner](../../installer/install_parts/08.py#L745)|
-|`CE_MODE_SCOPE_CONFLICT`|--scope user conflicts…|[owner](../../harness/runtime/instruction_mode.py#L300)|
+|`CE_GROK_PROJECT_UNBOUND`|Grok project hooks…|[owner](../../harness/runtime/hosts_parts/06.py#L1122)|
+|`CE_HOOKS_PROBE_FAILED`|Hook runtime probe…|[owner](../../installer/install_parts/04.py#L1477)|
+|`CE_HOSTS_RECEIPT_MISSING`|Hosts receipt missi…|[owner](../../installer/install_parts/01.py#L377)|
+|`CE_HOST_ADAPTER_DRIFT`|Host adapter receip…|[owner](../../installer/install_parts/01.py#L631)|
+|`CE_IDENTITY_DEGRADED`|Weak/missing host s…|[owner](../../harness/hooks/kernel_parts/01.py#L424)|
+|`CE_INVALID_RULESET`|Invalid hook rulese…|[owner](../../harness/hooks/kernel_parts/01.py#L351)|
+|`CE_INVALID_TRANSITION`|Invalid lifecycle t…|[owner](../../harness/hooks/kernel_parts/01.py#L465)|
+|`CE_LIFECYCLE_STATE`|Lifecycle state err…|[owner](../../harness/hooks/kernel_parts/01.py#L700)|
+|`CE_LIVESEO_WRITEOUT`|LiveSEO writeout ma…|[owner](../../addons/design-qc/scripts/liveseo_gates.py#L46)|
+|`CE_MANAGED_PYTHON_MISSING`|Managed Python miss…|[owner](../../installer/install_parts/04.py#L1475)|
+|`CE_MEMORY_ORIGIN_MAIN_DESYNC`|Primary HEAD != ori…|[owner](../../harness/runtime/hosts_parts/01.py#L392)|
+|`CE_MEMPALACE_UNINITIALIZED`|MemPalace uninitial…|[owner](../../harness/runtime/hosts_parts/01.py#L292)|
+|`CE_MODE_CONSUMER_CONFLICT`|--consumer conflict…|[owner](../../harness/runtime/instruction_mode.py#L302)|
+|`CE_MODE_REPLACE_BACKUP`|Replace backup fail…|[owner](../../harness/runtime/instruction_mode.py#L340)|
+|`CE_MODE_REPLACE_DIRTY`|Dirty file blocks r…|[owner](../../harness/runtime/instruction_mode.py#L318)|
+|`CE_MODE_REPLACE_NEEDS_YES`|Non-TTY replace nee…|[owner](../../harness/runtime/instruction_mode.py#L312)|
+|`CE_MODE_REPLACE_SOURCE_TREE`|Refused on source t…|[owner](../../harness/runtime/instruction_mode.py#L305)|
+|`CE_MODE_REPLACE_UNSUPPORTED`|Replace unsupported…|[owner](../../installer/bootstrap_parts/05.py#L528)|
+|`CE_MODE_RESTORE_STAMP`|Bad restore backup…|[owner](../../installer/install_parts/08.py#L745)|
+|`CE_MODE_SCOPE_CONFLICT`|--scope user confli…|[owner](../../harness/runtime/instruction_mode.py#L300)|
 |`CE_OK`|Event passed guards.|[owner](../../harness/hooks/kernel_parts/01.py#L412)|
-|`CE_OPENBOT_SKILL_MISSING`|OpenBot skill pointer m…|[owner](../../installer/install_parts/04.py#L714)|
-|`CE_RETRIEVE_DEGRADED`|Retrieve store degraded.|[owner](../../harness/runtime/overlay_match.py#L445)|
-|`CE_SCOPE_USER_UNSUPPORTED`|User scope unsupported.|[owner](../../installer/bootstrap_parts/05.py#L535)|
-|`CE_SCOPE_USER_WROTE_PROJECT`|User scope touched proj…|[owner](../../installer/install_parts/07.py#L1729)|
-|`CE_SESSION_MISSING_STOP`|Stop missing session id.|[owner](../../harness/hooks/kernel_parts/00.py#L1570)|
-|`CE_SESSION_REQUIRED`|Verified session requir…|[owner](../../harness/hooks/kernel_parts/00.py#L1560)|
-|`CE_SESSION_REQUIRED_FOR_GATE`|Operation requires a ve…|[owner](../../harness/hooks/guard_parts/03.py#L1927)|
-|`CE_STOP_COMPLETE`|Stop passed all gates.|[owner](../../harness/hooks/kernel_parts/00.py#L1579)|
-|`CE_STOP_INCOMPLETE`|Stop gate incomplete.|[owner](../../harness/hooks/kernel_parts/01.py#L454)|
-|`CE_TERMINAL_REPLAY`|Replayed terminal event.|[owner](../../harness/hooks/kernel_parts/01.py#L373)|
+|`CE_OPENBOT_SKILL_MISSING`|OpenBot skill point…|[owner](../../installer/install_parts/04.py#L714)|
+|`CE_RETRIEVE_DEGRADED`|Retrieve store degr…|[owner](../../harness/runtime/overlay_match.py#L445)|
+|`CE_SCOPE_USER_UNSUPPORTED`|User scope unsuppor…|[owner](../../installer/bootstrap_parts/05.py#L535)|
+|`CE_SCOPE_USER_WROTE_PROJECT`|User scope touched…|[owner](../../installer/install_parts/07.py#L1729)|
+|`CE_SESSION_MISSING_STOP`|Stop missing sessio…|[owner](../../harness/hooks/kernel_parts/00.py#L1570)|
+|`CE_SESSION_REQUIRED`|Verified session re…|[owner](../../harness/hooks/kernel_parts/00.py#L1560)|
+|`CE_SESSION_REQUIRED_FOR_GATE`|Operation requires…|[owner](../../harness/hooks/guard_parts/03.py#L1927)|
+|`CE_STOP_COMPLETE`|Stop passed all gat…|[owner](../../harness/hooks/kernel_parts/00.py#L1579)|
+|`CE_STOP_INCOMPLETE`|Stop gate incomplet…|[owner](../../harness/hooks/kernel_parts/01.py#L454)|
+|`CE_TERMINAL_REPLAY`|Replayed terminal e…|[owner](../../harness/hooks/kernel_parts/01.py#L373)|
 |`CE_TIMEOUT`|Hook timed out.|[owner](../../harness/hooks/kernel_parts/00.py#L1551)|
-|`CE_UNKNOWN_EVENT`|Unknown hook event name.|[owner](../../harness/hooks/kernel_parts/01.py#L389)|
-|`CE_UNKNOWN_PHASE`|Unknown lifecycle phase.|[owner](../../harness/hooks/kernel_parts/01.py#L362)|
-|`CE_USER_CODEX_OVERRIDE`|Codex AGENTS.override a…|[owner](../../harness/runtime/user_layer.py#L1410)|
+|`CE_UNKNOWN_EVENT`|Unknown hook event…|[owner](../../harness/hooks/kernel_parts/01.py#L389)|
+|`CE_UNKNOWN_PHASE`|Unknown lifecycle p…|[owner](../../harness/hooks/kernel_parts/01.py#L362)|
+|`CE_USER_CODEX_OVERRIDE`|Codex AGENTS.overri…|[owner](../../harness/runtime/user_layer.py#L1410)|
 |`CE_WIPED_RUNTIME`|Runtime tree wiped.|[owner](../../installer/install_parts/01.py#L586)|
 
 ## Commands

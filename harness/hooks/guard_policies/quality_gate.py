@@ -89,3 +89,27 @@ def test_quality_block(event: dict, event_name: str, tool_name: str, tool_input:
     if not isinstance(report, dict) or report.get("ok", True):
         return None
     return _G["_deny"](event, event_name, tool_name, append_gap_exit2(host, quality_reason(report)))
+_REVIEW_GATE_EXPORTS = frozenset({
+    "check_anti_stub_rpc_ast",
+    "check_asr_qa_placeholder_fallback",
+    "check_cloud_deployment_parity",
+    "check_file_fail_closed",
+    "check_gh_issue_close_command",
+    "check_issue_close_evidence",
+    "check_vertical_slice_entrypoint",
+    "check_wire_schema_parity",
+})
+def __getattr__(name: str):
+    if name in _REVIEW_GATE_EXPORTS:
+        import sys as _sys
+        rp_path = Path(__file__).resolve().parents[2] / "runtime" / "review_packet.py"
+        if rp_path.is_file():
+            hroot = str(rp_path.parents[1])
+            if hroot not in _sys.path:
+                _sys.path.insert(0, hroot)
+            loader = _G.get("_ce_load_module")
+            if callable(loader):
+                return getattr(loader("_ce_review_packet_qg", rp_path, cache=True), name)
+        from runtime import review_packet as _rp
+        return getattr(_rp, name)
+    raise AttributeError(name)

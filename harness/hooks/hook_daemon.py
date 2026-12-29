@@ -381,42 +381,53 @@ def worker_up(path: Path) -> bool:
     except OSError:
         return False
     return True
-def ask(path: Path, payload: str, *, tcp_port: int | None = None) -> str | None:
+def ask(path: Path, payload: str, *, tcp_port: int | None = None, connect_timeout: float = 2.0, io_timeout: float = 15.0) -> str | None:
     """Send one payload. None when the worker is absent, so the caller cold-starts."""
-    client = None
-    try:
-        if tcp_port is not None:
-            client = socket.create_connection(("127.0.0.1", int(tcp_port)), timeout=0.5)
-        elif path.suffix == ".json":
-            info = _read_endpoint(path)
-            if not info:
-                return None
-            client = socket.create_connection(("127.0.0.1", int(info["port"])), timeout=0.5)
-        else:
-            if not hasattr(socket, "AF_UNIX"):
-                return None
-            client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            client.settimeout(0.5)
-            client.connect(str(path))
-        client.settimeout(5.0); client.sendall(payload.encode("utf-8"))
-        client.shutdown(socket.SHUT_WR)
-        chunks = []
-        total = 0
-        while True:
-            piece = client.recv(65536)
-            if not piece:
-                break
-            total += len(piece)
-            if total > 2_097_152:
-                return None
-            chunks.append(piece)
-        return b"".join(chunks).decode("utf-8")
-    except (OSError, UnicodeDecodeError):
-        return None
-    finally:
-        if client is not None:
+    data = payload.encode("utf-8")
+    for attempt in range(2):
+        client, sent = None, False
+        try:
+            if tcp_port is not None:
+                client = socket.create_connection(("127.0.0.1", int(tcp_port)), timeout=connect_timeout)
+            elif path.suffix == ".json":
+                info = _read_endpoint(path)
+                if not info:
+                    return None
+                client = socket.create_connection(("127.0.0.1", int(info["port"])), timeout=connect_timeout)
+            else:
+                if not hasattr(socket, "AF_UNIX"):
+                    return None
+                client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                client.settimeout(connect_timeout)
+                client.connect(str(path))
+            client.settimeout(io_timeout)
+            client.sendall(data)
+            sent = True
             with contextlib.suppress(OSError):
-                client.close()
+                client.shutdown(socket.SHUT_WR)
+            chunks = []
+            total = 0
+            while True:
+                piece = client.recv(65536)
+                if not piece:
+                    break
+                total += len(piece)
+                if total > 2_097_152:
+                    return None
+                chunks.append(piece)
+            return b"".join(chunks).decode("utf-8")
+        except (ConnectionRefusedError, ConnectionResetError, BrokenPipeError):
+            if attempt == 0 and not sent:
+                time.sleep(0.025)
+                continue
+            return None
+        except (OSError, UnicodeDecodeError):
+            return None
+        finally:
+            if client is not None:
+                with contextlib.suppress(OSError):
+                    client.close()
+    return None
 def serve(
     path: Path,
     clock: Callable[[], float] | None = None,
@@ -439,6 +450,8 @@ def serve(
                 path.unlink()
         auth_token = token or secrets.token_hex(24)
         server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        with contextlib.suppress(OSError):
+            server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         server.bind(("127.0.0.1", 0))
         server.listen(64)
         server.settimeout(0.05)
@@ -467,12 +480,14 @@ def serve(
                 server.bind(str(tmp_sock))
                 with contextlib.suppress(OSError):
                     os.chmod(tmp_sock, 0o600)
+                server.listen(64)
                 os.replace(tmp_sock, path)
                 tmp_sock = None
             else:
                 server.bind(str(path))
                 with contextlib.suppress(OSError):
                     os.chmod(path, 0o600)
+                server.listen(64)
         except Exception:
             server.close()
             raise
@@ -486,7 +501,6 @@ def serve(
         with contextlib.suppress(OSError):
             st = os.lstat(path)
             bound_id = (st.st_dev, st.st_ino)
-        server.listen(64)
         server.settimeout(0.05)
         worker = Worker(clock, token=token, hooks_dir=hooks_dir)
     if ready_event is not None:
@@ -498,7 +512,7 @@ def serve(
             except socket.timeout:
                 continue
             try:
-                conn.settimeout(5.0)
+                conn.settimeout(15.0)
                 chunks: list[bytes] = []
                 size = 0
                 too_big = False
@@ -518,7 +532,8 @@ def serve(
             except (OSError, UnicodeDecodeError):
                 continue
             finally:
-                conn.close()
+                with contextlib.suppress(OSError):
+                    conn.close()
     finally:
         server.close()
         if bound_id is not None:

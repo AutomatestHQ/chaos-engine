@@ -1330,6 +1330,12 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
     if tool == "retrieve" and ("--store=skills" in arguments or any(arguments[i] == "--store" and i + 1 < len(arguments) and arguments[i + 1] == "skills" for i in range(len(arguments)))):
         from runtime.skill_brain_index import main_retrieve_skills
         return main_retrieve_skills(arguments)
+    if tool == "release":
+        path = runtime_module(installed_root, "worktree_lease.py")
+        if not path.is_file():
+            print("worktree_lease.py missing from installed core", file=sys.stderr)
+            return 1
+        return int(_runpy(path, "_chaos_engine_worktree_lease")["main"](["release", *arguments]))
     if tool in {"verify-turn", "explore", "retrieve", "mcp", "perspectives", "skill-sync", "git-consolidate-plan", "signoff-verify", "freeze", "worktree", "pr-attest", "ideate", "bench", "wal-journal", "envelope", "eval", "heal-ci", "edit-session", "pair", "recall", "skill", "contract", "spawn-gate"}:
         mod_name = {"verify-turn": "verify_turn.py", "explore": "explore.py", "retrieve": "retrieve.py", "mcp": "mcp_cli.py", "perspectives": "perspectives.py", "skill-sync": "skill_sync.py", "git-consolidate-plan": "git_consolidate.py", "signoff-verify": "signoff_verify.py", "freeze": "scope_freeze.py", "worktree": "worktree_lease.py", "pr-attest": "pr_attest.py", "ideate": "ideate.py", "bench": "bench_gate.py", "wal-journal": "wal_journal.py", "envelope": "envelope_contracts.py", "eval": "review_backtest.py", "heal-ci": "heal_ci.py", "edit-session": "edit_session_ledger.py", "pair": "mesh_onboard.py", "recall": "cob_crush.py", "skill": "skill_forge.py", "contract": "spec_contract.py", "spawn-gate": "spawn_gate.py"}[tool]
         path = runtime_module(installed_root, mod_name)
@@ -1384,7 +1390,7 @@ def _dispatch_core(installed_root: Path, tool: str, arguments: list[str]) -> int
 _HOOKLESS_HOSTS = frozenset({
     "openbot", "aider", "grok-bot", "muse-cloud", "muse-code", "crush", "goose", "junie", "windsurf", "zed", "cline", "roo",
 })
-_ENTRY_GATED_TOOLS = frozenset({"architect", "worktree", "pre-done", "dod", "pr-attest", "mcp", "checkpoint"})
+_ENTRY_GATED_TOOLS = frozenset({"architect", "worktree", "release", "pre-done", "dod", "pr-attest", "mcp", "checkpoint"})
 def require_entry_receipt(installed_root: Path, tool: str, arguments: list[str] | None = None) -> int | None:
     """Fail closed (exit 2) for hookless hosts or CHAOS_ENGINE_REQUIRE_TOOL_ENTRY=1 before entry ack."""
     if tool not in _ENTRY_GATED_TOOLS or (arguments and arguments[0] in HELP_FLAGS):

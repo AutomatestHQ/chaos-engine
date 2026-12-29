@@ -567,7 +567,7 @@ class WorkflowContractTest(unittest.TestCase):
   self.assertIn('python-version: "3.14"', text)
   self.assertNotIn("CHAOS_ENGINE_SKIP_TOOLS", text)
   self.assertIn("installer-contract-${{ github.workflow }}-${{ github.ref }}", text)
-  self.assertIn("cancel-in-progress: true", text)
+  self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", text)
   self.assertNotIn("installer-contract-${{ github.run_id }}", text)
   self.assertIn("if: always()", text)
   self.assertIn("installer_contract_cell.py", text)
