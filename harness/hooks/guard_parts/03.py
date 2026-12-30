@@ -811,11 +811,11 @@ _NEGATED_SINGLE_MODE_RE = _LazyPattern(
     re.IGNORECASE,
 )
 _ORCHESTRATED_PROMPT_RE = _LazyPattern(
-    r"\b(?:act as (?:an? )?orchestrator|orchestrate-only|orchestrated mode|orchestrator in parallel|parallel[\s-]+implementation mode|orchestrator mode|use subagents|delegate this)\b",
+    r"\b(?:act as (?:an? )?orchestrator|orchestrate-only|orchestrated mode|orchestrator (?:in )?parallel|orchestrator-parallel|parallel[\s-]+implementation mode|orchestrator mode|use subagents|delegate this)\b",
     re.IGNORECASE,
 )
 _NEGATED_ORCHESTRATED_RE = _LazyPattern(
-    r"\b(?:do not|don't|don\u2019t|not|never|avoid)\s+(?:(?:use|enter|run)\s+)?(?:act as (?:an? )?orchestrator|use subagents|orchestrated mode|orchestrator in parallel|parallel[\s-]+implementation mode|orchestrator mode)\b",
+    r"\b(?:do not|don't|don\u2019t|not|never|avoid)\s+(?:(?:use|enter|run)\s+)?(?:act as (?:an? )?orchestrator|use subagents|orchestrated mode|orchestrator (?:in )?parallel|orchestrator-parallel|parallel[\s-]+implementation mode|orchestrator mode)\b",
     re.IGNORECASE,
 )
 _UNPUSHED_PROMPT_RE = _LazyPattern(

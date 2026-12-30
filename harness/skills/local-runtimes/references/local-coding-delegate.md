@@ -33,4 +33,8 @@ its PR exists. Do not use a local loop for review, the GitHub playbook, or
 public-API changes unless both the probe and the task say it is enough.
 
 Never `ft launch`. Never silently fall back to cloud OmniRoute; use OmniRoute
-only when the adopter explicitly asked for that path.
+only when the adopter explicitly asked for that path. Before starting, stopping,
+or relying on any local coding environment, complete the read-only discovery,
+decision matrix (`use | leave | disable | ask_each_time` × `one_off | standing`),
+resource safety gates, and `local_coding_env_policy` delegation block in
+[orchestrator profile](../../../references/profiles/orchestrator.md#local-coding-environments-alignment).

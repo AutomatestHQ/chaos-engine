@@ -56,6 +56,7 @@ Legend: P = parity (outcome available), A = adapter-shaped equivalent, G = gap (
 | Self-improve skill (Learning Session) | P | P | P | P | P | P | P | P | P | P |
 | Retrieval soft-degrade (Memory/MemPalace/Graphify) | P | P | P | P | P | P | P | P | P | P |
 | Work-item to merge playbook | P | P | P | P | P | P | P | P | P | P |
+| Opt-in Orchestrator Parallel Protocol (`single` default) & Local-Env Alignment | P | P | P | P | P | P | P | P | P | P |
 | Learning Session | P | P | P | P | P | P | P | P | P | P |
 
 ## Universal / Any AI Client
