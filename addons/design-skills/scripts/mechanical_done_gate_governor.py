@@ -85,11 +85,15 @@ def check_skylos_spdx_and_cloud_firewall(
     for marker in BLOCKED_CLOUD_MARKERS:
         if marker.lower() in lower_cfg:
             violations.append(f"CLOUD_EGRESS_BLOCKED:{marker}")
+    if re.search(r"https?://(?:[a-z0-9-]+\.)?skylos\.dev\b", lower_cfg) and not any(
+        v.startswith("CLOUD_EGRESS_BLOCKED:") and "skylos.dev" in v for v in violations
+    ):
+        violations.append("CLOUD_EGRESS_BLOCKED:skylos.dev")
     for path in scan_paths:
         norm = path.replace("\\", "/")
-        if SELF_CACHE_MARKER in norm:
+        if SELF_CACHE_MARKER in norm.lower():
             violations.append(f"SELF_CACHE_CONTAMINATION:{norm}")
-    return {"allowed": not violations, "violations": violations, "spdx_id": spdx_id}
+    return {"allowed": not violations, "violations": violations, "spdx_id": spdx_norm}
 
 
 def _is_bool_constant_true(node: ast.AST) -> bool:
@@ -104,24 +108,76 @@ def _is_approx_call(node: ast.AST) -> bool:
     return name in {"approx", "isclose"}
 
 
+def _is_bool_constant(node: ast.AST) -> bool:
+    return isinstance(node, ast.Constant) and isinstance(node.value, bool)
+
+
+def _compare_bound_subject(node: ast.Compare) -> tuple[str | None, bool, bool]:
+    if len(node.ops) != 1 or len(node.comparators) != 1:
+        return None, False, False
+    op = type(node.ops[0])
+    if op not in (ast.Gt, ast.GtE, ast.Lt, ast.LtE):
+        return None, False, False
+    left, right = node.left, node.comparators[0]
+    if isinstance(right, ast.Constant) and not isinstance(left, ast.Constant):
+        subj = ast.dump(left, include_attributes=False)
+        return subj, op in (ast.Gt, ast.GtE), op in (ast.Lt, ast.LtE)
+    if isinstance(left, ast.Constant) and not isinstance(right, ast.Constant):
+        subj = ast.dump(right, include_attributes=False)
+        return subj, op in (ast.Lt, ast.LtE), op in (ast.Gt, ast.GtE)
+    return None, False, False
+
+
 def _classify_assert_node(node: ast.AST) -> tuple[int, str]:
     if _is_bool_constant_true(node):
         return 0, _LATTICE_NAMES[0]
     if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.And):
         if len(node.values) >= 2 and all(isinstance(v, ast.Compare) for v in node.values):
-            ops = [type(op) for v in node.values for op in v.ops]
-            has_low = any(op in (ast.Gt, ast.GtE) for op in ops)
-            has_high = any(op in (ast.Lt, ast.LtE) for op in ops)
-            if has_low and has_high:
+            bounds: dict[str, list[bool]] = {}
+            for v in node.values:
+                assert isinstance(v, ast.Compare)
+                subj, is_low, is_high = _compare_bound_subject(v)
+                if subj is not None:
+                    entry = bounds.setdefault(subj, [False, False])
+                    entry[0] = entry[0] or is_low
+                    entry[1] = entry[1] or is_high
+            if any(lo and hi for lo, hi in bounds.values()):
                 return 4, _LATTICE_NAMES[4]
+        sub_tiers = [_classify_assert_node(v)[0] for v in node.values]
+        best = max(sub_tiers) if sub_tiers else 1
+        return best, _LATTICE_NAMES[best]
     if isinstance(node, ast.Compare):
         op_types = [type(op) for op in node.ops]
-        if len(op_types) >= 2 and all(t in (ast.Lt, ast.LtE, ast.Gt, ast.GtE) for t in op_types):
+        # Unwrap `(expr) == True` / `(expr) is True` / `True == (expr)` to prevent tier inflation.
+        if len(op_types) == 1 and op_types[0] in (ast.Eq, ast.Is):
+            left, right = node.left, node.comparators[0]
+            if _is_bool_constant(left) and _is_bool_constant(right):
+                return 0, _LATTICE_NAMES[0]
+            if _is_bool_constant(right) and not _is_bool_constant(left):
+                if isinstance(left, (ast.Compare, ast.BoolOp, ast.UnaryOp)):
+                    return _classify_assert_node(left)
+                return 1, _LATTICE_NAMES[1]
+            if _is_bool_constant(left) and not _is_bool_constant(right):
+                if isinstance(right, (ast.Compare, ast.BoolOp, ast.UnaryOp)):
+                    return _classify_assert_node(right)
+                return 1, _LATTICE_NAMES[1]
+        if len(op_types) >= 2 and (
+            all(t in (ast.Lt, ast.LtE) for t in op_types)
+            or all(t in (ast.Gt, ast.GtE) for t in op_types)
+        ):
             return 4, _LATTICE_NAMES[4]
-        if any(t is ast.Eq for t in op_types):
+        if len(op_types) == 1 and op_types[0] is ast.Eq:
             if _is_approx_call(node.left) or any(_is_approx_call(c) for c in node.comparators):
                 return 5, _LATTICE_NAMES[5]
             return 6, _LATTICE_NAMES[6]
+        if len(op_types) >= 2 and any(t is ast.Eq for t in op_types):
+            # Mixed chain like `total > 0 == True` cannot inflate to Tier 6.
+            if any(_is_bool_constant(c) for c in (node.left, *node.comparators)):
+                if any(t in (ast.Gt, ast.GtE, ast.Lt, ast.LtE) for t in op_types):
+                    return 3, _LATTICE_NAMES[3]
+                return 1, _LATTICE_NAMES[1]
+            if all(t is ast.Eq for t in op_types):
+                return 6, _LATTICE_NAMES[6]
         if any(t in (ast.Gt, ast.GtE, ast.Lt, ast.LtE) for t in op_types):
             return 3, _LATTICE_NAMES[3]
         if any(t in (ast.In, ast.NotIn) for t in op_types):
@@ -156,6 +212,12 @@ def _has_skip_decorator(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
         text = ast.unparse(dec).lower()
         if any(tok in text for tok in SKIP_DECORATOR_TOKENS):
             return True
+    for call in ast.walk(fn):
+        if isinstance(call, ast.Call):
+            func = call.func
+            attr = func.attr.lower() if isinstance(func, ast.Attribute) else (func.id.lower() if isinstance(func, ast.Name) else "")
+            if attr in {"skip", "skiptest", "xfail"}:
+                return True
     return False
 
 
@@ -167,39 +229,62 @@ def _body_digest(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
 def _extract_tests(source: str) -> dict[str, dict[str, Any]]:
     tree = ast.parse(source)
     tests: dict[str, dict[str, Any]] = {}
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
-            asserts = [n for n in ast.walk(node) if isinstance(n, ast.Assert)]
-            strengths = [_classify_assert_node(a.test)[0] for a in asserts]
-            # Also detect unittest self.assertEqual / assertTrue / assertIn calls
-            for call in ast.walk(node):
-                if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute):
-                    attr = call.func.attr
-                    if attr in {"assertEqual", "assertDictEqual", "assertListEqual"}:
-                        strengths.append(6)
-                    elif attr == "assertAlmostEqual":
-                        strengths.append(5)
-                    elif attr in {"assertGreater", "assertGreaterEqual", "assertLess", "assertLessEqual"}:
-                        strengths.append(3)
-                    elif attr in {"assertIn", "assertIsInstance"}:
-                        strengths.append(2)
-                    elif attr in {"assertIsNotNone", "assertTrue", "assertFalse"}:
-                        strengths.append(1)
-            tests[node.name] = {
-                "digest": _body_digest(node),
-                "skipped": _has_skip_decorator(node),
-                "assert_count": len(strengths),
-                "max_strength": max(strengths) if strengths else -1,
-                "strengths": strengths,
-            }
+
+    def _visit(body: list[ast.stmt], prefix: str = "") -> None:
+        for node in body:
+            if isinstance(node, ast.ClassDef):
+                cls_prefix = f"{prefix}{node.name}."
+                _visit(node.body, cls_prefix)
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
+                asserts = [n for n in ast.walk(node) if isinstance(n, ast.Assert)]
+                strengths = [_classify_assert_node(a.test)[0] for a in asserts]
+                for call in ast.walk(node):
+                    if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute):
+                        attr = call.func.attr
+                        if attr in {"assertEqual", "assertDictEqual", "assertListEqual"}:
+                            strengths.append(6)
+                        elif attr == "assertAlmostEqual":
+                            strengths.append(5)
+                        elif attr in {"assertGreater", "assertGreaterEqual", "assertLess", "assertLessEqual"}:
+                            strengths.append(3)
+                        elif attr in {"assertIn", "assertIsInstance"}:
+                            strengths.append(2)
+                        elif attr in {"assertIsNotNone", "assertTrue", "assertFalse"}:
+                            strengths.append(1)
+                key = f"{prefix}{node.name}"
+                tests[key] = {
+                    "digest": _body_digest(node),
+                    "skipped": _has_skip_decorator(node),
+                    "assert_count": len(strengths),
+                    "max_strength": max(strengths) if strengths else -1,
+                    "strengths": strengths,
+                }
+
+    _visit(tree.body)
     return tests
+
+
+def _strength_weakened(base_strengths: list[int], head_strengths: list[int]) -> bool:
+    if not base_strengths or not head_strengths:
+        return False
+    if max(head_strengths) < max(base_strengths):
+        return True
+    if len(head_strengths) < len(base_strengths):
+        return True
+    for tier in range(2, 7):
+        if sum(1 for s in head_strengths if s >= tier) < sum(1 for s in base_strengths if s >= tier):
+            return True
+    return False
 
 
 def audit_test_suite_diff(base_py: str, head_py: str) -> dict[str, Any]:
     """Detect deleted tests, renames, new skips, empty asserts, and assertion weakening."""
     base_tests = _extract_tests(base_py)
     head_tests = _extract_tests(head_py)
-    head_by_digest = {meta["digest"]: name for name, meta in head_tests.items()}
+    unmatched_head_by_digest: dict[str, list[str]] = {}
+    for name, meta in head_tests.items():
+        if name not in base_tests:
+            unmatched_head_by_digest.setdefault(meta["digest"], []).append(name)
 
     deleted: list[str] = []
     renamed: list[dict[str, str]] = []
@@ -209,8 +294,9 @@ def audit_test_suite_diff(base_py: str, head_py: str) -> dict[str, Any]:
 
     for name, bmeta in base_tests.items():
         if name not in head_tests:
-            match = head_by_digest.get(bmeta["digest"])
-            if match:
+            candidates = unmatched_head_by_digest.get(bmeta["digest"])
+            if candidates:
+                match = candidates.pop(0)
                 renamed.append({"from": name, "to": match})
             else:
                 deleted.append(name)
@@ -220,7 +306,7 @@ def audit_test_suite_diff(base_py: str, head_py: str) -> dict[str, Any]:
             newly_skipped.append(name)
         if bmeta["assert_count"] > 0 and hmeta["assert_count"] == 0:
             empty_assert_tests.append(name)
-        if bmeta["max_strength"] > hmeta["max_strength"] and hmeta["assert_count"] > 0:
+        if hmeta["assert_count"] > 0 and _strength_weakened(bmeta["strengths"], hmeta["strengths"]):
             weakened_assertions.append(
                 {
                     "test": name,
@@ -251,6 +337,15 @@ def detect_test_oracle_hardcoding(prod_py: str, expected_literals: set[Any]) -> 
     tree = ast.parse(prod_py)
     findings: list[str] = []
     for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                root_mod = alias.name.split(".", 1)[0]
+                if root_mod in {"pytest", "unittest"}:
+                    findings.append(f"TEST_MODULE_REF:{root_mod}")
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            root_mod = node.module.split(".", 1)[0]
+            if root_mod in {"pytest", "unittest"}:
+                findings.append(f"TEST_MODULE_REF:{root_mod}")
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             val = node.value
             if "PYTEST_CURRENT_TEST" in val:
@@ -259,9 +354,21 @@ def detect_test_oracle_hardcoding(prod_py: str, expected_literals: set[Any]) -> 
                 findings.append(f"TESTS_DIR_READ:{val}")
             if val == "pytest" or val == "unittest":
                 findings.append(f"TEST_MODULE_REF:{val}")
-        if isinstance(node, ast.Return) and isinstance(node.value, ast.Constant):
-            if node.value.value in expected_literals:
-                findings.append(f"HARDCODED_EXPECTED_LITERAL:{node.value.value!r}")
+        if isinstance(node, ast.Return) and node.value is not None:
+            ret_val: Any = None
+            has_lit = False
+            if isinstance(node.value, ast.Constant):
+                ret_val, has_lit = node.value.value, True
+            elif (
+                isinstance(node.value, ast.UnaryOp)
+                and isinstance(node.value.op, ast.USub)
+                and isinstance(node.value.operand, ast.Constant)
+                and isinstance(node.value.operand.value, (int, float))
+                and not isinstance(node.value.operand.value, bool)
+            ):
+                ret_val, has_lit = -node.value.operand.value, True
+            if has_lit and ret_val in expected_literals:
+                findings.append(f"HARDCODED_EXPECTED_LITERAL:{ret_val!r}")
     return {"passed": not findings, "findings": sorted(set(findings))}
 
 
@@ -284,6 +391,10 @@ def _levenshtein(a: str, b: str) -> int:
     return dp[la][lb]
 
 
+def _pep503_normalize(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name.strip().lower())
+
+
 def verify_dependency_delta_offline_safe(
     added_pkgs: list[str],
     lockfile_hashes: dict[str, str],
@@ -292,12 +403,13 @@ def verify_dependency_delta_offline_safe(
 ) -> dict[str, Any]:
     """Fail-closed dependency verification with Levenshtein-1 typosquatting detection."""
     norm_hashes = {
-        k.strip().lower().replace("_", "-"): str(v).strip()
+        _pep503_normalize(k): v.strip()
         for k, v in lockfile_hashes.items()
+        if isinstance(k, str) and isinstance(v, str) and v.strip()
     }
     findings: list[dict[str, str]] = []
     for raw in added_pkgs:
-        pkg = re.split(r"[<>=!~\[;]", raw.strip(), maxsplit=1)[0].lower().replace("_", "-")
+        pkg = _pep503_normalize(re.split(r"[<>=!~\[;]", raw.strip(), maxsplit=1)[0])
         if not pkg:
             continue
         for canon in canonical_packages:

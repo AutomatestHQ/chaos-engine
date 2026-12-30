@@ -72,6 +72,10 @@ _SCALE_ZERO_RE = re.compile(r"\bscale\(\s*0(?:\.0+)?\s*\)", re.IGNORECASE)
 _TRANSITION_ALL_RE = re.compile(r"transition\s*:\s*all\b", re.IGNORECASE)
 
 
+def _is_finite_num(val: Any) -> bool:
+    return not isinstance(val, bool) and isinstance(val, (int, float)) and math.isfinite(val)
+
+
 def check_motion_spdx_and_firewall(
     source_id: str,
     spdx_id: str,
@@ -84,7 +88,7 @@ def check_motion_spdx_and_firewall(
     violations: list[str] = []
     warnings: list[str] = []
 
-    if copied_lines > 0:
+    if isinstance(copied_lines, bool) or copied_lines != 0:
         violations.append("COPIED_UPSTREAM_LINES_FORBIDDEN")
     if prod_devtools_exposed:
         violations.append("PROD_DEVTOOLS_STRIP")
@@ -295,11 +299,13 @@ def validate_frequency_and_exit_law(
 ) -> dict[str, Any]:
     """Enforce zero-latency frequent/keyboard triggers, exit ratios, and CSS hygiene."""
     violations: list[str] = []
-    if not math.isfinite(enter_ms) or not math.isfinite(exit_ms) or enter_ms < 0.0 or exit_ms < 0.0:
+    if not _is_finite_num(enter_ms) or not _is_finite_num(exit_ms) or enter_ms < 0.0 or exit_ms < 0.0:
         violations.append("NEGATIVE_OR_NONFINITE_DURATION")
+    if not _is_finite_num(actions_per_hour) or actions_per_hour < 0:
+        violations.append("INVALID_ACTIONS_PER_HOUR")
     requires_instant = (
-        trigger.lower() == "keyboard"
-        or actions_per_hour >= 30
+        trigger.strip().lower() == "keyboard"
+        or (_is_finite_num(actions_per_hour) and actions_per_hour >= 30)
         or warm_adjacent_tooltip
     )
 
@@ -307,10 +313,13 @@ def validate_frequency_and_exit_law(
         if enter_ms != 0.0 or exit_ms != 0.0:
             violations.append("ZERO_MS_REQUIRED_FOR_HIGH_FREQ_OR_KEYBOARD")
     else:
-        if enter_ms > 0.0:
-            ratio = exit_ms / enter_ms
-            if ratio < 0.70 - 1e-9 or ratio > 0.80 + 1e-9:
+        if _is_finite_num(enter_ms) and _is_finite_num(exit_ms):
+            if enter_ms == 0.0 and exit_ms > 0.0:
                 violations.append("EXIT_DURATION_RATIO_OUT_OF_RANGE")
+            elif enter_ms > 0.0:
+                ratio = exit_ms / enter_ms
+                if ratio < 0.70 - 1e-9 or ratio > 0.80 + 1e-9:
+                    violations.append("EXIT_DURATION_RATIO_OUT_OF_RANGE")
         if not exit_inert_and_pointer_none:
             violations.append("EXIT_MUST_SET_INERT_AND_POINTER_EVENTS_NONE")
 
@@ -339,6 +348,11 @@ def _estimate_window_velocity_px_s(
     samples_ms_px: tuple[tuple[float, float], ...],
     window_ms: float = 100.0,
 ) -> float:
+    if not _is_finite_num(window_ms) or window_ms <= 0.0:
+        raise ValueError("window_ms must be a finite positive number")
+    for t_val, p_val in samples_ms_px:
+        if not _is_finite_num(t_val) or not _is_finite_num(p_val):
+            raise ValueError("gesture samples must contain finite numbers")
     if len(samples_ms_px) < 2:
         return 0.0
     ordered = sorted(samples_ms_px, key=lambda item: item[0])
@@ -364,6 +378,13 @@ def compute_dual_axis_arc_and_gesture_handoff(
     overshoot_px: float = 0.0,
 ) -> dict[str, Any]:
     """Compute curved dual-axis arc midpoint, flick momentum projection, and rubber-band."""
+    if not all(
+        _is_finite_num(v)
+        for v in (dx_px, dy_px, bulge_ratio, deceleration, container_px, overshoot_px)
+    ):
+        raise ValueError("arc and gesture parameters must be finite numbers")
+    if container_px < 0.0:
+        raise ValueError("container_px must be non-negative")
     chord = math.hypot(dx_px, dy_px)
     is_curved = abs(dx_px) > 40.0 and abs(dy_px) > 40.0
     clamped_bulge = min(0.20, max(0.10, bulge_ratio))

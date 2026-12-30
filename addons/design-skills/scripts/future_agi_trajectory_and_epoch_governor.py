@@ -25,7 +25,7 @@ CALIBER_V21_PALETTE = {
     "danger": "#C4162A",
 }
 LEGACY_FORBIDDEN_HEX = "#" + "005596"
-EPOCH_RE = re.compile(r"^CE-EPOCH-[0-9a-f]{8}$")
+EPOCH_RE = re.compile(r"^CE-EPOCH-[0-9a-f]{8}\Z")
 ATQL_STEP_RE = re.compile(
     r"^(?P<actor>[A-Z_]+)(?:\((?P<status>[A-Z_]+)\))?(?:\{>=(?P<min_rep>\d+)\})?$"
 )
@@ -157,7 +157,7 @@ def analyze_merkle_prefix_cache(
     epoch_token: str,
 ) -> Dict[str, object]:
     """Compute Merkle-DAG prefix hashes per turn to detect prompt-cache busts."""
-    if not EPOCH_RE.match(epoch_token):
+    if not EPOCH_RE.fullmatch(epoch_token):
         raise ValueError(f"Invalid epoch token {epoch_token!r}; expected CE-EPOCH-<8hex>")
 
     def _chain(turns: Sequence[str]) -> List[str]:
@@ -196,15 +196,19 @@ def evaluate_release_proof_v1(
     min_pass_rate: float = 0.95,
 ) -> Dict[str, object]:
     """Evaluate offline release-proof v1 gate with honest cost_kind handling."""
+    if isinstance(min_trials, bool) or min_trials < 1:
+        raise ValueError(f"Invalid min_trials: {min_trials!r}")
+    if isinstance(min_pass_rate, bool) or not math.isfinite(min_pass_rate) or not (0.0 <= min_pass_rate <= 1.0):
+        raise ValueError(f"Invalid min_pass_rate: {min_pass_rate!r}")
     total = len(perturbation_passes)
     passed = sum(1 for x in perturbation_passes if x)
     pass_rate = (passed / total) if total else 0.0
 
     # Never fabricate $0.00 when pricing is missing on any span.
     for s in spans:
-        if s.cost_usd is not None and (not math.isfinite(s.cost_usd) or s.cost_usd < 0.0):
+        if s.cost_usd is not None and (isinstance(s.cost_usd, bool) or not math.isfinite(s.cost_usd) or s.cost_usd < 0.0):
             raise ValueError(f"Invalid cost_usd on span {s.span_id!r}: {s.cost_usd!r}")
-    has_unknown_pricing = any(s.cost_usd is None or s.cost_kind == "unknown" for s in spans)
+    has_unknown_pricing = any(s.cost_usd is None or s.cost_kind.strip().lower() == "unknown" for s in spans)
     if has_unknown_pricing or not spans:
         cost_kind = "unknown"
         total_cost: Optional[float] = None
@@ -242,7 +246,8 @@ def enforce_license_ee_and_telemetry_governor(
     violations: List[str] = []
     for p in repo_paths:
         norm = p.replace("\\", "/")
-        if EE_PATH_RE.search(norm) or "license-ee" in norm.lower():
+        low = norm.lower()
+        if EE_PATH_RE.search(norm) or "license-ee" in low or "license_ee" in low:
             violations.append(f"license_ee_path_rejected:{norm}")
     if bind_host.strip().lower() not in ("127.0.0.1", "localhost", "::1"):
         violations.append(f"non_loopback_bind_rejected:{bind_host}")

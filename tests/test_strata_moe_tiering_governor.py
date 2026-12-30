@@ -42,9 +42,9 @@ class TestStrataGovernor(unittest.TestCase):
     ):
       self.assertIn(tag, p.reasons)
     self.assertEqual(normalize_effort("MEDIUM"), "high")
-    b = evaluate_strata_plan(model_id="Qwen/Qwen4-35B-A3B", license_id="Apache-2.0", vram_mib=-1, host_ram_gib=22.87, resident_budget_gib=-1.0, kld_mean=float("nan"))
+    b = evaluate_strata_plan(model_id="Qwen/Qwen4-35B-A3B", license_id="Apache-2.0", vram_mib=True, host_ram_gib=22.87, resident_budget_gib=-1.0, nvme_ple_gb=-5.0, kld_mean=float("nan"))
     self.assertFalse(b.ok)
-    self.assertTrue({"vram_cap_exceeded", "earlyoom_headroom_low", "golden36_quality_fail"} <= set(b.reasons))
+    self.assertTrue({"vram_cap_exceeded", "earlyoom_headroom_low", "nvme_ple_invalid", "golden36_quality_fail"} <= set(b.reasons))
 
 if __name__ == "__main__":
   unittest.main()

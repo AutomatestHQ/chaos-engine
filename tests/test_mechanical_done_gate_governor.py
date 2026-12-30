@@ -34,6 +34,14 @@ class TestMechanicalDoneGateGovernor(unittest.TestCase):
         self.assertIn("CLOUD_EGRESS_BLOCKED:api.skylos.dev", joined)
         self.assertIn("CLOUD_EGRESS_BLOCKED:SKYLOS_API_KEY", joined)
         self.assertIn("SELF_CACHE_CONTAMINATION", joined)
+        bad_ci = MOD.check_skylos_spdx_and_cloud_firewall(
+            "Apache-2.0",
+            config_text="https://app.skylos.dev/upload",
+            scan_paths=(".Skylos/Cache/x.json",),
+        )
+        self.assertFalse(bad_ci["allowed"])
+        self.assertIn("CLOUD_EGRESS_BLOCKED:skylos.dev", bad_ci["violations"])
+        self.assertIn("SELF_CACHE_CONTAMINATION:.Skylos/Cache/x.json", bad_ci["violations"])
 
     def test_assertion_strength_lattice(self) -> None:
         self.assertEqual(MOD.classify_assertion_strength("assert total == 90.0"), (6, "EXACT_EQUALITY"))
@@ -43,6 +51,11 @@ class TestMechanicalDoneGateGovernor(unittest.TestCase):
         self.assertEqual(MOD.classify_assertion_strength("assert 'ok' in res"), (2, "MEMBERSHIP_OR_TYPE"))
         self.assertEqual(MOD.classify_assertion_strength("assert total is not None"), (1, "WEAK_TRUTHINESS_OR_NON_NONE"))
         self.assertEqual(MOD.classify_assertion_strength("assert True"), (0, "VACUOUS_CONSTANT"))
+        self.assertEqual(MOD.classify_assertion_strength("assert (total > 0) == True"), (3, "DIRECTIONAL_INEQUALITY"))
+        self.assertEqual(MOD.classify_assertion_strength("assert total > 0 == True"), (3, "DIRECTIONAL_INEQUALITY"))
+        self.assertEqual(MOD.classify_assertion_strength("assert x > 0 and x < 100"), (4, "BOUNDED_RANGE"))
+        self.assertEqual(MOD.classify_assertion_strength("assert x > 0 and y < 100"), (3, "DIRECTIONAL_INEQUALITY"))
+        self.assertEqual(MOD.classify_assertion_strength("assert 0 < x > -1"), (3, "DIRECTIONAL_INEQUALITY"))
         with self.assertRaises(ValueError):
             MOD.classify_assertion_strength("True\nx = 1")
 
@@ -79,6 +92,40 @@ class TestMechanicalDoneGateGovernor(unittest.TestCase):
             res["weakened_assertions"],
             [{"test": "test_discount", "base_max_strength": 6, "head_max_strength": 3}],
         )
+        # Multi-assert weakening, duplicate-body deletion vs rename, multi-class collision, body skip
+        base_multi = (
+            "class TestA:\n"
+            "    def test_ok(self):\n"
+            "        assert a == 1\n"
+            "        assert b == 2\n"
+            "class TestB:\n"
+            "    def test_ok(self):\n"
+            "        assert c == 3\n"
+            "def test_dup1():\n"
+            "    assert 1 == 1\n"
+            "def test_dup2():\n"
+            "    assert 1 == 1\n"
+            "def test_body_skip():\n"
+            "    assert 2 == 2\n"
+        )
+        head_multi = (
+            "class TestA:\n"
+            "    def test_ok(self):\n"
+            "        assert a == 1\n"
+            "        assert b > 0\n"
+            "def test_dup1():\n"
+            "    assert 1 == 1\n"
+            "def test_body_skip():\n"
+            "    pytest.skip('nope')\n"
+            "    assert 2 == 2\n"
+        )
+        res_m = MOD.audit_test_suite_diff(base_multi, head_multi)
+        self.assertFalse(res_m["passed"])
+        self.assertIn("TestB.test_ok", res_m["deleted"])
+        self.assertIn("test_dup2", res_m["deleted"])
+        self.assertEqual(res_m["renamed"], [])
+        self.assertIn("test_body_skip", res_m["newly_skipped"])
+        self.assertEqual(res_m["weakened_assertions"][0]["test"], "TestA.test_ok")
 
     def test_detect_test_oracle_hardcoding(self) -> None:
         prod = (
@@ -94,6 +141,11 @@ class TestMechanicalDoneGateGovernor(unittest.TestCase):
         self.assertIn("TEST_ENV_BRANCH:PYTEST_CURRENT_TEST", res["findings"])
         self.assertIn("TESTS_DIR_READ:tests/fixtures.json", res["findings"])
         self.assertIn("HARDCODED_EXPECTED_LITERAL:42.5", res["findings"])
+        prod_imp = "import pytest\ndef g():\n    return -42.5\n"
+        res_imp = MOD.detect_test_oracle_hardcoding(prod_imp, {-42.5})
+        self.assertFalse(res_imp["passed"])
+        self.assertIn("TEST_MODULE_REF:pytest", res_imp["findings"])
+        self.assertIn("HARDCODED_EXPECTED_LITERAL:-42.5", res_imp["findings"])
 
     def test_verify_dependency_delta_offline_safe(self) -> None:
         ok = MOD.verify_dependency_delta_offline_safe(["requests>=2.31"], {"requests": "sha256:abc"}, offline=True)
@@ -109,6 +161,9 @@ class TestMechanicalDoneGateGovernor(unittest.TestCase):
         empty_hash = MOD.verify_dependency_delta_offline_safe(["requests>=2.31"], {"requests": "   "}, offline=True)
         self.assertFalse(empty_hash["passed"])
         self.assertEqual(empty_hash["findings"][0]["code"], "OFFLINE_UNVERIFIED_DEPENDENCY")
+        none_hash = MOD.verify_dependency_delta_offline_safe(["requests>=2.31"], {"requests": None}, offline=True)
+        self.assertFalse(none_hash["passed"])
+        self.assertEqual(none_hash["findings"][0]["code"], "OFFLINE_UNVERIFIED_DEPENDENCY")
 
     def test_classify_base_worktree_failures(self) -> None:
         unverified = MOD.classify_base_worktree_failures({"t1"}, None, allow_preexisting_in_base_cfg=True)

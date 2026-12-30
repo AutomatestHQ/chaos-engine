@@ -52,6 +52,8 @@ class TestDisneyUiMotionPhysicsGovernor(unittest.TestCase):
         self.assertIn("PROD_DEVTOOLS_STRIP", dialkit["violations"])
         emil = gov.check_motion_spdx_and_firewall("emilkowalski/skills", "MIT", repo_data_guard_present=False)
         self.assertIn("UNTRUSTED_REPO_DATA_GUARD_MISSING", emil["violations"])
+        neg_copy = gov.check_motion_spdx_and_firewall("raphaelsalaja/userinterface-wiki", "MIT", copied_lines=-1)
+        self.assertIn("COPIED_UPSTREAM_LINES_FORBIDDEN", neg_copy["violations"])
 
     def test_perceptual_to_physics_spring(self) -> None:
         k, c, m = gov.perceptual_to_physics_spring(0.5, bounce=0.0, mass=1.0)
@@ -102,8 +104,11 @@ class TestDisneyUiMotionPhysicsGovernor(unittest.TestCase):
             gov.compile_css_linear_spring(0.25, max_duration_ms=-10.0)
 
     def test_frequency_and_exit_law(self) -> None:
-        bad_kbd = gov.validate_frequency_and_exit_law("keyboard", 5, 150, 110)
+        bad_kbd = gov.validate_frequency_and_exit_law(" keyboard ", 5, 150, 110)
         self.assertIn("ZERO_MS_REQUIRED_FOR_HIGH_FREQ_OR_KEYBOARD", bad_kbd["violations"])
+
+        bad_zero_enter = gov.validate_frequency_and_exit_law("click", 5, 0, 500)
+        self.assertIn("EXIT_DURATION_RATIO_OUT_OF_RANGE", bad_zero_enter["violations"])
 
         bad_warm = gov.validate_frequency_and_exit_law("hover", 5, 150, 110, warm_adjacent_tooltip=True)
         self.assertIn("ZERO_MS_REQUIRED_FOR_HIGH_FREQ_OR_KEYBOARD", bad_warm["violations"])
@@ -149,6 +154,14 @@ class TestDisneyUiMotionPhysicsGovernor(unittest.TestCase):
         self.assertGreater(curved["projected_delta_px"], 700.0)
         self.assertGreater(curved["rubber_band_px"], 0.0)
         self.assertLess(curved["rubber_band_px"], 320.0)
+        with self.assertRaises(ValueError):
+            gov.compute_dual_axis_arc_and_gesture_handoff(float("nan"), 100.0)
+        with self.assertRaises(ValueError):
+            gov.compute_dual_axis_arc_and_gesture_handoff(100.0, 100.0, bulge_ratio=float("nan"))
+        with self.assertRaises(ValueError):
+            gov.compute_dual_axis_arc_and_gesture_handoff(100.0, 100.0, overshoot_px=float("inf"))
+        with self.assertRaises(ValueError):
+            gov.compute_dual_axis_arc_and_gesture_handoff(100.0, 100.0, samples_ms_px=((float("nan"), 0.0), (50.0, 10.0)))
 
 
 if __name__ == "__main__":

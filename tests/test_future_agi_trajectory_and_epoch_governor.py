@@ -32,6 +32,8 @@ class TestFutureAgiTrajectoryAndEpochGovernor(unittest.TestCase):
         self.assertEqual(res["cache_hit_ratio"], 0.75)
         self.assertEqual(res["first_bust_turn_index"], 3)
         self.assertTrue(res["busted"])
+        with self.assertRaises(ValueError):
+            mod.analyze_merkle_prefix_cache(base, cand_hit, "CE-EPOCH-a1b2c3d4\n")
 
     def test_release_proof_honest_unknown_cost_and_siblings(self):
         spans_unknown = [
@@ -51,6 +53,13 @@ class TestFutureAgiTrajectoryAndEpochGovernor(unittest.TestCase):
         self.assertIn("g1:a:missing_signature", res_bad["reasons"])
         with self.assertRaises(ValueError):
             mod.evaluate_release_proof_v1([True] * 10, [mod.TrajectorySpan("x", "LLM", "OK", cost_usd=-0.01, cost_kind="known")])
+        with self.assertRaises(ValueError):
+            mod.evaluate_release_proof_v1([False] * 10, spans_unknown, min_pass_rate=float("nan"))
+        with self.assertRaises(ValueError):
+            mod.evaluate_release_proof_v1([True] * 10, [mod.TrajectorySpan("x", "LLM", "OK", cost_usd=True, cost_kind="known")])
+        res_upper = mod.evaluate_release_proof_v1([True] * 10, [mod.TrajectorySpan("x", "LLM", "OK", cost_usd=0.0, cost_kind="UNKNOWN")])
+        self.assertEqual(res_upper["cost_kind"], "unknown")
+        self.assertIsNone(res_upper["total_cost_usd"])
 
     def test_license_ee_and_telemetry_governor(self):
         ok, v = mod.enforce_license_ee_and_telemetry_governor(
@@ -62,13 +71,14 @@ class TestFutureAgiTrajectoryAndEpochGovernor(unittest.TestCase):
         self.assertEqual(v, [])
 
         ok_bad, v_bad = mod.enforce_license_ee_and_telemetry_governor(
-            ["packages/ee/secret.py", "vendor/LICENSE-EE"],
+            ["packages/ee/secret.py", "vendor/LICENSE-EE", "vendor/LICENSE_EE"],
             env={},
             bind_host="0.0.0.0",
         )
         self.assertFalse(ok_bad)
         self.assertTrue(any("license_ee_path_rejected:packages/ee/secret.py" == x for x in v_bad))
         self.assertTrue(any("license_ee_path_rejected:vendor/LICENSE-EE" == x for x in v_bad))
+        self.assertTrue(any("license_ee_path_rejected:vendor/LICENSE_EE" == x for x in v_bad))
         self.assertTrue(any("non_loopback_bind_rejected" in x for x in v_bad))
         self.assertTrue(any("FUTURE_AGI_TELEMETRY_DISABLED" in x for x in v_bad))
 
