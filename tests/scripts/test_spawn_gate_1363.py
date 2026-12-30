@@ -157,7 +157,7 @@ def test_1455_cloud_e2e(capsys):
  hp=sp.run([sys.executable,tl,"spawn-gate","--help"],capture_output=True,text=True,timeout=15,check=False)
  assert hp.returncode==0 and"--cloud-agents"in hp.stdout
  with _TDP() as td:
-  lp,lg=td/"e.lock",td/"e.log";p1=p2=None
+  lp,lg=td/"e.lock",td/"e.log";p1=p2=t=None
   w1="import pathlib,sys\np=pathlib.Path(sys.argv[1])\nwith p.open('a') as f:f.write('a:s\\n')\nprint('go',flush=True);sys.stdin.read()\nwith p.open('a') as f:f.write('a:e\\n')"
   w2="import pathlib,sys\nwith pathlib.Path(sys.argv[1]).open('a') as f:f.write('b:s\\nb:e\\n')"
   try:
@@ -172,7 +172,8 @@ def test_1455_cloud_e2e(capsys):
   finally:
    for p in(p1,p2):
     if p is None:continue
-    for s in(p.stdin,p.stdout):
-     if s:s.close()
-    if p.poll() is None:p.kill()
+    if p.stdin and not p.stdin.closed:p.stdin.close()
+    if p.poll()is None:p.kill()
     p.wait(timeout=5)
+   if t:t.join(1)
+   if p1 and p1.stdout and not p1.stdout.closed:p1.stdout.close()
