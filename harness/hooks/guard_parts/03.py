@@ -811,11 +811,7 @@ _NEGATED_SINGLE_MODE_RE = _LazyPattern(
     re.IGNORECASE,
 )
 _ORCHESTRATED_PROMPT_RE = _LazyPattern(
-    r"\b(?:act as (?:an? )?orchestrator|orchestrate-only|orchestrated mode|orchestrator (?:in )?parallel|orchestrator-parallel|parallel[\s-]+implementation mode|orchestrator mode|use subagents|delegate this)\b",
-    re.IGNORECASE,
-)
-_NEGATED_ORCHESTRATED_RE = _LazyPattern(
-    r"\b(?:do not|don't|don\u2019t|not|never|avoid)\s+(?:(?:use|enter|run)\s+)?(?:act as (?:an? )?orchestrator|use subagents|orchestrated mode|orchestrator (?:in )?parallel|orchestrator-parallel|parallel[\s-]+implementation mode|orchestrator mode)\b",
+    r"(?<![/\\\w.=?&#:-])(?:act\s+as\s+(?:an?\s+)?orchestrator|orchestrate-only|orchestrated\s+mode|orchestrator\s+(?:in\s+)?parallel|orchestrator-parallel|parallel[\s-]+implementation\s+mode|orchestrator\s+mode|use\s+subagents|delegate\s+this)(?![-/\\\w]|\.\w)",
     re.IGNORECASE,
 )
 _UNPUSHED_PROMPT_RE = _LazyPattern(
@@ -868,7 +864,7 @@ def _apply_prompt_execution_directives(prompt: str, session_id: str, project: Pa
     deleg = _delegation_module()
     if deleg is None:
         return
-    orchestrated_hit = any(not _lifecycle._ORCHESTRATOR_MODE_NEG_RE.search(prompt[:m.start()]) for m in _ORCHESTRATED_PROMPT_RE.finditer(prompt))
+    orchestrated_hit = any(not _lifecycle._is_orchestrator_match_negated(prompt, m.start(), m.end()) for m in _ORCHESTRATED_PROMPT_RE.finditer(prompt))
     single_hit = bool(_NO_DELEGATION_PROMPT_RE.search(prompt) and not _NEGATED_SINGLE_MODE_RE.search(prompt))
     if orchestrated_hit and not single_hit:
         with contextlib.suppress(Exception):

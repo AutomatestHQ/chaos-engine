@@ -374,14 +374,14 @@ def _kb_wiki_dir(project: Path) -> Path:
   return project / "docs" / "business-kb"
  return user_overlay.project_overlay(project) / "wiki"
 def _is_non_git_home(project: Path) -> bool:
- """True when project is a non-git user home directory (avoid walking $HOME as code)."""
+ """True when project is a non-git user home or filesystem root (avoid walking $HOME as code)."""
  try:
   resolved = Path(project).resolve()
   if (resolved / ".git").exists():
    return False
-  home = Path.home().resolve()
-  return resolved == home
- except (OSError, RuntimeError):
+  from runtime import user_paths
+  return resolved in {user_paths.home_dir().resolve(), Path(resolved.anchor)}
+ except (OSError, RuntimeError, ImportError):
   return False
 def _iter_product_files(project: Path) -> list[Path]:
  if _is_non_git_home(project):

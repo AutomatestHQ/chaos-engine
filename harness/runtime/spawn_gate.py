@@ -144,60 +144,62 @@ def heavy_build_mutex(lock_path=None):
    with C.suppress(OSError):
     if nt:f.seek(0);m.locking(f.fileno(),m.LK_UNLCK,1)
     else:m.flock(f.fileno(),m.LOCK_UN)
-_GENERIC_LOCAL_ENVS=(("ollama","ollama","ollama.service"),("llama-server","llama-server",None),("vllm","vllm",None),("opencode","opencode",None))
-_VALID_ENV_DECISIONS=frozenset({"use","leave","disable","ask_each_time"})
-_VALID_ENV_SCOPES=frozenset({"one_off","standing"})
-def _proc_table():
+_GENVS=(("ollama","ollama","ollama.service"),("llama-server","llama-server",None),("vllm","vllm",None),("opencode","opencode",None))
+_EDEC=frozenset({"use","leave","disable","ask_each_time"});_ESCP=frozenset({"one_off","standing"});_EMUT=frozenset({"none","use_running_only","start_stop_once"})
+def _jload(s):return json.loads(s,parse_constant=lambda c:(_ for _ in()).throw(ValueError(f"non-finite: {c}")))
+def _metric(v,k):
+ if v is None:return 0.0
+ if(x:=_n(v))is None:raise ValueError(f"bad {k}")
+ return x
+def _ptab():
  if not sys.platform.startswith("linux"):return []
- rows=[]
+ rs=[]
  for p in glob.glob("/proc/[0-9]*/cmdline"):
   try:
-   raw=P(p).read_bytes().replace(b"\0",b" ").decode("utf-8",errors="replace").strip()
-   if not raw:continue
-   st=_rd(str(P(p).parent/"status"))or""
-   rm=re.search(r"^VmRSS:\s+(\d+)\s+kB",st,re.M)
-   rows.append(dict(cmdline=raw,ram_mb=round(int(rm[1])/1024,1)if rm else 0.0))
+   ps=P(p).read_bytes().split(b"\0")
+   if not ps or not ps[0]:continue
+   exe=ps[0].rsplit(b"/",1)[-1].decode("utf-8",errors="replace").strip()
+   if not exe:continue
+   rm=re.search(r"^VmRSS:\s+(\d+)\s+kB",_rd(str(P(p).parent/"status"))or"",re.M)
+   rs.append((exe,round(int(rm[1])/1024,1)if rm else 0.0))
   except OSError:continue
- return rows
-def _unit_state(unit):
- if not unit or not(sc:=shutil.which("systemctl")):return None,None
- def q(sub):
-  o=_sp([sc,sub,unit])
-  return o.stdout.strip()if o.returncode in(0,1,3,4)else None
- act=q("is-active");en=q("is-enabled")
- return(act=="active"if act else None),(en in("enabled","enabled-runtime","static")if en else None)
+ return rs
+def _ust(u):
+ if not u or not(sc:=shutil.which("systemctl")):return None,None
+ q=lambda s:(o:=_sp([sc,s,u])).stdout.strip()if o.returncode in(0,1,3,4)else None
+ a,e=q("is-active"),q("is-enabled")
+ return(a=="active"if a else None),(e in("enabled","enabled-runtime","static")if e else None)
 def discover_local_coding_envs(fixture_rows=None,*,policy=None,sensors=None):
- """Read-only discovery of generic local coding environments & alignment policy (#1450)."""
- s=probe_sensors()if sensors is None else sensors
- gate=evaluate_spawn_gate(s)
- envs=[]
+ """Read-only local coding env discovery & alignment policy (#1450)."""
+ g=evaluate_spawn_gate(probe_sensors()if sensors is None else sensors);envs=[]
  if fixture_rows is not None:
-  for row in fixture_rows:
-   if not isinstance(row,dict)or not row.get("name"):continue
-   nm=str(row["name"]).strip()
-   envs.append(dict(name=nm,installed=bool(row.get("installed",True)),running=bool(row.get("running",False)),boot_enabled=row.get("boot_enabled"),ram_mb=_n(row.get("ram_mb"))or 0.0,vram_mb=_n(row.get("vram_mb"))or 0.0,rollback_hint=str(row.get("rollback_hint")or f"restore prior state for {nm}")))
+  if not isinstance(fixture_rows,list):raise ValueError("fixture must be list")
+  for i,r in enumerate(fixture_rows):
+   if not isinstance(r,dict)or not isinstance(r.get("name"),str)or not r["name"].strip():raise ValueError(f"bad row {i}")
+   nm=r["name"].strip()
+   envs.append(dict(name=nm,installed=bool(r.get("installed",True)),running=bool(r.get("running",False)),boot_enabled=r.get("boot_enabled"),ram_mb=_metric(r.get("ram_mb"),"ram_mb"),vram_mb=_metric(r.get("vram_mb"),"vram_mb"),rollback_hint=str(r.get("rollback_hint")or f"restore {nm}")))
  else:
-  procs=_proc_table()
-  for name,bin_name,unit in _GENERIC_LOCAL_ENVS:
-   inst=bool(shutil.which(bin_name))
-   matched=[r for r in procs if re.search(rf"(?:^|[ /]){re.escape(bin_name)}(?:\s|$)",r["cmdline"])]
-   u_act,u_en=_unit_state(unit)
-   running=bool(matched)or bool(u_act)
-   ram=round(sum(r["ram_mb"]for r in matched),1)
-   if inst or running or u_en:
-    hint=f"systemctl {'start' if running else 'stop'} {unit}"if unit else f"restore prior state for {name}"
-    envs.append(dict(name=name,installed=inst,running=running,boot_enabled=u_en,ram_mb=ram,vram_mb=0.0,rollback_hint=hint))
- pol=policy if isinstance(policy,dict)else{}
- dec=str(pol.get("decision")or"").strip().casefold()
- scp=str(pol.get("scope")or"").strip().casefold()
- valid=dec in _VALID_ENV_DECISIONS and scp in _VALID_ENV_SCOPES and dec!="ask_each_time"
- need_align=bool(envs)and not valid
- eff_dec=dec if valid else"ask_each_time"
- eff_scp=scp if valid else"one_off"
- eff_mut=str(pol.get("allowed_mutations")or("none"if eff_dec in("leave","ask_each_time")else"start_stop_once"))
- eff_rb=str(pol.get("rollback_path")or("; ".join(e["rollback_hint"]for e in envs)if envs else"none"))
- prompt=(f"Local coding environments detected ({', '.join(e['name']for e in envs)}). Align decision (use|leave|disable|ask_each_time) and scope (one_off|standing) before any start/stop/boot change."if need_align else"")
- return dict(environments=envs,alignment_required=need_align,alignment_prompt=prompt,decision_options=["use","leave","disable","ask_each_time"],scope_options=["one_off","standing"],local_coding_env_policy=dict(decision=eff_dec,scope=eff_scp,allowed_mutations=eff_mut,rollback_path=eff_rb,headroom_gate=f"tool.py spawn-gate ({gate['status']}, max_concurrent={gate['max_concurrent']})"),safety_gates=dict(gpu_ram_headroom_gate="tool.py spawn-gate",headroom_status=gate["status"],single_stop_start_budget_per_session=1,post_change_health_check_required=True,boot_mutation_requires_alignment=True,rollback_command_required=True))
+  pt=_ptab()
+  for nm,bn,un in _GENVS:
+   inst=bool(shutil.which(bn));mt=[m for x,m in pt if x==bn];ua,ue=_ust(un);rn=bool(mt)or bool(ua)
+   if inst or rn or ue:
+    ht=(f"systemctl start {un}"if rn else(f"systemctl enable {un}"if ue else f"systemctl stop {un}"))if un else f"restore {nm}"
+    envs.append(dict(name=nm,installed=inst,running=rn,boot_enabled=ue,ram_mb=round(sum(mt),1),vram_mb=0.0,rollback_hint=ht))
+ if policy is not None:
+  if not isinstance(policy,dict):raise ValueError("policy must be object")
+  dec,scp=str(policy.get("decision")or"").strip().casefold(),str(policy.get("scope")or"").strip().casefold()
+  if dec not in _EDEC:raise ValueError(f"bad decision: {dec!r}")
+  if scp not in _ESCP:raise ValueError(f"bad scope: {scp!r}")
+  rm=policy.get("allowed_mutations")
+  if rm is not None and str(rm).strip():
+   mut=str(rm).strip().casefold()
+   if mut not in _EMUT or(dec in("leave","ask_each_time")and mut!="none"):raise ValueError(f"bad allowed_mutations: {mut!r}")
+  else:mut="none"if dec in("leave","ask_each_time")else("use_running_only"if dec=="use"else"start_stop_once")
+  al=bool(envs)and dec=="ask_each_time"
+  rb=str(policy.get("rollback_path")or("; ".join(e["rollback_hint"]for e in envs)if envs else"none"))
+ else:dec,scp,mut,al,rb="ask_each_time","one_off","none",bool(envs),("; ".join(e["rollback_hint"]for e in envs)if envs else"none")
+ pr=f"Local coding envs ({', '.join(e['name']for e in envs)}): align use|leave|disable|ask_each_time and one_off|standing before changes."if al else""
+ return dict(environments=envs,alignment_required=al,alignment_prompt=pr,decision_options=["use","leave","disable","ask_each_time"],scope_options=["one_off","standing"],local_coding_env_policy=dict(decision=dec,scope=scp,allowed_mutations=mut,rollback_path=rb,headroom_gate=f"tool.py spawn-gate ({g['status']}, max_concurrent={g['max_concurrent']})"),safety_gates=dict(gpu_ram_headroom_gate="tool.py spawn-gate",headroom_status=g["status"],single_stop_start_budget_per_session=1,post_change_health_check_required=True,boot_mutation_requires_alignment=True,rollback_command_required=True))
 def main(argv=None):
  raw=list(sys.argv[1:]if argv is None else argv);cmd=[]
  if"--"in raw:i=raw.index("--");raw,cmd=raw[:i],raw[i+1:]
@@ -214,10 +216,11 @@ def main(argv=None):
   i+=1
  if de:
   try:
-   fix=json.loads(P(o["--envs-fixture"]).read_text(encoding="utf-8"))if o["--envs-fixture"]else None
-   pol=json.loads(P(o["--policy-file"]).read_text(encoding="utf-8"))if o["--policy-file"]else None
-  except(OSError,ValueError)as e:print(f"bad fixture/policy: {e}",file=sys.stderr);return 2
-  print(json.dumps(discover_local_coding_envs(fix,policy=pol),sort_keys=True));return 0
+   fix=_jload(P(o["--envs-fixture"]).read_text(encoding="utf-8"))if o["--envs-fixture"]else None
+   pol=_jload(P(o["--policy-file"]).read_text(encoding="utf-8"))if o["--policy-file"]else None
+   res=discover_local_coding_envs(fix,policy=pol)
+  except(OSError,ValueError,TypeError)as e:print(f"bad fixture/policy: {e}",file=sys.stderr);return 2
+  print(json.dumps(res,sort_keys=True));return 0
  if(om:=_t(lambda:int(o["--ok-max"]),ValueError))is None or om<1:print("bad --ok-max",file=sys.stderr);return 2
  if ex:
   if not cmd:print("missing -- <cmd>",file=sys.stderr);return 2

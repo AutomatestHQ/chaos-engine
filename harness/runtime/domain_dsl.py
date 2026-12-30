@@ -606,7 +606,7 @@ def pre_code_brief(project: Path, query_or_path: str) -> dict[str, Any]:
  wiki = domain_vault._kb_wiki_dir(project)
  contexts = discover_contexts(project)["bounded_contexts"]
  qf = str(query_or_path or "").casefold()
- toks = set(re.findall(r"[a-z0-9]{3,}", qf))
+ toks = set(re.findall(r"[a-z0-9]{2,}", qf))
  mctxs = [
   c for c in contexts
   if c["id"] in qf or (c["path"] != "." and c["path"].casefold() in qf)
