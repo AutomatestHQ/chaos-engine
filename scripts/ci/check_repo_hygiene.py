@@ -120,6 +120,7 @@ BUNDLE_CAP = 9500
 # 2026-12-29 (#1426,#1427,#1428,#1429,#1430): Measured census 22101392, 624 B slack; pruning: 4->1 rules/ indent (-38757 B).
 # 2026-12-29 (#1438,#1439,#1440,#1431,#1432): Measured census 22063780, 38236 B slack; pruning: 4->1 harness/ indent (-90211 B).
 # 2026-12-29 (#1442,#1433,#1434,#1436,#1437): Measured census 22078067, 23949 B slack; pruning: 4->1 runtime/ indent (-46839 B), +0 B L1.
+# 2026-12-30 (#1444,#1445,#1446,#1447,#1448): Measured census 22051794, 50222 B slack; pruning: 4->1 runtime/ indent (-91815 B), +0 B L1.
 SIZE_CAP = 15 * 1024 * 1024 + 6224 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
