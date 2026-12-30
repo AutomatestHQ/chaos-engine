@@ -53,3 +53,8 @@ Pins: [INVENTORY.md](INVENTORY.md), [NOTICE.md](NOTICE.md), [license-cve-firewal
 - `scripts/byte_cap_video_governor.py` — Clean-room byte-cap bitrate solver, resolution/FPS degradation ladder, SPDX firewall & ByteCapBench 5-gate contract.
 - `scripts/vr_cinema_media_core_governor.py` — Wave CMC real-time VR cinema media core clean-room governor, SPDX firewall & frame/audio-budget contract.
 - `scripts/vr_nav_diagnostics_and_caliber_test_governor.py` — Mobile/VR predictive-back, zero-PII ring-diagnostics, Caliber v2.1 parity & 4-layer VR test governor.
+- `scripts/strata_moe_tiering_governor.py` — Wave STR clean-room 3-tier hybrid MoE residency, MTP drafting, Qwen4 effort normalization & SPDX firewall governor.
+- `scripts/agent_trace_eval_and_lifecycle_governor.py` — Wave OVM specialized-agent trace provenance, leak-free split, calibrated simplex eval & 8-state lifecycle governor.
+- `scripts/future_agi_trajectory_and_epoch_governor.py` — Wave FAG ATQL trajectory matcher, Merkle prefix-cache analyzer, epoch release-proof & LICENSE-EE/telemetry governor.
+- `scripts/mechanical_done_gate_governor.py` — Wave SKY zero-LLM mechanical done-gate, 6-tier assertion-strength lattice, offline slopsquatting guard & base-worktree triage.
+- `scripts/disney_ui_motion_physics_governor.py` — Wave DMP clean-room Disney 12 UI motion principles, closed-form analytic spring compiler & 10-source SPDX firewall.
