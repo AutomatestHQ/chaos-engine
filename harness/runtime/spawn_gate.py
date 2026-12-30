@@ -42,13 +42,6 @@ def _mm():
 def _fn(pw=None):
  if(pw:=_gv(_H+"pwm*_enable")if pw is None else pw):return any(v in("0","1")for v in pw)
  if bs:=_gv("/sys/devices/platform/*/fan_boost_mode"):return any(v=="1"for v in bs)
-def _fr():
- vs=[int(v)for x in _gv(_H+"fan*_input")if(v:=_t(lambda:float(x),ValueError))is not None and math.isfinite(v)and v>=0]
- return max(vs)if vs else None
-def _fa(rpm,cpu,gpu=None,pw=None):
- if not(pw:=_gv(_H+"pwm*_enable")if pw is None else pw):return None
- r,c,g=_n(rpm),_n(cpu),_n(gpu)
- return any(v=="2"for v in pw)and not any(v=="3"for v in pw)and r is not None and(r>0 or(c is not None and c<60 and(gpu is None or(g is not None and g<60))))
 def _cb():
  if(v:=_rd("/sys/devices/system/cpu/cpufreq/boost"))in("0","1"):return v=="1"
  if(v:=_rd("/sys/devices/system/cpu/intel_pstate/no_turbo"))in("0","1"):return v=="0"
@@ -102,6 +95,13 @@ def _ih():
   st=os.lstat(f)
   return round(st.st_size/1048576,2)if stat.S_ISREG(st.st_mode)else None
  return _t(r,OSError)
+def _fr():
+ vs=[int(v)for x in _gv(_H+"fan*_input")if(v:=_t(lambda:float(x),ValueError))is not None and math.isfinite(v)and v>=0]
+ return max(vs)if vs else None
+def _fa(rpm,cpu,gpu=None,pw=None):
+ if not(pw:=_gv(_H+"pwm*_enable")if pw is None else pw):return None
+ r,c,g=_n(rpm),_n(cpu),_n(gpu)
+ return any(v=="2"for v in pw)and not any(v=="3"for v in pw)and r is not None and(r>0 or(c is not None and c<60 and(gpu is None or(g is not None and g<60))))
 def probe_sensors(path=None):
  l=sys.platform.startswith("linux");g,e=_gp();r=_rd("/sys/firmware/acpi/platform_profile")if l else None
  c,fr,pw=(_cp(),_fr(),_gv(_H+"pwm*_enable"))if l else(None,None,None)
