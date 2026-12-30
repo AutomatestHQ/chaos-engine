@@ -168,13 +168,12 @@ def merge_readiness_reason(snapshot: Mapping, *, admin_receipt_verified: bool = 
     if admin_receipt_verified:
         return ""
     checks = _collapse_superseded_checks(checks)
-    required_present = any(
-        isinstance(check, Mapping) and check.get("isRequired") is True for check in checks
-    )
+    required_present = any(isinstance(check, Mapping) and check.get("isRequired") is True for check in checks)
     installer_diff = _diff_touches_installer(snapshot) or _diff_files_incomplete(snapshot)
+    has_passing_non_macos = _has_passing_non_macos_check(checks)
     reclaimed_checks: list[tuple[Mapping, str]] = []
     for check in checks:
-        if _skippable_nonrequired(check, required_present, installer_diff):
+        if _skippable_nonrequired(check, required_present, installer_diff, has_passing_non_macos=has_passing_non_macos):
             continue
         if _pr_check_waived(check, snapshot):
             continue
@@ -183,15 +182,14 @@ def merge_readiness_reason(snapshot: Mapping, *, admin_receipt_verified: bool = 
             if isinstance(check, Mapping) and _confirmed_runner_reclaim_cancel(check):
                 if "pending a rerun" in reason:
                     check_name = str(check.get("name") or "installer-contract")
-                    reason = (
-                        check_name
-                        + " had a second empty-step cancel (runner problem, not a failed test)."
-                    )
+                    reason = check_name + " had a second empty-step cancel (runner problem, not a failed test)."
                 reclaimed_checks.append((check, reason))
                 continue
             if installer_diff and isinstance(check, Mapping) and _is_installer_contract_check(check):
                 if "installer-contract" not in reason.casefold():
                     reason = "installer-contract " + reason
+            else:
+                reason += _starved_macos_block_hint(check, required_present, installer_diff, has_passing_non_macos)
             return "ChaosEngine refused gh pr merge: " + reason
     if reclaimed_checks:
         waiver, _waiver_path = _find_runner_reclaim_waiver(snapshot)
@@ -203,12 +201,13 @@ def merge_readiness_reason(snapshot: Mapping, *, admin_receipt_verified: bool = 
                 first_reason = "installer-contract " + first_reason
         return "ChaosEngine refused gh pr merge: " + first_reason
     return ""
-def _skippable_nonrequired(check: object, required_present: bool, installer_diff: bool) -> bool:
+def _skippable_nonrequired(check: object, required_present: bool, installer_diff: bool, *, has_passing_non_macos: bool = False) -> bool:
     if not isinstance(check, Mapping) or check.get("isRequired") is not False:
         return False
     outside = _check_conclusion(check) in _OUTSIDE_REQUIRED_CONCLUSIONS
     binds = installer_diff and _is_installer_contract_check(check)
-    return outside or (required_present and not binds)
+    starved_macos = not required_present and not binds and has_passing_non_macos and _is_starved_advisory_macos_check(check)
+    return outside or (required_present and not binds) or starved_macos
 def _snapshot_has_confirmed_reclaim(snapshot: Mapping) -> bool:
     raw_checks = snapshot.get("checks")
     if not isinstance(raw_checks, list) or not raw_checks:
@@ -216,10 +215,8 @@ def _snapshot_has_confirmed_reclaim(snapshot: Mapping) -> bool:
     checks = _collapse_superseded_checks(raw_checks)
     required_present = any(isinstance(c, Mapping) and c.get("isRequired") is True for c in checks)
     installer_diff = _diff_touches_installer(snapshot) or _diff_files_incomplete(snapshot)
-    return any(
-        not _skippable_nonrequired(c, required_present, installer_diff) and _confirmed_runner_reclaim_cancel(c)
-        for c in checks
-    )
+    has_non_macos = _has_passing_non_macos_check(checks)
+    return any(not _skippable_nonrequired(c, required_present, installer_diff, has_passing_non_macos=has_non_macos) and _confirmed_runner_reclaim_cancel(c) for c in checks)
 def _accepts_kwarg(fn: object, name: str) -> bool:
     import inspect
     try:
@@ -423,7 +420,7 @@ def _file_paths(value: object) -> list[str]:
                 paths.append(path)
     return paths
 def _marked_required_checks(
-    owner: str, name: str, number: str, pr_id: str, *, cwd: Path | None = None, deadline: float | None = None
+    owner: str, name: str, number: str, pr_id: str, *, cwd: Path | None = None, deadline: float | None = None, expected_head_oid: str = ""
 ) -> tuple[list | None, str]:
     """Return checks with ``isRequired`` set, or ``(None, "")`` when the query cannot be read.
     Paginates ``statusCheckRollup.contexts`` with ``endCursor`` (bounded to 20 pages,
@@ -436,14 +433,14 @@ def _marked_required_checks(
     end_time = deadline if deadline is not None else (time.monotonic() + 60.0)
     collected: list = []
     seen_cursors: set[str] = set()
-    cursor = ""
+    cursor, seen_commit_oid = "", ""
     for page_idx in range(20):
         if time.monotonic() >= end_time:
             return None, "CI checks pagination timed out."
         after_clause = ', after: "%s"' % cursor if cursor else ""
         query = (
             "query { repository(owner: \"%s\", name: \"%s\") { pullRequest(number: %d) "
-            "{ commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100%s) "
+            "{ commits(last: 1) { nodes { commit { oid statusCheckRollup { contexts(first: 100%s) "
             "{ pageInfo { hasNextPage endCursor } nodes { __typename "
             "... on CheckRun { databaseId name status conclusion startedAt completedAt isRequired(pullRequestId: \"%s\") "
             "checkSuite { workflowRun { workflow { name } } } } "
@@ -465,6 +462,9 @@ def _marked_required_checks(
             if page_idx == 0:
                 return None, ""
             return None, "CI checks could not be completely read."
+        seen_commit_oid, oid_err = _commit_oid_drift_error(commit, expected_head_oid, seen_commit_oid)
+        if oid_err:
+            return None, oid_err
         if not isinstance(page, dict) or not isinstance(nodes, list):
             if page_idx == 0:
                 return None, ""
@@ -768,7 +768,7 @@ def live_merge_probe(
     checks = payload.get("statusCheckRollup")
     if not isinstance(checks, list):
         checks = []
-    marked, mark_error = _marked_required_checks(owner, name, number, str(payload.get("id") or ""), cwd=cwd, deadline=deadline)
+    marked, mark_error = _marked_required_checks(owner, name, number, str(payload.get("id") or ""), cwd=cwd, deadline=deadline, expected_head_oid=str(payload.get("headRefOid") or "").strip())
     if mark_error:
         return {"error": mark_error}
     if marked is not None:
