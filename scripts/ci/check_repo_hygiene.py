@@ -126,7 +126,7 @@ BUNDLE_CAP = 9500
 # 2026-12-30 (#1461): Measured census 22956994, 46142 B slack; pruning: zero dead_modules, +863 KB Caliber v2.1 dual-theme hero GIFs (+0 B L1).
 # 2026-12-30 (#1455): Measured census 22963078, 40058 B slack; pruning: none (+0 B L1).
 # 2026-12-30 (#1456): Measured census 23025866, 42806 B slack; pruning: zero dead_modules, +62.5 KB Caliber v2.1 QC & E2E (+0 B L1).
-# 2026-12-30 (#1464): Measured census 23041606, 27066 B slack; pruning: none (+0 B L1, D4-C merge guard + E2E).
+# 2026-12-30 (#1464): Measured census 23044783, 23889 B slack; pruning: none (+0 B L1, D4-C merge guard + E2E).
 SIZE_CAP = 15 * 1024 * 1024 + 7168 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(

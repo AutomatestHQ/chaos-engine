@@ -742,9 +742,13 @@ def _code_bodies(command: str, cwd: Path) -> list[tuple[str, str, str]]:
                 return [*bodies, (lang, scoped, "shell")] if scoped.strip() else bodies
         bodies.append((lang, text, "shell"))
     return bodies
-_MACOS_CHECK_NAME = _LazyPattern(r"(?:^|[^a-z0-9])macos-[a-z0-9._-]+", re.IGNORECASE)
+_MACOS_CHECK_NAME = _LazyPattern(
+    r"(?:^|[^a-z0-9])macos-(?:latest|\d+(?:\.\d+)?|arm64|x64|x86_64|intel)"
+    r"(?:-(?:intel|arm64|x64|x86_64|large|xlarge|xl|runner|ci|build|test))?(?=$|[^a-z0-9])",
+    re.IGNORECASE,
+)
 _NON_MACOS_PLATFORM_NAME = _LazyPattern(
-    r"(?:^|[^a-z0-9])(?:linux|ubuntu|windows|win32|win64|android|debian|fedora|alpine|centos|rhel)(?:$|[^a-z0-9])",
+    r"(?:^|[^a-z0-9])(?:linux|ubuntu|windows|win(?=\d)|manylinux|android|debian|fedora|alpine|centos|rhel|freebsd|openbsd|wasm|chromeos|cros)(?:\d|$|[^a-z0-9])",
     re.IGNORECASE,
 )
 _STARVED_MACOS_PENDING_STATUSES = frozenset({"QUEUED", "WAITING", "PENDING", "REQUESTED", "IN_PROGRESS"})
@@ -755,7 +759,12 @@ def _is_macos_check(check: object) -> bool:
     if not isinstance(check, Mapping):
         return False
     name = str(check.get("name") or check.get("context") or "").strip()
-    return bool(name and _MACOS_CHECK_NAME.search(name) and not _NON_MACOS_PLATFORM_NAME.search(name))
+    if not name or not _MACOS_CHECK_NAME.search(name) or _NON_MACOS_PLATFORM_NAME.search(name):
+        return False
+    workflow = str(check.get("workflowName") or "").strip()
+    if workflow and _NON_MACOS_PLATFORM_NAME.search(workflow) and "macos" not in workflow.casefold():
+        return False
+    return True
 def _is_starved_macos_state(check: object) -> bool:
     """True only for starved pending/queued/in-progress/cancelled/timed-out states (never FAILURE/ERROR)."""
     if not isinstance(check, Mapping):
@@ -763,7 +772,7 @@ def _is_starved_macos_state(check: object) -> bool:
     conclusion = str(check.get("conclusion") or "").strip().upper()
     status = str(check.get("status") or "").strip().upper()
     state = str(check.get("state") or "").strip().upper()
-    if state in {"FAILURE", "ERROR"}:
+    if state and state not in _STARVED_MACOS_PENDING_STATES:
         return False
     if conclusion and conclusion not in _STARVED_MACOS_CONCLUSIONS:
         return False
@@ -771,7 +780,7 @@ def _is_starved_macos_state(check: object) -> bool:
         return True
     if not status and state in _STARVED_MACOS_PENDING_STATES and not conclusion:
         return True
-    return status in {"", "COMPLETED"} and conclusion in _STARVED_MACOS_CONCLUSIONS
+    return status in {"", "COMPLETED"} and conclusion in _STARVED_MACOS_CONCLUSIONS and not state
 def _is_starved_advisory_macos_check(check: object) -> bool:
     """True for an explicitly non-required (``isRequired: false``) starved ``macos-*`` check (#1464)."""
     return isinstance(check, Mapping) and check.get("isRequired") is False and _is_macos_check(check) and _is_starved_macos_state(check)
@@ -792,9 +801,11 @@ def _starved_macos_block_hint(
         return " (no passing non-macOS check yet; configure branch-protection required checks or wait for Linux/Windows checks)"
     return ""
 def _commit_oid_drift_error(commit: Mapping, expected_head_oid: str, seen_commit_oid: str) -> tuple[str, str]:
-    """Fail closed when GraphQL statusCheckRollup commit OID drifts from the probed headRefOid."""
+    """Fail closed when GraphQL statusCheckRollup commit OID is missing or drifts from headRefOid."""
     oid = str(commit.get("oid") or "").strip()
-    if expected_head_oid and oid and oid != expected_head_oid:
+    if (expected_head_oid or seen_commit_oid) and not oid:
+        return seen_commit_oid, "PR head commit could not be verified while reading CI checks."
+    if expected_head_oid and oid != expected_head_oid:
         return seen_commit_oid, "PR head commit changed while reading CI checks."
     if oid:
         if seen_commit_oid and oid != seen_commit_oid:

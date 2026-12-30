@@ -34,9 +34,10 @@ def _fake_check_node(idx: int, *, required: bool = True, conclusion: str = "SUCC
  }
 
 
-def _check_page(nodes: list[dict], has_next: bool, cursor: str) -> dict:
+def _check_page(nodes: list[dict], has_next: bool, cursor: str, *, oid: str = "abc123") -> dict:
  return {
   "data": {"repository": {"pullRequest": {"commits": {"nodes": [{"commit": {
+   "oid": oid,
    "statusCheckRollup": {"contexts": {
     "pageInfo": {"hasNextPage": has_next, "endCursor": cursor},
     "nodes": nodes,

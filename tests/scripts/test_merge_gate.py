@@ -696,25 +696,51 @@ class StarvedMacOSAdvisoryMergeGateTests(unittest.TestCase):
   self.assertIn("no passing non-macOS check yet", only_macos)
   skipped_linux = self._mrr(ready(checks=[_chk("Linux CI", conclusion="SKIPPED", isRequired=False), _chk("macos-15", conclusion="CANCELLED", isRequired=False)]))
   self.assertIn("no passing non-macOS check yet", skipped_linux)
-  for name in ("ubuntu-latest + macos-15", "windows-macos-15", "android-macos-15", "notmacos-15"):
+  for name in (
+   "ubuntu-latest + macos-15", "windows-macos-15", "android-macos-15", "notmacos-15",
+   "macos-15-ubuntu24", "ubuntu24-macos-15", "macos-15 (ubuntu22.04)", "macos-15-windows2022",
+   "macos-15 win11", "macos-15 linux64", "macos-15-and-manylinux", "macos-15 android34",
+   "macos-15 freebsd", "macos-15 wasm", "macos-15 cros",
+   "lint-macos-config", "test-macos-parser", "verify-macos-plist-schema", "docs / macos-install-guide", "macos-release-notes",
+  ):
    with self.subTest(name=name):
     self.assertIn(name, self._mrr(ready(checks=[linux_ok, _chk(name, conclusion="CANCELLED", isRequired=False)])))
+  self.assertIn("macos-15", self._mrr(ready(checks=[linux_ok, _chk("macos-15", conclusion="CANCELLED", workflowName="Linux CI", isRequired=False)])))
+  self.assertEqual("", self._mrr(ready(checks=[linux_ok, _chk("macos-15", conclusion="CANCELLED", workflowName="Linux & macOS CI", isRequired=False)])))
+  self.assertNotEqual("", self._mrr(ready(checks=[linux_ok, _chk("macos-15", status="QUEUED", conclusion="", state="UNKNOWN", isRequired=False)])))
+  self.assertFalse(self.guard._snapshot_has_confirmed_reclaim(ready(checks=[linux_ok, _chk("macos-15", conclusion="CANCELLED", isRequired=False)])))
   inst_macos = _chk("macos-latest upgrade empty", conclusion="CANCELLED", workflowName=_INST_WF, isRequired=False)
   self.assertIn(_INST_WF, self._mrr(ready(checks=[linux_ok, inst_macos], files=["install.py"])))
   self.assertIn("CI checks have not finished", self._mrr(ready(checks=[])))
   self.assertIn("review comments are still open", self._mrr(ready(checks=[linux_ok, _chk("macos-15", conclusion="CANCELLED", isRequired=False)], unresolved=1)))
- def test_1464_live_probe_head_oid_drift_fails_closed(self):
-  def fake_drift(args, *_a, **_k):
-   if args[:2] == ["pr", "view"]:
-    return _pr_view("PR_121", 121, [{"path": "README.md"}], status="UNSTABLE", repo="AutomatestHQ/chaos-vr", headRefOid="5ac3785d"), ""
-   if "reviewThreads" in args[-1]:
-    return _gql_files([{"path": "README.md"}], threads=True), ""
-   return {"data": {"repository": {"pullRequest": {"commits": {"nodes": [{"commit": {"oid": "9999dead", "statusCheckRollup": {"contexts": {"pageInfo": {"hasNextPage": False}, "nodes": [_cr("Linux CI", required=False)]}}}}]}}}}}, ""
+ def test_1464_live_probe_head_oid_drift_and_missing_oid_fail_closed(self):
+  def _make_fake(pages):
+   idx = [0]
+   def fake(args, *_a, **_k):
+    if args[:2] == ["pr", "view"]:
+     return _pr_view("PR_121", 121, [{"path": "README.md"}], status="UNSTABLE", repo="AutomatestHQ/chaos-vr", headRefOid="5ac3785d"), ""
+    if "reviewThreads" in args[-1]:
+     return _gql_files([{"path": "README.md"}], threads=True), ""
+    oid, has_next, cursor = pages[min(idx[0], len(pages) - 1)]
+    idx[0] += 1
+    page_info = {"hasNextPage": has_next, **({"endCursor": cursor} if cursor else {})}
+    commit = {"statusCheckRollup": {"contexts": {"pageInfo": page_info, "nodes": [_cr("Linux CI", required=False)]}}}
+    if oid is not None:
+     commit["oid"] = oid
+    return {"data": {"repository": {"pullRequest": {"commits": {"nodes": [{"commit": commit}]}}}}}, ""
+   return fake
   old = self.guard._gh_json
-  self.guard._gh_json = fake_drift
   try:
-   snap = self.guard.live_merge_probe("121")
-   self.assertIn("PR head commit changed", self._mrr(snap))
+   for label, pages, needle in (
+    ("mismatch_p1", [("9999dead", False, "")], "PR head commit changed"),
+    ("missing_p1", [(None, False, "")], "PR head commit could not be verified"),
+    ("empty_p1", [("", False, "")], "PR head commit could not be verified"),
+    ("drift_p2", [("5ac3785d", True, "C1"), ("deadbeef", False, "")], "PR head commit changed"),
+    ("missing_p2", [("5ac3785d", True, "C1"), ("", False, "")], "PR head commit could not be verified"),
+   ):
+    with self.subTest(case=label):
+     self.guard._gh_json = _make_fake(pages)
+     self.assertIn(needle, self._mrr(self.guard.live_merge_probe("121")))
   finally:
    self.guard._gh_json = old
  def test_1464_delivery_cycle_documents_starved_macos_grace(self):
@@ -729,16 +755,21 @@ class StarvedMacOSAdvisoryMergeGateTests(unittest.TestCase):
    "import json, os, sys\n"
    "cfg = json.loads(open(os.environ['CE_E2E_SCENARIO'], encoding='utf-8').read())\n"
    "argv = sys.argv[1:]\n"
+   "files = cfg.get('files', [{'path': 'README.md'}])\n"
    "if argv[:2] == ['pr', 'view']:\n"
-   " print(json.dumps({'id': 'PR_121', 'url': 'https://github.com/AutomatestHQ/chaos-vr/pull/121', 'mergeStateStatus': cfg.get('mergeStateStatus', 'UNSTABLE'), 'baseRefName': 'main', 'reviewDecision': '', 'headRefOid': '5ac3785d', 'files': [{'path': 'README.md'}], 'statusCheckRollup': []}))\n"
+   " print(json.dumps({'id': 'PR_121', 'url': 'https://github.com/AutomatestHQ/chaos-vr/pull/121', 'mergeStateStatus': cfg.get('mergeStateStatus', 'UNSTABLE'), 'baseRefName': 'main', 'reviewDecision': '', 'headRefOid': '5ac3785d', 'files': files, 'statusCheckRollup': cfg.get('restRollup', [])}))\n"
    " sys.exit(0)\n"
    "q = argv[-1] if argv else ''\n"
    "if 'reviewThreads' in q:\n"
    " threads = [{'id': 'T1', 'isResolved': False, 'path': 'README.md', 'line': 1, 'comments': {'nodes': [{'author': {'__typename': 'User', 'login': 'rev'}, 'body': 'fix'}]}}]*cfg.get('unresolved', 0)\n"
-   " print(json.dumps({'data': {'repository': {'pullRequest': {'files': {'pageInfo': {'hasNextPage': False}, 'nodes': [{'path': 'README.md'}]}, 'reviewThreads': {'pageInfo': {'hasNextPage': False}, 'nodes': threads}, 'comments': {'pageInfo': {'hasNextPage': False}, 'nodes': []}}}}}))\n"
+   " print(json.dumps({'data': {'repository': {'pullRequest': {'files': {'pageInfo': {'hasNextPage': False}, 'nodes': files}, 'reviewThreads': {'pageInfo': {'hasNextPage': False}, 'nodes': threads}, 'comments': {'pageInfo': {'hasNextPage': False}, 'nodes': []}}}}}))\n"
    " sys.exit(0)\n"
+   "if cfg.get('gqlCheckError'):\n"
+   " sys.exit(1)\n"
    "ctx = {'pageInfo': {'hasNextPage': False}, 'nodes': cfg['nodes']}\n"
-   "commit = {'oid': cfg.get('commitOid', '5ac3785d'), 'statusCheckRollup': {'contexts': ctx}}\n"
+   "commit = {'statusCheckRollup': {'contexts': ctx}}\n"
+   "if 'commitOid' not in cfg or cfg['commitOid'] is not None:\n"
+   " commit['oid'] = cfg.get('commitOid', '5ac3785d')\n"
    "print(json.dumps({'data': {'repository': {'pullRequest': {'commits': {'nodes': [{'commit': commit}]}}}}}))\n"
   )
   guard_py = str(hooks_root(ROOT) / "guard.py")
@@ -751,6 +782,9 @@ class StarvedMacOSAdvisoryMergeGateTests(unittest.TestCase):
    ("refuse_required_macos_cancelled", {"nodes": [_cr("Linux C++20", required=True), _cr("iOS macOS-15", conclusion="CANCELLED", required=True)]}, 2, "is not successful"),
    ("refuse_unresolved_thread", {"unresolved": 1, "nodes": [linux_ok, _cr("iOS macOS-15", conclusion="CANCELLED", required=False)]}, 2, "review comments are still open"),
    ("refuse_head_oid_drift", {"commitOid": "deadbeef", "nodes": [linux_ok, _cr("iOS macOS-15", conclusion="CANCELLED", required=False)]}, 2, "PR head commit changed"),
+   ("refuse_missing_head_oid", {"commitOid": None, "nodes": [linux_ok, _cr("iOS macOS-15", conclusion="CANCELLED", required=False)]}, 2, "PR head commit could not be verified"),
+   ("refuse_unmarked_rest_fallback", {"gqlCheckError": True, "restRollup": [_chk("Linux C++20"), _chk("iOS macOS-15", conclusion="CANCELLED")], "nodes": []}, 2, "unmarked check"),
+   ("refuse_installer_diff_macos", {"files": [{"path": "install.py"}], "nodes": [linux_ok, _cr("macos-latest upgrade empty", conclusion="CANCELLED", wf=_INST_WF, required=False)]}, 2, _INST_WF),
   ]
   with _TD() as td:
    tmp = Path(td)
