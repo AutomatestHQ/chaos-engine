@@ -1,6 +1,6 @@
 # Mobile testing
 
-On demand for mobile UI runs.
+Mobile UI runs.
 
 ## 1. Environment
 
@@ -9,7 +9,7 @@ On demand for mobile UI runs.
 
 ## 2. Safety & Patterns
 
-[Workflows](../../../references/execution-workflows.md) · [Mobile client](../../../references/workflows/11-tdd.md#mobile-client-automation-portable) · [Mobile retro](../../../references/mobile-retro-harness.md) · [Appium recover](../../../references/appium-driver-npm-recover.md) · [patterns](mobile-automation-patterns.md) · [Appium drivers](appium-server-drivers.md) · [AVD/simctl](mobile-devices-emulators.md) · [APK/Keystore](android-cli-apk-and-keystore.md) · [resilience](appium-resilience-and-locators.md). MASVS stays here; attacks in `security-audit`.
+[Workflows](../../../references/execution-workflows.md) · [Mobile client](../../../references/workflows/11-tdd.md#mobile-client-automation-portable) · [Mobile retro](../../../references/mobile-retro-harness.md) · [Appium recover](../../../references/appium-driver-npm-recover.md) · [patterns](mobile-automation-patterns.md) · [Appium drivers](appium-server-drivers.md) · [AVD/simctl](mobile-devices-emulators.md) · [APK/Keystore](android-cli-apk-and-keystore.md) · [APK/IPA](mobile-build-sign-sideload.md) · [resilience](appium-resilience-and-locators.md). MASVS stays here; attacks in `security-audit`.
 
 ## 3. Background Android Control
 

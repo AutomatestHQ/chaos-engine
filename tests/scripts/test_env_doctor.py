@@ -86,6 +86,9 @@ def _ready_runner(argv: list[str], **_kwargs: object) -> _Proc:
   return _Proc("/Applications/Xcode.app/Contents/Developer")
  if name == "xcrun" and rest == ("simctl", "list", "devices", "available", "-j"):
   return _Proc('{"devices":{"runtime":[{"name":"iPhone 16","isAvailable":true}]}}')
+ if name == "xtool" and rest == ("--version",): return _Proc("xtool 1.27.0")
+ if name == "xtool" and rest == ("auth", "status"): return _Proc("Logged in: dev@e.co (T1)")
+ if name == "xtool" and rest == ("devices", "--no-wait"): return _Proc("00008110-0011223344556677 iPhone\n")
  return _Proc("unexpected " + " ".join(argv), code=1)
 def _statuses(argv: list[str], **kwargs: object):
  calls: list[list[str]] = []
@@ -112,6 +115,7 @@ def _invoke(argv: list[str], *, system: str = "Linux", env: dict[str, str] | Non
  stdout = io.StringIO()
  stderr = io.StringIO()
  with patch.dict(os.environ, env, clear=True), \
+ patch.object(mod, "_LINUX_USBMUXD_PATHS", ()), \
  patch.object(mod.shutil, "which", side_effect=which_fn or default_which), \
  patch.object(mod.platform, "system", return_value=system), \
  patch.object(mod.subprocess, "run", side_effect=runner or default_runner), \
@@ -363,6 +367,7 @@ class EnvDoctorTest(unittest.TestCase):
     ["xcrun", "simctl", "boot", "ABC"],
     ["adb", "shell", "pm", "clear", "com.example"],
     ["avdmanager", "create", "avd", "-n", "ci"],
+    ["xtool", "devices"], ["xtool", "devices", "--wait"], ["xtool", "auth"], ["xtool", "auth", "login"], ["xtool", "auth", "logout"], ["xtool", "install", "A.ipa"], ["xtool", "uninstall", "id"], ["xtool", "launch", "id"], ["xtool", "sdk", "install", "X.xip"], ["xtool", "xcode", "install", "X.app"], ["xtool", "dev", "build", "--ipa"],
   ]
   with patch.object(mod.subprocess, "run", side_effect=AssertionError("ran")):
    for argv in banned:
@@ -374,6 +379,10 @@ class EnvDoctorTest(unittest.TestCase):
   self.assertTrue(mod.command_allowed(["/usr/bin/npx", "--no-install", "playwright", "--version"]))
   self.assertTrue(mod.command_allowed(["/usr/bin/adb", "-s", "emulator-5554", "shell", "getprop", "sys.boot_completed"]))
   self.assertFalse(mod.command_allowed(["/usr/bin/adb", "-s", "-rf", "shell", "getprop", "sys.boot_completed"]))
+  self.assertTrue(mod.command_allowed(["/usr/bin/xtool", "--version"]))
+  self.assertTrue(mod.command_allowed(["C:\\xtool.exe", "--version"]))
+  self.assertTrue(mod.command_allowed(["/usr/bin/xtool", "auth", "status"]))
+  self.assertTrue(mod.command_allowed(["/usr/bin/xtool", "devices", "--no-wait"]))
   with _TD() as tmp:
    cache = Path(tmp) / "browsers"
    cache.mkdir()
@@ -399,6 +408,42 @@ class EnvDoctorTest(unittest.TestCase):
     self.assertEqual("ready", states[check_id]["state"], states[check_id])
   self.assertIn("Colima/OrbStack/rootless", states["testcontainers"]["evidence"])
   self.assertIn("context=default", states["docker"]["evidence"])
+ def test_xtool_probe_redaction_deps_and_profiles(self) -> None:
+  pii = ("a@b.co", "T999", "tok9", "00008110-001234567890001E", "MyPhone", "192.168.50.9")
+  pr = lambda cmd, **_k: {("--version",): _Proc("xtool 1.27.0 (a@b.co)"), ("auth", "status"): _Proc("Logged in: a@b.co T999 tok9"), ("devices", "--no-wait"): _Proc("Found 1 device:\n00008110-001234567890001E MyPhone\nConnecting 00008110-001234567890001E\n", "dyld: warn\n")}.get(tuple(cmd[1:]), _ready_runner(cmd))
+  w, p, gx = {"xtool": "/u/xtool", "zip": "/u/zip", "unzip": "/u/unzip"}, "mobile-ios-xtool", lambda o: _check_map(json.loads(o))["xtool"]
+  c, o, e = _invoke(["--strict", p], env={"USBMUXD_SOCKET_ADDRESS": "192.168.50.9:27015"}, which_map=w, runner=pr)
+  self.assertEqual(0, c, e + o)
+  for tok in pii: self.assertNotIn(tok, o + e)
+  xt = gx(o); self.assertEqual("ready", xt["state"])
+  self.assertEqual("version=1.27.0 authenticated=true devices=1 zip=true unzip=true usbmuxd=false usbmuxd_addr=true", xt["evidence"])
+  for ba in ('{"authenticated":false}', '{"authenticated":"no"}', "Authenticated: no", "Signed in: false", "Signed in: no", "No signed in account", "Logged in session revoked", "Logged out", "Please run xtool auth login", "Session expired", "unknown text"):
+   self.assertFalse(mod._xtool_authenticated(0, ba), ba)
+  for oa in ('{"authenticated":true}', "Logged in: terror@example.com", "Logged in: usage-bot@example.com"):
+   self.assertTrue(mod._xtool_authenticated(0, oa), oa)
+  self.assertEqual(0, mod._xtool_device_count('{"error":"mux"}'))
+  self.assertEqual(0, mod._xtool_device_count("Connecting to usbmuxd...\n=== Devices ===\n[0] none\n"))
+  c, o, _ = _invoke([], system="Windows")
+  self.assertEqual(0, c); self.assertEqual("absent", gx(o)["state"])
+  ua = lambda cmd, **_k: {("auth", "status"): _Proc("Not logged in (a@b.co)", "", 1), ("devices", "--no-wait"): _Proc("No devices found.\n")}.get(tuple(cmd[1:]), _ready_runner(cmd))
+  c, o, e = _invoke(["--strict", p], which_map={**w, "usbmuxd": "/u/m"}, runner=ua)
+  self.assertEqual(0, c, e); self.assertNotIn("a@b.co", o)
+  xt = gx(o); self.assertEqual("ready", xt["state"]); self.assertIn("authenticated=false devices=0", xt["evidence"])
+  with _TD() as tmp:
+   mux = Path(tmp) / "usbmuxd"; mux.write_text("", encoding="utf-8")
+   with patch.object(mod, "_LINUX_USBMUXD_PATHS", (str(mux),)), patch.object(mod.shutil, "which", return_value=None):
+    self.assertTrue(mod._linux_usbmuxd_present())
+  c, o, _ = _invoke(["--strict", p], which_map={"xtool": "/u/xtool", "zip": "/u/zip"}, runner=ua)
+  self.assertEqual(1, c); self.assertEqual("unready", gx(o)["state"])
+  c, o, e = _invoke(["--strict", p], system="Darwin", which_map=w, runner=ua)
+  self.assertEqual(0, c, e); self.assertNotIn("usbmuxd=", gx(o)["evidence"])
+  c, o, _ = _invoke([], which_map={"xtool": "/u/xtool"}, runner=lambda *_a, **_k: _Proc("", "err a@b.co", 2))
+  self.assertEqual(0, c); self.assertNotIn("a@b.co", o); self.assertEqual("unready", gx(o)["state"])
+  c, o, _ = _invoke([], which_map=w, runner=lambda cmd, **_k: _Proc("", "timeout", 124) if tuple(cmd[1:]) == ("devices", "--no-wait") else _ready_runner(cmd))
+  self.assertIn("devices=unknown", gx(o)["evidence"])
+  c, _o, e, _ = _statuses(["--strict", "mobile-android"], env={"ANDROID_HOME": "/sdk"}, which_fn=lambda n: None if n == "xtool" else f"/u/{n}")
+  self.assertEqual(0, c, e)
+  self.assertNotIn("xtool", mod.PROFILES["mobile-android"]); self.assertNotIn("xtool", mod.PROFILES["web"]); self.assertNotIn("xtool", mod.PROFILES["mobile-ios"])
  def test_imports_are_stdlib_allowlist(self) -> None:
   tree = ast.parse(_rt(ROOT / "scripts" / "ci" / "env_doctor.py"))
   allowed = {"argparse", "json", "os", "platform", "re", "shutil", "subprocess", "sys", "urllib.request", "pathlib", }
@@ -437,8 +482,15 @@ class EnvDoctorTest(unittest.TestCase):
   self.assertLessEqual(len(mobile_path.read_bytes()), 2048, "mobile-testing.md")
   mobile = _rt(mobile_path)
   self.assertIn("scripts/ci/env_doctor.py", mobile)
-  for needle in ("references/execution-workflows.md", "references/mobile-retro-harness.md", "references/appium-driver-npm-recover.md", "mobile-automation-patterns.md", "test-env-setup", ):
+  for needle in ("references/execution-workflows.md", "references/mobile-retro-harness.md", "references/appium-driver-npm-recover.md", "mobile-automation-patterns.md", "mobile-build-sign-sideload.md", "test-env-setup", ):
    self.assertIn(needle, mobile)
+  bref = skills_root(ROOT) / "test-engineering" / "references" / "mobile-build-sign-sideload.md"
+  self.assertTrue(bref.is_file()); btxt = _rt(bref)
+  for n in ("apksigner", "zipalign", "xtool dev build -c release --ipa", "xtool devices --no-wait", "DTPlatformName", "USBMUXD_SOCKET_ADDRESS", "macos-15", "Apple Xcode & Apple SDKs Agreement"):
+   self.assertIn(n, btxt, n)
+  rel_p = skills_root(ROOT) / "ci-cd" / "references" / "release-and-dependency-hygiene.md"
+  self.assertLessEqual(len(rel_p.read_bytes()), 4608)
+  self.assertIn("mobile-build-sign-sideload.md", _rt(rel_p))
   doctor = execution_workflows_corpus(ROOT).split("\n## Test environment doctor\n", 1)[1].split("\n## ", 1)[0].encode("utf-8")
   matrix = (skills_root(ROOT) / "test-env-setup" / "references" / "env-matrix.md").read_bytes()
   patterns = (skills_root(ROOT) / "test-engineering" / "references" / "mobile-automation-patterns.md").read_bytes()

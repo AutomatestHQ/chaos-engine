@@ -35,6 +35,7 @@ CHECK_IDS = (
  "android-avd",
  "android-device",
  "ios-sim",
+ "xtool",
  "playwright",
  "testcontainers",
 )
@@ -52,6 +53,7 @@ PROFILES = {
   "android-device",
  ),
  "mobile-ios": ("node", "appium", "appium-drivers", "ios-sim"),
+ "mobile-ios-xtool": ("xtool",),
  "api": ("python", "java", "mvn"),
  "all": CHECK_IDS,
 }
@@ -83,6 +85,9 @@ _EXACT = frozenset(
   ("emulator", "-list-avds"),
   ("sdkmanager", "--version"),
   ("xcode-select", "-p"),
+  ("xtool", "--version"),
+  ("xtool", "auth", "status"),
+  ("xtool", "devices", "--no-wait"),
  }
 )
 GRID_FIX = (
@@ -128,6 +133,12 @@ TC_HINT = (
  "Colima/OrbStack/rootless: set DOCKER_HOST and TESTCONTAINERS_RYUK_DISABLED=true "
  "when the engine is not the default socket"
 )
+XTOOL_FIX = "Ask before installing xtool (MIT), zip, unzip (+ running usbmuxd or USBMUXD_SOCKET_ADDRESS, APPIMAGE_EXTRACT_AND_RUN=1 without FUSE on Linux). See references/mobile-build-sign-sideload.md."
+_LINUX_USBMUXD_PATHS = ("/usr/sbin/usbmuxd", "/sbin/usbmuxd", "/var/run/usbmuxd", "/run/usbmuxd")
+_XTOOL_UDID = re.compile(r"\b(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{16}|[0-9a-fA-F]{40})\b")
+_XTOOL_NO_DEV = re.compile(r"\bno\b.*\bdevices?\b", re.I)
+_XTOOL_UNAUTH = re.compile(r"\b(?:not (?:logged|signed) in|not authenticated|unauthenticated|no (?:account|signed in)|(?:logged|signed) out|(?:authenticated|logged in|signed in) (?:false|no|0)|status none|expired|revoked|invalid|please run|usage|error)\b")
+_XTOOL_AUTH_OK = re.compile(r"\b(?:logged in|signed in|authenticated(?:\s+as|\s+true)?)\b")
 
 class ReadOnlyViolation(RuntimeError):
  """A probe argv is outside the read-only allowlist."""
@@ -217,7 +228,7 @@ def status_fallback_url(url: str) -> str:
  return f"{scheme}://{shown}{port_bit}/wd/hub/status"
 
 def _basename(argv0: str) -> str:
- name = os.path.basename(argv0).lower()
+ name = os.path.basename(argv0.replace("\\", "/")).lower()
  if name.endswith(".exe"):
   name = name[:-4]
  return name
@@ -252,7 +263,7 @@ def command_allowed(argv: list[str]) -> bool:
   return True
  return False
 
-def run_probe(argv: list[str], timeout: float) -> tuple[int, str]:
+def run_probe(argv: list[str], timeout: float, *, include_stderr: bool = True) -> tuple[int, str]:
  if not command_allowed(argv):
   raise ReadOnlyViolation("refused read-only probe: " + " ".join(argv))
  try:
@@ -269,7 +280,8 @@ def run_probe(argv: list[str], timeout: float) -> tuple[int, str]:
   return 124, f"timeout after {timeout:g}s"
  except OSError as exc:
   return 127, f"{exc.__class__.__name__}: {exc}"
- output = "\n".join(part for part in (completed.stdout or "", completed.stderr or "") if part)
+ parts = (completed.stdout or "", completed.stderr or "") if include_stderr else (completed.stdout or "",)
+ output = "\n".join(part for part in parts if part)
  return int(completed.returncode), output.strip()
 
 def http_get(url: str, timeout: float = 3.0) -> tuple[int | None, bytes, str]:
@@ -712,6 +724,41 @@ def check_ios_sim() -> dict[str, str]:
   return _row("ios-sim", "ready", f"xcode={developer} devices={count}", "")
  return _row("ios-sim", "absent", f"xcode={developer} devices=0", "Ask before creating a simulator.")
 
+def _xtool_authenticated(code: int, out: str) -> bool:
+ if code != 0 or not out.strip(): return False
+ obj = parse_embedded_json(out)
+ if isinstance(obj, dict):
+  for k in ("authenticated", "loggedIn", "logged_in"):
+   if isinstance(obj.get(k), bool): return bool(obj[k])
+ scrubbed = re.sub(r"\S+@\S+", "", out.casefold())
+ norm = re.sub(r"[\"'=:\s]+", " ", scrubbed).strip()
+ return not _XTOOL_UNAUTH.search(norm) and bool(_XTOOL_AUTH_OK.search(norm))
+def _xtool_device_count(out: str) -> int:
+ if out.lstrip().startswith(("[", "{")):
+  obj = parse_embedded_json(out)
+  if isinstance(obj, list) and all(isinstance(x, (dict, str)) for x in obj): return len(obj)
+  if isinstance(obj, dict): return len(obj["devices"]) if isinstance(obj.get("devices"), list) else 0
+ lines = [s for r in out.splitlines() if (s := r.strip())]
+ udids = {m.group(0).lower() for s in lines if (m := _XTOOL_UDID.search(s))}
+ if udids: return len(udids)
+ sk = ("0 devices", "found ", "connected ", "connecting ", "searching", "waiting", "devices:", "udid", "error", "warning", "note:", "info:", "usage:", "dyld:", "objc[", "---")
+ return sum(1 for s in lines if s[0] not in "{[=" and not _XTOOL_NO_DEV.search(s) and not s.casefold().startswith(sk))
+def _linux_usbmuxd_present() -> bool:
+ return bool(which("usbmuxd") or any(Path(p).exists() for p in _LINUX_USBMUXD_PATHS))
+def check_xtool() -> dict[str, str]:
+ lin = platform.system() == "Linux"
+ xt, hz, hu = which("xtool"), bool(which("zip")), bool(which("unzip"))
+ hm, ha = (_linux_usbmuxd_present(), bool(os.environ.get("USBMUXD_SOCKET_ADDRESS", "").strip())) if lin else (False, False)
+ deps = f"zip={str(hz).lower()} unzip={str(hu).lower()}" + (f" usbmuxd={str(hm).lower()}" + (" usbmuxd_addr=true" if ha else "") if lin else "")
+ if not xt: return _row("xtool", "absent", f"xtool not on PATH {deps}", XTOOL_FIX)
+ vc, vo = run_probe([xt, "--version"], timeout=5)
+ if vc != 0: return _row("xtool", "unready", f"xtool --version exited {vc} {deps}", XTOOL_FIX)
+ v = parse_version(vo)
+ ac, ao = run_probe([xt, "auth", "status"], timeout=5)
+ dc, do = run_probe([xt, "devices", "--no-wait"], timeout=5, include_stderr=False)
+ ev = f"version={f'{v[0]}.{v[1]}.{v[2]}' if v else 'unknown'} authenticated={str(_xtool_authenticated(ac, ao)).lower()} devices={_xtool_device_count(do) if dc == 0 else 'unknown'} {deps}"
+ return _row("xtool", "ready", ev, "") if hz and hu and (not lin or hm or ha) else _row("xtool", "unready", ev, XTOOL_FIX)
+
 def playwright_cache_dir() -> Path:
  override = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "").strip()
  if override and override != "0":
@@ -763,6 +810,7 @@ def collect_checks(grid_url: str, appium_url: str) -> list[dict[str, str]]:
   check_android_avd(),
   check_android_device(),
   check_ios_sim(),
+  check_xtool(),
   check_playwright(),
   check_testcontainers(docker),
  ]
