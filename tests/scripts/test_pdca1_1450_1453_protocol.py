@@ -39,6 +39,7 @@ class TestPdca1CeCore(unittest.TestCase):
    p = Path(td) / "vh"; (p / "u").mkdir(parents=True)
    _wt(p / "u" / "n.py", "@app.get('/skip')\ndef f():\n return 1\n")
    env = {**os.environ, "HOME": str(p), "USERPROFILE": str(p)}
+   env.pop("CHAOS_ENGINE_USER_HOME", None)
    for k, t, b in (("domain", "Shared ZXQSHARED Domain", "ZXQSHARED in domain."), ("decisions", "Shared Decision", "ZXQSHARED in decisions."), ("product", "Shared Product", "ZXQSHARED in product.")):
     self._tj("vault", "file-back", "--project", str(p), "--kind", k, "--title", t, "--body", b, env=env)
    b = self._tj("kb", "brief", "ZXQSHARED", "--project", str(p), env=env)
@@ -56,7 +57,9 @@ class TestPdca1CeCore(unittest.TestCase):
    bt = self._tj("vault", "brief", "ZXQTIE", "--project", str(p), env=env)
    self.assertEqual(["domain/a1.md", "decisions/d1.md", "concepts/c1.md", "entities/e1.md"], bt["domain_knowledge"])
    self.assertEqual([], bt["code_entrypoints"])
-   self.assertEqual(["technology/t2.md", "technical/t1.md"], self._tj("kb", "brief", "AI", "--project", str(p), env=env)["technology_knowledge"])
+   b_ai = self._tj("kb", "brief", "AI", "--project", str(p), env=env)
+   self.assertEqual(["technology/t2.md", "technical/t1.md"], b_ai["technology_knowledge"])
+   self.assertEqual([], b_ai["domain_knowledge"])
  def test_1450_privacy_hygiene_and_orchestrator_brief_contract(self) -> None:
   for p in (references_root(ROOT) / "profiles" / "orchestrator.md", references_root(ROOT) / "parallel-streams.md", skills_root(ROOT) / "local-runtimes" / "references" / "local-coding-delegate.md", ROOT / "harness" / "runtime" / "spawn_gate.py"):
    self.assertIsNone(NO_PRIV.search(p.read_text(encoding="utf-8")), str(p))
@@ -111,9 +114,9 @@ class TestPdca1CeCore(unittest.TestCase):
    for host, ev in (("claude", "UserPromptSubmit"), ("codex", "UserPromptSubmit"), ("grok", "UserPromptSubmit"), ("gemini", "BeforeAgent"), ("copilot", "userPromptSubmitted"), ("opencode", "UserPromptSubmit"), ("cursor", "beforeSubmitPrompt"), ("antigravity", "PreInvocation")):
     env = {**be, "CHAOS_ENGINE_HOST": host}
     rp = self._g(p, env, ev, f"s-{host}-p", "run orchestrator parallel for 5x PDCA")
-    self.assertEqual(0, rp.returncode, rp.stderr); self.assertIn("orchestrator-mode:", rp.stdout); self.assertIn("Owner-Proxy PO", rp.stdout)
+    self.assertEqual(0, rp.returncode, rp.stderr); self.assertIn("orchestrator-mode:", rp.stdout); self.assertIn("Owner-Proxy PO", rp.stdout); self.assertEqual("orchestrated", DG.execution_mode(p, session_id=f"s-{host}-p"))
     rn = self._g(p, env, ev, f"s-{host}-n", "do not run orchestrator parallel")
-    self.assertEqual(0, rn.returncode, rn.stderr); self.assertNotIn("orchestrator-mode:", rn.stdout)
+    self.assertEqual(0, rn.returncode, rn.stderr); self.assertNotIn("orchestrator-mode:", rn.stdout); self.assertEqual("single", DG.execution_mode(p, session_id=f"s-{host}-n"))
  def test_playbook_and_skill_budget_contract(self) -> None:
   pb = (references_root(ROOT) / "work-github-playbook.md").read_text(encoding="utf-8")
   for tok in ("single` strictly remains the default", "rehydrate ChaosBrain business/product/feature-list wiki notes", ">= 5", "2->3->4->max safe", "Pre-Authorized Owner-Proxy PO", "Caliber v2.1", "ok: True", "Configurable `X`-Cycle PDCA", "CalVer APK build", "live daemon-to-mobile linkage E2E"):
@@ -133,7 +136,7 @@ class TestPdca1CeCore(unittest.TestCase):
  def test_orchestrator_negations_url_paths_and_persisted_mode_e2e(self) -> None:
   with _TD() as td:
    p = Path(td) / "p"; (p / ".git").mkdir(parents=True); (p / ".chaos-engine").mkdir(); env = {**self._benv(td), "CHAOS_ENGINE_HOST": "claude"}
-   for i, pr in enumerate(("read docs/orchestrator-parallel.md", "see https://example.com/orchestrator-parallel", "do not run in orchestrator mode", "turn off orchestrator mode", "avoid the orchestrator mode", "orchestrator mode: off", "orchestrator mode is disabled")):
+   for i, pr in enumerate(("read docs/orchestrator-parallel.md", "see https://example.com/orchestrator-parallel", "do not run in orchestrator mode", "do not want to run in orchestrator mode", "don't want to use subagents", "stop using orchestrator mode", "avoid using orchestrator mode", "without enabling orchestrator mode", "turn off orchestrator mode", "avoid the orchestrator mode", "orchestrator mode: off", "orchestrator mode is disabled", "orchestrator mode is not enabled")):
     sid = f"sn-{i}"; r = self._g(p, env, "UserPromptSubmit", sid, pr)
     self.assertEqual(0, r.returncode, r.stderr); self.assertNotIn("orchestrator-mode:", r.stdout, pr); self.assertEqual("single", DG.execution_mode(p, session_id=sid), pr)
 if __name__ == "__main__":

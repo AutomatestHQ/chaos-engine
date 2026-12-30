@@ -253,8 +253,8 @@ def work_github_directive(text: str) -> str:
     s = str(text or "")
     return _WORK_GITHUB_DIRECTIVE if any(not _WORK_GITHUB_NEG_RE.search(s[:m.start()]) for m in _WORK_GITHUB_RE.finditer(s)) else ""
 _ORCHESTRATOR_MODE_RE = re.compile(r"(?<![/\\\w.=?&#:-])(?:act\s+as\s+(?:an?\s+)?orchestrator|orchestrator\s+(?:in\s+)?parallel|orchestrator-parallel|parallel[\s-]+implementation\s+mode|orchestrator\s+mode)(?![-/\\\w]|\.\w)", re.IGNORECASE)
-_ORCHESTRATOR_MODE_NEG_RE = re.compile(r"(?<!\bwhy\s)(?<!\bif\s)\b(?:(?:do\s+not|don['\u2019]t|dont|never|not(?!\s+only\b)|no|avoid|without|stop|skip|cannot|disable|leave|exit)\s+(?:(?:use|start|run|do|enter|enable|activate|keep|turn\s+on|switch\s+to|work|operate|be|try\s+to|want(?:\s+to)?)\s+)?|turn\s+off\s+)(?:(?:in|into|on)\s+)?(?:(?:the|an?|this)\s+)?[\"'`\u201c\u2018(]?$", re.IGNORECASE)
-_ORCHESTRATOR_MODE_TAIL_NEG_RE = re.compile(r"^\s*[\"'`\u201d\u2019)]?\s*(?:(?::|=)\s*(?:off|false|disabled|no|0)\b|(?:is|are|should\s+be|stays?)\s+(?:off|disabled|inactive|false)\b)", re.IGNORECASE)
+_ORCHESTRATOR_MODE_NEG_RE = re.compile(r"(?<!\bwhy\s)(?<!\bif\s)\b(?:(?:do\s+not|don['\u2019]t|dont|never|not(?!\s+only\b)|no|avoid|without|stop|skip|cannot|disable|leave|exit)\s+(?:(?:use|using|start|starting|run|running|do|doing|enter|entering|enable|enabling|activate|activating|act|acting|keep|keeping|turn\s+on|switch(?:ing)?\s+to|work(?:ing)?|operate|operating|be|being|try(?:ing)?\s+to|want(?:ing)?(?:\s+to)?)\s+){0,3}|turn(?:ing)?\s+off\s+)(?:(?:in|into|on)\s+)?(?:(?:the|an?|this)\s+)?[\"'`\u201c\u2018(]?$", re.IGNORECASE)
+_ORCHESTRATOR_MODE_TAIL_NEG_RE = re.compile(r"^\s*[\"'`\u201d\u2019)]?\s*(?:(?::|=)\s*(?:off|false|disabled|no|0)\b|(?:(?:is|are|should\s+be|stays?)\s+(?:off|disabled|inactive|false)|(?:(?:is|are)\s+not|should\s+not\s+be)\s+(?:on|enabled|active|allowed))\b)", re.IGNORECASE)
 _ORCHESTRATOR_MODE_DIRECTIVE = (
     "orchestrator-mode: opt-in parallel-implementation protocol (default=single; "
     "PO groom >=5 epics/repo+wiki rehydrate->kill, Resource Watcher 2->3->4->max safe via spawn-gate, disjoint Leads+optional Owner-Proxy PO delegating Caliber v2.1+real E2E+consult, "

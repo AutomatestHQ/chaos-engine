@@ -628,11 +628,13 @@ def pre_code_brief(project: Path, query_or_path: str) -> dict[str, Any]:
    txt = note.read_text(encoding="utf-8", errors="replace")
    txt_cf = txt.casefold()
    rel_cf = rel.casefold()
-   if toks and not any(tk in txt_cf or tk in rel_cf for tk in toks):
+   def _has(tok: str, hay: str) -> bool:
+    return bool(re.search(rf"(?<![a-z0-9]){re.escape(tok)}(?![a-z0-9])", hay)) if len(tok) <= 2 else tok in hay
+   if toks and not any(_has(tk, txt_cf) or _has(tk, rel_cf) for tk in toks):
     continue
    meta, _ = domain_vault._parse_frontmatter(txt)
    title_cf = str(meta.get("title") or "").casefold()
-   score = sum((3 if tk in rel_cf else 0) + (2 if tk in title_cf else 0) + (1 if tk in txt_cf else 0) for tk in toks)
+   score = sum((3 if _has(tk, rel_cf) else 0) + (2 if _has(tk, title_cf) else 0) + (1 if _has(tk, txt_cf) else 0) for tk in toks)
    native_pref = next((p for p in _NATIVE_DOMAIN_PRIO if rel.startswith(p)), None)
    if native_pref is not None:
     dom_hits.append((-score, _NATIVE_DOMAIN_PRIO[native_pref], rel))
