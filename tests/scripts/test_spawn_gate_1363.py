@@ -49,7 +49,7 @@ def test_cli_and_mutex(capsys):
   with mock.patch.object(SG,"probe_sensors",return_value={**OK,**o}):
    assert SG.main(["--ok-max","2"])==ec
   d=json.loads(capsys.readouterr().out)
-  assert set(d)=={"status","max_concurrent","stagger_s","heavy_build_mutex","reasons","sensors"}
+  assert set(d)=={"status","max_concurrent","cloud_max_concurrent","stagger_s","heavy_build_mutex","reasons","sensors"}
   assert d["heavy_build_mutex"]["max_slots"]==1 and d["heavy_build_mutex"]["nice"]==12
   assert d["heavy_build_mutex"]["ionice_class"]==3
  with _TDP() as td:
@@ -108,3 +108,76 @@ def test_1388_lock_path_helper_legacy_warn_and_perf_boost0(capsys):
  for bad in({"cpu_boost":True},{"custom_fan_curve":False},{"cpu_c":77},{"gpu_c":73},{"loadavg_1m":4.5},{"mem_avail_gib":9.5}):
   assert SG.evaluate_spawn_gate({**OK,"platform_profile":"performance","cpu_boost":False,"custom_fan_curve":True,**bad})["status"]=="THROTTLE"
  assert SG.evaluate_spawn_gate({**OK,"platform_profile":"performance","cpu_boost":False,"custom_fan_curve":True,"cpu_c":84})["status"]=="PAUSE"
+def test_1455_firmware_auto_fans_and_rpm_probe(monkeypatch):
+ with _TDP() as td:
+  a=td/"hwmon5";c=td/"hwmon6";a.mkdir();c.mkdir()
+  (a/"fan1_input").write_text("7000\n");(a/"fan2_input").write_text("4900\n")
+  (a/"pwm1_enable").write_text("2\n");(a/"pwm2_enable").write_text("2\n")
+  (c/"pwm1_enable").write_text("2\n");(c/"pwm2_enable").write_text("2\n")
+  monkeypatch.setattr(SG,"_H",str(td/"hwmon*")+"/")
+  assert SG._fn() is False and SG._fr()==7000 and SG._fa(7000,66.0) is True
+  (a/"fan1_input").write_text("0\n");(a/"fan2_input").write_text("0\n")
+  assert SG._fr()==0 and SG._fa(0,52.0) is True and SG._fa(0,60.0) is False and SG._fa(0,68.0) is False
+  assert SG._fa(None,52.0) is False
+  (c/"pwm1_enable").write_text("3\n")
+  assert SG._fa(4900,55.0) is False
+ perf_auto={**OK,"platform_profile":"performance","cpu_boost":False,"custom_fan_curve":False,"firmware_auto_fans":True,"fan_rpm":4900,"cpu_c":66.0}
+ r_ok=SG.evaluate_spawn_gate(perf_auto)
+ assert r_ok["status"]=="OK" and r_ok["max_concurrent"]==4 and r_ok["cloud_max_concurrent"]==4
+ assert any("firmware_auto_fans=active" in x for x in r_ok["reasons"])
+ assert not any("custom_fan_curve=inactive" in x for x in r_ok["reasons"])
+ r_idle=SG.evaluate_spawn_gate({**perf_auto,"fan_rpm":0,"cpu_c":52.0})
+ assert r_idle["status"]=="OK" and r_idle["max_concurrent"]==4
+ r_quiet=SG.evaluate_spawn_gate({**OK,"custom_fan_curve":False,"firmware_auto_fans":True,"fan_rpm":3200})
+ assert r_quiet["status"]=="OK" and "advisory:firmware_auto_fans=active" in r_quiet["reasons"]
+ for hot in({"fan_rpm":0,"cpu_c":60.0},{"fan_rpm":0,"cpu_c":68.0},{"custom_fan_curve":True,"fan_rpm":0,"cpu_c":65.0}):
+  r_hot=SG.evaluate_spawn_gate({**perf_auto,**hot})
+  assert r_hot["status"]=="PAUSE" and r_hot["max_concurrent"]==0 and r_hot["cloud_max_concurrent"]==0
+  assert any("fans_stopped_hot" in x for x in r_hot["reasons"])
+ r_unr=SG.evaluate_spawn_gate({**perf_auto,"fan_rpm":None})
+ assert r_unr["status"]=="THROTTLE" and r_unr["max_concurrent"]==1
+ r_boost=SG.evaluate_spawn_gate({**perf_auto,"cpu_boost":True})
+ assert r_boost["status"]=="THROTTLE" and "platform_profile=performance" in r_boost["reasons"]
+def test_1455_cloud_max_concurrent_and_cli_flag(capsys):
+ ext={**OK,"loadavg_1m":12.5}
+ r_ext=SG.evaluate_spawn_gate(ext,ok_max=4)
+ assert r_ext["status"]=="PAUSE" and r_ext["max_concurrent"]==0 and r_ext["cloud_max_concurrent"]==4
+ assert any("cloud_agents_allowed(loadavg_only" in x for x in r_ext["reasons"])
+ r_warm=SG.evaluate_spawn_gate({**ext,"cpu_c":77.0,"gpu_c":73.0,"mem_avail_gib":9.0,"disk_free_gib":35.0},ok_max=4)
+ assert r_warm["status"]=="PAUSE" and r_warm["max_concurrent"]==0 and r_warm["cloud_max_concurrent"]==2
+ r_th_only=SG.evaluate_spawn_gate({**OK,"cpu_c":77.0},ok_max=4)
+ assert r_th_only["status"]=="THROTTLE" and r_th_only["max_concurrent"]==1 and r_th_only["cloud_max_concurrent"]==1
+ assert not any("cloud_agents_allowed" in x for x in r_th_only["reasons"])
+ for hard in(
+  {"cpu_c":84.0},{"gpu_c":80.0},{"mem_avail_gib":5.9},{"disk_free_gib":14.9},
+  {"loadavg_1m":None},{"cpu_c":None},{"fan_rpm":0,"cpu_c":65.0},
+  {**ext,"cpu_c":80.0},{**ext,"gpu_c":76.0},{**ext,"mem_avail_gib":7.9},{**ext,"disk_free_gib":29.9},
+  {**ext,"custom_fan_curve":False},{**ext,"platform_profile":"performance","cpu_boost":True},
+ ):
+  rh=SG.evaluate_spawn_gate({**OK,**hard},ok_max=4)
+  assert rh["cloud_max_concurrent"]==0,hard
+ for sens,args,ec,exp_cmc in[
+  (ext,["--ok-max","4"],2,4),
+  (ext,["--ok-max","4","--cloud-agents"],0,4),
+  ({**ext,"cpu_c":77.0},["--ok-max","4","--cloud-agents"],1,2),
+  ({**OK,"cpu_c":84.0},["--ok-max","4","--cloud-agents"],2,0),
+  ({**OK,"mem_avail_gib":5.5},["--ok-max","4","--cloud-agents"],2,0),
+  ({**OK,"fan_rpm":0,"cpu_c":65.0},["--ok-max","4","--cloud-agents"],2,0),
+ ]:
+  with mock.patch.object(SG,"probe_sensors",return_value=sens):
+   assert SG.main(args)==ec
+  d=json.loads(capsys.readouterr().out)
+  assert d["cloud_max_concurrent"]==exp_cmc
+def test_1455_real_e2e_subprocess_and_flock_serialization():
+ import subprocess,time
+ tool=str(HARNESS/"tool.py")
+ hp=subprocess.run([sys.executable,tool,"spawn-gate","--help"],capture_output=True,text=True,timeout=15,check=False)
+ assert hp.returncode==0 and "--cloud-agents" in hp.stdout
+ with _TDP() as td:
+  lp=td/"e2e.lock";log=td/"events.log"
+  worker="import pathlib,sys,time;p=pathlib.Path(sys.argv[1]);w=sys.argv[2]\nwith p.open('a') as f:f.write(f'{w}:start:{time.monotonic():.6f}\\n')\ntime.sleep(0.25)\nwith p.open('a') as f:f.write(f'{w}:end:{time.monotonic():.6f}\\n')\n"
+  p1=subprocess.Popen([sys.executable,tool,"spawn-gate","--lock-path",str(lp),"--exec","--",sys.executable,"-c",worker,str(log),"w1"])
+  p2=subprocess.Popen([sys.executable,tool,"spawn-gate","--lock-path",str(lp),"--exec","--",sys.executable,"-c",worker,str(log),"w2"])
+  assert p1.wait(timeout=15)==0 and p2.wait(timeout=15)==0
+  evs=[ln.split(":")[:2]for ln in log.read_text().splitlines()if ln.strip()]
+  assert len(evs)==4 and evs[0][1]=="start" and evs[1]==[evs[0][0],"end"] and evs[2][1]=="start" and evs[3]==[evs[2][0],"end"] and evs[0][0]!=evs[2][0]

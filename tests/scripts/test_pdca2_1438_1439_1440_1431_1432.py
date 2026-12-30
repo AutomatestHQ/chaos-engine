@@ -37,7 +37,7 @@ class TestPDCA2Suite(unittest.TestCase):
   clean = SG.evaluate_spawn_gate(_OK_SENSORS)
   self.assertEqual("OK", clean["status"])
   self.assertEqual([], clean["reasons"])
-  self.assertEqual({"status", "max_concurrent", "stagger_s", "heavy_build_mutex", "reasons", "sensors"}, set(clean))
+  self.assertEqual({"status", "max_concurrent", "cloud_max_concurrent", "stagger_s", "heavy_build_mutex", "reasons", "sensors"}, set(clean))
   adv = SG.evaluate_spawn_gate({**_OK_SENSORS, "runner_worker_count": 2, "docker_cache_reclaimable_gib": 58.4, "identity_health_mb": 312.5})
   self.assertEqual("OK", adv["status"])
   self.assertEqual(4, adv["max_concurrent"])
