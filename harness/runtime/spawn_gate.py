@@ -39,8 +39,8 @@ def _mm():
    o=_sp(["vm_stat"]).stdout;m=re.search(r"page size of (\d+)",o)
    return sum(int(x[1])for k in("free","inactive","speculative")if(x:=re.search(rf"Pages {k}:\s+(\d+)\.",o)))*(int(m[1])if m else 4096)/_G or None
   return _t(d,_E)
-def _fn():
- if pw:=_gv(_H+"pwm*_enable"):return any(v in("0","1")for v in pw)
+def _fn(pw=None):
+ if(pw:=_gv(_H+"pwm*_enable")if pw is None else pw):return any(v in("0","1")for v in pw)
  if bs:=_gv("/sys/devices/platform/*/fan_boost_mode"):return any(v=="1"for v in bs)
 def _cb():
  if(v:=_rd("/sys/devices/system/cpu/cpufreq/boost"))in("0","1"):return v=="1"
@@ -95,10 +95,18 @@ def _ih():
   st=os.lstat(f)
   return round(st.st_size/1048576,2)if stat.S_ISREG(st.st_mode)else None
  return _t(r,OSError)
+def _fr():
+ vs=[int(v)for x in _gv(_H+"fan*_input")if(v:=_t(lambda:float(x),ValueError))is not None and math.isfinite(v)and v>=0]
+ return max(vs)if vs else None
+def _fa(rpm,cpu,gpu=None,pw=None):
+ if not(pw:=_gv(_H+"pwm*_enable")if pw is None else pw):return None
+ r,c,g=_n(rpm),_n(cpu),_n(gpu)
+ return any(v=="2"for v in pw)and not any(v=="3"for v in pw)and r is not None and(r>0 or(c is not None and c<60 and(gpu is None or(g is not None and g<60))))
 def probe_sensors(path=None):
  l=sys.platform.startswith("linux");g,e=_gp();r=_rd("/sys/firmware/acpi/platform_profile")if l else None
+ c,fr,pw=(_cp(),_fr(),_gv(_H+"pwm*_enable"))if l else(None,None,None)
  ld=getattr(os,"getloadavg",None);leg=os.name!="nt"and _dl()!="/tmp/ce-heavy-build.lock"and P("/tmp/ce-heavy-build.lock").exists()
- return dict(cpu_c=_cp()if l else None,gpu_c=g,gpu_probe_error=e,loadavg_1m=_t(lambda:float(ld()[0]))if callable(ld)else None,mem_avail_gib=_mm(),disk_free_gib=_t(lambda:shutil.disk_usage("."if path is None else str(path)).free/_G),platform_profile=r.lower()if r else None,custom_fan_curve=_fn()if l else None,cpu_boost=_cb()if l else None,legacy_tmp_lock=leg,runner_worker_count=_rw(),docker_cache_reclaimable_gib=_dc(),identity_health_mb=_ih())
+ return dict(cpu_c=c,gpu_c=g,gpu_probe_error=e,loadavg_1m=_t(lambda:float(ld()[0]))if callable(ld)else None,mem_avail_gib=_mm(),disk_free_gib=_t(lambda:shutil.disk_usage("."if path is None else str(path)).free/_G),platform_profile=r.lower()if r else None,custom_fan_curve=_fn(pw)if l else None,fan_rpm=fr,firmware_auto_fans=_fa(fr,c,g,pw)if l else None,cpu_boost=_cb()if l else None,legacy_tmp_lock=leg,runner_worker_count=_rw(),docker_cache_reclaimable_gib=_dc(),identity_health_mb=_ih())
 def evaluate_spawn_gate(sensors=None,*,ok_max=4,require_gpu=False,lock_path=None):
  s=probe_sensors()if sensors is None else sensors;p,t,a=[],[],[]
  for k,h,x,y in(("cpu_c",1,84,76),("gpu_c",1,80,72),("loadavg_1m",1,7,4),("mem_avail_gib",0,6,10),("disk_free_gib",0,15,30)):
@@ -108,18 +116,30 @@ def evaluate_spawn_gate(sensors=None,*,ok_max=4,require_gpu=False,lock_path=None
   else:
    for lim,dst in((x,p),(y,t)):
     if(v>=lim if h else v<lim):dst.append(f"{k}={v:.1f}{'>='if h else'<'}{lim}");break
+ c,g,m,dk=_n(s.get("cpu_c")),_n(s.get("gpu_c")),_n(s.get("mem_avail_gib")),_n(s.get("disk_free_gib"))
+ rpm=_n(s.get("fan_rpm"));sh=rpm is not None and rpm==0 and(c is None or c>=60 or(g is not None and g>=60))
+ ao=s.get("firmware_auto_fans")is True and not sh and rpm is not None
  r=str(s.get("platform_profile")or"").lower()
  if r=="performance":
-  if s.get("cpu_boost")is False and s.get("custom_fan_curve")is True:a.append("advisory:platform_profile=performance(boost=0,custom_fan_curve=active)")
+  if s.get("cpu_boost")is False and not sh and(s.get("custom_fan_curve")is True or ao):
+   a.append(f"advisory:platform_profile=performance(boost=0,{'custom_fan_curve'if s.get('custom_fan_curve')is True else'firmware_auto_fans'}=active)")
   else:t.append("platform_profile=performance")
  elif r=="balanced":a.append("advisory:platform_profile=balanced")
- if s.get("custom_fan_curve")is False:t.append("custom_fan_curve=inactive")
- st,mc,sg=("PAUSE",0,60)if p else("THROTTLE",1,60)if t else("OK",max(0,int(ok_max)),30);lp=str(lock_path or _dl())
+ if s.get("custom_fan_curve")is False:
+  if ao:
+   if r!="performance":a.append("advisory:firmware_auto_fans=active")
+  else:t.append("custom_fan_curve=inactive")
+ if sh:p.append(f"fans_stopped_hot:fan_rpm=0@{'cpu'if c is not None and c>=60 else'gpu'}_c={(c if c is not None and c>=60 else g):.1f}"if(c is not None and c>=60)or(g is not None and g>=60)else"fans_stopped_hot:fan_rpm=0")
+ om=max(0,int(ok_max));st,mc,sg=("PAUSE",0,60)if p else("THROTTLE",1,60)if t else("OK",om,30);lp=str(lock_path or _dl())
+ pnl=[x for x in p if not x.startswith("loadavg_1m=")];tnl=[x for x in t if not x.startswith("loadavg_1m=")]
+ cs=(not pnl and c is not None and c<80 and(g is None or g<76)and m is not None and m>=8 and dk is not None and dk>=30 and"platform_profile=performance"not in tnl and"custom_fan_curve=inactive"not in tnl)
+ cmc=mc if st=="OK"else(max(mc,om if not tnl else min(om,2))if any(x.startswith("loadavg_1m=")for x in p+t)and cs else mc)
+ if st!="OK"and cmc>mc:a.append(f"advisory:cloud_agents_allowed({'loadavg_only'if not tnl else'loadavg_warm'},cloud_max_concurrent={cmc})")
  if s.get("legacy_tmp_lock")is True and lp!="/tmp/ce-heavy-build.lock":a.append("advisory:legacy_lock_present=/tmp/ce-heavy-build.lock")
  if(rwc:=_n(s.get("runner_worker_count")))is not None and rwc>=1:a.append(f"advisory:runner_worker_count={int(rwc)}(ci_contention)")
  if(dc:=_n(s.get("docker_cache_reclaimable_gib")))is not None and dc>=20.0:a.append(f"advisory:docker_buildkit_cache_reclaimable_gib={dc:.1f}>=20")
  if(ih:=_n(s.get("identity_health_mb")))is not None and ih>250.0:a.append(f"advisory:identity_health_mb={ih:.1f}>250")
- return dict(status=st,max_concurrent=mc,stagger_s=sg,heavy_build_mutex=dict(lock_path=lp,max_slots=1,nice=12,ionice_class=3,posix_prefix=["flock","-x",lp,"nice","-n","12","ionice","-c","3"]),reasons=p+t+a,sensors=dict(s))
+ return dict(status=st,max_concurrent=mc,cloud_max_concurrent=cmc,stagger_s=sg,heavy_build_mutex=dict(lock_path=lp,max_slots=1,nice=12,ionice_class=3,posix_prefix=["flock","-x",lp,"nice","-n","12","ionice","-c","3"]),reasons=p+t+a,sensors=dict(s))
 @C.contextmanager
 def heavy_build_mutex(lock_path=None):
  p=P(lock_path or _dl());nt=os.name=="nt"
@@ -203,12 +223,13 @@ def discover_local_coding_envs(fixture_rows=None,*,policy=None,sensors=None):
 def main(argv=None):
  raw=list(sys.argv[1:]if argv is None else argv);cmd=[]
  if"--"in raw:i=raw.index("--");raw,cmd=raw[:i],raw[i+1:]
- o={"--ok-max":"4","--path":None,"--lock-path":None,"--envs-fixture":None,"--policy-file":None};rg=ex=de=False;i=0
+ o={"--ok-max":"4","--path":None,"--lock-path":None,"--envs-fixture":None,"--policy-file":None};rg=ex=de=ca=False;i=0
  while i<len(raw):
   x=raw[i]
-  if x in("-h","--help"):print("usage: spawn-gate [--ok-max N] [--path P] [--require-gpu] [--lock-path [L]] [--print-lock-path] [--discover-envs [--envs-fixture F] [--policy-file F]] [--exec -- CMD]");return 0
+  if x in("-h","--help"):print("usage: spawn-gate [--ok-max N] [--path P] [--require-gpu] [--cloud-agents] [--lock-path [L]] [--print-lock-path] [--discover-envs [--envs-fixture F] [--policy-file F]] [--exec -- CMD]");return 0
   if x=="--print-lock-path"or(x=="--lock-path"and not ex and not cmd and i+1>=len(raw)):print(_dl());return 0
   if x=="--require-gpu":rg=True
+  elif x=="--cloud-agents":ca=True
   elif x=="--exec":ex=True
   elif x=="--discover-envs":de=True
   elif x in o and i+1<len(raw)and not raw[i+1].startswith("-"):i+=1;o[x]=raw[i]
@@ -232,5 +253,9 @@ def main(argv=None):
    try:return S.run(run_cmd,check=False,preexec_fn=_nice12 if hasattr(os,"nice")else None).returncode
    except(OSError,S.SubprocessError)as e:print(f"exec failed: {e}",file=sys.stderr);return 127 if isinstance(e,FileNotFoundError)else 126
  r=evaluate_spawn_gate(probe_sensors(o["--path"]),ok_max=om,require_gpu=rg,lock_path=o["--lock-path"])
- print(json.dumps(r,sort_keys=True));return{"OK":0,"THROTTLE":1,"PAUSE":2}[r["status"]]
+ print(json.dumps(r,sort_keys=True))
+ if ca:
+  if r["cloud_max_concurrent"]==0:return 2
+  return 0 if not any(not x.startswith(("loadavg_1m=","advisory:"))for x in r["reasons"])else 1
+ return{"OK":0,"THROTTLE":1,"PAUSE":2}[r["status"]]
 if __name__=="__main__":raise SystemExit(main())

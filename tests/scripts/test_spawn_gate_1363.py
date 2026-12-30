@@ -3,7 +3,8 @@ import json,sys
 from unittest import mock
 import pytest
 from tests.support import HARNESS,_TDP,load_path_mod
-SG=load_path_mod(HARNESS/"runtime"/"spawn_gate.py","spawn_gate_1363")
+SG=load_path_mod(HARNESS/"runtime"/"spawn_gate.py","spawn_gate_1363");EV,MN=SG.evaluate_spawn_gate,SG.main
+_PP,_CF,_FA,_FR,_CB,_LD,_CM,_MC,_ST,_RS="platform_profile","custom_fan_curve","firmware_auto_fans","fan_rpm","cpu_boost","loadavg_1m","cloud_max_concurrent","max_concurrent","status","reasons"
 OK={"cpu_c":58.0,"gpu_c":52.0,"gpu_probe_error":False,"loadavg_1m":1.2,"mem_avail_gib":20.0,"disk_free_gib":80.0,"platform_profile":"quiet","custom_fan_curve":True}
 @pytest.mark.parametrize("o,k",[
  ({"cpu_c":84},"cpu_c"),({"gpu_c":80},"gpu_c"),({"loadavg_1m":7},"loadavg_1m"),
@@ -13,43 +14,43 @@ OK={"cpu_c":58.0,"gpu_c":52.0,"gpu_probe_error":False,"loadavg_1m":1.2,"mem_avai
  ({"gpu_c":None,"gpu_probe_error":True},"sensor_unreadable:gpu_c"),({"cpu_c":float("nan")},"sensor_unreadable:cpu_c"),({"cpu_c":-5},"sensor_unreadable:cpu_c"),
 ])
 def test_pause(o,k):
- r=SG.evaluate_spawn_gate({**OK,**o})
- assert r["status"]=="PAUSE" and r["max_concurrent"]==0 and r["stagger_s"]==60
- assert any(k in x for x in r["reasons"])
+ r=EV({**OK,**o})
+ assert r[_ST]=="PAUSE" and r[_MC]==0 and r["stagger_s"]==60
+ assert any(k in x for x in r[_RS])
 def test_require_gpu():
- r=SG.evaluate_spawn_gate({**OK,"gpu_c":None},require_gpu=True)
- assert r["status"]=="PAUSE"
- assert "sensor_unreadable:gpu_c" in r["reasons"]
- assert SG.main(["--ok-max","0"])==2
+ r=EV({**OK,"gpu_c":None},require_gpu=True)
+ assert r[_ST]=="PAUSE"
+ assert "sensor_unreadable:gpu_c" in r[_RS]
+ assert MN(["--ok-max","0"])==2
 @pytest.mark.parametrize("o,k",[
- ({"cpu_c":76},"cpu_c"),({"gpu_c":72},"gpu_c"),({"loadavg_1m":4},"loadavg_1m"),
+ ({"cpu_c":76},"cpu_c"),({"gpu_c":72},"gpu_c"),({_LD:4},_LD),
  ({"mem_avail_gib":9.9},"mem_avail_gib"),({"disk_free_gib":29.9},"disk_free_gib"),
- ({"platform_profile":"performance"},"platform_profile=performance"),({"custom_fan_curve":False},"custom_fan_curve=inactive"),
+ ({_PP:"performance"},"platform_profile=performance"),({_CF:False},"custom_fan_curve=inactive"),
 ])
 def test_throttle(o,k):
- r=SG.evaluate_spawn_gate({**OK,**o})
- assert r["status"]=="THROTTLE" and r["max_concurrent"]==1 and r["stagger_s"]==60
- assert any(k in x for x in r["reasons"])
+ r=EV({**OK,**o})
+ assert r[_ST]=="THROTTLE" and r[_MC]==1 and r["stagger_s"]==60
+ assert any(k in x for x in r[_RS])
 def test_ok_and_advisory():
- q=SG.evaluate_spawn_gate(OK,ok_max=3)
- assert q["status"]=="OK" and q["max_concurrent"]==3 and q["stagger_s"]==30
- assert q["reasons"]==[]
- b=SG.evaluate_spawn_gate({**OK,"platform_profile":"balanced"})
- assert b["status"]=="OK"
- assert b["reasons"]==["advisory:platform_profile=balanced"]
+ q=EV(OK,ok_max=3)
+ assert q[_ST]=="OK" and q[_MC]==3 and q["stagger_s"]==30
+ assert q[_RS]==[]
+ b=EV({**OK,_PP:"balanced"})
+ assert b[_ST]=="OK"
+ assert b[_RS]==["advisory:platform_profile=balanced"]
 def test_non_linux(monkeypatch):
  monkeypatch.setattr(SG.sys,"platform","win32")
  monkeypatch.setattr(SG.os,"getloadavg",None,raising=False)
  monkeypatch.setattr(SG.shutil,"which",lambda _:None)
  s=SG.probe_sensors()
- assert s["cpu_c"] is s["gpu_c"] is s["loadavg_1m"] is s["platform_profile"] is None
- assert SG.evaluate_spawn_gate(s)["status"]=="PAUSE"
+ assert s["cpu_c"] is s["gpu_c"] is s[_LD] is s[_PP] is None
+ assert EV(s)[_ST]=="PAUSE"
 def test_cli_and_mutex(capsys):
  for o,ec in[({},0),({"cpu_c":77},1),({"cpu_c":None},2)]:
   with mock.patch.object(SG,"probe_sensors",return_value={**OK,**o}):
-   assert SG.main(["--ok-max","2"])==ec
+   assert MN(["--ok-max","2"])==ec
   d=json.loads(capsys.readouterr().out)
-  assert set(d)=={"status","max_concurrent","stagger_s","heavy_build_mutex","reasons","sensors"}
+  assert set(d)=={_ST,_MC,_CM,"stagger_s","heavy_build_mutex",_RS,"sensors"}
   assert d["heavy_build_mutex"]["max_slots"]==1 and d["heavy_build_mutex"]["nice"]==12
   assert d["heavy_build_mutex"]["ionice_class"]==3
  with _TDP() as td:
@@ -57,7 +58,7 @@ def test_cli_and_mutex(capsys):
   with SG.heavy_build_mutex(lp) as g:
    assert g==lp
    assert lp.exists()
-  assert SG.main(["--lock-path",str(lp),"--exec","--",sys.executable,"-c","raise SystemExit(7)"])==7
+  assert MN(["--lock-path",str(lp),"--exec","--",sys.executable,"-c","raise SystemExit(7)"])==7
 def test_dl_xdg_and_exec_ionice(monkeypatch):
  import os,stat,tempfile
  with _TDP() as td:
@@ -66,7 +67,7 @@ def test_dl_xdg_and_exec_ionice(monkeypatch):
   monkeypatch.setenv("XDG_RUNTIME_DIR",str(xdg))
   expected=str(xdg/"ce-heavy-build.lock")
   assert SG._dl()==expected
-  ev=SG.evaluate_spawn_gate(OK)
+  ev=EV(OK)
   assert ev["heavy_build_mutex"]["lock_path"]==expected
   assert ev["heavy_build_mutex"]["posix_prefix"][2]==expected
   fb=str(SG.P(tempfile.gettempdir())/f"ce-heavy-build-{os.getuid()}"/"ce-heavy-build.lock")
@@ -92,19 +93,87 @@ def test_dl_xdg_and_exec_ionice(monkeypatch):
   monkeypatch.setattr(SG.S,"run",_fake_run)
   monkeypatch.setattr(SG.os,"nice",mock.Mock(side_effect=PermissionError("EPERM")),raising=False)
   lp=td/"i.lock"
-  assert SG.main(["--lock-path",str(lp),"--exec","--","echo","ok"])==0
-  assert SG.main(["--lock-path",str(lp),"--exec","--","/usr/bin/ionice","-c","2","echo","ok"])==0
+  assert MN(["--lock-path",str(lp),"--exec","--","echo","ok"])==0
+  assert MN(["--lock-path",str(lp),"--exec","--","/usr/bin/ionice","-c","2","echo","ok"])==0
   assert seen==[["/usr/bin/ionice","-c","3","echo","ok"],["/usr/bin/ionice","-c","2","echo","ok"]]
   monkeypatch.setattr(SG.S,"run",mock.Mock(side_effect=SG.S.SubprocessError("boom")))
-  assert SG.main(["--lock-path",str(lp),"--exec","--","echo","fail"])==126
+  assert MN(["--lock-path",str(lp),"--exec","--","echo","fail"])==126
 def test_1388_lock_path_helper_legacy_warn_and_perf_boost0(capsys):
  for fl in("--lock-path","--print-lock-path"):
-  assert SG.main([fl])==0 and capsys.readouterr().out.strip()==SG._dl()
- assert SG.main(["--lock-path","--exec","--","echo","hi"])==2
- assert SG.main(["--exec","--lock-path","--","echo","hi"])==2
- ok_p=SG.evaluate_spawn_gate({**OK,"platform_profile":"performance","cpu_boost":False,"custom_fan_curve":True,"legacy_tmp_lock":True})
- assert ok_p["status"]=="OK"
- assert any("boost=0" in r for r in ok_p["reasons"]) and any("legacy_lock_present=/tmp/ce-heavy-build.lock" in r for r in ok_p["reasons"])
- for bad in({"cpu_boost":True},{"custom_fan_curve":False},{"cpu_c":77},{"gpu_c":73},{"loadavg_1m":4.5},{"mem_avail_gib":9.5}):
-  assert SG.evaluate_spawn_gate({**OK,"platform_profile":"performance","cpu_boost":False,"custom_fan_curve":True,**bad})["status"]=="THROTTLE"
- assert SG.evaluate_spawn_gate({**OK,"platform_profile":"performance","cpu_boost":False,"custom_fan_curve":True,"cpu_c":84})["status"]=="PAUSE"
+  assert MN([fl])==0 and capsys.readouterr().out.strip()==SG._dl()
+ assert MN(["--lock-path","--exec","--","echo","hi"])==2
+ assert MN(["--exec","--lock-path","--","echo","hi"])==2
+ pb={**OK,_PP:"performance",_CB:False,_CF:True}
+ ok_p=EV({**pb,"legacy_tmp_lock":True})
+ assert ok_p[_ST]=="OK"
+ assert any("boost=0" in r for r in ok_p[_RS]) and any("legacy_lock_present=/tmp/ce-heavy-build.lock" in r for r in ok_p[_RS])
+ for bad in({_CB:True},{_CF:False},{"cpu_c":77},{"gpu_c":73},{_LD:4.5},{"mem_avail_gib":9.5}):
+  assert EV({**pb,**bad})[_ST]=="THROTTLE"
+ assert EV({**pb,"cpu_c":84})[_ST]=="PAUSE"
+def test_1455_auto_fans(monkeypatch):
+ with _TDP() as td:
+  a,c=td/"hwmon5",td/"hwmon6";a.mkdir();c.mkdir()
+  for f,v in((a/"fan1_input","7000"),(a/"fan2_input","4900"),(a/"pwm1_enable","2"),(a/"pwm2_enable","2"),(c/"pwm1_enable","2"),(c/"pwm2_enable","2")):f.write_text(v+"\n")
+  monkeypatch.setattr(SG,"_H",str(td/"hwmon*")+"/")
+  assert SG._fn()is False and SG._fr()==7000 and SG._fa(7000,66)is True
+  (a/"fan1_input").write_text("0\n");(a/"fan2_input").write_text("0\n")
+  assert SG._fr()==0 and SG._fa(0,52,50)is True and SG._fa(0,60)is False and SG._fa(0,52,60)is False
+  assert SG._fa(None,52)is False and SG._fa(float("nan"),52)is False and SG._fa(-1,52)is False
+  (c/"pwm1_enable").write_text("3\n")
+  assert SG._fa(4900,55)is False
+ pa={**OK,_PP:"performance",_CB:False,_CF:False,_FA:True,_FR:4900,"cpu_c":66.0}
+ r=EV(pa)
+ assert r[_ST]=="OK"and r[_MC]==4==r[_CM]
+ assert any("firmware_auto_fans=active"in x for x in r[_RS])
+ assert not any("custom_fan_curve=inactive"in x for x in r[_RS])
+ assert EV({**pa,_FR:0,"cpu_c":52})[_ST]=="OK"
+ rq=EV({**OK,_CF:False,_FA:True,_FR:3200})
+ assert rq[_ST]=="OK"and"advisory:firmware_auto_fans=active"in rq[_RS]
+ for hot in({_FR:0,"cpu_c":60},{_FR:0,"cpu_c":68},{_FR:0,"cpu_c":52,"gpu_c":65},{_CF:True,_FR:0,"cpu_c":65}):
+  rh=EV({**pa,**hot})
+  assert rh[_ST]=="PAUSE"and rh[_MC]==0==rh[_CM]
+  assert any("fans_stopped_hot"in x for x in rh[_RS])
+ assert EV({**pa,_FR:None})[_ST]=="THROTTLE"
+ assert EV({**OK,_CF:False,_FA:True,"cpu_c":52})[_ST]=="THROTTLE"
+ assert EV({**pa,_CB:True})[_ST]=="THROTTLE"
+def test_1455_cloud_e2e(capsys):
+ import subprocess as sp,threading as th
+ ext={**OK,_LD:12.5};re_=EV(ext,ok_max=4)
+ assert re_[_ST]=="PAUSE"and re_[_MC]==0 and re_[_CM]==4
+ assert any("loadavg_only"in x for x in re_[_RS])
+ rw=EV({**ext,"cpu_c":79.9,"gpu_c":75.9,"mem_avail_gib":8,"disk_free_gib":30},ok_max=4)
+ assert rw[_ST]=="PAUSE"and rw[_MC]==0 and rw[_CM]==2
+ assert EV({**OK,_LD:5},ok_max=4)[_CM]==4 and EV(ext,ok_max=0)[_CM]==0 and EV(ext,ok_max=1)[_CM]==1
+ rt=EV({**OK,"cpu_c":77},ok_max=4)
+ assert rt[_ST]=="THROTTLE"and rt[_MC]==1==rt[_CM]
+ assert not any("cloud_agents_allowed"in x for x in rt[_RS])
+ for h in({"cpu_c":84},{"gpu_c":80},{"mem_avail_gib":5.9},{"disk_free_gib":14.9},{_LD:None},{"cpu_c":None},{_FR:0,"cpu_c":65},{**ext,"gpu_c":None,"gpu_probe_error":True},{**ext,"cpu_c":80},{**ext,"gpu_c":76},{**ext,"mem_avail_gib":7.9},{**ext,"disk_free_gib":29.9},{**ext,_CF:False},{**ext,_PP:"performance",_CB:True}):
+  assert EV({**OK,**h},ok_max=4)[_CM]==0,h
+ ca=["--ok-max","4","--cloud-agents"]
+ for s,ag,ec,cm in((ext,["--ok-max","4"],2,4),(ext,ca,0,4),({**OK,_LD:5},ca,0,4),({**ext,"cpu_c":77},ca,1,2),({**OK,"cpu_c":84},ca,2,0),({**OK,"mem_avail_gib":5.5},ca,2,0),({**OK,_FR:0,"cpu_c":65},ca,2,0)):
+  with mock.patch.object(SG,"probe_sensors",return_value=s):assert MN(ag)==ec
+  assert json.loads(capsys.readouterr().out)[_CM]==cm
+ tl=str(HARNESS/"tool.py")
+ hp=sp.run([sys.executable,tl,"spawn-gate","--help"],capture_output=True,text=True,timeout=15,check=False)
+ assert hp.returncode==0 and"--cloud-agents"in hp.stdout
+ with _TDP() as td:
+  lp,lg=td/"e.lock",td/"e.log";p1=p2=t=None
+  w1="import pathlib,sys\np=pathlib.Path(sys.argv[1])\nwith p.open('a') as f:f.write('a:s\\n')\nprint('go',flush=True);sys.stdin.read()\nwith p.open('a') as f:f.write('a:e\\n')"
+  w2="import pathlib,sys\nwith pathlib.Path(sys.argv[1]).open('a') as f:f.write('b:s\\nb:e\\n')"
+  try:
+   p1=sp.Popen([sys.executable,tl,"spawn-gate","--lock-path",str(lp),"--exec","--",sys.executable,"-c",w1,str(lg)],stdin=sp.PIPE,stdout=sp.PIPE,text=True)
+   got=[];t=th.Thread(target=lambda:got.append(p1.stdout.readline().strip()),daemon=True);t.start();t.join(10)
+   assert got==["go"]
+   p2=sp.Popen([sys.executable,tl,"spawn-gate","--lock-path",str(lp),"--exec","--",sys.executable,"-c",w2,str(lg)])
+   with pytest.raises(sp.TimeoutExpired):p2.wait(timeout=0.35)
+   assert lg.read_text().splitlines()==["a:s"]
+   p1.stdin.close();assert p1.wait(timeout=15)==0 and p2.wait(timeout=15)==0
+   assert lg.read_text().splitlines()==["a:s","a:e","b:s","b:e"]
+  finally:
+   for p in(p1,p2):
+    if p is None:continue
+    if p.stdin and not p.stdin.closed:p.stdin.close()
+    if p.poll()is None:p.kill()
+    p.wait(timeout=5)
+   if t:t.join(1)
+   if p1 and p1.stdout and not p1.stdout.closed:p1.stdout.close()
