@@ -127,6 +127,7 @@ BUNDLE_CAP = 9500
 # 2026-12-30 (#1455): Measured census 22963078, 40058 B slack; pruning: none (+0 B L1).
 # 2026-12-30 (#1456): Measured census 23025866, 42806 B slack; pruning: zero dead_modules, +62.5 KB Caliber v2.1 QC & E2E (+0 B L1).
 # 2026-12-31 (#1465): Measured census 22163844, 3708 B slack; pruning: moved hero GIFs to AutomatestHQ/.github, ratchet 7168->6288 KiB (+0 B L1).
+# 2026-12-31 (#1464): Measured census 22160031, 7521 B slack; pruning: 4->1 runtime/ indent (-22731 B), +0 B L1.
 SIZE_CAP = 15 * 1024 * 1024 + 6288 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
