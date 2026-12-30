@@ -53,6 +53,17 @@ ce_load: required
 Run: python3 .chaos-engine/tool.py entry
 ```
 
+When local coding environments (local LLM servers, local agent runtimes, or phone-backed endpoints) exist on the host, include the aligned `local_coding_env_policy` block from [orchestrator profile](profiles/orchestrator.md#local-coding-environments-alignment):
+
+```yaml
+local_coding_env_policy:
+  decision: use | leave | disable | ask_each_time
+  scope: one_off | standing
+  allowed_mutations: none | use_running_only | start_stop_once
+  rollback_path: "<exact revert command or none>"
+  headroom_gate: "tool.py spawn-gate (verify GPU/RAM headroom, single stop/start budget per session, post-change health check)"
+```
+
 Lint with `worker_ce_entry.py lint`. Hand every implementer: goal, acceptance, out of scope, exclusive owned paths,
 riskiest assumption with a **named** test (red on base / green on head),
 false-positive and live-behaviour cases the gate must pass, harness entry
