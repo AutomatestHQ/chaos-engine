@@ -17,6 +17,10 @@ _KIND_DIRS = {
  "concepts": "concepts",
  "decision": "decisions",
  "decisions": "decisions",
+ "technical": "technical",
+ "technology": "technology",
+ "product": "product",
+ "business": "business",
  "capability": "capabilities",
  "capabilities": "capabilities",
  "journey": "journeys",
@@ -316,14 +320,15 @@ def file_back(
    if not sup_note:
     sup_note = f"{note_path.stem}@{prior_tag}"
  link_targets = list(dict.fromkeys([*links, "index"]))
- if len(link_targets) < 2 and subdir != "decisions":
-  link_targets.append("decisions")
+ if len(link_targets) < 2:
+  link_targets.append("log")
  seen_tags = json.dumps(merged_tags)
  seen_sources = json.dumps(merged_sources)
+ note_type = "entity" if subdir == "entities" else (subdir[:-1] if subdir.endswith("s") and subdir != "business" else subdir)
  lines = [
   "---",
   f"title: {safe_title}",
-  f"type: {subdir.rstrip('s') if subdir != 'entities' else 'entity'}",
+  f"type: {note_type}",
   f"tags: {seen_tags}",
   f"sources: {seen_sources}",
   f"updated_at: {today}",
@@ -368,7 +373,19 @@ def _kb_wiki_dir(project: Path) -> Path:
  if user_overlay.overlay_commit(project):
   return project / "docs" / "business-kb"
  return user_overlay.project_overlay(project) / "wiki"
+def _is_non_git_home(project: Path) -> bool:
+ """True when project is a non-git user home or filesystem root (avoid walking $HOME as code)."""
+ try:
+  resolved = Path(project).resolve()
+  if (resolved / ".git").exists():
+   return False
+  from runtime import user_paths
+  return resolved in {user_paths.home_dir().resolve(), Path(resolved.anchor)}
+ except (OSError, RuntimeError, ImportError):
+  return False
 def _iter_product_files(project: Path) -> list[Path]:
+ if _is_non_git_home(project):
+  return []
  found: list[Path] = []
  for root, dirs, files in os.walk(project):
   dirs[:] = sorted(d for d in dirs if d not in _SKIP_SCAN_DIRS and not d.startswith("."))

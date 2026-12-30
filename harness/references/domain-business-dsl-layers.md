@@ -48,6 +48,6 @@ Use ChaosEngine's built-in `tool.py kb` + `tool.py intake` + `deep_research.py` 
   - `python3 .chaos-engine/tool.py kb eval`
 - **BAU Lifecycle (Every New Ticket or Feature):**
   1. Open an OpenSpec-style spec-anchored delta: `python3 .chaos-engine/tool.py kb bau-delta "<title>" --ticket <ID> --context <ctx>`
-  2. Emit the **Pre-Code Domain & DSL Impact Brief** before writing code: `python3 .chaos-engine/tool.py kb brief "<feature-or-path>"`
+  2. Emit the **Pre-Code Domain & DSL Impact Brief** before writing code (`tool.py kb brief` / `tool.py vault brief` searches both native Domain Vault dirs `wiki/{domain,entities,concepts,decisions,technical}/` and 3-arm KB dirs `business/`, `product/`, `technology/`, `dsl/`, `changes/`, `requirements/`): `python3 .chaos-engine/tool.py kb brief "<feature-or-path>"`
   3. Implement behind the Business DSL layer and verify `python3 .chaos-engine/tool.py kb lint-dsl`
   4. Promote and archive post-merge: `python3 .chaos-engine/tool.py kb bau-delta "<title>" --ticket <ID> --context <ctx> --archive`

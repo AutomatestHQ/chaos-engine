@@ -599,41 +599,66 @@ def generate_resident_skill(project: Path, *, skill_name: str = "") -> dict[str,
  ))
  user_overlay.write_pointer(project)
  return {"skill_name": slug, "skill_path": sp.as_posix(), "pointer_file": (project / user_overlay.POINTER_NAME).as_posix(), "contexts_covered": len(contexts)}
+_NATIVE_DOMAIN_PRIO = {"domain/": 0, "decisions/": 1, "concepts/": 2, "entities/": 3}
 def pre_code_brief(project: Path, query_or_path: str) -> dict[str, Any]:
- """Compile a Pre-Code Domain & DSL Impact Brief combining Business, Product, DSL, Open Deltas, and Code Blast Radius."""
+ """Compile a Pre-Code Domain & DSL Impact Brief combining Business, Product, Domain Vault, Technology, DSL, Open Deltas, and Code Blast Radius."""
  project = Path(project).resolve()
  wiki = domain_vault._kb_wiki_dir(project)
  contexts = discover_contexts(project)["bounded_contexts"]
  qf = str(query_or_path or "").casefold()
- toks = set(re.findall(r"[a-z0-9]{3,}", qf))
+ toks = set(re.findall(r"[a-z0-9]{2,}", qf))
  mctxs = [
   c for c in contexts
   if c["id"] in qf or (c["path"] != "." and c["path"].casefold() in qf)
   or any(t.casefold() in toks for t in c["ubiquitous_terms"]) or any(v.casefold() in toks for v in c["dsl_verbs"])
   or any(tk in c["domain_id"] for tk in toks)
  ] or contexts[:1]
- bus, prod, tech, dsl, deltas, preqs = [], [], [], [], [], []
+ dom_hits: list[tuple[int, int, str]] = []
+ bus_hits: list[tuple[int, str]] = []
+ prod_hits: list[tuple[int, str]] = []
+ tech_hits: list[tuple[int, int, str]] = []
+ dsl_hits: list[tuple[int, str]] = []
+ delta_hits: list[tuple[int, str]] = []
+ preq_hits: list[tuple[int, str]] = []
  if wiki.is_dir():
   for note in sorted(wiki.rglob("*.md")):
-   if note.name in {"index.md", "log.md"}:
+   if not note.is_file() or note.is_symlink() or note.name in {"index.md", "log.md"}:
     continue
    rel = note.relative_to(wiki).as_posix()
    txt = note.read_text(encoding="utf-8", errors="replace")
-   if toks and not any(tk in txt.casefold() or tk in rel.casefold() for tk in toks):
+   txt_cf = txt.casefold()
+   rel_cf = rel.casefold()
+   def _has(tok: str, hay: str) -> bool:
+    return bool(re.search(rf"(?<![a-z0-9]){re.escape(tok)}(?![a-z0-9])", hay)) if len(tok) <= 2 else tok in hay
+   if toks and not any(_has(tk, txt_cf) or _has(tk, rel_cf) for tk in toks):
     continue
    meta, _ = domain_vault._parse_frontmatter(txt)
-   if rel.startswith("business/"):
-    bus.append(rel)
+   title_cf = str(meta.get("title") or "").casefold()
+   score = sum((3 if _has(tk, rel_cf) else 0) + (2 if _has(tk, title_cf) else 0) + (1 if _has(tk, txt_cf) else 0) for tk in toks)
+   native_pref = next((p for p in _NATIVE_DOMAIN_PRIO if rel.startswith(p)), None)
+   if native_pref is not None:
+    dom_hits.append((-score, _NATIVE_DOMAIN_PRIO[native_pref], rel))
+   elif rel.startswith("business/"):
+    bus_hits.append((-score, rel))
    elif rel.startswith("product/"):
-    prod.append(rel)
+    prod_hits.append((-score, rel))
    elif rel.startswith("technology/"):
-    tech.append(rel)
+    tech_hits.append((-score, 0, rel))
+   elif rel.startswith("technical/"):
+    tech_hits.append((-score, 1, rel))
    elif rel.startswith("dsl/"):
-    dsl.append(rel)
+    dsl_hits.append((-score, rel))
    elif rel.startswith("changes/") and meta.get("lifecycle") != "archived":
-    deltas.append(rel)
+    delta_hits.append((-score, rel))
    elif rel.startswith("requirements/") and meta.get("status") in {"planned-unimplemented", "partial-divergent"}:
-    preqs.append(rel)
+    preq_hits.append((-score, rel))
+ dom = list(dict.fromkeys(r for _, _, r in sorted(dom_hits)))
+ bus = list(dict.fromkeys(r for _, r in sorted(bus_hits)))
+ prod = list(dict.fromkeys(r for _, r in sorted(prod_hits)))
+ tech = list(dict.fromkeys(r for _, _, r in sorted(tech_hits)))
+ dsl = list(dict.fromkeys(r for _, r in sorted(dsl_hits)))
+ deltas = list(dict.fromkeys(r for _, r in sorted(delta_hits)))
+ preqs = list(dict.fromkeys(r for _, r in sorted(preq_hits)))
  for hit in domain_technology.resolve_technology_for_path(project, query_or_path):
   rel = str(hit.get("note") or "")
   if rel and rel not in tech:
@@ -655,7 +680,7 @@ def pre_code_brief(project: Path, query_or_path: str) -> dict[str, Any]:
  return {
   "query": query_or_path, "resident_po_skills": skills,
   "bounded_contexts": [{k: c[k] for k in ("id", "path", "domain_id", "audience", "ubiquitous_terms", "dsl_verbs", "avoid_aliases", "forbid_patterns")} for c in mctxs],
-  "technology_knowledge": tech[:12], "business_knowledge": bus[:12], "product_knowledge": prod[:12], "dsl_specs": dsl[:8],
+  "domain_knowledge": dom[:12], "technology_knowledge": tech[:12], "business_knowledge": bus[:12], "product_knowledge": prod[:12], "dsl_specs": dsl[:8],
   "open_bau_deltas": deltas[:10], "planned_unimplemented_requirements": preqs[:10],
   "code_entrypoints": imp["code_entrypoints"], "existing_tests": imp["existing_tests"],
  }

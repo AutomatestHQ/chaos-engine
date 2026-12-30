@@ -80,6 +80,8 @@ def ensure_git_excluded(project: Path) -> dict[str, Any]:
  return {"mode": "overlay-ignore", "exclude_file": excl.as_posix() if excl else "", "tracked_gitignore_untouched": not tracked_gi}
 def _discover_subprojects(project: Path) -> list[tuple[str, Path, str, str]]:
  project = Path(project)
+ if domain_vault._is_non_git_home(project):
+  return [(_slug(project.resolve().name), project.resolve(), "single-context", "")]
  found: list[tuple[str, Path, str, str]] = []
  seen: set[Path] = set()
  def _desc(cdir: Path) -> str:

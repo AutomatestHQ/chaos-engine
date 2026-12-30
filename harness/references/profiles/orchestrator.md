@@ -15,6 +15,15 @@ A delegate removes the worktree, local branch, and other artifacts it created be
 - **Idempotent post-interruption recovery.** After an interrupted helper, timeout, or usage cutoff, inspect live state and confirmations before retrying so external side effects (send, post, submit, delete) are never executed twice. Persist milestones in durable workspace paths and verify uptime/mtimes/binaries after resets.
 - **Hook-setup transparency.** Never silently pass `--no-user-hooks`, disable hooks, or route around hook lockouts without telling the owner first and receiving explicit direction.
 
+## Local Coding Environments Alignment
+
+Before starting, stopping, or relying on local coding environments (local LLM servers, Ollama/vLLM/llama.cpp runtimes, phone-backed small-model endpoints, failover routers, or local agent runtimes), run a read-only alignment step (`tool.py spawn-gate --discover-envs`):
+
+1. **Discovery checklist (read-only):** inspect each candidate environment's state — **installed** binaries/units, **running** processes/ports, **boot-enabled** autostart state (systemd/launchd/Windows services), and **GPU/RAM footprint**.
+2. **Decision matrix (`decision` × `scope`):** align with the owner on each discovered environment using `decision`: `use | leave | disable | ask_each_time` and persistence `scope`: `one_off` (recorded in the active task) vs `standing` (recorded in owner rules/memory). When no standing rule exists, ask before acting; never silently enable, disable, or alter boot state.
+3. **Resource safety gates:** verify GPU/RAM/thermal headroom via `tool.py spawn-gate` before starting any local runtime (honor heavy-build mutex `$(tool.py spawn-gate --lock-path)`), enforce a **single stop/start budget per session** per service (no thrashing), run a mandatory **post-change health check** after any state change, and report an explicit **rollback command** (`rollback_path`) on every mutation.
+4. **Delegation propagation:** embed the structured `local_coding_env_policy` block (`decision`, `scope`, `allowed_mutations`, `rollback_path`, `headroom_gate`) in every sub-session brief ([parallel-streams.md](../parallel-streams.md#brief-template-implementer)).
+
 Headed delegation: when tasks are delegated to visible terminal sessions, follow [headed session orchestration](../headed-session-orchestration.md) (launch, tracking, stuck-session loop, owner-typed delete codes, and closing finished sessions).
 
 The reused orchestration loop is `chaos-engine/skills/local-agency/references/coach-loop.md`. That file coaches a local writer. It does not replace bot-entry or the Orchestrator role.
