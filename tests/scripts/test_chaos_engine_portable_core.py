@@ -132,8 +132,9 @@ for name in("preserved-decisions.md","work-github-playbook.md","roles.md")
   targets=re.findall(r'\[[^]]+\]\(([^)]+)\)',readme)
   targets.extend(re.findall(r"(?m)^\s{0,3}\[[^]]+\]:\s*(\S+)",readme))
   targets.extend(re.findall(r'(?:href|src|srcset)="([^"]+)"',readme))
-  self.assertIn("docs/brand/chaos-engine-lockup-light.svg",targets)
-  self.assertIn("docs/brand/chaos-engine-lockup-dark.svg",targets)
+  base_targets=[t.split("#",1)[0] for t in targets]
+  self.assertIn("docs/brand/chaos-engine-lockup-light.svg",base_targets)
+  self.assertIn("docs/brand/chaos-engine-lockup-dark.svg",base_targets)
   for target in targets:
    if re.match (r"^[a-z][a-z0-9+.-]*:",target,re.IGNORECASE)or target.startswith("#"):
     continue
