@@ -625,7 +625,13 @@ _LEGACY_MARK = re.compile(
  r"AUTOMA[\s-]?TEST|split-gear-C|swirl-S|A\+gear|mark-160",
  re.IGNORECASE,
 )
-_LEGACY_PALETTE = tuple("#" + part for part in ("FFB547", "FF3B4D", "4CC2FF", "14B8A6"))
+_LEGACY_PALETTE = tuple("#" + part for part in (
+ "06080D", "10141C", "161C28", "F2F7FF", "FF3B4D", "2F7DFF", "61D4FF",
+ "1B5FD6", "0A6FBF", "0060A8", "006EC0", "0162AB", "00E5FF", "474747",
+ "484848", "083344", "06B6D4", "0B1220", "07111F", "102A31", "00263F",
+ "AF0505", "FFB547", "FFC46B", "7FD8C4", "4CC2FF", "8CC8FF", "7CC4FA",
+ "F5FDFF", "DFF5F4", "0EA5E9", "14B8A6", "E11D48",
+))
 _SVG_SUFFIX = ".svg"
 _NAMED_RGB = {
  "black": (0, 0, 0), "white": (255, 255, 255), "gray": (128, 128, 128), "grey": (128, 128, 128),
@@ -3458,6 +3464,7 @@ def parser() -> argparse.ArgumentParser:
  add("doctor", cmd_doctor, "which tools are present")
  craft_qc().register(add, sys.modules[__name__])
  craft_qc("surface_qc").register(add, sys.modules[__name__])
+ craft_qc("caliber_v21_qc").register(add, sys.modules[__name__])
  p = add("all", cmd_all, "run a JSON plan of checks")
  p.add_argument("plan")
  p.add_argument("--cache", help="JSON cache: skip steps whose inputs match a cached pass")

@@ -23,7 +23,7 @@ Opt-in add-on (`data-geometry="caliber-v1"`, `+0 B` L1). Zero em-dashes in UI ch
 
 `CaliberSquircleBadge`, `CaliberActionButton`, `CaliberCalmPill`, `CaliberCardSurface`, `CaliberSharedModalSheet`, `CaliberSegmentedSwitch`, `CaliberStatusIndicator`, `CaliberDisclosurePanel`, `CaliberToastBanner`, `CaliberSearchCommandBar`, `CaliberMetricTile`, `CaliberEmptyErrorState`.
 States: `default`, `hover`, `focus_visible`, `active`, `disabled`, `loading`, `empty`, `error`.
-Surfaces: Light `#FFFFFF`/`#F8FAFC` (`#0F172A` ink); Dark `#0F172A`/`#162033` (`#64748B` `3.75:1` border, `#F8FAFC` ink). Banned: `#F2F7FC`, `#FFB547`.
+Surfaces: Light `#FFFFFF`/`#F8FAFC` (`#526378` SC 1.4.11 border, `#0F172A` ink); Dark `#0F172A`/`#162033` (`#64748B` `3.75:1` border, `#F8FAFC` ink). Enforced via `design_qc.py caliber` (33-hex legacy blocklist + scoped `#E11D48` dark-app code-only rule, strict 6-token partition, Zero-CLS `<picture>`/SVG `width`/`height`, IBM Plex typography).
 
 ## `[K01]..[K05]`, `[R01]..[R05]`, `[P01]..[P04]` & Firewall
 

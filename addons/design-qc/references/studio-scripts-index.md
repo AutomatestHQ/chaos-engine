@@ -5,6 +5,7 @@ Canonical index of every executable script in `addons/design-qc/scripts/` so eve
 ## Core QC & Web Gates
 
 - `design_qc.py` — Master CLI entrypoint dispatching design, motion, web, audio, and deck QC checks (`--step` / subcommands).
+- `caliber_v21_qc.py` — Caliber Design System v2.1 validator (`design_qc.py caliber`): 33-hex legacy blocklist + scoped `#E11D48` dark-app code-only rule, strict 6-token partition, WCAG 2.2 SC 1.4.11 (`#64748B` dark / `#526378` light), Disney 12 UI physics, Zero-CLS `<picture>`/SVG dimensions, and IBM Plex typography.
 - `surface_qc.py` — Surface-level QC subcommands (`spacing`, `tokens`, `a11yscan`, `p3fallback`, `oklch`, `sidecar`, `thumb`, `pptxlint`, `arabiccss`, `alprefix`, `ogimage`, `cxnglue`, `pptxparity`, `deckgap`, `slidediff`, `mirrorgate`, `directivescan`, `axebarrier`).
 - `web_and_media_qc.py` — Stdlib-only objective web UI (`purge_and_verify_static_mirrors`, `scan_built_html_directives`, `SETTLED_THEME_AXE_BARRIER_JS`, `validate_settled_theme_axe_test`) and 10-point short-form video storyboard gate (`audit_short_storyboard_spec`).
 - `craft_qc.py` — Craft quality checks and pack verification runner.
