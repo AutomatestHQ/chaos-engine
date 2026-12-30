@@ -138,16 +138,18 @@ def perceptual_to_physics_spring(
     mass: float = 1.0,
 ) -> tuple[float, float, float]:
     """Convert perceptual (duration, bounce, mass) to physical (stiffness, damping, mass)."""
-    if not math.isfinite(visual_duration_s) or visual_duration_s <= 0.0:
+    if not _is_finite_num(visual_duration_s) or visual_duration_s <= 0.0:
         raise ValueError("visual_duration_s must be positive")
-    if not math.isfinite(mass) or mass <= 0.0:
+    if not _is_finite_num(mass) or mass <= 0.0:
         raise ValueError("mass must be positive")
-    if not math.isfinite(bounce) or not (-0.5 <= bounce <= 0.99):
+    if not _is_finite_num(bounce) or not (-0.5 <= bounce <= 0.99):
         raise ValueError("bounce must be within [-0.5, 0.99]")
 
     stiffness = ((2.0 * math.pi) / visual_duration_s) ** 2 * mass
     zeta = 1.0 - bounce
     damping = 4.0 * math.pi * zeta * mass / visual_duration_s
+    if not math.isfinite(stiffness) or not math.isfinite(damping):
+        raise ValueError("spring parameters overflowed finite bounds")
     return (stiffness, damping, mass)
 
 
@@ -162,7 +164,7 @@ def solve_spring_analytic(
 
     Handles underdamped (zeta < 1), critically damped (zeta == 1), and overdamped (zeta > 1).
     """
-    if not all(math.isfinite(v) for v in (t_s, stiffness, damping, mass, initial_velocity)):
+    if not all(_is_finite_num(v) for v in (t_s, stiffness, damping, mass, initial_velocity)):
         raise ValueError("spring parameters must be finite")
     if stiffness <= 0.0 or mass <= 0.0:
         raise ValueError("stiffness and mass must be positive")
@@ -210,7 +212,7 @@ def compile_css_linear_spring(
     max_duration_ms: float = 2000.0,
 ) -> dict[str, Any]:
     """Compile a spring into a CSS linear(...) timing function settled to <= 0.001."""
-    if not all(math.isfinite(v) for v in (settle_threshold, sample_step_ms, max_duration_ms)):
+    if not all(_is_finite_num(v) for v in (settle_threshold, sample_step_ms, max_duration_ms)):
         raise ValueError("sampling parameters must be finite")
     if settle_threshold <= 0.0 or sample_step_ms <= 0.0 or max_duration_ms <= 0.0:
         raise ValueError("sampling parameters must be positive")
@@ -259,12 +261,12 @@ def validate_squash_and_stretch(
     if contains_text_or_input:
         violations.append("TEXT_OR_CONTAINER_DEFORMATION_FORBIDDEN")
 
-    if not all(math.isfinite(v) for v in (scale_x, scale_y, element_px, settle_ms)) or scale_x <= 0.0 or scale_y <= 0.0 or element_px <= 0.0 or settle_ms < 0.0:
+    if not all(_is_finite_num(v) for v in (scale_x, scale_y, element_px, settle_ms)) or scale_x <= 0.0 or scale_y <= 0.0 or element_px <= 0.0 or settle_ms < 0.0:
         violations.append("INVALID_SCALE_BOUNDS")
         return {
             "ok": False,
             "volume": 0.0,
-            "max_peak_allowed": 1.30 if math.isfinite(element_px) and element_px <= 64.0 else 1.15,
+            "max_peak_allowed": 1.30 if _is_finite_num(element_px) and element_px <= 64.0 else 1.15,
             "violations": violations,
         }
 

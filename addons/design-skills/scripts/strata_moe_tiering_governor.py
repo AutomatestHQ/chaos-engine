@@ -39,24 +39,15 @@ def evaluate_strata_plan(
   kld_mean: float = 0.01, high_conf_flip_rate: float = 0.0,
 ) -> TierPlan:
   r: list[str] = []
-  if is_basalt or model_id.strip().lower() in BLOCKED_MODELS:
-    r.append("blocked_model_firewall")
-  if license_id.strip().lower() not in ALLOWED_LICENSES:
-    r.append("blocked_license_spdx")
-  if not speculative_draft:
-    r.append("speculative_draft_required")
-  if kv_q4_0_with_draft:
-    r.append("hazard_12265_kv_q4_0_draft")
-  if arena_mmap_writable:
-    r.append("hazard_4044_mmap_writable")
-  if preserve_thinking:
-    r.append("hazard_804_preserve_thinking")
+  m = model_id.strip().lower()
+  if is_basalt or not m or m.endswith(".basalt") or m in BLOCKED_MODELS: r.append("blocked_model_firewall")
+  if license_id.strip().lower() not in ALLOWED_LICENSES: r.append("blocked_license_spdx")
+  if not speculative_draft: r.append("speculative_draft_required")
+  if kv_q4_0_with_draft: r.append("hazard_12265_kv_q4_0_draft")
+  if arena_mmap_writable: r.append("hazard_4044_mmap_writable")
+  if preserve_thinking: r.append("hazard_804_preserve_thinking")
   if not (_fnum(vram_mib) and 0 <= vram_mib <= ROG_VRAM_CAP_MIB): r.append("vram_cap_exceeded")
   if not (_fnum(host_ram_gib) and _fnum(resident_budget_gib) and host_ram_gib > 0 and resident_budget_gib >= 0 and host_ram_gib - resident_budget_gib >= EARLYOOM_HEADROOM_GIB): r.append("earlyoom_headroom_low")
   if not (_fnum(nvme_ple_gb) and nvme_ple_gb >= 0): r.append("nvme_ple_invalid")
   if not (_fnum(kld_mean) and _fnum(high_conf_flip_rate) and 0 <= kld_mean <= GOLDEN36_KLD_MAX and 0 <= high_conf_flip_rate <= GOLDEN36_FLIP_MAX): r.append("golden36_quality_fail")
-  return TierPlan(
-    ok=not r, vram_mib=vram_mib, ram_gib=resident_budget_gib,
-    nvme_ple_gb=nvme_ple_gb, reasoning_effort=normalize_effort(reasoning_effort),
-    preserve_thinking=False, arena_mmap_readonly=True, reasons=tuple(r),
-  )
+  return TierPlan(ok=not r, vram_mib=vram_mib, ram_gib=resident_budget_gib, nvme_ple_gb=nvme_ple_gb, reasoning_effort=normalize_effort(reasoning_effort), preserve_thinking=False, arena_mmap_readonly=True, reasons=tuple(r))

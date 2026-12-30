@@ -36,8 +36,8 @@ class TestMechanicalDoneGateGovernor(unittest.TestCase):
         self.assertIn("SELF_CACHE_CONTAMINATION", joined)
         bad_ci = MOD.check_skylos_spdx_and_cloud_firewall(
             "Apache-2.0",
-            config_text="https://app.skylos.dev/upload",
-            scan_paths=(".Skylos/Cache/x.json",),
+            config_text="host=app.skylos.dev",
+            scan_paths=(".Skylos//Cache/x.json",),
         )
         self.assertFalse(bad_ci["allowed"])
         self.assertIn("CLOUD_EGRESS_BLOCKED:skylos.dev", bad_ci["violations"])
@@ -56,6 +56,9 @@ class TestMechanicalDoneGateGovernor(unittest.TestCase):
         self.assertEqual(MOD.classify_assertion_strength("assert x > 0 and x < 100"), (4, "BOUNDED_RANGE"))
         self.assertEqual(MOD.classify_assertion_strength("assert x > 0 and y < 100"), (3, "DIRECTIONAL_INEQUALITY"))
         self.assertEqual(MOD.classify_assertion_strength("assert 0 < x > -1"), (3, "DIRECTIONAL_INEQUALITY"))
+        self.assertEqual(MOD.classify_assertion_strength("assert total > 0 and 1 == 1"), (3, "DIRECTIONAL_INEQUALITY"))
+        self.assertEqual(MOD.classify_assertion_strength("assert (total > 0) == (not False)"), (3, "DIRECTIONAL_INEQUALITY"))
+        self.assertEqual(MOD.classify_assertion_strength("assert total == pytest.approx(90.0) == 90.0"), (5, "TIGHT_APPROX"))
         with self.assertRaises(ValueError):
             MOD.classify_assertion_strength("True\nx = 1")
 
@@ -126,6 +129,29 @@ class TestMechanicalDoneGateGovernor(unittest.TestCase):
         self.assertEqual(res_m["renamed"], [])
         self.assertIn("test_body_skip", res_m["newly_skipped"])
         self.assertEqual(res_m["weakened_assertions"][0]["test"], "TestA.test_ok")
+        # Class-level skip, module pytestmark skip, Tier 1->0 weakening, dead if False branch
+        cls_skip = MOD.audit_test_suite_diff(
+            "class TestS:\n    def test_t(self):\n        assert x == 1\n",
+            "import unittest\n@unittest.skip('flaky')\nclass TestS:\n    def test_t(self):\n        assert x == 1\n",
+        )
+        self.assertFalse(cls_skip["passed"])
+        self.assertEqual(cls_skip["newly_skipped"], ["TestS.test_t"])
+        mod_skip = MOD.audit_test_suite_diff(
+            "def test_m():\n    assert x == 1\n",
+            "import pytest\npytestmark = pytest.mark.skip('all')\ndef test_m():\n    assert x == 1\n",
+        )
+        self.assertFalse(mod_skip["passed"])
+        self.assertEqual(mod_skip["newly_skipped"], ["test_m"])
+        t1_weak = MOD.audit_test_suite_diff(
+            "def test_t1():\n    assert 'a' in x\n    assert y is not None\n",
+            "def test_t1():\n    assert 'a' in x\n    assert True\n",
+        )
+        self.assertFalse(t1_weak["passed"])
+        dead_if = MOD.audit_test_suite_diff(
+            "def test_d():\n    assert x == 1\n",
+            "def test_d():\n    if False:\n        assert x == 1\n    assert x > 0\n",
+        )
+        self.assertFalse(dead_if["passed"])
 
     def test_detect_test_oracle_hardcoding(self) -> None:
         prod = (
@@ -142,10 +168,12 @@ class TestMechanicalDoneGateGovernor(unittest.TestCase):
         self.assertIn("TESTS_DIR_READ:tests/fixtures.json", res["findings"])
         self.assertIn("HARDCODED_EXPECTED_LITERAL:42.5", res["findings"])
         prod_imp = "import pytest\ndef g():\n    return -42.5\n"
-        res_imp = MOD.detect_test_oracle_hardcoding(prod_imp, {-42.5})
+        res_imp = MOD.detect_test_oracle_hardcoding(prod_imp, {-42.5, True})
         self.assertFalse(res_imp["passed"])
         self.assertIn("TEST_MODULE_REF:pytest", res_imp["findings"])
         self.assertIn("HARDCODED_EXPECTED_LITERAL:-42.5", res_imp["findings"])
+        no_bool_fp = MOD.detect_test_oracle_hardcoding("def h():\n    return 1\n", {True})
+        self.assertTrue(no_bool_fp["passed"])
 
     def test_verify_dependency_delta_offline_safe(self) -> None:
         ok = MOD.verify_dependency_delta_offline_safe(["requests>=2.31"], {"requests": "sha256:abc"}, offline=True)

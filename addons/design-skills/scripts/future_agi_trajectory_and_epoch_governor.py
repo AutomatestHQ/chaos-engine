@@ -142,12 +142,13 @@ def verify_parallel_sibling_continuity(spans: Sequence[TrajectorySpan]) -> Tuple
     for gid, members in sorted(groups.items()):
         seen_sigs = set()
         for m in members:
-            if not m.signature.strip():
+            sig = m.signature.strip()
+            if not sig:
                 violations.append(f"{gid}:{m.span_id}:missing_signature")
-            elif m.signature in seen_sigs:
+            elif sig in seen_sigs:
                 violations.append(f"{gid}:{m.span_id}:duplicate_sibling_signature")
             else:
-                seen_sigs.add(m.signature)
+                seen_sigs.add(sig)
     return (len(violations) == 0, violations)
 
 
@@ -196,7 +197,7 @@ def evaluate_release_proof_v1(
     min_pass_rate: float = 0.95,
 ) -> Dict[str, object]:
     """Evaluate offline release-proof v1 gate with honest cost_kind handling."""
-    if isinstance(min_trials, bool) or min_trials < 1:
+    if isinstance(min_trials, bool) or not isinstance(min_trials, int) or min_trials < 1:
         raise ValueError(f"Invalid min_trials: {min_trials!r}")
     if isinstance(min_pass_rate, bool) or not math.isfinite(min_pass_rate) or not (0.0 <= min_pass_rate <= 1.0):
         raise ValueError(f"Invalid min_pass_rate: {min_pass_rate!r}")
@@ -208,7 +209,7 @@ def evaluate_release_proof_v1(
     for s in spans:
         if s.cost_usd is not None and (isinstance(s.cost_usd, bool) or not math.isfinite(s.cost_usd) or s.cost_usd < 0.0):
             raise ValueError(f"Invalid cost_usd on span {s.span_id!r}: {s.cost_usd!r}")
-    has_unknown_pricing = any(s.cost_usd is None or s.cost_kind.strip().lower() == "unknown" for s in spans)
+    has_unknown_pricing = any(s.cost_usd is None or s.cost_kind.strip().lower() != "known" for s in spans)
     if has_unknown_pricing or not spans:
         cost_kind = "unknown"
         total_cost: Optional[float] = None

@@ -17,6 +17,7 @@ class TestGov(unittest.TestCase):
         self.assertRaises(ValueError, f, "MIT", "overmind-core/overmind:frontend")
         self.assertRaises(ValueError, f, "MIT", "workflows\\train.py")
         self.assertRaises(ValueError, f, "MIT", "overmind/analytics/posthog")
+        self.assertRaises(ValueError, f, "MIT", "foo / overbae / bar")
         self.assertRaises(ValueError, f, "MIT", "")
 
     def test_deliv(self):

@@ -56,8 +56,10 @@ class TestFutureAgiTrajectoryAndEpochGovernor(unittest.TestCase):
         with self.assertRaises(ValueError):
             mod.evaluate_release_proof_v1([False] * 10, spans_unknown, min_pass_rate=float("nan"))
         with self.assertRaises(ValueError):
+            mod.evaluate_release_proof_v1([True] * 10, spans_unknown, min_trials=float("nan"))
+        with self.assertRaises(ValueError):
             mod.evaluate_release_proof_v1([True] * 10, [mod.TrajectorySpan("x", "LLM", "OK", cost_usd=True, cost_kind="known")])
-        res_upper = mod.evaluate_release_proof_v1([True] * 10, [mod.TrajectorySpan("x", "LLM", "OK", cost_usd=0.0, cost_kind="UNKNOWN")])
+        res_upper = mod.evaluate_release_proof_v1([True] * 10, [mod.TrajectorySpan("x", "LLM", "OK", cost_usd=0.0, cost_kind="other")])
         self.assertEqual(res_upper["cost_kind"], "unknown")
         self.assertIsNone(res_upper["total_cost_usd"])
 

@@ -20,7 +20,7 @@ LIFECYCLE = ("prepared", "trained", "reload_verified", "deployment_ready", "work
 def check_ovm_spdx_and_telemetry_firewall(spdx_id, surface, telemetry_enabled=False):
     spdx_norm = str(spdx_id or "").strip().upper()
     surf_norm = str(surface or "").strip().lower().replace("\\", "/").strip("/")
-    segments = [seg for seg in re.split(r"[:/]+", surf_norm) if seg]
+    segments = [seg.strip() for seg in re.split(r"[:/]+", surf_norm) if seg.strip()]
     if (
         not spdx_norm
         or spdx_norm not in _ALLOWED_SPDX
