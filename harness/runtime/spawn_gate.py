@@ -115,29 +115,24 @@ def evaluate_spawn_gate(sensors=None,*,ok_max=4,require_gpu=False,lock_path=None
   else:
    for lim,dst in((x,p),(y,t)):
     if(v>=lim if h else v<lim):dst.append(f"{k}={v:.1f}{'>='if h else'<'}{lim}");break
- cpu,gpu,mem,dsk=_n(s.get("cpu_c")),_n(s.get("gpu_c")),_n(s.get("mem_avail_gib")),_n(s.get("disk_free_gib"))
- rpm=_n(s.get("fan_rpm"));rpm_bad="fan_rpm"in s and rpm is None
- stop_hot=rpm is not None and rpm==0 and(cpu is None or cpu>=60)
- auto_ok=s.get("firmware_auto_fans")is True and not stop_hot and not rpm_bad and(rpm is not None or(cpu is not None and cpu<60))
+ c,g,m,dk=_n(s.get("cpu_c")),_n(s.get("gpu_c")),_n(s.get("mem_avail_gib")),_n(s.get("disk_free_gib"))
+ rpm=_n(s.get("fan_rpm"));sh=rpm is not None and rpm==0 and(c is None or c>=60)
+ ao=s.get("firmware_auto_fans")is True and not sh and not("fan_rpm"in s and rpm is None)and(rpm is not None or(c is not None and c<60))
  r=str(s.get("platform_profile")or"").lower()
  if r=="performance":
-  if s.get("cpu_boost")is False and not stop_hot and(s.get("custom_fan_curve")is True or auto_ok):
-   fm="custom_fan_curve=active"if s.get("custom_fan_curve")is True else"firmware_auto_fans=active"
-   a.append(f"advisory:platform_profile=performance(boost=0,{fm})")
+  if s.get("cpu_boost")is False and not sh and(s.get("custom_fan_curve")is True or ao):
+   a.append(f"advisory:platform_profile=performance(boost=0,{'custom_fan_curve'if s.get('custom_fan_curve')is True else'firmware_auto_fans'}=active)")
   else:t.append("platform_profile=performance")
  elif r=="balanced":a.append("advisory:platform_profile=balanced")
  if s.get("custom_fan_curve")is False:
-  if auto_ok:
+  if ao:
    if r!="performance":a.append("advisory:firmware_auto_fans=active")
   else:t.append("custom_fan_curve=inactive")
- if stop_hot:p.append(f"fans_stopped_hot:fan_rpm=0@cpu_c={cpu:.1f}"if cpu is not None else"fans_stopped_hot:fan_rpm=0")
- om=max(0,int(ok_max))
- st,mc,sg=("PAUSE",0,60)if p else("THROTTLE",1,60)if t else("OK",om,30);lp=str(lock_path or _dl())
- pnl=[x for x in p if not x.startswith("loadavg_1m=")]
- tnl=[x for x in t if not x.startswith("loadavg_1m=")]
- has_ld=any(x.startswith("loadavg_1m=")for x in p+t)
- c_safe=(not pnl and cpu is not None and cpu<80 and(gpu is None or gpu<76)and mem is not None and mem>=8 and dsk is not None and dsk>=30 and"platform_profile=performance"not in tnl and"custom_fan_curve=inactive"not in tnl)
- cmc=mc if st=="OK"else(max(mc,om if not tnl else min(om,2))if has_ld and c_safe else mc)
+ if sh:p.append(f"fans_stopped_hot:fan_rpm=0@cpu_c={c:.1f}"if c is not None else"fans_stopped_hot:fan_rpm=0")
+ om=max(0,int(ok_max));st,mc,sg=("PAUSE",0,60)if p else("THROTTLE",1,60)if t else("OK",om,30);lp=str(lock_path or _dl())
+ pnl=[x for x in p if not x.startswith("loadavg_1m=")];tnl=[x for x in t if not x.startswith("loadavg_1m=")]
+ cs=(not pnl and c is not None and c<80 and(g is None or g<76)and m is not None and m>=8 and dk is not None and dk>=30 and"platform_profile=performance"not in tnl and"custom_fan_curve=inactive"not in tnl)
+ cmc=mc if st=="OK"else(max(mc,om if not tnl else min(om,2))if any(x.startswith("loadavg_1m=")for x in p+t)and cs else mc)
  if st!="OK"and cmc>mc:a.append(f"advisory:cloud_agents_allowed({'loadavg_only'if not tnl else'loadavg_warm'},cloud_max_concurrent={cmc})")
  if s.get("legacy_tmp_lock")is True and lp!="/tmp/ce-heavy-build.lock":a.append("advisory:legacy_lock_present=/tmp/ce-heavy-build.lock")
  if(rwc:=_n(s.get("runner_worker_count")))is not None and rwc>=1:a.append(f"advisory:runner_worker_count={int(rwc)}(ci_contention)")
