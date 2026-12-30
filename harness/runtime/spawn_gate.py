@@ -39,15 +39,16 @@ def _mm():
    o=_sp(["vm_stat"]).stdout;m=re.search(r"page size of (\d+)",o)
    return sum(int(x[1])for k in("free","inactive","speculative")if(x:=re.search(rf"Pages {k}:\s+(\d+)\.",o)))*(int(m[1])if m else 4096)/_G or None
   return _t(d,_E)
-def _fn():
- if pw:=_gv(_H+"pwm*_enable"):return any(v in("0","1")for v in pw)
+def _fn(pw=None):
+ if(pw:=_gv(_H+"pwm*_enable")if pw is None else pw):return any(v in("0","1")for v in pw)
  if bs:=_gv("/sys/devices/platform/*/fan_boost_mode"):return any(v=="1"for v in bs)
 def _fr():
  vs=[int(v)for x in _gv(_H+"fan*_input")if(v:=_t(lambda:float(x),ValueError))is not None and math.isfinite(v)and v>=0]
  return max(vs)if vs else None
-def _fa(rpm,cpu):
- if not(pw:=_gv(_H+"pwm*_enable")):return None
- return any(v=="2"for v in pw)and not any(v=="3"for v in pw)and rpm is not None and(rpm>0 or(cpu is not None and cpu<60))
+def _fa(rpm,cpu,gpu=None,pw=None):
+ if not(pw:=_gv(_H+"pwm*_enable")if pw is None else pw):return None
+ r,c,g=_n(rpm),_n(cpu),_n(gpu)
+ return any(v=="2"for v in pw)and not any(v=="3"for v in pw)and r is not None and(r>0 or(c is not None and c<60 and(g is None or g<60)))
 def _cb():
  if(v:=_rd("/sys/devices/system/cpu/cpufreq/boost"))in("0","1"):return v=="1"
  if(v:=_rd("/sys/devices/system/cpu/intel_pstate/no_turbo"))in("0","1"):return v=="0"
@@ -103,9 +104,9 @@ def _ih():
  return _t(r,OSError)
 def probe_sensors(path=None):
  l=sys.platform.startswith("linux");g,e=_gp();r=_rd("/sys/firmware/acpi/platform_profile")if l else None
- c=_cp()if l else None;fr=_fr()if l else None
+ c,fr,pw=(_cp(),_fr(),_gv(_H+"pwm*_enable"))if l else(None,None,None)
  ld=getattr(os,"getloadavg",None);leg=os.name!="nt"and _dl()!="/tmp/ce-heavy-build.lock"and P("/tmp/ce-heavy-build.lock").exists()
- return dict(cpu_c=c,gpu_c=g,gpu_probe_error=e,loadavg_1m=_t(lambda:float(ld()[0]))if callable(ld)else None,mem_avail_gib=_mm(),disk_free_gib=_t(lambda:shutil.disk_usage("."if path is None else str(path)).free/_G),platform_profile=r.lower()if r else None,custom_fan_curve=_fn()if l else None,fan_rpm=fr,firmware_auto_fans=_fa(fr,c)if l else None,cpu_boost=_cb()if l else None,legacy_tmp_lock=leg,runner_worker_count=_rw(),docker_cache_reclaimable_gib=_dc(),identity_health_mb=_ih())
+ return dict(cpu_c=c,gpu_c=g,gpu_probe_error=e,loadavg_1m=_t(lambda:float(ld()[0]))if callable(ld)else None,mem_avail_gib=_mm(),disk_free_gib=_t(lambda:shutil.disk_usage("."if path is None else str(path)).free/_G),platform_profile=r.lower()if r else None,custom_fan_curve=_fn(pw)if l else None,fan_rpm=fr,firmware_auto_fans=_fa(fr,c,g,pw)if l else None,cpu_boost=_cb()if l else None,legacy_tmp_lock=leg,runner_worker_count=_rw(),docker_cache_reclaimable_gib=_dc(),identity_health_mb=_ih())
 def evaluate_spawn_gate(sensors=None,*,ok_max=4,require_gpu=False,lock_path=None):
  s=probe_sensors()if sensors is None else sensors;p,t,a=[],[],[]
  for k,h,x,y in(("cpu_c",1,84,76),("gpu_c",1,80,72),("loadavg_1m",1,7,4),("mem_avail_gib",0,6,10),("disk_free_gib",0,15,30)):
@@ -116,8 +117,8 @@ def evaluate_spawn_gate(sensors=None,*,ok_max=4,require_gpu=False,lock_path=None
    for lim,dst in((x,p),(y,t)):
     if(v>=lim if h else v<lim):dst.append(f"{k}={v:.1f}{'>='if h else'<'}{lim}");break
  c,g,m,dk=_n(s.get("cpu_c")),_n(s.get("gpu_c")),_n(s.get("mem_avail_gib")),_n(s.get("disk_free_gib"))
- rpm=_n(s.get("fan_rpm"));sh=rpm is not None and rpm==0 and(c is None or c>=60)
- ao=s.get("firmware_auto_fans")is True and not sh and not("fan_rpm"in s and rpm is None)and(rpm is not None or(c is not None and c<60))
+ rpm=_n(s.get("fan_rpm"));sh=rpm is not None and rpm==0 and(c is None or c>=60 or(g is not None and g>=60))
+ ao=s.get("firmware_auto_fans")is True and not sh and rpm is not None
  r=str(s.get("platform_profile")or"").lower()
  if r=="performance":
   if s.get("cpu_boost")is False and not sh and(s.get("custom_fan_curve")is True or ao):
@@ -128,7 +129,7 @@ def evaluate_spawn_gate(sensors=None,*,ok_max=4,require_gpu=False,lock_path=None
   if ao:
    if r!="performance":a.append("advisory:firmware_auto_fans=active")
   else:t.append("custom_fan_curve=inactive")
- if sh:p.append(f"fans_stopped_hot:fan_rpm=0@cpu_c={c:.1f}"if c is not None else"fans_stopped_hot:fan_rpm=0")
+ if sh:p.append(f"fans_stopped_hot:fan_rpm=0@{'cpu'if c is not None and c>=60 else'gpu'}_c={(c if c is not None and c>=60 else g):.1f}"if(c is not None and c>=60)or(g is not None and g>=60)else"fans_stopped_hot:fan_rpm=0")
  om=max(0,int(ok_max));st,mc,sg=("PAUSE",0,60)if p else("THROTTLE",1,60)if t else("OK",om,30);lp=str(lock_path or _dl())
  pnl=[x for x in p if not x.startswith("loadavg_1m=")];tnl=[x for x in t if not x.startswith("loadavg_1m=")]
  cs=(not pnl and c is not None and c<80 and(g is None or g<76)and m is not None and m>=8 and dk is not None and dk>=30 and"platform_profile=performance"not in tnl and"custom_fan_curve=inactive"not in tnl)
