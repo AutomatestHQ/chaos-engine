@@ -12,7 +12,7 @@ Mechanical gates:
 - tool.py run --timeout 300 -- CMD wraps commands (no stdin, PGID kill, liveness); tool.py agents status checks stalls.
 - tool.py entry --bot-paste prints this block; tool.py verify-turn --fixture FILE reports PASS or FAIL.
 Working rules:
-- Small vertical slice. At most 3 local PDCA loops.
+- Small vertical slice. Default mode: single. Opt-in "orchestrator mode" / tool.py entry --full --orchestrated -> references/work-github-playbook.md#orchestrator-parallel-implementation-protocol. At most 3 local PDCA loops.
 - Never weaken a test to reach green. Never force-push, send, or pay without owner approval.
 - backup dir = push. No auto-merge. Use gh pr merge --merge.
 - Learning Session after every final delivery, then tool.py maintain.

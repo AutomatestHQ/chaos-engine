@@ -551,6 +551,13 @@ def entry_command(installed_root, arguments, runpy, runtime_module, load_stores,
      deleg.set_execution_mode(overlay_project, "orchestrated", session_id=session_id)
   except (OSError, RuntimeError, ValueError, TypeError, ImportError):
    pass
+ if orchestrated:
+  try:
+   lc = _load_hook_mod(Path(installed_root), "lifecycle.py", "ce_lifecycle_cli")
+   if lc is not None and hasattr(lc, "_ORCHESTRATOR_MODE_DIRECTIVE"):
+    text += lc._ORCHESTRATOR_MODE_DIRECTIVE + "\n"
+  except (OSError, RuntimeError, ValueError, TypeError, ImportError):
+   pass
  try:
   import runtime.user_overlay as user_overlay
   ov_dir = user_overlay.project_overlay(overlay_project)
