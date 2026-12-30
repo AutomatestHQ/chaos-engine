@@ -9,8 +9,18 @@ from pathlib import Path
 from typing import Any
 
 CALIBER_GEOMETRY = "caliber-v1"
-BANNED_LEGACY_HEXES = ("#F2F7FC", "#FFB547")
-LIGHT_SURFACES = {"canvas": "#FFFFFF", "raised": "#F8FAFC", "ink": "#0F172A"}
+_LEGACY_33_CODES = (
+ "06080D", "10141C", "161C28", "F2F7FF", "FF3B4D", "2F7DFF", "61D4FF",
+ "1B5FD6", "0A6FBF", "0060A8", "006EC0", "0162AB", "00E5FF", "474747",
+ "484848", "083344", "06B6D4", "0B1220", "07111F", "102A31", "00263F",
+ "AF0505", "FFB547", "FFC46B", "7FD8C4", "4CC2FF", "8CC8FF", "7CC4FA",
+ "F5FDFF", "DFF5F4", "0EA5E9", "14B8A6", "E11D48",
+)
+LEGACY_33_HEXES = tuple("#" + c for c in _LEGACY_33_CODES)
+BANNED_LEGACY_HEXES = ("#F2F7FC",) + LEGACY_33_HEXES
+STRICT_6_TOKENS = {"stealth_obsidian": "#0F172A", "calm_canvas": "#FFFFFF", "deep_navy": "#00335C", "krypton_sapphire": "#005596", "cyber_garnet": "#C4162A", "anodized_titanium": "#526378"}
+WCAG_SC_1_4_11_BORDERS = {"dark": "#64748B", "light": "#526378"}
+LIGHT_SURFACES = {"canvas": "#FFFFFF", "raised": "#F8FAFC", "border": "#526378", "ink": "#0F172A"}
 DARK_SURFACES = {"canvas": "#0F172A", "raised": "#162033", "border": "#64748B", "ink": "#F8FAFC"}
 GREEN_LANTERN_EMBLEM = {"titanium_upper": "#526378", "navy_lower": "#00335C", "moat": "#FFFFFF", "moat_px": 55.57, "moat_dp": 3.907, "emerald_ring": "#3C8527", "voxel_core": "#4ADE32", "forbidden": "#005596"}
 REQUIRED_8_STATES = frozenset({"default", "hover", "focus_visible", "active", "disabled", "loading", "empty", "error"})
@@ -24,7 +34,7 @@ PROD_STRIP_TOKENS = ("dialkit", "__caliber_tuner__", "impeccable.style")
 DESIGN_MD_MAX_TOKENS = 5000
 
 _ZR = re.compile(r"^[-+]?(?:0+(?:\.0*)?|\.0+)(?:e[-+]?\d+)?(?:%|m?s|px|rem|em|pt|dvh|svh|vh|vw)?$", re.I)
-_HEX = re.compile(r"(?<![0-9A-Za-z])(?:#|0[xX])([0-9A-Fa-f]{8}|[0-9A-Fa-f]{6})(?![0-9A-Za-z])")
+_HEX = re.compile(r"(?<![0-9A-Za-z])(?:#([0-9A-Fa-f]{8}|[0-9A-Fa-f]{6})|0[xX]([0-9A-Fa-f][0-9A-Fa-f_]{5,11})[uU]?[lL]?)(?![0-9A-Za-z])")
 _RGB = re.compile(r"rgba?\(\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?%?)\s*[,\s]\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?%?)\s*[,\s]\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?%?)[^)]*\)", re.I)
 _HSL = re.compile(r"hsla?\(\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(deg|turn|grad|rad)?\s*[,\s]\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)%\s*[,\s]\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)%[^)]*\)", re.I)
 _LAY = re.compile(r"^(?:all|top|left|right|bottom|(?:min-|max-)?(?:width|height|inline-size|block-size)|inset(?:-[a-z-]+)?|margin(?:-[a-z-]+)?|padding(?:-[a-z-]+)?|gap|row-gap|column-gap|grid-template(?:-[a-z-]+)?|flex(?:-[a-z-]+)?|font-size|border(?:-(?:top|right|bottom|left|inline(?:-[a-z]+)?|block(?:-[a-z]+)?))?-width|border)$", re.I)
@@ -119,7 +129,7 @@ def _ws_top(text: str) -> list[str]:
 def _banned_hex_hits(text: str, banned: tuple[str, ...]) -> list[str]:
  norm = _clean(text)
  tg = {h[1:].upper(): tuple(int(h[i:i + 2], 16) for i in (1, 3, 5)) for h in banned}
- hits = {f"#{c}" for m in _HEX.finditer(norm) for r in (m.group(1).upper(),) for c in ((r,) if len(r) == 6 else (r[:6], r[2:])) if c in tg}
+ hits = {f"#{c}" for m in _HEX.finditer(norm) for r in (((m.group(1) or m.group(2)).replace("_", "")).upper(),) if len(r) in (6, 8) for c in ((r,) if len(r) == 6 else (r[:6], r[2:])) if c in tg}
  for m in _RGB.finditer(norm):
   try: rgb = (_chan(m.group(1)), _chan(m.group(2)), _chan(m.group(3)))
   except (ValueError, OverflowError): continue
@@ -129,7 +139,7 @@ def _banned_hex_hits(text: str, banned: tuple[str, ...]) -> list[str]:
    hv, sv, lv = float(m.group(1)), float(m.group(3)) / 100, float(m.group(4)) / 100
    if not (math.isfinite(hv) and math.isfinite(sv) and math.isfinite(lv)): continue
    hn = (hv * _HUNIT[(m.group(2) or "deg").lower()]) % 1.0
-   rgb = tuple(int(round(c * 255.0)) for c in colorsys.hls_to_rgb(hn, lv, sv))
+   rgb = tuple(max(0, min(255, int(round(c * 255.0)))) for c in colorsys.hls_to_rgb(hn, max(0.0, min(1.0, lv)), max(0.0, min(1.0, sv))))
   except (ValueError, OverflowError): continue
   hits.update(f"#{h}" for h, t in tg.items() if all(abs(rgb[i] - t[i]) <= 1 for i in range(3)))
  return sorted(hits)

@@ -138,7 +138,7 @@ class ThreeDMeshAndSplatQCTests(unittest.TestCase):
   listed = re.search(r"\{([^}]+)\}", hp.stdout)
   self.assertIsNotNone(listed)
   cmds = [c.strip() for c in listed.group(1).split(",") if c.strip()]
-  self.assertEqual(len(cmds), 175)
+  self.assertEqual(len(cmds), 176)
 
 if __name__ == "__main__":
  unittest.main()
