@@ -69,11 +69,12 @@ def find_chaos_control_binary(*, environ: Mapping[str, str] | None = None, home:
  return None
 
 
-def _is_ce_managed_python_dir(entry: str) -> bool:
+def _is_ce_managed_python_dir(entry: str, *, environ: Mapping[str, str] | None = None) -> bool:
+ env = os.environ if environ is None else environ
  norm = entry.replace("\\", "/").casefold().rstrip("/")
  if norm.endswith("/chaos-engine/bin") or "/chaos-engine/bin/" in norm or "/uv/python/" in norm:
   return True
- custom_dir = os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip()
+ custom_dir = env.get("CHAOS_ENGINE_USER_DIR", "").strip()
  if custom_dir:
   c_bin = (Path(custom_dir).expanduser() / "bin").as_posix().casefold().rstrip("/")
   if norm == c_bin or norm.startswith(c_bin + "/"):
@@ -95,7 +96,7 @@ def _python_has_gi(py_bin: str, *, runner=None) -> bool:
  return ok
 
 
-def resolve_atspi_python(*, path_env: str | None = None, chaos_control_home: Path | None = None, runner=None) -> str:
+def resolve_atspi_python(*, path_env: str | None = None, chaos_control_home: Path | None = None, environ: Mapping[str, str] | None = None, runner=None) -> str:
  """Resolve a gi/Atspi-capable Python on Linux even when ChaosEngine's managed shim is first on PATH (CC-ROUTE-03)."""
  if sys.platform != "linux" and runner is None:
   return ""
@@ -110,7 +111,7 @@ def resolve_atspi_python(*, path_env: str | None = None, chaos_control_home: Pat
    candidates.append(str(cand))
  if path_env:
   for part in path_env.split(os.pathsep):
-   if not part or _is_ce_managed_python_dir(part):
+   if not part or _is_ce_managed_python_dir(part, environ=environ):
     continue
    cand = Path(part) / "python3"
    if cand.is_file() and os.access(cand, os.X_OK) and str(cand) not in candidates:
@@ -126,10 +127,10 @@ def build_chaos_control_env(base_env: Mapping[str, str] | None = None, *, chaos_
  env = dict(os.environ if base_env is None else base_env)
  raw_path = env.get("PATH", "")
  parts = [p for p in raw_path.split(os.pathsep) if p]
- non_ce = [p for p in parts if not _is_ce_managed_python_dir(p)]
- ce_dirs = [p for p in parts if _is_ce_managed_python_dir(p)]
+ non_ce = [p for p in parts if not _is_ce_managed_python_dir(p, environ=env)]
+ ce_dirs = [p for p in parts if _is_ce_managed_python_dir(p, environ=env)]
  if sys.platform == "linux" or runner is not None:
-  atspi_py = resolve_atspi_python(path_env=raw_path, chaos_control_home=chaos_control_home, runner=runner)
+  atspi_py = resolve_atspi_python(path_env=raw_path, chaos_control_home=chaos_control_home, environ=env, runner=runner)
   if atspi_py:
    env["CHAOS_CONTROL_ATSPI_PYTHON"] = atspi_py
    py_dir = str(Path(atspi_py).parent)
@@ -219,7 +220,7 @@ def detect_chaos_control(
    if (
    isinstance(cached, dict)
    and cached.get("binaryPath") == binary
-   and (now - float(cached.get("checkedAt", 0.0))) <= cache_ttl_s
+   and 0.0 <= (now - float(cached.get("checkedAt", 0.0))) <= cache_ttl_s
    ):
     out = dict(cached)
     out["cached"] = True
@@ -314,7 +315,7 @@ def validate_browser_action_policy(
  """Enforce ADR-003/ADR-005 single-approval, blocked_apps, zero cookie export, and auth/CAPTCHA stop laws (CC-ROUTE-05)."""
  violations: list[str] = []
  raw_op = str(action.get("op") or action.get("action") or "").strip().lower()
- op_norm = raw_op.rsplit(".", 1)[-1].replace("-", "_")
+ op_norm = re.split(r"[.:/]", raw_op)[-1].replace("-", "_")
  if op_norm in _COOKIE_KEYS or any(action.get(k) is True for k in (*_COOKIE_KEYS, "read_profile_cookies")):
   violations.append("LIVE_PROFILE_COOKIE_EXPORT_FORBIDDEN")
  if op_norm in _BYPASS_KEYS or any(action.get(k) is True for k in (*_BYPASS_KEYS, "bypass_captcha")):

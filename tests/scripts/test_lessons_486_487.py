@@ -40,12 +40,12 @@ class ComponentOptOut487Tests(unittest.TestCase):
     seen_plans.append(dict(cmds))
     return [["/tools/graphify", "extract", ".", "--code-only"]] if "graphify" in cmds else []
    with mock.patch.object(deps, "discover_account_commands", return_value=(local, commands)), \
-                 mock.patch.object(deps, "resolve_account_actions", return_value={k: {"action": "reused"} for k in local}), \
-                 mock.patch.object(deps, "_resolve_account_python", return_value=(None, None, "")), \
-                 mock.patch.object(deps, "account_tool_plan", return_value={}), \
-                 mock.patch.object(deps, "project_setup_plan", side_effect=fake_plan), \
-                 mock.patch.object(deps, "_run_project_setup_command") as run_cmd, \
-                 mock.patch.object(deps, "write_account_receipt", return_value={"ok": True}):
+   mock.patch.object(deps, "resolve_account_actions", return_value={k: {"action": "reused"} for k in local}), \
+   mock.patch.object(deps, "_resolve_account_python", return_value=(None, None, "")), \
+   mock.patch.object(deps, "account_tool_plan", return_value={}), \
+   mock.patch.object(deps, "project_setup_plan", side_effect=fake_plan), \
+   mock.patch.object(deps, "_run_project_setup_command") as run_cmd, \
+   mock.patch.object(deps, "write_account_receipt", return_value={"ok": True}):
     deps.install_account_dependencies(project, spec, runner=lambda *_a, **_k: None, allow_root=True, disabled_components=("mempalace",), )
    self.assertEqual(1, len(seen_plans))
    self.assertNotIn("mempalace", seen_plans[0])

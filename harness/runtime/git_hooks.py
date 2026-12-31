@@ -397,12 +397,11 @@ def _repo_hook_lock(common_dir: Path):
  lock_path = lock_dir / f"{key}.lock"
  try:
   from runtime.atomic_io import file_lock
-  with file_lock(lock_path, timeout=30.0):
-   yield
+ except ImportError:
+  yield
   return
- except Exception:
-  pass
- yield
+ with file_lock(lock_path, timeout=30.0):
+  yield
 def _existing_backstop_active(target: Path) -> bool:
  mf = target / HOOKS_MANIFEST
  if mf.is_file():

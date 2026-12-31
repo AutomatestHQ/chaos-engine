@@ -61,23 +61,23 @@ def _fake_curl(directory: Path, log: Path, *, body: str = "raise SystemExit(0)\n
  script = directory / "curl"
  quoted_log = shlex.quote(str(log))
  script.write_text(
-   "#!/bin/sh\n"
-   f"printf '%s\\n' \"$*\" >> {quoted_log}\n"
-   "prev=\n"
-   "out=\n"
-   "for arg in \"$@\"; do\n"
-   "  if [ \"$prev\" = \"-o\" ]; then\n"
-   "    out=$arg\n"
-   "  fi\n"
-   "  prev=$arg\n"
-   "done\n"
-   "if [ -n \"$out\" ]; then\n"
-   "  cat > \"$out\" << 'CE_CURL_BODY'\n"
-   f"{body}"
-   "CE_CURL_BODY\n"
-   "fi\n"
-   "exit 0\n",
-   encoding="utf-8",
+ "#!/bin/sh\n"
+ f"printf '%s\\n' \"$*\" >> {quoted_log}\n"
+ "prev=\n"
+ "out=\n"
+ "for arg in \"$@\"; do\n"
+ "  if [ \"$prev\" = \"-o\" ]; then\n"
+ "    out=$arg\n"
+ "  fi\n"
+ "  prev=$arg\n"
+ "done\n"
+ "if [ -n \"$out\" ]; then\n"
+ "  cat > \"$out\" << 'CE_CURL_BODY'\n"
+ f"{body}"
+ "CE_CURL_BODY\n"
+ "fi\n"
+ "exit 0\n",
+ encoding="utf-8",
  )
  script.chmod(0o755)
 def _failing_curl(directory: Path, log: Path) -> None:
@@ -98,21 +98,21 @@ def _bundle(path: Path, files: dict[str, bytes], *, corrupt: str | None = None) 
 def _base_env(path_prefix: Path | None = None) -> dict[str, str]:
  env = os.environ.copy()
  for key in (
-   "HTTPS_PROXY",
-   "https_proxy",
-   "HTTP_PROXY",
-   "http_proxy",
-   "ALL_PROXY",
-   "all_proxy",
-   "SSL_CERT_FILE",
-   "REQUESTS_CA_BUNDLE",
-   "CURL_CA_BUNDLE",
-   "CHAOS_ENGINE_CA_BUNDLE",
-   "CHAOS_ENGINE_FROM_BUNDLE",
-   "CHAOS_ENGINE_RESOLVE_ONLY",
-   "CHAOS_ENGINE_ARGV_ONLY",
-   "CHAOS_ENGINE_PYTHON_PROBE_ONLY",
-   "JAVA_HOME",
+ "HTTPS_PROXY",
+ "https_proxy",
+ "HTTP_PROXY",
+ "http_proxy",
+ "ALL_PROXY",
+ "all_proxy",
+ "SSL_CERT_FILE",
+ "REQUESTS_CA_BUNDLE",
+ "CURL_CA_BUNDLE",
+ "CHAOS_ENGINE_CA_BUNDLE",
+ "CHAOS_ENGINE_FROM_BUNDLE",
+ "CHAOS_ENGINE_RESOLVE_ONLY",
+ "CHAOS_ENGINE_ARGV_ONLY",
+ "CHAOS_ENGINE_PYTHON_PROBE_ONLY",
+ "JAVA_HOME",
  ):
   env.pop(key, None)
  env["CI"] = "1"
@@ -205,13 +205,13 @@ def test_from_bundle_sh_checks_sha256_and_opens_no_sockets(tmp_path: Path) -> No
  env = _base_env(bindir)
  trace = tmp_path / "strace.log"
  completed = subprocess.run(
-   ["strace", "-f", "-e", "trace=connect,sendto,sendmsg,socket", "-o", str(trace), "sh", str(script), "--from-bundle", str(good), ],
-   cwd=project,
-   env=env,
-   capture_output=True,
-   text=True,
-   timeout=60,
-   check=False,
+ ["strace", "-f", "-e", "trace=connect,sendto,sendmsg,socket", "-o", str(trace), "sh", str(script), "--from-bundle", str(good), ],
+ cwd=project,
+ env=env,
+ capture_output=True,
+ text=True,
+ timeout=60,
+ check=False,
  )
  assert completed.returncode == 0, completed.stderr + completed.stdout
  assert "BUNDLE-OK" in completed.stdout
@@ -240,13 +240,13 @@ def test_from_bundle_ps1_checks_sha256_and_opens_no_sockets(tmp_path: Path) -> N
  env = _base_env(bindir)
  trace = tmp_path / "strace.log"
  completed = subprocess.run(
-   ["strace", "-f", "-e", "trace=connect,sendto,sendmsg,socket", "-o", str(trace), pwsh, "-NoProfile", "-File", str(script), "-FromBundle", str(good), ],
-   cwd=project,
-   env=env,
-   capture_output=True,
-   text=True,
-   timeout=90,
-   check=False,
+ ["strace", "-f", "-e", "trace=connect,sendto,sendmsg,socket", "-o", str(trace), pwsh, "-NoProfile", "-File", str(script), "-FromBundle", str(good), ],
+ cwd=project,
+ env=env,
+ capture_output=True,
+ text=True,
+ timeout=90,
+ check=False,
  )
  assert completed.returncode == 0, completed.stderr + completed.stdout
  assert "BUNDLE-OK" in completed.stdout
@@ -359,7 +359,7 @@ def _assert_wsl_mnt_project_relocates_cache(tmp_path: Path, project_arg: str) ->
  result = tmp_path / "wsl-result.txt"
  stderr_path = tmp_path / "wsl-stderr.txt"
  script = textwrap.dedent(
-   f"""\
+ f"""\
         set -eu
         mount -t tmpfs tmpfs /mnt
         mkdir -p /mnt/c/home/.cache/chaos-engine /mnt/c/proj
@@ -402,7 +402,7 @@ def test_wsl_mnt_dot_project_relocates_cache_off_the_mount(tmp_path: Path) -> No
  _assert_wsl_mnt_project_relocates_cache(tmp_path, ".")
 def _interrupt_bundle_payload() -> bytes:
  return textwrap.dedent(
-   f"""\
+ f"""\
         import pathlib, sys, threading
         sys.path.insert(0, {str(ROOT / "harness")!r})
         from runtime import install_backup
@@ -469,8 +469,8 @@ def _wait_for_rollback(project: Path, expected_agents: bytes) -> None:
  deadline = time.time() + 5
  while time.time() < deadline:
   if (
-    not (project / ".chaos-engine" / "created.txt").exists()
-    and (project / "AGENTS.md").read_bytes() == expected_agents
+  not (project / ".chaos-engine" / "created.txt").exists()
+  and (project / "AGENTS.md").read_bytes() == expected_agents
   ):
    return
   waiter.wait(0.05)

@@ -320,7 +320,7 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_DELETE_ACK` | maint | str | `unset` |  | value | Explicit owner acknowledgment token for guarded deletes. | [owner](../../harness/runtime/delete_guard_parts/00.py#L86) |
 | `CHAOS_ENGINE_ADMIN_RECEIPT` | maint | str | `unset` | path | value | Admin-merge receipt path (#1234). | [owner](../../harness/hooks/guard_policies/admin_receipt.py#L8) |
 | `CHAOS_ENGINE_ALLOW_LEGACY_RECEIPT` | maint | str | `unset` | 1 | opt-in | Allow session-scoped delegation_gate.live_receipts() callers to fall back to legacy shared root-level receipts when no scoped receipt exists (#992). | [owner](../../harness/hooks/delegation_gate_parts/00.py#L464) |
-| `CHAOS_ENGINE_AUTO_SELF_HEAL` | maint | bool | `1` | 0\|1 | opt-out | Set 0 to disable default-on project self-healing (#1488). | [owner](../../harness/runtime/auto_heal.py#L106) |
+| `CHAOS_ENGINE_AUTO_SELF_HEAL` | maint | bool | `1` | 0\|1 | opt-out | Set 0 to disable default-on project self-healing (#1488). | [owner](../../harness/runtime/auto_heal.py#L105) |
 | `CHAOS_ENGINE_CONSENT_PATH` | maint | str | `unset` |  | value | Override path for the learning-session consent file. | [owner](../../harness/runtime/learning_session.py#L226) |
 | `CHAOS_ENGINE_DIAGWAIT` | maint | bool | `0` | 0\|1 | opt-in | When 1, dirty-graph overlay waits for diagnostic settle after a checker-active edit. | [owner](../../harness/runtime/dirty_graph_overlay.py#L63) |
 | `CHAOS_ENGINE_DISABLE_T3` | maint | str | `unset` | 1 | opt-in | Set non-empty to disable process-fingerprint T3 identity fallback. | [owner](../../harness/runtime/session_identity.py#L372) |
@@ -375,7 +375,7 @@ The harness sets these itself. They are not owner switches.
 | `CE_OPENCODE_IDLE_COOLDOWN_MS` | Base cooldown in milliseconds between OpenCode idle continuation prompts (#495 REQ-5). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/hook_surfaces.py#L377) |
 | `CHAOS_AGENT_ID` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/backups_watch.py#L27) |
 | `CHAOS_CONTEXT_REMAINING_CHARS` | Remaining context budget in chars capping mcp describe output to 80% of remaining space. | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mcp_cli.py#L181) |
-| `CHAOS_CONTROL_ATSPI_PYTHON` | gi-capable Python for chaos-control AT-SPI2 (#1489). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/chaos_control_detect.py#L134) |
+| `CHAOS_CONTROL_ATSPI_PYTHON` | gi-capable Python for chaos-control AT-SPI2 (#1489). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/chaos_control_detect.py#L135) |
 | `CHAOS_ENGINE_AGENT_ID` | Subagent id appended as :agent:<id> in resolve_strong_session_id (#1389). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/session_identity.py#L154) |
 | `CHAOS_ENGINE_ARGV_ONLY` | see read site | Set by the harness, not an owner switch. | [owner](../../installer/bootstrap_parts/06.py#L736) |
 | `CHAOS_ENGINE_BOOT_TIME` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/task_ledger.py#L104) |

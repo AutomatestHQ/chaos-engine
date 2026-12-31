@@ -5,6 +5,7 @@ import json
 import os
 import stat
 import subprocess
+import sys
 import time
 import unittest
 from pathlib import Path
@@ -306,6 +307,74 @@ class TestAutoHealAndChaosControlRouting(unittest.TestCase):
     # On-demand routing reference registered (+0 B L1)
     self.assertTrue((references_root(ROOT) / "chaos-control-browser-routing.md").is_file())
     self.assertIn("chaos-control-browser-routing.md", (references_root(ROOT) / "level-1-catalog.md").read_text(encoding="utf-8"))
+
+ def test_1488_1489_adv_r2_regressions(self) -> None:
+  """Adv R2 regressions: lock exception propagation, per-repo opt-out, --help side-effect, protected parity, CC env/clock/ops."""
+  with _TD() as td:
+   base = Path(td)
+   state = base / "state"
+   data = base / "data"
+   with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STATE_DIR": str(state), "XDG_DATA_HOME": str(data)}, clear=False):
+    # R2 P1: _advisory_lock and _repo_hook_lock propagate caller exceptions without RuntimeError
+    with self.assertRaises(ValueError):
+     with AH._advisory_lock(state / "t.lock"):
+      raise ValueError("boom-ah")
+    repo = base / "repo"
+    _init_git(repo)
+    with self.assertRaises(ValueError):
+     with GH._repo_hook_lock(repo / ".git"):
+      raise ValueError("boom-gh")
+    # R2 P2 #2: per-repo [self_heal] auto = false respected in sweep, prompt, and tool triggers
+    opted = base / "opted-out-repo"
+    _init_git(opted)
+    _wt(opted / ".chaos-engine.toml", "[self_heal]\nauto = false\n")
+    AH.register_known_project(opted, opted / ".git", scope="user", commit="c1", status="seen")
+    sw = AH.sweep_known_projects(commit="c1", payload_root=ROOT, current_project=repo, max_workers=2)
+    by_proj = {Path(r["project"]).resolve(): r for r in sw["results"]}
+    self.assertEqual(by_proj[opted.resolve()]["status"], "skipped-disabled")
+    self.assertFalse((opted / ".git" / "chaos-engine-hooks").exists())
+    p_res = AH.heal_prompt_targets(f"fix {opted}", cwd=repo, commit="c1", payload_root=ROOT)
+    self.assertTrue(any(Path(r["project"]).resolve() == opted.resolve() and r["status"] == "skipped-disabled" for r in p_res))
+    t_res = AH.heal_tool_targets("read_file", {"Path": str(opted / "README.md")}, cwd=repo, commit="c1", payload_root=ROOT)
+    self.assertEqual(t_res[0]["status"], "skipped-disabled")
+    # R2 P2 #3: tool.py self-heal --help has zero side effects on hooks
+    bare_repo = base / "help-only"
+    _init_git(bare_repo)
+    proc_help = subprocess.run([sys.executable, str(ROOT / "harness" / "tool.py"), "self-heal", "--project", str(bare_repo), "--help"], capture_output=True, text=True, check=False)
+    self.assertEqual(proc_help.returncode, 0)
+    self.assertFalse((bare_repo / ".git" / "chaos-engine-hooks").exists())
+    # R2 P2 #4: _FAST_WARM invalidates when CHAOS_ENGINE_USER_PAYLOAD upgrades to a new payload dir
+    AH._WARM_MEMO.clear()
+    AH._FAST_WARM.clear()
+    for tag in ("p1", "p2"):
+     rdir = base / tag / "runtime"
+     rdir.mkdir(parents=True, exist_ok=True)
+     for fn in ("secret_guard.py", "git_hooks.py", "commit_identity.py"):
+      (rdir / fn).write_bytes((runtime_root(ROOT) / fn).read_bytes())
+    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_PAYLOAD": str(base / "p1")}, clear=False):
+     AH.ensure_project_healed(repo, trigger="session-start")
+     w1 = AH.ensure_project_healed(repo, trigger="session-start")
+     self.assertTrue(w1.get("warm"))
+    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_USER_PAYLOAD": str(base / "p2")}, clear=False):
+     w2 = AH.ensure_project_healed(repo, trigger="session-start")
+     self.assertFalse(w2.get("warm"))
+     self.assertEqual(w2["status"], "healed")
+    # R2 P2 #6: protected checkouts report skipped-protected in known_projects_parity_report
+    prot = base / "protected-client-repo"
+    _init_git(prot)
+    AH.register_known_project(prot, prot / ".git", scope="user", commit="c1", status="seen")
+    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_PROTECTED_CHECKOUTS": str(prot)}, clear=False):
+     rep = AH.known_projects_parity_report(commit="c1", payload_root=ROOT)
+    prot_rows = [r for r in rep["projects"] if Path(r["project"]).resolve() == prot.resolve()]
+    self.assertEqual(prot_rows[0]["status"], "skipped-protected")
+    # R2 P2 #7: base_env CHAOS_ENGINE_USER_DIR, clock jump guard, colon/slash op normalization
+    custom_ce = base / "custom-ce" / "bin"
+    custom_ce.mkdir(parents=True)
+    self.assertTrue(CC._is_ce_managed_python_dir(str(custom_ce), environ={"CHAOS_ENGINE_USER_DIR": str(base / "custom-ce")}))
+    bad_ops = CC.validate_browser_action_policy({"op": "browser:export-cookies"})
+    self.assertIn("LIVE_PROFILE_COOKIE_EXPORT_FORBIDDEN", bad_ops["violations"])
+    bad_ops2 = CC.validate_browser_action_policy({"op": "browser/solve_captcha"})
+    self.assertIn("AUTH_OR_CAPTCHA_HANDOFF_REQUIRED", bad_ops2["violations"])
 
 
 if __name__ == "__main__":

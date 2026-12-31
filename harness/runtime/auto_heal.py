@@ -15,9 +15,9 @@ from typing import Any, Iterable, Mapping
 
 KNOWN_PROJECTS_FILE = "known-projects.json"
 SELF_HEAL_STAMP_FILE = "self-heal-stamp.json"
-HEAL_HANDOFF_FILE = "heal-handoff.md"
+HEAL_HANDOFF_FILE = "repo-heal-handoff.md"
 _WARM_MEMO: dict[tuple[str, str, str], float] = {}
-_FAST_WARM: dict[str, tuple[tuple[int, int], tuple[int, int], str, str]] = {}
+_FAST_WARM: dict[str, tuple[tuple[int, int], tuple[int, int], str, str, str, tuple[int, int] | None]] = {}
 _PROMPT_STOPWORDS = frozenset({"test", "tests", "app", "api", "docs", "doc", "code", "repo", "main", "work", "home", "src", "bin", "lib", "core", "web", "dev", "prod", "build", "check", "fix", "run", "edit", "read", "write", "file", "files", "data", "state", "config", "help", "plan", "list", "show", "pull", "push"})
 _PATH_RE = re.compile(r"(?:(?<=[\s'\"(\[])|^)(~/(?:[^\s'\"`<>|;,)]+)|/(?:[^\s'\"`<>|;,)]+)|[A-Za-z]:\\(?:[^\s'\"`<>|;,)]+))")
 _SLUG_RE = re.compile(r"\b([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\b")
@@ -81,12 +81,11 @@ def _atomic_write_text(path: Path, text: str) -> None:
 def _advisory_lock(lock_path: Path):
  try:
   from runtime.atomic_io import file_lock
-  with file_lock(lock_path, timeout=30.0):
-   yield
+ except ImportError:
+  yield
   return
- except Exception:
-  pass
- yield
+ with file_lock(lock_path, timeout=30.0):
+  yield
 
 
 def _parse_bool_env(val: str | None) -> bool | None:
@@ -284,21 +283,21 @@ def register_known_project(
  manifest_sha256: str = "",
 ) -> dict[str, Any]:
  kp_path = known_projects_path()
- key = str(common_dir.resolve())
+ common_str = str(common_dir.resolve())
  now = round(time.time(), 3)
  with _advisory_lock(kp_path.with_suffix(".lock")):
   projects = load_known_projects()
-  prev = projects.get(key) or {}
+  prev = projects.get(common_str) or {}
   entry = {
   "projectRoot": str(project_root.resolve()),
-  "gitCommonDir": key,
+  "gitCommonDir": common_str,
   "scope": scope,
   "lastSeenAt": now,
   "lastHealedCommit": commit or str(prev.get("lastHealedCommit") or ""),
   "lastStatus": status,
   "hooksManifestSha256": manifest_sha256 or str(prev.get("hooksManifestSha256") or ""),
   }
-  projects[key] = entry
+  projects[common_str] = entry
   _atomic_write_text(kp_path, json.dumps({"schemaVersion": 1, "projects": projects}, indent=2, sort_keys=True) + "\n")
  return entry
 
@@ -404,19 +403,21 @@ def ensure_project_healed(
  if resolved_git is None:
   return {"status": "skipped-non-git", "trigger": trigger, "project": str(project)}
  proj_root, common_dir = resolved_git
- ckey = str(common_dir)
- if not force and auto_enabled is None and not commit and payload_root is None and not _is_protected_checkout(proj_root):
-  fast = _FAST_WARM.get(ckey)
-  if fast is not None:
-   mf_sig = _stat_sig(common_dir / "chaos-engine-hooks" / "hooks-manifest.json")
-   cfg_sig = _stat_sig(common_dir / "config")
-   if mf_sig is not None and cfg_sig is not None and fast[0] == mf_sig and fast[1] == cfg_sig:
-    return {"status": "clean", "warm": True, "trigger": trigger, "scope": fast[2], "project": str(proj_root), "gitCommonDir": ckey}
+ common_str = str(common_dir)
  enabled = auto_self_heal_enabled(proj_root) if auto_enabled is None else bool(auto_enabled)
  if not enabled:
   return {"status": "skipped-disabled", "trigger": trigger, "project": str(proj_root)}
  if _is_protected_checkout(proj_root):
-  return {"status": "skipped-protected", "trigger": trigger, "project": str(proj_root), "gitCommonDir": ckey}
+  return {"status": "skipped-protected", "trigger": trigger, "project": str(proj_root), "gitCommonDir": common_str}
+ cur_payload_env = os.environ.get("CHAOS_ENGINE_USER_PAYLOAD", "")
+ cur_receipt_sig = _stat_sig(_data_root() / "user-receipt.json")
+ if not force and not commit and payload_root is None:
+  fast = _FAST_WARM.get(common_str)
+  if fast is not None:
+   mf_sig = _stat_sig(common_dir / "chaos-engine-hooks" / "hooks-manifest.json")
+   cfg_sig = _stat_sig(common_dir / "config")
+   if mf_sig is not None and cfg_sig is not None and fast[0] == mf_sig and fast[1] == cfg_sig and fast[4] == cur_payload_env and fast[5] == cur_receipt_sig:
+    return {"status": "clean", "warm": True, "trigger": trigger, "scope": fast[2], "project": str(proj_root), "gitCommonDir": common_str}
  active_commit, eff_payload = _active_commit_and_payload(commit, payload_root)
  guard_source, scope = _canonical_guard_source(proj_root, eff_payload)
  if guard_source is None:
@@ -426,29 +427,29 @@ def ensure_project_healed(
  effective_commit = f"project:{_canonical_py_digest(guard_source)}" if scope == "project" else f"{active_commit}:{_canonical_py_digest(guard_source)}"
  hooks_dir = (common_dir / "chaos-engine-hooks").resolve()
  disk_msha = _manifest_sha_on_disk(common_dir)
- memo_key = (ckey, effective_commit, disk_msha)
+ memo_id = (common_str, effective_commit, disk_msha)
 
  # Ultra-fast O(1) warm hit path (<= 1 ms, zero subprocesses)
  if not force and disk_msha and _git_config_has_hooks_path(common_dir, hooks_dir):
-  if memo_key in _WARM_MEMO:
+  if memo_id in _WARM_MEMO:
    mf_sig = _stat_sig(hooks_dir / "hooks-manifest.json")
    cfg_sig = _stat_sig(common_dir / "config")
    if mf_sig and cfg_sig:
-    _FAST_WARM[ckey] = (mf_sig, cfg_sig, scope, effective_commit)
-   return {"status": "clean", "warm": True, "trigger": trigger, "scope": scope, "project": str(proj_root), "gitCommonDir": ckey}
+    _FAST_WARM[common_str] = (mf_sig, cfg_sig, scope, effective_commit, cur_payload_env, cur_receipt_sig)
+   return {"status": "clean", "warm": True, "trigger": trigger, "scope": scope, "project": str(proj_root), "gitCommonDir": common_str}
   stamp = _read_stamp(common_dir)
   if (
-  stamp.get("gitCommonDir") == ckey
+  stamp.get("gitCommonDir") == common_str
   and stamp.get("activeCommit") == effective_commit
   and stamp.get("hooksManifestSha256") == disk_msha
   and stamp.get("status") in {"clean", "healed"}
   ):
-   _WARM_MEMO[memo_key] = time.time()
+   _WARM_MEMO[memo_id] = time.time()
    mf_sig = _stat_sig(hooks_dir / "hooks-manifest.json")
    cfg_sig = _stat_sig(common_dir / "config")
    if mf_sig and cfg_sig:
-    _FAST_WARM[ckey] = (mf_sig, cfg_sig, scope, effective_commit)
-   return {"status": "clean", "warm": True, "trigger": trigger, "scope": scope, "project": str(proj_root), "gitCommonDir": ckey}
+    _FAST_WARM[common_str] = (mf_sig, cfg_sig, scope, effective_commit, cur_payload_env, cur_receipt_sig)
+   return {"status": "clean", "warm": True, "trigger": trigger, "scope": scope, "project": str(proj_root), "gitCommonDir": common_str}
 
  # Cold or drifted path: verify health & repair deterministically
  try:
@@ -458,17 +459,16 @@ def ensure_project_healed(
   healed_actions: list[str] = []
   manifest_sha = disk_msha
   if need_install:
-   res = git_hooks.install_secret_guard(proj_root, guard_source, commit=effective_commit)
-   st = str(res.get("status") or "")
+   hook_res = git_hooks.install_secret_guard(proj_root, guard_source, commit=effective_commit)
+   st = str(hook_res.get("status") or "")
    if st == "skipped":
     register_known_project(proj_root, common_dir, scope=scope, commit=effective_commit, status="skipped")
-    return {"status": "skipped", "reason": res.get("reason", ""), "trigger": trigger, "scope": scope, "project": str(proj_root)}
+    return {"status": "skipped", "reason": "hook install skipped", "trigger": trigger, "scope": scope, "project": str(proj_root)}
    if st != "installed":
-    reason = str(res.get("reason") or "hook install failed")
-    _append_handoff(proj_root, reason)
+    _append_handoff(proj_root, "hook install failed")
     register_known_project(proj_root, common_dir, scope=scope, commit=effective_commit, status="failed")
-    return {"status": "failed", "reason": reason, "trigger": trigger, "scope": scope, "project": str(proj_root)}
-   manifest_sha = str(res.get("manifestSha256") or _manifest_sha_on_disk(common_dir))
+    return {"status": "failed", "reason": "hook install failed", "trigger": trigger, "scope": scope, "project": str(proj_root)}
+   manifest_sha = _manifest_sha_on_disk(common_dir)
    healed_actions.append("git-hooks")
   if scope == "user":
    # HEAL-05: write local excludes ONLY to <git-common-dir>/info/exclude, never tracked .gitignore
@@ -478,7 +478,7 @@ def ensure_project_healed(
   status_out = "healed" if healed_actions else "clean"
   _write_stamp(common_dir, {
   "schemaVersion": 1,
-  "gitCommonDir": ckey,
+  "gitCommonDir": common_str,
   "projectRoot": str(proj_root),
   "scope": scope,
   "activeCommit": effective_commit,
@@ -488,11 +488,11 @@ def ensure_project_healed(
   "checkedAt": round(time.time(), 3),
   })
   if manifest_sha:
-   _WARM_MEMO[(ckey, effective_commit, manifest_sha)] = time.time()
+   _WARM_MEMO[(common_str, effective_commit, manifest_sha)] = time.time()
    mf_sig = _stat_sig(hooks_dir / "hooks-manifest.json")
    cfg_sig = _stat_sig(common_dir / "config")
    if mf_sig and cfg_sig:
-    _FAST_WARM[ckey] = (mf_sig, cfg_sig, scope, effective_commit)
+    _FAST_WARM[common_str] = (mf_sig, cfg_sig, scope, effective_commit, cur_payload_env, cur_receipt_sig)
   register_known_project(proj_root, common_dir, scope=scope, commit=effective_commit, status=status_out, manifest_sha256=manifest_sha)
   return {
   "status": status_out,
@@ -500,16 +500,16 @@ def ensure_project_healed(
   "trigger": trigger,
   "scope": scope,
   "project": str(proj_root),
-  "gitCommonDir": ckey,
+  "gitCommonDir": common_str,
   "healed": healed_actions,
   "manifestSha256": manifest_sha,
   }
  except Exception as exc:
-  reason = f"{type(exc).__name__}: {exc}"
+  err_name = type(exc).__name__
   with contextlib.suppress(Exception):
-   _append_handoff(proj_root, reason)
+   _append_handoff(proj_root, err_name)
    register_known_project(proj_root, common_dir, scope=scope, commit=effective_commit, status="failed")
-  return {"status": "failed", "reason": reason, "trigger": trigger, "scope": scope, "project": str(proj_root)}
+  return {"status": "failed", "reason": err_name, "trigger": trigger, "scope": scope, "project": str(proj_root)}
 
 
 def sweep_known_projects(
@@ -554,11 +554,11 @@ def sweep_known_projects(
  target_list = list(targets.values())
  if len(target_list) <= 1 or max_workers <= 1:
   for proj in target_list:
-   results.append(ensure_project_healed(proj, trigger=trigger, commit=active_commit, payload_root=eff_payload, auto_enabled=True))
+   results.append(ensure_project_healed(proj, trigger=trigger, commit=active_commit, payload_root=eff_payload, auto_enabled=None))
  else:
   workers = min(max(1, int(max_workers)), len(target_list))
   with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-   futs = [pool.submit(ensure_project_healed, proj, trigger=trigger, commit=active_commit, payload_root=eff_payload, auto_enabled=True) for proj in target_list]
+   futs = [pool.submit(ensure_project_healed, proj, trigger=trigger, commit=active_commit, payload_root=eff_payload, auto_enabled=None) for proj in target_list]
    for fut in futs:
     results.append(fut.result())
 
@@ -699,7 +699,7 @@ def heal_prompt_targets(prompt: str, *, cwd: Path | None = None, commit: str = "
    targets.setdefault(str(res[1]), res[0])
  out: list[dict[str, Any]] = []
  for repo in targets.values():
-  out.append(ensure_project_healed(repo, trigger="user-prompt", commit=commit, payload_root=payload_root, auto_enabled=True))
+  out.append(ensure_project_healed(repo, trigger="user-prompt", commit=commit, payload_root=payload_root, auto_enabled=None))
  return out
 
 
@@ -710,7 +710,7 @@ def heal_tool_targets(tool_name: str, tool_input: Mapping[str, Any] | None, *, c
  repos = extract_target_repos_from_tool_input(tool_name, tool_input, cwd=cwd)
  out: list[dict[str, Any]] = []
  for repo in repos:
-  out.append(ensure_project_healed(repo, trigger="pre-tool", commit=commit, payload_root=payload_root, auto_enabled=True))
+  out.append(ensure_project_healed(repo, trigger="pre-tool", commit=commit, payload_root=payload_root, auto_enabled=None))
  return out
 
 
@@ -732,6 +732,9 @@ def known_projects_parity_report(*, commit: str = "", payload_root: Path | None 
   if not (cdir.is_dir() and proot.is_dir()):
    missing += 1
    rows.append({"project": str(proot), "gitCommonDir": cdir_str, "status": "missing"})
+   continue
+  if _is_protected_checkout(proot):
+   rows.append({"project": str(proot), "gitCommonDir": cdir_str, "scope": str(entry.get("scope") or "user"), "status": "skipped-protected", "detail": "protected checkout", "lastHealedCommit": entry.get("lastHealedCommit", "")})
    continue
   guard_src, scope = _canonical_guard_source(proot, eff_payload)
   if git_hooks is not None and guard_src is not None:

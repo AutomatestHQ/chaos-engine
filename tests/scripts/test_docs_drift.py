@@ -80,8 +80,8 @@ class DocsDriftTest(unittest.TestCase):
    (root / "docs" / "guides").mkdir(parents=True)
    _wt(root / "scripts" / "ci" / "agent_harness_parity.json", json.dumps(parity))
    (root / "scripts" / "ci" / "agent_guidance_budget.json").write_text(
-    _rt(ROOT / "scripts" / "ci" / "agent_guidance_budget.json"),
-    encoding="utf-8",
+   _rt(ROOT / "scripts" / "ci" / "agent_guidance_budget.json"),
+   encoding="utf-8",
    )
    for rel in ("docs/install.md", "docs/guides/architecture.md", "README.md", "llms.txt"):
     text = _rt(ROOT / rel)
@@ -112,8 +112,8 @@ class DocsDriftTest(unittest.TestCase):
    (root / "docs" / "guides").mkdir(parents=True)
    _wt(root / "scripts" / "ci" / "agent_harness_parity.json", '{"hosts": []}\n')
    self.assertEqual(
-    ["scripts/ci/agent_harness_parity.json: hosts list is empty"],
-    self.drift.host_parity_doc_findings(root),
+   ["scripts/ci/agent_harness_parity.json: hosts list is empty"],
+   self.drift.host_parity_doc_findings(root),
    )
    _wt(root / "scripts" / "ci" / "agent_harness_parity.json", json.dumps(parity))
    for rel in ("docs/install.md", "docs/guides/architecture.md", "README.md", "llms.txt"):
@@ -183,42 +183,42 @@ class DocsDriftTest(unittest.TestCase):
    (root / "skills" / "chaos-engine").mkdir(parents=True)
    _wt(root / "scripts" / "ci" / "real.py", "# ok\n")
    (root / "skills" / "demo" / "SKILL.md").write_text(
-    "\n".join(
-     [
-      "Use `scripts/ci/real.py` and `chaos-engine/missing_inline.py`.",
-      "```bash",
-      "python3 scripts/ci/missing_plain.py",
-      "$ python3 chaos-engine/missing_prompt.py",
-      "python3 \\",
-      "  scripts/ci/missing_continued.py",
-      "# python3 scripts/ci/ignored_comment.py",
-      "```",
-      "~~~sh",
-      "$ python3 scripts/ci/missing_tilde.py",
-      "~~~",
-      "`scripts/ci/external_inline.py` <!-- external-example -->",
-      "```bash repo-only",
-      "python3 scripts/ci/ignored_block.py",
-      "```",
-      "```bash",
-      "$ python3 scripts/ci/ignored_line.py # external-example",
-      "python3 scripts/ci/real.py",
-      "```",
-     ]
-    )
-    + "\n",
-    encoding="utf-8",
+   "\n".join(
+   [
+   "Use `scripts/ci/real.py` and `chaos-engine/missing_inline.py`.",
+   "```bash",
+   "python3 scripts/ci/missing_plain.py",
+   "$ python3 chaos-engine/missing_prompt.py",
+   "python3 \\",
+   "  scripts/ci/missing_continued.py",
+   "# python3 scripts/ci/ignored_comment.py",
+   "```",
+   "~~~sh",
+   "$ python3 scripts/ci/missing_tilde.py",
+   "~~~",
+   "`scripts/ci/external_inline.py` <!-- external-example -->",
+   "```bash repo-only",
+   "python3 scripts/ci/ignored_block.py",
+   "```",
+   "```bash",
+   "$ python3 scripts/ci/ignored_line.py # external-example",
+   "python3 scripts/ci/real.py",
+   "```",
+   ]
+   )
+   + "\n",
+   encoding="utf-8",
    )
    found = guidance.ghost_findings(root)
   self.assertEqual(
-   [
-    "ghost path: skills/demo/SKILL.md:1: chaos-engine/missing_inline.py",
-    "ghost path: skills/demo/SKILL.md:3: scripts/ci/missing_plain.py",
-    "ghost path: skills/demo/SKILL.md:4: chaos-engine/missing_prompt.py",
-    "ghost path: skills/demo/SKILL.md:5: scripts/ci/missing_continued.py",
-    "ghost path: skills/demo/SKILL.md:10: scripts/ci/missing_tilde.py",
-   ],
-   found,
+  [
+  "ghost path: skills/demo/SKILL.md:1: chaos-engine/missing_inline.py",
+  "ghost path: skills/demo/SKILL.md:3: scripts/ci/missing_plain.py",
+  "ghost path: skills/demo/SKILL.md:4: chaos-engine/missing_prompt.py",
+  "ghost path: skills/demo/SKILL.md:5: scripts/ci/missing_continued.py",
+  "ghost path: skills/demo/SKILL.md:10: scripts/ci/missing_tilde.py",
+  ],
+  found,
   )
  def test_scan_env_reads_skips_venv_and_external_symlinks(self):
   import os

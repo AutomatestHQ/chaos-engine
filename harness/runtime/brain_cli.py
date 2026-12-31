@@ -1008,7 +1008,7 @@ def extra_tool_command(installed_root: Path, tool: str, arguments: list[str], re
     return int(load_mod("_chaos_engine_auto_heal_cli", ah).self_heal_cli(proj, rem, runtime_module(installed_root, "secret_guard.py")))
   p = runtime_module(installed_root, "git_hooks.py")
   rc = int(runpy_fn(p, "_chaos_engine_git_hooks")["self_heal_cli"](proj, rem, runtime_module(installed_root, "secret_guard.py"))) if p.is_file() else 1
-  if rc == 0 and "--check" not in rem:
+  if rc == 0 and "--check" not in rem and not any(a in {"--help", "-h", "help"} for a in rem):
    try:
     ah = runtime_module(installed_root, "auto_heal.py")
     if ah.is_file():
