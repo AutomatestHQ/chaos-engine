@@ -5,24 +5,20 @@ in LottieFiles/motion-design-skill (MIT, commit d77a9fc) and W3C WCAG 2.3.3 / CS
 Zero upstream source lines copied. Zero network calls.
 """
 from __future__ import annotations
-
 from dataclasses import dataclass
 import math
 import re
 from typing import Any
-
 MAX_GLOBAL_STAGGER_MS = 500
 MAX_SIMULTANEOUS_ACTIVE_ELEMENTS = 3
 MAX_SCREEN_TRAVEL_RATIO = 1.0 / 3.0
 REDUCED_MOTION_MAX_CROSSFADE_MS = 120
 MIN_ENTER_TO_EXIT_RATIO = 1.30
-
 GPU_COMPOSITED_PROPERTIES = frozenset({"transform", "opacity"})
 SAFE_NON_SPATIAL_PROPERTIES = frozenset({"opacity", "color", "background-color", "border-color"})
 LAYOUT_THRASH_PROPERTIES = frozenset(
  {"top", "left", "right", "bottom", "width", "height", "margin", "padding", "border-width"}
 )
-
 PERSONALITY_ARCHETYPES: dict[str, dict[str, Any]] = {
  "Playful": {
   "duration_ms": (150, 300),
@@ -60,13 +56,11 @@ PERSONALITY_ARCHETYPES: dict[str, dict[str, Any]] = {
   "max_overshoot": 0.12,
  },
 }
-
 DURATION_TIERS_MS: dict[str, tuple[int, int]] = {
  "micro": (80, 150),
  "standard": (180, 280),
  "macro": (300, 450),
 }
-
 DIRECTIONAL_EASING_FAMILIES: dict[str, str] = {
  "entrance": "decelerate",
  "exit": "accelerate",
@@ -74,8 +68,6 @@ DIRECTIONAL_EASING_FAMILIES: dict[str, str] = {
  "ambient": "sine",
  "error_shake": "crisp_stop_zero_overshoot",
 }
-
-
 @dataclass(frozen=True)
 class MotionBrief:
  emotion: str
@@ -97,28 +89,20 @@ class MotionBrief:
  total_stagger_ms: int
  reduced_motion_applied: bool
  clear_transform_on_settle: bool
-
-
 def _require_non_bool_int(value: Any, name: str, minimum: int) -> int:
  if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
   raise ValueError(f"{name} must be an integer >= {minimum}")
  return value
-
-
 def _require_non_bool_finite(value: Any, name: str) -> float:
  if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0.0:
   raise ValueError(f"{name} must be finite and >= 0")
  return float(value)
-
-
 def _distance_multiplier(distance_px: float) -> float:
  if distance_px <= 100.0:
   return 1.0
  if distance_px <= 200.0:
   return 1.3
  return 1.6
-
-
 def compile_motion_brief(
  *,
  emotion: str,
@@ -148,7 +132,6 @@ def compile_motion_brief(
  travel_viewport_ratio = _require_non_bool_finite(travel_viewport_ratio, "travel_viewport_ratio")
  if not properties:
   raise ValueError("properties must contain 1 or 2 target properties")
-
  norm_props = tuple(dict.fromkeys(p.strip().lower() for p in properties if p.strip()))
  if not norm_props:
   raise ValueError("properties must contain 1 or 2 non-blank target properties")
@@ -157,9 +140,7 @@ def compile_motion_brief(
    raise ValueError(f"NON_COMPOSITED_LAYOUT_THRASH: {prop!r} triggers layout recalculation")
  if len(norm_props) > 2:
   raise ValueError("SIMPLICITY_THRESHOLD_EXCEEDED: animate at most 2 properties per element")
-
  archetype = PERSONALITY_ARCHETYPES[personality]
-
  if reduced_motion:
   safe_props = tuple(p for p in norm_props if p in SAFE_NON_SPATIAL_PROPERTIES) or ("opacity",)
   enter_ms = min(REDUCED_MOTION_MAX_CROSSFADE_MS, DURATION_TIERS_MS["micro"][1])
@@ -186,7 +167,6 @@ def compile_motion_brief(
    reduced_motion_applied=True,
    clear_transform_on_settle=True,
   )
-
  if state_kind in ("entrance", "exit") and norm_props == ("opacity",):
   raise ValueError("OPACITY_ONLY_MAJOR_STATE_CHANGE: combine opacity with transform when reduced_motion is False")
  for prop in norm_props:
@@ -194,7 +174,6 @@ def compile_motion_brief(
    raise ValueError(f"Unsupported animated property: {prop!r}")
  if travel_viewport_ratio > MAX_SCREEN_TRAVEL_RATIO + 1e-9:
   raise ValueError("ONE_THIRD_SCREEN_DISTANCE_EXCEEDED: split >1/3 viewport travel with an intermediate keyframe")
-
  low_ms, high_ms = DURATION_TIERS_MS[tier]
  base_ms = (low_ms + high_ms) // 2
  scaled_enter_ms = int(round(base_ms * _distance_multiplier(distance_px)))
@@ -203,19 +182,16 @@ def compile_motion_brief(
  exit_ms = int(round(enter_ms / 1.35))
  if enter_ms / max(1, exit_ms) < MIN_ENTER_TO_EXIT_RATIO:
   exit_ms = int(enter_ms / MIN_ENTER_TO_EXIT_RATIO)
-
  overshoot = 0.0 if state_kind == "error_shake" else float(archetype["max_overshoot"])
  if scene_element_count >= 3:
   active_cap = min(MAX_SIMULTANEOUS_ACTIVE_ELEMENTS, max(1, scene_element_count // 3))
  else:
   active_cap = scene_element_count
-
  steps = max(0, scene_element_count - 1)
  stagger_item = requested_stagger_ms
  if steps > 0 and steps * stagger_item > MAX_GLOBAL_STAGGER_MS:
   stagger_item = MAX_GLOBAL_STAGGER_MS // steps
  total_stagger = steps * stagger_item
-
  return MotionBrief(
   emotion=emotion.strip().lower(),
   personality=personality,
@@ -237,8 +213,6 @@ def compile_motion_brief(
   reduced_motion_applied=False,
   clear_transform_on_settle=True,
  )
-
-
 _FILL_MODE_RE = re.compile(r"(?<![-\w])(?:forwards|both)(?![-\w])", re.IGNORECASE)
 _Z_LEN = r"0(?:\.0+)?(?:px|%|em|rem|vh|vw|vmin|vmax)?"
 _Z_ANG = r"0(?:\.0+)?(?:deg|rad|grad|turn)?"
@@ -264,8 +238,6 @@ _STANDALONE_TRANSLATE_RE = re.compile(rf"^{_Z_LEN}(?:\s+{_Z_LEN}){{0,2}}$", re.I
 _STANDALONE_SCALE_RE = re.compile(rf"^{_ONE}(?:\s+{_ONE}){{0,2}}$", re.IGNORECASE)
 _STANDALONE_ROTATE_RE = re.compile(rf"^{_Z_ANG}$", re.IGNORECASE)
 _IMPORTANT_RE = re.compile(r"!\s*important\s*$", re.IGNORECASE)
-
-
 def _strip_css_comments(css_text: str) -> str:
  """Single-pass O(N) CSS comment stripper preserving quoted strings."""
  out: list[str] = []
@@ -298,8 +270,6 @@ def _strip_css_comments(css_text: str) -> str:
   out.append(ch)
   i += 1
  return "".join(out)
-
-
 def _parse_css_rules(css_text: str) -> list[tuple[int, str, str, tuple[str, ...]]]:
  """Single-pass O(N) brace parser returning (order, selector, decl_body, at_context)."""
  cleaned = _strip_css_comments(css_text)
@@ -350,8 +320,6 @@ def _parse_css_rules(css_text: str) -> list[tuple[int, str, str, tuple[str, ...]
    buf.append(ch)
   i += 1
  return rules
-
-
 def _iter_css_decls(body: str) -> list[tuple[str, str, bool]]:
  """Single-pass O(N) CSS declaration splitter respecting quotes."""
  decls: list[tuple[str, str, bool]] = []
@@ -392,8 +360,6 @@ def _iter_css_decls(body: str) -> list[tuple[str, str, bool]]:
   val_clean = _IMPORTANT_RE.sub("", val).strip()
   decls.append((prop.strip().lower(), val_clean, important))
  return decls
-
-
 def _is_identity_transform_decl(prop: str, val: str) -> bool:
  if prop == "transform":
   return bool(_IDENTITY_TRANSFORM_VAL_RE.search(val))
@@ -404,8 +370,6 @@ def _is_identity_transform_decl(prop: str, val: str) -> bool:
  if prop == "rotate":
   return bool(_STANDALONE_ROTATE_RE.match(val))
  return False
-
-
 def _is_state_reset_selector(base_sel: str, cand_sel: str) -> bool:
  if cand_sel == base_sel:
   return True
@@ -415,8 +379,6 @@ def _is_state_reset_selector(base_sel: str, cand_sel: str) -> bool:
   rest = cand_sel[len(base_sel) :]
   return not any(sep in rest for sep in (" ", ">", "+", "~", ":"))
  return False
-
-
 def _rule_effective_transform(decls: list[tuple[str, str, bool]]) -> tuple[str | None, bool]:
  """Return ('none'|'identity'|'other'|None, important) for last/highest-priority transform decl."""
  state: str | None = None
@@ -435,8 +397,6 @@ def _rule_effective_transform(decls: list[tuple[str, str, bool]]) -> tuple[str |
    state = kind
    best_imp = imp
  return state, best_imp
-
-
 def audit_css_keyframe_containment(css_text: str) -> list[str]:
  """Flag persisted end-keyframe identity transforms that hijack position:fixed children (Issue #5)."""
  rules = _parse_css_rules(css_text)
@@ -459,10 +419,8 @@ def audit_css_keyframe_containment(css_text: str) -> list[str]:
    any_identity = True
   parts = [p.strip() for p in sel.split(",") if p.strip()]
   style_rules.append((order, parts, decls, at_ctx))
-
  if not any_identity:
   return []
-
  # Collect unconditional transform states per selector part in cascade order.
  for order, parts, decls, at_ctx in style_rules:
   if any(ctx.startswith("@keyframes") for ctx in at_ctx):
@@ -500,8 +458,6 @@ def audit_css_keyframe_containment(css_text: str) -> list[str]:
    if final_state != "none" or (require_imp and not final_imp):
     return ["PERSISTED_IDENTITY_TRANSFORM_CONTAINING_BLOCK"]
  return []
-
-
 _MCP_SETTINGS_RE = re.compile(r"(?:\.cursor[\\/]mcp\.json|\b(?:claude|codex)\s+mcp\s+add\b)")
 _UNPINNED_SKILLS_RE = re.compile(
  r"\b(?:npx|pnpx|bunx|npm\s+exec|pnpm\s+dlx|yarn\s+dlx)(?:\.cmd|\.exe)?\s+(?:-\S+\s+)*skills(?:@(?!\d+\.\d+\.\d+(?![\w.-]))[^\s]+)?\s+add\b"
@@ -510,8 +466,6 @@ _COMPROMISED_LOTTIE_RE = re.compile(
  r'@lottiefiles/lottie-player(?:["\']?\s*:\s*["\']?|@)[\^~>=<\sv]*2\.0\.[567](?![0-9])'
 )
 _LOTTIE_KEY_RE = re.compile(r'(?:"x"|"\\u0078")\s*:\s*"', re.IGNORECASE)
-
-
 def _has_lottie_expression(text: str) -> bool:
  """Linear O(N) scan for any non-whitespace Lottie 'x' / '\\u0078' expression string."""
  n = len(text)
@@ -532,8 +486,6 @@ def _has_lottie_expression(text: str) -> bool:
     has_non_ws = True
    i += 1
  return False
-
-
 def audit_motion_toolchain(text: str) -> list[str]:
  """Firewall hosted Creator MCP, settings mutations, UTM links, unpinned installs, CWE-95, and GSAP."""
  findings: list[str] = []
