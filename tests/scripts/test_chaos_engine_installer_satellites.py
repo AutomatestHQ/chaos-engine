@@ -12,32 +12,32 @@ from pathlib import Path
 from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # noqa: E402
 from tests.scripts.test_chaos_engine_installer import (
-  INSTALLER,
-  LIVE_INSTALL_ENV,
-  MODULE,
-  REAL_REPAIR_COMPONENT,
-  ROOT,
-  SOURCE,
-  TEST_COMMIT,
-  _TD,
-  _TDP,
-  _TmpConsumer,
-  _fake_dep_ctrl,
-  _git_init,
-  _inst,
-  _iwd,
-  _mk,
-  _offline_repair,
-  _pm,
-  _rj,
-  _rt,
-  _run_cli,
-  _set_ci_env,
-  _vi,
-  _wj,
-  _wt,
-  copy_source,
-  load_unregistered,
+ INSTALLER,
+ LIVE_INSTALL_ENV,
+ MODULE,
+ REAL_REPAIR_COMPONENT,
+ ROOT,
+ SOURCE,
+ TEST_COMMIT,
+ _TD,
+ _TDP,
+ _TmpConsumer,
+ _fake_dep_ctrl,
+ _git_init,
+ _inst,
+ _iwd,
+ _mk,
+ _offline_repair,
+ _pm,
+ _rj,
+ _rt,
+ _run_cli,
+ _set_ci_env,
+ _vi,
+ _wj,
+ _wt,
+ copy_source,
+ load_unregistered,
 )
 _SAT_PATCH = None
 def setUpModule():
@@ -53,12 +53,12 @@ def tearDownModule():
 def _plant_nested_install(root: Path) -> None:
  """Leave the project-level artifacts an install run inside ``root`` writes."""
  for rel, body in (
-   (".chaos-engine/skills/chaos-engine/SKILL.md", "stale\n"),
-   (".chaos-engine/identity.md", "stale identity\n"),
-   (".chaos-engine/manifest.json", "{}\n"),
-   (".claude/settings.json", "{}\n"),
-   (".chaos-engine-state/install-trace.json", "{}\n"),
-   (".chaos-engine-hosts.json", "{}\n"),
+  (".chaos-engine/skills/chaos-engine/SKILL.md", "stale\n"),
+  (".chaos-engine/identity.md", "stale identity\n"),
+  (".chaos-engine/manifest.json", "{}\n"),
+  (".claude/settings.json", "{}\n"),
+  (".chaos-engine-state/install-trace.json", "{}\n"),
+  (".chaos-engine-hosts.json", "{}\n"),
  ):
   _mk((root / rel).parent)
   _wt(root / rel, body)
@@ -88,8 +88,8 @@ class NestedOverlayTree6225Test(unittest.TestCase):
    addon.parent.mkdir(parents=True, exist_ok=True)
    _wt(addon, "Owner: Mohab Mohie\n")
    _wt(
-     source / "addons/shaft-core-developers/addon.json",
-     json.dumps({"schemaVersion": 1, "kind": "addon", "name": "shaft-core-developers", "description": "Repository facts for this checkout.", "useWhen": "changing this repository", "requires": [], "distribution": "repository", }) + "\n",
+    source / "addons/shaft-core-developers/addon.json",
+    json.dumps({"schemaVersion": 1, "kind": "addon", "name": "shaft-core-developers", "description": "Repository facts for this checkout.", "useWhen": "changing this repository", "requires": [], "distribution": "repository", }) + "\n",
    )
    selected = ("shaft-core-developers",)
    packaged = {path.relative_to(source).as_posix() for path in MODULE.source_files(source, "repository", selected)}
@@ -166,9 +166,9 @@ class NestedOverlayTree6225Test(unittest.TestCase):
    (nested / "SKILL.md").write_text("old router\n", encoding="utf-8")
    healthy = {"status": "healthy", "components": {"core": {"status": "healthy"}}}
    with (
-     mock.patch.object(MODULE, "status_with_dependencies", return_value=healthy),
-     mock.patch.object(MODULE, "load_installed_controller", side_effect=OSError),
-     mock.patch.object(MODULE, "validate_diagnostic_json", side_effect=lambda d: d),
+    mock.patch.object(MODULE, "status_with_dependencies", return_value=healthy),
+    mock.patch.object(MODULE, "load_installed_controller", side_effect=OSError),
+    mock.patch.object(MODULE, "validate_diagnostic_json", side_effect=lambda d: d),
    ):
     status = MODULE.status_json(root)
    self.assertEqual("recovery-required", status["status"])
@@ -277,11 +277,11 @@ class StaleGraphRefreshOnInstall6234Test(unittest.TestCase):
   with _TmpConsumer() as project:
    order = []
    with (
-     _pm("load_dependency_controller", return_value=_fake_dep_ctrl()),
-     mock.patch.object(MODULE.shutil, "which", return_value=None),
-     _pm("_running_under_tests", return_value=False),
-     _pm("wire_receipt_shims", side_effect=lambda *_a, **_k: order.append("shims")),
-     _pm("refresh_stale_graph", side_effect=lambda p: order.append(("graph", p))),
+    _pm("load_dependency_controller", return_value=_fake_dep_ctrl()),
+    mock.patch.object(MODULE.shutil, "which", return_value=None),
+    _pm("_running_under_tests", return_value=False),
+    _pm("wire_receipt_shims", side_effect=lambda *_a, **_k: order.append("shims")),
+    _pm("refresh_stale_graph", side_effect=lambda p: order.append(("graph", p))),
    ):
     _iwd(project, with_maven_tools=False)
    self.assertEqual("shims", order[0])
@@ -532,11 +532,11 @@ def test_install_dirty_git_tree_warning(tmp_path, monkeypatch):
  assert code == 1 or "dirty git tree" in transcript
  assert _rt(project / "README.md") == "z"
  proc = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell.
-   ["git", "status", "--porcelain"], cwd=str(project), capture_output=True, text=True, check=False,
+  ["git", "status", "--porcelain"], cwd=str(project), capture_output=True, text=True, check=False,
  )
  assert proc.stdout.strip(), "Expected git status --porcelain to show unstaged change"
  proc2 = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell.
-   ["git", "stash", "list"], cwd=str(project), capture_output=True, text=True, check=False,
+  ["git", "stash", "list"], cwd=str(project), capture_output=True, text=True, check=False,
  )
  assert "stash list is empty" in proc2.stderr or not proc2.stdout.strip(), f"Expected empty stash list, got: {proc2.stdout.strip()}"
 def test_host_uninstall_restores_bytes_after_removal_stays_prepared(tmp_path, monkeypatch):
@@ -567,11 +567,11 @@ def test_host_uninstall_restores_bytes_after_removal_stays_prepared(tmp_path, mo
    raise ValueError("ChaosEngine host removal is not prepared")
   hosts.unlink()
  host = SimpleNamespace(
-   RECEIPT_NAME=".chaos-engine-hosts.json",
-   prepare_uninstall=prepare_uninstall,
-   assert_host_removal_images=assert_host_removal_images,
-   finalize_uninstall=finalize_uninstall,
-   cancel_uninstall=lambda bound: seen.append("cancel"),
+  RECEIPT_NAME=".chaos-engine-hosts.json",
+  prepare_uninstall=prepare_uninstall,
+  assert_host_removal_images=assert_host_removal_images,
+  finalize_uninstall=finalize_uninstall,
+  cancel_uninstall=lambda bound: seen.append("cancel"),
  )
  controller = SimpleNamespace(POINTER_NAME=".chaos-engine-generation", POINTER_REMOVING_NAME=".chaos-engine-generation.removing", load_specification=lambda path: {})
  def unavailable():
@@ -630,10 +630,10 @@ def test_tty_install_reads_answers_previews_card_and_restores_bytes(tmp_path, mo
  monkeypatch.setattr(installer, "repair_component", lambda *_args, **_kwargs: {"status": "skipped", "component": "core"})
  answers = ("claude", "Tester", "design-skills")
  flags = [
-   "install", "--project", str(project), "--source", str(ROOT),
-   "--commit", "c004ac1b8bf3ba39bd752b22bfd57f5f402eae18",
-   "--skip-tools", "--without-memory", "--without-mempalace", "--without-graphify",
-   "--without-ponytail", "--without-caveman", "--without-icm-architect",
+  "install", "--project", str(project), "--source", str(ROOT),
+  "--commit", "c004ac1b8bf3ba39bd752b22bfd57f5f402eae18",
+  "--skip-tools", "--without-memory", "--without-mempalace", "--without-graphify",
+  "--without-ponytail", "--without-caveman", "--without-icm-architect",
  ]
  code, dry_stdout, dry_stderr = _run_cli(installer, [*flags, "--dry-run"], stdin=Tty("\n".join(answers) + "\n"))
  assert code == 0
@@ -666,18 +666,18 @@ def test_tty_install_reads_answers_previews_card_and_restores_bytes(tmp_path, mo
   assert command in stderr
  assert '"status":"installed"' in stdout
  healthy = {
-   "schemaVersion": 2,
-   "identity": installer.CANONICAL_IDENTITY,
-   "kind": "doctor",
-   "status": "healthy",
-   "commit": "c004ac1b8bf3ba39bd752b22bfd57f5f402eae18",
-   "distribution": "portable",
-   "policySha256": "0" * 64,
-   "kernel": {"status": "healthy"},
-   "hosts": {"status": "healthy"},
-   "dependencies": {"status": "healthy"},
-   "components": {"core": {"status": "healthy", "taskImpact": "required"}},
-   "clients": {},
+  "schemaVersion": 2,
+  "identity": installer.CANONICAL_IDENTITY,
+  "kind": "doctor",
+  "status": "healthy",
+  "commit": "c004ac1b8bf3ba39bd752b22bfd57f5f402eae18",
+  "distribution": "portable",
+  "policySha256": "0" * 64,
+  "kernel": {"status": "healthy"},
+  "hosts": {"status": "healthy"},
+  "dependencies": {"status": "healthy"},
+  "components": {"core": {"status": "healthy", "taskImpact": "required"}},
+  "clients": {},
  }
  with mock.patch.object(installer, "status_json", return_value=healthy):
   code, doctor_stdout, doctor_stderr = _run_cli(installer, ["doctor", "--project", str(project)])

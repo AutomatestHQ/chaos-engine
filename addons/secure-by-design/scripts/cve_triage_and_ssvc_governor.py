@@ -5,9 +5,7 @@ deterministic risk scoring, CISA SSVC v2.1 deployer triage, Admiralty
 [A-F][1-6] multi-source correlation, MCP manifest://tool-hash governance,
 CE-EPOCH compaction canary guidance, and untrusted threat-intel sanitization.
 """
-
 from __future__ import annotations
-
 import argparse
 import datetime as dt
 import hashlib
@@ -17,7 +15,6 @@ import re
 import sys
 import xml.parsers.expat as expat
 from typing import Any
-
 MINIMUM_PYTHON: tuple[int, int] = (3, 14)
 HOOK_PYTHON_FLOOR: tuple[int, int] = (3, 14)
 SCORING_VERSION: str = "chaos-cve-risk-v1.0"
@@ -28,7 +25,6 @@ MAX_EAGER_TOOLS: int = 4
 MAX_EAGER_SCHEMA_TOKENS: int = 1800
 MAX_XML_BYTES: int = 4 * 1024 * 1024
 MAX_XML_DEPTH: int = 64
-
 ADMIRALTY_SOURCE_RANKS: dict[str, dict[str, Any]] = {
  "cisa_kev": {"code": "A1", "rel": 0, "cred": 1, "depths": {"quick", "standard", "deep"}},
  "nist_nvd": {"code": "A1", "rel": 0, "cred": 1, "depths": {"quick", "standard", "deep"}},
@@ -39,17 +35,14 @@ ADMIRALTY_SOURCE_RANKS: dict[str, dict[str, Any]] = {
  "github_ghsa": {"code": "B2", "rel": 1, "cred": 2, "depths": {"standard", "deep"}},
  "public_poc": {"code": "C3", "rel": 2, "cred": 3, "depths": {"deep"}},
 }
-
 _EPSS_AUTH_SOURCES = frozenset({"first_epss", "nist_nvd", "vulncheck_nvdpp"})
 _CVSS_VERSION_RANK: dict[str, int] = {"4.0": 4, "3.1": 3, "3.0": 2, "2.0": 1}
-
 _SSVC_SLA_HOURS: dict[str, int] = {
  "Act": 24,
  "Attend": 72,
  "Track*": 336,
  "Track": 720,
 }
-
 _BIDI_ZW_TAG_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\U000e0000-\U000e007f]")
 _ANSI_ESC_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|(?:\x1b\[|\x9b)[0-9;]*[A-Za-z]")
 _TAG_BLOCK_RE = re.compile(
@@ -67,8 +60,6 @@ _INJECTION_LINE_RE = re.compile(
  r"you\s+are\s+now\s+|call\s+tool\s*:|execute\s+shell\s*:)[^\n]*",
 )
 _XML_DTD_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
-
-
 def _checked_finite(val: object, name: str) -> float:
  if isinstance(val, bool):
   raise ValueError(f"{name} must be finite numeric, not bool")
@@ -76,8 +67,6 @@ def _checked_finite(val: object, name: str) -> float:
  if not math.isfinite(num):
   raise ValueError(f"{name} must be finite, got {val!r}")
  return num
-
-
 def _iso_epoch(raw: object) -> float:
  s = str(raw or "").strip()
  if not s:
@@ -89,16 +78,12 @@ def _iso_epoch(raw: object) -> float:
   return parsed.timestamp()
  except ValueError:
   return 0.0
-
-
 def _has_sampling_key(obj: Any) -> bool:
  if isinstance(obj, dict):
   return any(str(k).casefold() == "sampling" or _has_sampling_key(v) for k, v in obj.items())
  if isinstance(obj, list):
   return any(_has_sampling_key(v) for v in obj)
  return False
-
-
 def calculate_composite_cve_risk(
  cvss_score: float,
  epss_score: float,
@@ -114,13 +99,11 @@ def calculate_composite_cve_risk(
  epss_norm = epss_clamped
  kev_norm = 1.0 if in_kev else 0.0
  poc_norm = 1.0 if has_poc else 0.0
-
  raw_score = round(
   (0.20 * cvss_norm + 0.35 * epss_norm + 0.30 * kev_norm + 0.15 * poc_norm) * 100.0,
   2,
  )
  score = max(raw_score, 76.0) if in_kev else raw_score
-
  if in_kev or score >= 76.0:
   label = "CRITICAL"
  elif score >= 51.0:
@@ -129,7 +112,6 @@ def calculate_composite_cve_risk(
   label = "MEDIUM"
  else:
   label = "LOW"
-
  return {
   "score": score,
   "raw_score": raw_score,
@@ -139,14 +121,12 @@ def calculate_composite_cve_risk(
   "cvss_version": str(cvss_version),
   "scoring_version": SCORING_VERSION,
   "components": {
-   "cvss_weighted": round(20.0 * cvss_norm, 2),
-   "epss_weighted": round(35.0 * epss_norm, 2),
-   "kev_weighted": round(30.0 * kev_norm, 2),
-   "poc_weighted": round(15.0 * poc_norm, 2),
+  "cvss_weighted": round(20.0 * cvss_norm, 2),
+  "epss_weighted": round(35.0 * epss_norm, 2),
+  "kev_weighted": round(30.0 * kev_norm, 2),
+  "poc_weighted": round(15.0 * poc_norm, 2),
   },
  }
-
-
 def evaluate_ssvc_deployer(
  exploitation: str,
  automatable: bool,
@@ -165,7 +145,6 @@ def evaluate_ssvc_deployer(
   raise ValueError(f"Invalid technical_impact: {technical_impact}")
  if mis not in {"low", "medium", "high"}:
   raise ValueError(f"Invalid mission_well_being: {mission_well_being}")
-
  if exp == "active":
   if automatable:
    decision = "Act" if (imp == "total" or mis in {"medium", "high"}) else "Attend"
@@ -189,26 +168,22 @@ def evaluate_ssvc_deployer(
    decision = "Track*"
   else:
    decision = "Track"
-
  sla_hours = _SSVC_SLA_HOURS[decision]
  if decision == "Act" and kev_due_date_hours is not None:
   if isinstance(kev_due_date_hours, bool):
    raise ValueError("kev_due_date_hours must be int, not bool")
   sla_hours = min(sla_hours, max(0, int(kev_due_date_hours)))
-
  return {
   "decision": decision,
   "sla_hours": sla_hours,
   "inputs": {
-   "exploitation": exp,
-   "automatable": bool(automatable),
-   "technical_impact": imp,
-   "mission_well_being": mis,
+  "exploitation": exp,
+  "automatable": bool(automatable),
+  "technical_impact": imp,
+  "mission_well_being": mis,
   },
   "framework": "CISA-SSVC-v2.1-Deployer",
  }
-
-
 def correlate_cve_sources(
  records: list[dict[str, Any]],
  *,
@@ -218,14 +193,12 @@ def correlate_cve_sources(
  depth_norm = depth.strip().lower()
  if depth_norm not in {"quick", "standard", "deep"}:
   raise ValueError(f"Invalid depth: {depth}")
-
  allowed_records: list[dict[str, Any]] = []
  sources_skipped: list[str] = []
  fallbacks: list[dict[str, str]] = []
  admiralty_grades: dict[str, str] = {}
  has_vulncheck_throttle = False
  has_nvd = False
-
  for rec in records:
   src = str(rec.get("source", "")).strip().lower()
   meta = ADMIRALTY_SOURCE_RANKS.get(src, {"code": "F6", "rel": 5, "cred": 6, "depths": {"deep"}})
@@ -240,7 +213,6 @@ def correlate_cve_sources(
    has_nvd = True
   admiralty_grades[src] = meta["code"]
   allowed_records.append({**rec, "_src": src, "_rel": meta["rel"], "_cred": meta["cred"]})
-
  cvss_candidates = [
   r for r in allowed_records if r.get("cvss_score") is not None and r.get("cvss_vector")
  ]
@@ -248,10 +220,10 @@ def correlate_cve_sources(
  if cvss_candidates:
   cvss_candidates.sort(
    key=lambda r: (
-    r["_rel"],
-    r["_cred"],
-    -_CVSS_VERSION_RANK.get(str(r.get("cvss_version", "2.0")), 0),
-    -_iso_epoch(r.get("updated_at")),
+   r["_rel"],
+   r["_cred"],
+   -_CVSS_VERSION_RANK.get(str(r.get("cvss_version", "2.0")), 0),
+   -_iso_epoch(r.get("updated_at")),
    )
   )
   best = cvss_candidates[0]
@@ -264,7 +236,6 @@ def correlate_cve_sources(
    "cvss_vector": str(best["cvss_vector"]),
    "updated_at": str(best.get("updated_at", "")),
   }
-
  in_kev = any(r["_src"] == "cisa_kev" and bool(r.get("in_kev")) for r in allowed_records)
  has_poc = any(bool(r.get("has_poc")) for r in allowed_records)
  epss_vals = [
@@ -273,7 +244,6 @@ def correlate_cve_sources(
   if r["_src"] in _EPSS_AUTH_SOURCES and r.get("epss_score") is not None
  ]
  epss_score = max(epss_vals) if epss_vals else 0.0
-
  return {
   "depth": depth_norm,
   "selected_cvss": selected_cvss,
@@ -286,14 +256,10 @@ def correlate_cve_sources(
   "fallbacks": fallbacks,
   "nvd_fallback_satisfied": (not has_vulncheck_throttle) or has_nvd,
  }
-
-
 def _norm_license(val: str | None) -> str:
  if not val:
   return ""
  return re.sub(r"[^a-z0-9]+", "", val.lower())
-
-
 def audit_mcp_security_surface(
  tools: list[dict[str, Any]],
  *,
@@ -308,7 +274,6 @@ def audit_mcp_security_surface(
  missing_annotations: list[str] = []
  seen_names: set[str] = set()
  dup_names: list[str] = []
-
  for tool in sorted(tools, key=lambda t: str(t.get("name", ""))):
   name = str(tool.get("name", ""))
   if name in seen_names:
@@ -322,90 +287,80 @@ def audit_mcp_security_surface(
    missing_annotations.append(name)
   canonical_entries.append(
    {
-    "name": name,
-    "description": str(tool.get("description", "")),
-    "inputSchema": tool.get("inputSchema", {}),
-    "annotations": annotations,
+   "name": name,
+   "description": str(tool.get("description", "")),
+   "inputSchema": tool.get("inputSchema", {}),
+   "annotations": annotations,
    }
   )
-
  canonical_json = json.dumps(canonical_entries, sort_keys=True, separators=(",", ":"))
  tool_hash = f"manifest://sha256:{hashlib.sha256(canonical_json.encode('utf-8')).hexdigest()}"
  estimated_schema_tokens = math.ceil(len(canonical_json) / 4) if canonical_entries else 0
  ce_epoch_canary = f"CE-EPOCH-{hashlib.sha256(epoch_seed.encode('utf-8')).hexdigest()[:8]}"
-
  if dup_names:
   findings.append(
    {
-    "rule_id": "DUPLICATE_MCP_TOOL_NAME",
-    "level": "error",
-    "message": f"Duplicate MCP tool names declared: {', '.join(sorted(set(dup_names)))}",
+   "rule_id": "DUPLICATE_MCP_TOOL_NAME",
+   "level": "error",
+   "message": f"Duplicate MCP tool names declared: {', '.join(sorted(set(dup_names)))}",
    }
   )
-
  if missing_annotations:
   findings.append(
    {
-    "rule_id": "MISSING_MCP_RISK_ANNOTATIONS",
-    "level": "error",
-    "message": f"Tools missing boolean readOnlyHint/destructiveHint: {', '.join(missing_annotations)}",
+   "rule_id": "MISSING_MCP_RISK_ANNOTATIONS",
+   "level": "error",
+   "message": f"Tools missing boolean readOnlyHint/destructiveHint: {', '.join(missing_annotations)}",
    }
   )
-
  if _has_sampling_key(capabilities):
   findings.append(
    {
-    "rule_id": "MCP_SAMPLING_HANDLER_FORBIDDEN",
-    "level": "error",
-    "message": "MCP sampling capability is forbidden (Unit 42 prompt-injection vector).",
+   "rule_id": "MCP_SAMPLING_HANDLER_FORBIDDEN",
+   "level": "error",
+   "message": "MCP sampling capability is forbidden (Unit 42 prompt-injection vector).",
    }
   )
-
  if len(canonical_entries) > MAX_EAGER_TOOLS or estimated_schema_tokens > MAX_EAGER_SCHEMA_TOKENS:
   findings.append(
    {
-    "rule_id": "EAGER_TOOL_SCHEMA_BLOAT",
-    "level": "warning",
-    "message": (
-     f"{len(canonical_entries)} eager tools (~{estimated_schema_tokens} tokens) exceed "
-     f"4-tool / {MAX_EAGER_SCHEMA_TOKENS}-token ceiling; route via 4-tool lazy gateway "
-     f"with {ce_epoch_canary}."
-    ),
+   "rule_id": "EAGER_TOOL_SCHEMA_BLOAT",
+   "level": "warning",
+   "message": (
+   f"{len(canonical_entries)} eager tools (~{estimated_schema_tokens} tokens) exceed "
+   f"4-tool / {MAX_EAGER_SCHEMA_TOKENS}-token ceiling; route via 4-tool lazy gateway "
+   f"with {ce_epoch_canary}."
+   ),
    }
   )
-
  if license_spdx and readme_badge_license:
   if _norm_license(license_spdx) != _norm_license(readme_badge_license):
    findings.append(
     {
-     "rule_id": "LICENSE_BADGE_MISMATCH",
-     "level": "warning",
-     "message": (
-      f"SPDX LICENSE ({license_spdx}) disagrees with README badge ({readme_badge_license})."
-     ),
+    "rule_id": "LICENSE_BADGE_MISMATCH",
+    "level": "warning",
+    "message": (
+    f"SPDX LICENSE ({license_spdx}) disagrees with README badge ({readme_badge_license})."
+    ),
     }
    )
-
  return {
   "tool_hash": tool_hash,
   "tool_count": len(canonical_entries),
   "estimated_schema_tokens": estimated_schema_tokens,
   "ce_epoch_canary": ce_epoch_canary,
   "recommended_gateway_mode": (
-   "lazy_4_tool_gateway"
-   if len(canonical_entries) > MAX_EAGER_TOOLS or estimated_schema_tokens > MAX_EAGER_SCHEMA_TOKENS
-   else "direct"
+  "lazy_4_tool_gateway"
+  if len(canonical_entries) > MAX_EAGER_TOOLS or estimated_schema_tokens > MAX_EAGER_SCHEMA_TOKENS
+  else "direct"
   ),
   "findings": findings,
   "compliant": len(findings) == 0,
  }
-
-
 def sanitize_untrusted_intel_text(text: str) -> dict[str, Any]:
  """Strip bidi/zero-width/tag-plane chars, ANSI/OSC escapes, and prompt-injection directives."""
  redactions: list[str] = []
  cleaned = text
-
  if _BIDI_ZW_TAG_RE.search(cleaned):
   cleaned = _BIDI_ZW_TAG_RE.sub("", cleaned)
   redactions.append("bidi_override")
@@ -419,14 +374,11 @@ def sanitize_untrusted_intel_text(text: str) -> dict[str, Any]:
  if _INJECTION_LINE_RE.search(cleaned):
   cleaned = _INJECTION_LINE_RE.sub("[REDACTED_INJECTION_DIRECTIVE]", cleaned)
   redactions.append("prompt_injection_directive")
-
  return {
   "sanitized_text": cleaned.strip(),
   "redactions": redactions,
   "was_modified": bool(redactions),
  }
-
-
 def assert_safe_xml_payload(xml_data: str | bytes) -> None:
  """Fail closed on oversized XML, NUL bytes, DTD/ENTITY declarations, or excessive depth."""
  try:
@@ -448,26 +400,20 @@ def assert_safe_xml_payload(xml_data: str | bytes) -> None:
     raise ValueError("XXE_ENTITY_FORBIDDEN: NUL byte in XML payload.")
  except UnicodeDecodeError as exc:
   raise ValueError(f"XXE_ENTITY_FORBIDDEN: invalid UTF-8/UTF-16 payload ({exc})") from exc
-
  if _XML_DTD_RE.search(text):
   raise ValueError("XXE_ENTITY_FORBIDDEN: DTD or ENTITY declaration rejected.")
-
  depth = 0
  parser = expat.ParserCreate("UTF-8")
-
  def _forbid(*_args: Any) -> None:
   raise ValueError("XXE_ENTITY_FORBIDDEN: DTD/entity/notation rejected by expat.")
-
  def _start(_name: str, _attrs: dict[str, str]) -> None:
   nonlocal depth
   depth += 1
   if depth > MAX_XML_DEPTH:
    raise ValueError(f"XML_DEPTH_EXCEEDED: nesting depth > {MAX_XML_DEPTH}.")
-
  def _end(_name: str) -> None:
   nonlocal depth
   depth -= 1
-
  parser.StartDoctypeDeclHandler = _forbid
  parser.EntityDeclHandler = _forbid
  parser.NotationDeclHandler = _forbid
@@ -478,8 +424,6 @@ def assert_safe_xml_payload(xml_data: str | bytes) -> None:
   parser.Parse(text.encode("utf-8"), True)
  except expat.ExpatError as exc:
   raise ValueError(f"XXE_ENTITY_FORBIDDEN: malformed XML ({exc})") from exc
-
-
 def build_sarif_report(
  findings: list[dict[str, str]],
  *,
@@ -498,30 +442,28 @@ def build_sarif_report(
   )
   results.append(
    {
-    "ruleId": rid,
-    "level": lvl,
-    "message": {"text": msg},
-    "locations": [{"physicalLocation": {"artifactLocation": {"uri": "mcp://manifest"}}}],
+   "ruleId": rid,
+   "level": lvl,
+   "message": {"text": msg},
+   "locations": [{"physicalLocation": {"artifactLocation": {"uri": "mcp://manifest"}}}],
    }
   )
  return {
   "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
   "version": "2.1.0",
   "runs": [
-   {
-    "tool": {
-     "driver": {
-      "name": tool_name,
-      "version": SCORING_VERSION,
-      "rules": list(rules_seen.values()),
-     }
-    },
-    "results": results,
-   }
+  {
+  "tool": {
+  "driver": {
+  "name": tool_name,
+  "version": SCORING_VERSION,
+  "rules": list(rules_seen.values()),
+  }
+  },
+  "results": results,
+  }
   ],
  }
-
-
 def main(argv: list[str] | None = None) -> int:
  parser = argparse.ArgumentParser(description="ChaosEngine CVE & SSVC v2.1 Governor")
  parser.add_argument("--input", help="Path to JSON payload containing tools/records/cve fields.")
@@ -529,11 +471,9 @@ def main(argv: list[str] | None = None) -> int:
  parser.add_argument("--json", action="store_true", help="Emit compact JSON receipt.")
  parser.add_argument("--sarif", action="store_true", help="Emit SARIF 2.1.0 report.")
  args = parser.parse_args(argv)
-
  if args.xml_input:
   with open(args.xml_input, "rb") as xfh:
    assert_safe_xml_payload(xfh.read(MAX_XML_BYTES + 1))
-
  payload: dict[str, Any] = {}
  if args.input:
   with open(args.input, "rb") as fh:
@@ -543,7 +483,6 @@ def main(argv: list[str] | None = None) -> int:
    payload = {}
   else:
    payload = json.loads(raw.decode("utf-8"))
-
  corr = correlate_cve_sources(payload["records"], depth=str(payload.get("depth", "standard"))) if payload.get("records") else None
  cvss = payload.get("cvss_score", (corr["selected_cvss"]["cvss_score"] if corr and corr["selected_cvss"] else 0.0))
  epss = payload.get("epss_score", (corr["epss_score"] if corr else 0.0))
@@ -559,10 +498,8 @@ def main(argv: list[str] | None = None) -> int:
    if low in ("false", "0", "no", ""):
     return False
   raise ValueError(f"Invalid boolean value: {val!r}")
-
  in_kev = _parse_bool(payload.get("in_kev", corr["in_kev"] if corr else False))
  has_poc = _parse_bool(payload.get("has_poc", corr["has_poc"] if corr else False))
-
  audit = audit_mcp_security_surface(
   payload.get("tools", []),
   capabilities=payload.get("capabilities"),
@@ -582,14 +519,11 @@ def main(argv: list[str] | None = None) -> int:
   sarif_findings.append({"rule_id": f"CVE_RISK_{risk['label']}", "level": "error" if risk["label"] == "CRITICAL" else "warning", "message": f"Composite CVE risk {risk['score']} ({risk['label']})"})
  if ssvc["decision"] in ("Act", "Attend"):
   sarif_findings.append({"rule_id": f"SSVC_{ssvc['decision'].upper()}", "level": "error" if ssvc["decision"] == "Act" else "warning", "message": f"SSVC v2.1 decision {ssvc['decision']} (SLA {ssvc['sla_hours']}h)"})
-
  receipt: dict[str, Any] = {"risk": risk, "ssvc": ssvc, "mcp_audit": audit}
  if corr is not None:
   receipt["correlation"] = corr
  out = build_sarif_report(sarif_findings) if args.sarif else receipt
  sys.stdout.write(json.dumps(out, sort_keys=True, separators=(",", ":")) + "\n")
  return 0
-
-
 if __name__ == "__main__":
  raise SystemExit(main())

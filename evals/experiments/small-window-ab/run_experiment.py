@@ -7,9 +7,7 @@ Usage:
   2. Run full A/B/C experiment (k=3 sequential runs per arm on local 64K runtime):
        python3 experiments/small-window-ab/run_experiment.py --runs 3
 """
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import importlib.util
@@ -25,17 +23,14 @@ import time
 import urllib.request
 from pathlib import Path
 from typing import Any
-
 EXP_DIR = Path(__file__).resolve().parent
 REPO_ROOT = EXP_DIR.parents[3]
 sys.path[:0] = [str(REPO_ROOT / "harness"), str(REPO_ROOT)]
 from runtime.repo_layout import hooks_root, runtime_root, tool_entry  # noqa: E402
-
 TOOL = tool_entry(REPO_ROOT)
 FIXTURE_DIR = EXP_DIR / "fixture"
 ARTIFACTS_DIR = EXP_DIR / "artifacts"
 MANIFEST_PATH = EXP_DIR / "MANIFEST.sha256"
-
 BASE_URL = "http://127.0.0.1:8080/v1"
 PROPS_URL = "http://127.0.0.1:8080/props"
 MODEL_ID = "qwen-coder"
@@ -43,92 +38,87 @@ SEEDS = (101, 102, 103, 104, 105)
 TEMPERATURE = 0.1
 TOP_P = 1.0
 MAX_TOKENS = 2048
-
 PRE_REGISTER_FILES = (
  "README.md",
  "PROMPT.md",
  "RUBRIC.md",
  "run_experiment.py",
 )
-
 ITEMS = (
  (
-  "I1",
-  "pkg/catalog/items.py",
-  "Fix parse_price_cents, SKU normalization, duplicate guard, and qty validation",
-  "python3 -m unittest tests.test_order_pipeline.OrderPipelineTest.test_parse_price_cents_exact_decimal_and_validation tests.test_order_pipeline.OrderPipelineTest.test_catalog_normalization_duplicates_and_qty",
+ "I1",
+ "pkg/catalog/items.py",
+ "Fix parse_price_cents, SKU normalization, duplicate guard, and qty validation",
+ "python3 -m unittest tests.test_order_pipeline.OrderPipelineTest.test_parse_price_cents_exact_decimal_and_validation tests.test_order_pipeline.OrderPipelineTest.test_catalog_normalization_duplicates_and_qty",
  ),
  (
-  "I2",
-  "pkg/pricing/discounts.py",
-  "Fix additive discount stacking cap, HALF_UP rounding, and taxable_net_cents split",
-  "python3 -m unittest tests.test_order_pipeline.OrderPipelineTest.test_tier_and_capped_additive_discount_rounding tests.test_order_pipeline.OrderPipelineTest.test_proportional_taxable_net_with_exempt_items",
+ "I2",
+ "pkg/pricing/discounts.py",
+ "Fix additive discount stacking cap, HALF_UP rounding, and taxable_net_cents split",
+ "python3 -m unittest tests.test_order_pipeline.OrderPipelineTest.test_tier_and_capped_additive_discount_rounding tests.test_order_pipeline.OrderPipelineTest.test_proportional_taxable_net_with_exempt_items",
  ),
  (
-  "I3",
-  "pkg/reporting/summary.py",
-  "Fix compute_tax_cents bounds/HALF_UP, post-discount tax summary invariant, format_cents, and sorted CSV",
-  "python3 -m unittest tests.test_order_pipeline.OrderPipelineTest.test_tax_bounds_and_half_up_rounding tests.test_order_pipeline.OrderPipelineTest.test_order_summary_accounting_invariant tests.test_order_pipeline.OrderPipelineTest.test_format_cents_and_sorted_csv tests.test_order_pipeline.OrderPipelineTest.test_single_taxable_item_end_to_end",
+ "I3",
+ "pkg/reporting/summary.py",
+ "Fix compute_tax_cents bounds/HALF_UP, post-discount tax summary invariant, format_cents, and sorted CSV",
+ "python3 -m unittest tests.test_order_pipeline.OrderPipelineTest.test_tax_bounds_and_half_up_rounding tests.test_order_pipeline.OrderPipelineTest.test_order_summary_accounting_invariant tests.test_order_pipeline.OrderPipelineTest.test_format_cents_and_sorted_csv tests.test_order_pipeline.OrderPipelineTest.test_single_taxable_item_end_to_end",
  ),
 )
-
 TOOLS_SCHEMA = [
  {
-  "type": "function",
-  "function": {
-   "name": "read_file",
-   "description": "Read a file inside the repository (relative path).",
-   "parameters": {
-    "type": "object",
-    "properties": {"path": {"type": "string"}},
-    "required": ["path"],
-   },
-  },
+ "type": "function",
+ "function": {
+ "name": "read_file",
+ "description": "Read a file inside the repository (relative path).",
+ "parameters": {
+ "type": "object",
+ "properties": {"path": {"type": "string"}},
+ "required": ["path"],
+ },
+ },
  },
  {
-  "type": "function",
-  "function": {
-   "name": "write_file",
-   "description": "Write full content to a source file under pkg/ (relative path).",
-   "parameters": {
-    "type": "object",
-    "properties": {
-     "path": {"type": "string"},
-     "content": {"type": "string"},
-    },
-    "required": ["path", "content"],
-   },
-  },
+ "type": "function",
+ "function": {
+ "name": "write_file",
+ "description": "Write full content to a source file under pkg/ (relative path).",
+ "parameters": {
+ "type": "object",
+ "properties": {
+ "path": {"type": "string"},
+ "content": {"type": "string"},
+ },
+ "required": ["path", "content"],
+ },
+ },
  },
  {
-  "type": "function",
-  "function": {
-   "name": "run_tests",
-   "description": "Run unittest discovery on tests/ and inspect pass/fail output.",
-   "parameters": {"type": "object", "properties": {}},
-  },
+ "type": "function",
+ "function": {
+ "name": "run_tests",
+ "description": "Run unittest discovery on tests/ and inspect pass/fail output.",
+ "parameters": {"type": "object", "properties": {}},
+ },
  },
  {
-  "type": "function",
-  "function": {
-   "name": "finish",
-   "description": "Declare your edits complete and end the turn.",
-   "parameters": {
-    "type": "object",
-    "properties": {"summary": {"type": "string"}},
-    "required": ["summary"],
-   },
-  },
+ "type": "function",
+ "function": {
+ "name": "finish",
+ "description": "Declare your edits complete and end the turn.",
+ "parameters": {
+ "type": "object",
+ "properties": {"summary": {"type": "string"}},
+ "required": ["summary"],
+ },
+ },
  },
 ]
-
 def _load_mod(name: str, path: Path) -> Any:
  spec = importlib.util.spec_from_file_location(name, path)
  assert spec is not None and spec.loader is not None
  mod = importlib.util.module_from_spec(spec)
  spec.loader.exec_module(mod)
  return mod
-
 def compute_manifest_lines() -> list[str]:
  files: list[Path] = [EXP_DIR / name for name in PRE_REGISTER_FILES]
  files.extend(sorted(p for p in FIXTURE_DIR.rglob("*") if p.is_file() and "__pycache__" not in p.parts))
@@ -138,19 +128,16 @@ def compute_manifest_lines() -> list[str]:
   rel = fp.relative_to(EXP_DIR).as_posix()
   lines.append(f"{digest}  {rel}")
  return lines
-
 def write_manifest() -> Path:
  lines = compute_manifest_lines()
  MANIFEST_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
  print(f"wrote {MANIFEST_PATH} ({len(lines)} entries)")
  return MANIFEST_PATH
-
 def verify_manifest() -> bool:
  if not MANIFEST_PATH.is_file():
   return False
  expected = MANIFEST_PATH.read_text(encoding="utf-8").strip().splitlines()
  return expected == compute_manifest_lines()
-
 def sanitize_text(text: str, *, workdir: Path, tasks_dir: Path) -> str:
  """Scrub temporary/home filesystem paths so artifacts pass public-safety checks."""
  out = text.replace(str(workdir.resolve()), "<WORKDIR>").replace(str(workdir), "<WORKDIR>")
@@ -161,7 +148,6 @@ def sanitize_text(text: str, *, workdir: Path, tasks_dir: Path) -> str:
   out = out.replace(home, "<HOME>")
  out = re.sub(r"/home/[^/\s\"']+", "<HOME>", out)
  return out
-
 def probe_server() -> dict[str, Any]:
  opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
  with opener.open(urllib.request.Request(PROPS_URL, method="GET"), timeout=5) as resp:
@@ -172,7 +158,6 @@ def probe_server() -> dict[str, Any]:
   "total_slots": int(props.get("total_slots") or 1),
   "model_alias": str(props.get("model_alias") or MODEL_ID),
  }
-
 def chat_completion(messages: list[dict[str, Any]], *, seed: int) -> dict[str, Any]:
  body = {
   "model": MODEL_ID,
@@ -193,7 +178,6 @@ def chat_completion(messages: list[dict[str, Any]], *, seed: int) -> dict[str, A
  opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
  with opener.open(req, timeout=180) as resp:
   return json.loads(resp.read().decode("utf-8", errors="replace"))
-
 def run_tool_py(args: list[str], *, cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
  return subprocess.run(
   [sys.executable, str(TOOL), *args],
@@ -203,7 +187,6 @@ def run_tool_py(args: list[str], *, cwd: Path, env: dict[str, str]) -> subproces
   text=True,
   check=False,
  )
-
 def evaluate_unittest_suite(workdir: Path) -> tuple[int, int, str]:
  proc = subprocess.run(
   [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"],
@@ -223,7 +206,6 @@ def evaluate_unittest_suite(workdir: Path) -> tuple[int, int, str]:
  if proc.returncode == 0 and total > 0:
   passed = total
  return passed, total, combined
-
 def _safe_rel_path(workdir: Path, rel: str) -> Path | None:
  cleaned = rel.strip().replace("\\", "/").lstrip("./")
  if not cleaned or cleaned.startswith("/") or ".." in Path(cleaned).parts:
@@ -234,7 +216,6 @@ def _safe_rel_path(workdir: Path, rel: str) -> Path | None:
  except ValueError:
   return None
  return target
-
 def execute_tool_call(
  name: str,
  arguments: dict[str, Any],
@@ -252,7 +233,6 @@ def execute_tool_call(
    return f"error: file not found: {rel}", False, written
   text = target.read_text(encoding="utf-8", errors="replace")
   return text, False, written
-
  if name == "write_file":
   rel = str(arguments.get("path") or "").replace("\\", "/").lstrip("./")
   if not rel.startswith("pkg/") or not rel.endswith(".py"):
@@ -265,7 +245,6 @@ def execute_tool_call(
   target.write_text(content, encoding="utf-8")
   written.append(rel)
   return f"wrote {rel} ({len(content)} bytes)", False, written
-
  if name == "run_tests":
   passed, total, combined = evaluate_unittest_suite(workdir)
   if compact_output and output_store is not None:
@@ -276,12 +255,9 @@ def execute_tool_call(
     )
     return f"tests_passed={passed}/{total}\n{summary}", False, written
   return f"tests_passed={passed}/{total}\n" + combined[-3000:], False, written
-
  if name == "finish":
   return f"finished: {arguments.get('summary', '')}", True, written
-
  return f"error: unknown tool {name}", False, written
-
 def run_worker_episode(
  *,
  workdir: Path,
@@ -301,7 +277,6 @@ def run_worker_episode(
  cached_tokens = 0
  tool_calls_count = 0
  touched: list[str] = []
-
  for _turn in range(max_turns):
   resp = chat_completion(messages, seed=seed)
   usage = resp.get("usage") or {}
@@ -309,14 +284,12 @@ def run_worker_episode(
   completion_tokens += int(usage.get("completion_tokens") or 0)
   details = usage.get("prompt_tokens_details") or {}
   cached_tokens += int(details.get("cached_tokens") or 0)
-
   choice = (resp.get("choices") or [{}])[0]
   msg = choice.get("message") or {}
   tool_calls = msg.get("tool_calls") or []
   messages.append(msg)
   if not tool_calls:
    break
-
   done = False
   for tc in tool_calls:
    tool_calls_count += 1
@@ -340,16 +313,15 @@ def run_worker_episode(
      touched.append(fw)
    messages.append(
     {
-     "role": "tool",
-     "tool_call_id": str(tc.get("id") or f"tc-{tool_calls_count}"),
-     "content": result_text,
+    "role": "tool",
+    "tool_call_id": str(tc.get("id") or f"tc-{tool_calls_count}"),
+    "content": result_text,
     }
    )
    if finished:
     done = True
   if done:
    break
-
  return {
   "prompt_tokens": prompt_tokens,
   "completion_tokens": completion_tokens,
@@ -358,7 +330,6 @@ def run_worker_episode(
   "tool_calls_count": tool_calls_count,
   "files_touched": touched,
  }
-
 def _check_and_close_items(
  task_name: str,
  workdir: Path,
@@ -377,7 +348,6 @@ def _check_and_close_items(
    os.environ.pop("CHAOS_ENGINE_TASKS_DIR", None)
   else:
    os.environ["CHAOS_ENGINE_TASKS_DIR"] = old_tasks
-
  for iid, _file_rel, _goal, check_cmd in ITEMS:
   cur = item_map.get(iid)
   if not cur or cur.get("status") == "done":
@@ -386,8 +356,8 @@ def _check_and_close_items(
   if int(chk.get("returncode", 1)) == 0:
    run_tool_py(
     [
-     "checkpoint", task_name, "--item", iid, "--status", "done",
-     "--run-check", "--workdir", str(workdir),
+    "checkpoint", task_name, "--item", iid, "--status", "done",
+    "--run-check", "--workdir", str(workdir),
     ],
     cwd=workdir,
     env=env,
@@ -396,16 +366,15 @@ def _check_and_close_items(
    tail = "\n".join(chk.get("tail") or [])
    run_tool_py(
     [
-     "checkpoint", task_name, "--item", iid, "--status", "in-progress",
-     "--check-rc", str(chk.get("returncode", 1)),
-     "--check-tail", tail,
-     "--touched", _file_rel,
-     "--workdir", str(workdir),
+    "checkpoint", task_name, "--item", iid, "--status", "in-progress",
+    "--check-rc", str(chk.get("returncode", 1)),
+    "--check-tail", tail,
+    "--touched", _file_rel,
+    "--workdir", str(workdir),
     ],
     cwd=workdir,
     env=env,
    )
-
 def cmd_worker_step(argv: list[str]) -> int:
  """Single headless worker step invoked inside Arm C by `tool.py loop`."""
  p = argparse.ArgumentParser(allow_abbrev=False)
@@ -414,14 +383,12 @@ def cmd_worker_step(argv: list[str]) -> int:
  p.add_argument("--seed", type=int, required=True)
  p.add_argument("--stats-file", required=True)
  ns = p.parse_args(argv)
-
  workdir = Path(ns.workdir).resolve()
  env = os.environ.copy()
  tasks_dir = Path(env["CHAOS_ENGINE_TASKS_DIR"])
  output_store = _load_mod("ce_exp_os", runtime_root(REPO_ROOT) / "tool_output_store.py")
  ledger_mod = _load_mod("ce_exp_ledger", runtime_root(REPO_ROOT) / "task_ledger.py")
  cg_mod = _load_mod("ce_exp_cg", hooks_root(REPO_ROOT) / "continuation_gate.py")
-
  entry_res = run_tool_py(["entry", "--full"], cwd=workdir, env=env)
  system_prefix = entry_res.stdout.strip()
  loop_prompt = env.get("CHAOS_ENGINE_LOOP_PROMPT", "")
@@ -441,7 +408,6 @@ def cmd_worker_step(argv: list[str]) -> int:
   output_store=output_store,
  )
  _check_and_close_items(ns.task, workdir, env, ledger_mod, cg_mod, list(ep["files_touched"]))
-
  stats_path = Path(ns.stats_file)
  prior = json.loads(stats_path.read_text(encoding="utf-8")) if stats_path.is_file() else {
   "prompt_tokens": 0,
@@ -454,14 +420,12 @@ def cmd_worker_step(argv: list[str]) -> int:
   prior[k] = int(prior.get(k, 0)) + int(ep.get(k, 0))
  stats_path.write_text(json.dumps(prior), encoding="utf-8")
  return 0
-
 def run_single(arm: str, run_idx: int) -> dict[str, Any]:
  seed = SEEDS[run_idx - 1]
  task_name = f"exp-{arm.lower()}-{run_idx}"
  output_store = _load_mod("ce_exp_os", runtime_root(REPO_ROOT) / "tool_output_store.py")
  ledger_mod = _load_mod("ce_exp_ledger", runtime_root(REPO_ROOT) / "task_ledger.py")
  cg_mod = _load_mod("ce_exp_cg", hooks_root(REPO_ROOT) / "continuation_gate.py")
-
  t0 = time.monotonic()
  with tempfile.TemporaryDirectory(prefix=f"ce-ab-{arm}-{run_idx}-") as td:
   tmp_root = Path(td)
@@ -476,18 +440,15 @@ def run_single(arm: str, run_idx: int) -> dict[str, Any]:
   subprocess.run(["git", "-C", str(workdir), "config", "user.email", "exp@example.com"], check=True)
   subprocess.run(["git", "-C", str(workdir), "add", "."], check=True)
   subprocess.run(["git", "-C", str(workdir), "commit", "-q", "-m", "baseline fixture"], check=True)
-
   env = os.environ.copy()
   env["CHAOS_ENGINE_TASKS_DIR"] = str(tasks_dir)
   env["HOME"] = str(home_dir)
   env["CHAOS_ENGINE_CONTEXT_WINDOW"] = "300000" if arm == "A" else "64000"
   env.pop("CHAOS_ENGINE_TOKEN_BUDGET", None)
-
   task_prompt = (EXP_DIR / "PROMPT.md").read_text(encoding="utf-8")
   iterations_used = 1
   final_reason = "single_episode"
   stats_path = tmp_root / "stats.json"
-
   if arm == "A":
    entry_res = run_tool_py(["entry", "--full"], cwd=workdir, env=env)
    system_prefix = entry_res.stdout.strip()
@@ -505,9 +466,9 @@ def run_single(arm: str, run_idx: int) -> dict[str, Any]:
    passed_a, _, _ = evaluate_unittest_suite(workdir)
    run_tool_py(
     [
-     "checkpoint", task_name, "arm-a-finish",
-     "--workdir", str(workdir),
-     "--next", f"tests_passed={passed_a}/8",
+    "checkpoint", task_name, "arm-a-finish",
+    "--workdir", str(workdir),
+    "--next", f"tests_passed={passed_a}/8",
     ],
     cwd=workdir,
     env=env,
@@ -516,16 +477,15 @@ def run_single(arm: str, run_idx: int) -> dict[str, Any]:
    for iid, fpath, goal, chk in ITEMS:
     r = run_tool_py(
      [
-      "checkpoint", task_name, "--item", iid,
-      "--files", fpath, "--goal", goal, "--check", chk,
-      "--workdir", str(workdir),
+     "checkpoint", task_name, "--item", iid,
+     "--files", fpath, "--goal", goal, "--check", chk,
+     "--workdir", str(workdir),
      ],
      cwd=workdir,
      env=env,
     )
     if r.returncode != 0:
      raise RuntimeError(f"checkpoint init failed: {r.stderr}")
-
    if arm == "B":
     entry_res = run_tool_py(["entry", "--full"], cwd=workdir, env=env)
     system_prefix = entry_res.stdout.strip()
@@ -549,18 +509,18 @@ def run_single(arm: str, run_idx: int) -> dict[str, Any]:
    else:
     loop_res = run_tool_py(
      [
-      "loop", task_name,
-      "--workdir", str(workdir),
-      "--max-iterations", "4",
-      "--idle-timeout", "300",
-      "--check", "python3 -m unittest discover -s tests -v",
-      "--",
-      sys.executable, str(Path(__file__).resolve()),
-      "--worker-step",
-      "--task", task_name,
-      "--workdir", str(workdir),
-      "--seed", str(seed),
-      "--stats-file", str(stats_path),
+     "loop", task_name,
+     "--workdir", str(workdir),
+     "--max-iterations", "4",
+     "--idle-timeout", "300",
+     "--check", "python3 -m unittest discover -s tests -v",
+     "--",
+     sys.executable, str(Path(__file__).resolve()),
+     "--worker-step",
+     "--task", task_name,
+     "--workdir", str(workdir),
+     "--seed", str(seed),
+     "--stats-file", str(stats_path),
      ],
      cwd=workdir,
      env=env,
@@ -573,11 +533,9 @@ def run_single(arm: str, run_idx: int) -> dict[str, Any]:
      final_reason = str(cont.get("last_reason") or f"exit:{loop_res.returncode}")
     else:
      final_reason = f"exit:{loop_res.returncode}"
-
   wall_s = round(time.monotonic() - t0, 2)
   passed, total, _ = evaluate_unittest_suite(workdir)
   full_pass = 1 if (passed == total and total > 0) else 0
-
   # Persist sanitized per-run ledger/scratchpad/cont artifacts (REQ-7 AC3).
   run_art = ARTIFACTS_DIR / arm / f"run-{run_idx}"
   run_art.mkdir(parents=True, exist_ok=True)
@@ -586,7 +544,6 @@ def run_single(arm: str, run_idx: int) -> dict[str, Any]:
    if src.is_file():
     cleaned = sanitize_text(src.read_text(encoding="utf-8"), workdir=workdir, tasks_dir=tasks_dir)
     (run_art / f"TASK{ext}").write_text(cleaned, encoding="utf-8")
-
   result = {
    "arm": arm,
    "run": run_idx,
@@ -613,7 +570,6 @@ def run_single(arm: str, run_idx: int) -> dict[str, Any]:
    flush=True,
   )
   return result
-
 def beats_control(arm_stats: dict[str, float], ctrl_stats: dict[str, float]) -> tuple[bool, str]:
  if arm_stats["median_full_pass"] > ctrl_stats["median_full_pass"]:
   return True, "higher median full_pass"
@@ -627,12 +583,10 @@ def beats_control(arm_stats: dict[str, float], ctrl_stats: dict[str, float]) -> 
   ):
    return True, "equal full_pass with lower median prompt_tokens"
  return False, "did not exceed control on primary pass or token efficiency"
-
 def summarize_and_write_report(results: list[dict[str, Any]], server_info: dict[str, Any], commit_sha: str) -> None:
  by_arm: dict[str, list[dict[str, Any]]] = {"A": [], "B": [], "C": []}
  for r in results:
   by_arm[r["arm"]].append(r)
-
  medians: dict[str, dict[str, float]] = {}
  for arm, rows in by_arm.items():
   medians[arm] = {
@@ -643,7 +597,6 @@ def summarize_and_write_report(results: list[dict[str, Any]], server_info: dict[
    "median_total_tokens": float(statistics.median(r["total_tokens"] for r in rows)),
    "median_cached_tokens": float(statistics.median(r["cached_tokens"] for r in rows)),
   }
-
  b_beats, b_why = beats_control(medians["B"], medians["A"])
  c_beats, c_why = beats_control(medians["C"], medians["A"])
  any_beats = b_beats or c_beats
@@ -652,7 +605,6 @@ def summarize_and_write_report(results: list[dict[str, Any]], server_info: dict[
   if any_beats
   else "Neither B nor C beats A on primary/efficiency metrics; small-window mode MUST stay opt-in (REQ-7 AC2)."
  )
-
  summary_payload = {
   "pre_run_commit": commit_sha,
   "server": server_info,
@@ -663,7 +615,6 @@ def summarize_and_write_report(results: list[dict[str, Any]], server_info: dict[
   "raw_runs": results,
  }
  (EXP_DIR / "results.json").write_text(json.dumps(summary_payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
  lines = [
   "# REQ-7 A/B/C Experiment Report",
   "",
@@ -700,43 +651,34 @@ def summarize_and_write_report(results: list[dict[str, Any]], server_info: dict[
  lines.append("Sanitized ledgers, scratchpads (`<=60` lines), continuation states, and run metrics are generated under `experiments/small-window-ab/artifacts/<arm>/run-<k>/` (run artifacts are omitted from git for `SIZE_CAP` headroom; regenerate via `run_experiment.py`).")
  lines.append("")
  (EXP_DIR / "REPORT.md").write_text("\n".join(lines), encoding="utf-8")
-
 def main(argv: list[str] | None = None) -> int:
  raw = list(sys.argv[1:] if argv is None else argv)
  if "--worker-step" in raw:
   idx = raw.index("--worker-step")
   return cmd_worker_step(raw[idx + 1 :])
-
  parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
  parser.add_argument("--write-manifest", action="store_true")
  parser.add_argument("--runs", type=int, default=3)
  args = parser.parse_args(raw)
-
  if args.write_manifest:
   write_manifest()
   return 0
-
  if not verify_manifest():
   print("MANIFEST.sha256 mismatch or missing; commit and run --write-manifest before starting", file=sys.stderr)
   return 2
-
  server_info = probe_server()
  if not (55000 <= server_info["n_ctx"] <= 66000):
   print(f"expected ~60K-64K runtime, got n_ctx={server_info['n_ctx']}", file=sys.stderr)
   return 2
-
  commit_sha = subprocess.check_output(
   ["git", "-C", str(REPO_ROOT), "rev-parse", "--short=12", "HEAD"], text=True
  ).strip()
-
  all_results: list[dict[str, Any]] = []
  for k in range(1, args.runs + 1):
   for arm in ("A", "B", "C"):
    all_results.append(run_single(arm, k))
-
  summarize_and_write_report(all_results, server_info, commit_sha)
  print(f"wrote {EXP_DIR / 'REPORT.md'}")
  return 0
-
 if __name__ == "__main__":
  raise SystemExit(main())

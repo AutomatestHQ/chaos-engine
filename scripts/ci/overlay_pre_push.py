@@ -10,7 +10,6 @@ cap still report ``file cap N > M``. There is no absolute tracked-file ceiling.
 ``build_bootstrap.py`` run. The root ``bootstrap.py`` forwarder is not that bundle.
 """
 from __future__ import annotations
-
 import importlib.util
 import json
 import os
@@ -20,7 +19,6 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
-
 VERSION_FILE = "VERSION"
 _CE_UI_PATHS = frozenset({"bootstrap.py", "installer/bootstrap.py", "runtime/ce_ui.py"})
 _RETRIEVE_PATHS = frozenset({"bootstrap.py", "installer/bootstrap.py", "runtime/retrieve.py"})
@@ -29,11 +27,9 @@ _GENERATED_BUNDLE_DENIAL = (
  "generated bundle denied: edit installer/bootstrap_parts and run "
  "python3 scripts/ci/build_bootstrap.py"
 )
-
 def _is_harness_path(item: str) -> bool:
  """A path under ``tests/`` or ``docs/`` is not a harness path."""
  return item not in {"tests", "docs"} and not item.startswith(("tests/", "docs/"))
-
 def ce_version_bump_failures(root: Path, paths: list[str]) -> list[str]:
  """Require VERSION when harness paths change.
 
@@ -52,9 +48,7 @@ def ce_version_bump_failures(root: Path, paths: list[str]) -> list[str]:
   "ce-version-bump: harness paths changed without VERSION; "
   "bump VERSION or add <!-- chaos-engine:no-version-bump --> / label ce-no-version-bump"
  ]
-
 _EMBED_WATCH = frozenset({"VERSION", "bootstrap.py", "installer/bootstrap.py"})
-
 def ce_version_embed_failures(root: Path, paths: list[str]) -> list[str]:
  """Fail when a VERSION or bootstrap edit leaves ``_EMBEDDED_VERSION`` behind."""
  normalized = [item.replace("\\", "/").removeprefix("./") for item in paths if item]
@@ -74,7 +68,6 @@ def ce_version_embed_failures(root: Path, paths: list[str]) -> list[str]:
  except (ImportError, OSError):
   return []
  return []
-
 def _load_sync_ce_ui(root: Path):
  path = root / "scripts" / "ci" / "sync_ce_ui.py"
  if not path.is_file():
@@ -85,12 +78,10 @@ def _load_sync_ce_ui(root: Path):
  module = importlib.util.module_from_spec(spec)
  spec.loader.exec_module(module)
  return module
-
 def ce_ui_sync_failures(root: Path) -> list[str]:
  """Fail when ``bootstrap.py`` no longer matches ``runtime/ce_ui.py``."""
  module = _load_sync_ce_ui(root)
  from runtime.repo_layout import ensure_import_path, installer_entry, runtime_root
-
  ensure_import_path(root)
  source = runtime_root(root) / "ce_ui.py"
  target = installer_entry(root, "bootstrap.py")
@@ -103,7 +94,6 @@ def ce_ui_sync_failures(root: Path) -> list[str]:
  if not drifted:
   return []
  return ["ce_ui inline drift: run python3 scripts/ci/sync_ce_ui.py"]
-
 def retrieve_router_sync_failures(root: Path) -> list[str]:
  """Fail when bootstrap inlines a retrieve-router block that drifted.
 
@@ -111,7 +101,6 @@ def retrieve_router_sync_failures(root: Path) -> list[str]:
     reads the two files.
     """
  from runtime.repo_layout import ensure_import_path, installer_entry, runtime_root
-
  ensure_import_path(root)
  bootstrap = installer_entry(root, "bootstrap.py")
  retrieve = runtime_root(root) / "retrieve.py"
@@ -131,10 +120,8 @@ def retrieve_router_sync_failures(root: Path) -> list[str]:
  if inline.strip() and inline not in body and body not in inline:
   return ["retrieve router inline drift: re-sync runtime/retrieve.py into bootstrap.py"]
  return []
-
 def _normalized_paths(paths: list[str] | None) -> list[str]:
  return [item.replace("\\", "/").removeprefix("./") for item in (paths or []) if item]
-
 _MODULE_CACHE: dict[Path, object] = {}
 _OFFLINE_CACHE: dict[str, list[str]] = {}
 _VERSION_RE = re.compile(r"^(2\.0\.0|[1-9][0-9]*\.[0-9]{8}\.[0-9]+|0\.[1-4]\.[0-9]{8}\.[0-9]+)$")
@@ -148,7 +135,6 @@ _LAYOUT_FILES = (
  "bootstrap.py",
  "install.py",
 )
-
 def _load_file(path: Path, name: str):
  resolved = path.resolve()
  cached = _MODULE_CACHE.get(resolved)
@@ -161,10 +147,8 @@ def _load_file(path: Path, name: str):
  spec.loader.exec_module(module)
  _MODULE_CACHE[resolved] = module
  return module
-
 def _load(root: Path, relative: str, name: str):
  return _load_file(root / relative, name)
-
 # Harness source and an installed overlay both keep the helper under runtime/.
 # Flat chaos-engine/ and .chaos-engine/ copies stay as a fallback, not the only lookup.
 _CLIENT_NAME_SCRUB_RELATIVE = (
@@ -175,7 +159,6 @@ _CLIENT_NAME_SCRUB_RELATIVE = (
  ".chaos-engine/client_name_scrub.py",
  "chaos-engine/client_name_scrub.py",
 )
-
 def _git_text(root: Path, *args: str) -> str | None:
  try:
   completed = subprocess.run(
@@ -190,13 +173,11 @@ def _git_text(root: Path, *args: str) -> str | None:
   return None
  token = (completed.stdout or "").strip()
  return token or None
-
 def _as_absolute(root: Path, text: str) -> Path:
  path = Path(text)
  if path.is_absolute():
   return path
  return (root / path).resolve()
-
 def _client_name_scrub_bases(root: Path) -> list[Path]:
  """This checkout, plus the primary worktree when ``root`` is a linked worktree."""
  bases = [root]
@@ -210,7 +191,6 @@ def _client_name_scrub_bases(root: Path) -> list[Path]:
  if main != root.resolve() and main.is_dir():
   bases.append(main)
  return bases
-
 def _client_name_scrub_path(root: Path) -> Path | None:
  for base in _client_name_scrub_bases(root):
   for relative in _CLIENT_NAME_SCRUB_RELATIVE:
@@ -218,7 +198,6 @@ def _client_name_scrub_path(root: Path) -> Path | None:
    if path.is_file():
     return path
  return None
-
 def client_name_scrub_failures(
  root: Path, *, environ: dict[str, str] | None = None
 ) -> list[str]:
@@ -232,7 +211,6 @@ def client_name_scrub_failures(
   return []
  module = _load_file(path, "ce_client_name_scrub_" + str(path.stat().st_ino))
  return list(module.client_name_scrub_failures(Path(root), environ=environ))
-
 def _head_tree(root: Path) -> str | None:
  completed = subprocess.run(
   ["git", "-C", str(root), "rev-parse", "HEAD^{tree}"],
@@ -244,7 +222,6 @@ def _head_tree(root: Path) -> str | None:
   return None
  token = completed.stdout.strip()
  return token or None
-
 def _file_cap_failures(
  _root: Path,
  count: int | None = None,
@@ -259,7 +236,6 @@ def _file_cap_failures(
  if count > cap:
   return [f"file cap {count} > {cap}"]
  return []
-
 def _hygiene_failures(root: Path) -> list[str]:
  """Surface ``check_repo_hygiene.py`` findings as failure strings.
 
@@ -299,14 +275,12 @@ def _hygiene_failures(root: Path) -> list[str]:
  if bootstrap.returncode != 0:
   failures.append("bootstrap_sync: drift; run python3 scripts/ci/build_bootstrap.py --check")
  return failures
-
 def _ceiling_failures(root: Path) -> list[str]:
  module = _load(root, "scripts/ci/ceiling_raise.py", "ce_ceiling_offline")
  try:
   return list(module.compare(root, "HEAD"))
  except (OSError, RuntimeError) as exc:
   return [str(exc)]
-
 def _root_layout_failures(root: Path) -> list[str]:
  failures: list[str] = []
  skill = (root / "harness/skills/chaos-engine/SKILL.md").is_file() or (
@@ -335,7 +309,6 @@ def _root_layout_failures(root: Path) -> list[str]:
  if version and (not changelog.is_file() or version not in changelog.read_text(encoding="utf-8")):
   failures.append(f"CHANGELOG.md does not mention VERSION {version}")
  return failures
-
 def _python_syntax_failures(root: Path) -> list[str]:
  listed = subprocess.run(
   ["git", "-C", str(root), "ls-files", "*.py"],
@@ -353,21 +326,19 @@ def _python_syntax_failures(root: Path) -> list[str]:
   except (OSError, SyntaxError) as exc:
    failures.append(f"{relative}: {exc}")
  return failures
-
 _PRUNE_DIRS = frozenset(
  {
-  ".git",
-  "node_modules",
-  ".opencode",
-  ".chaos-engine-state",
-  ".chaos-engine",
-  ".venv",
-  "__pycache__",
-  ".chaos-engine-user",
-  "graphify-out",
+ ".git",
+ "node_modules",
+ ".opencode",
+ ".chaos-engine-state",
+ ".chaos-engine",
+ ".venv",
+ "__pycache__",
+ ".chaos-engine-user",
+ "graphify-out",
  }
 )
-
 def _tracked_repo_files(
  root: Path,
  *,
@@ -418,7 +389,6 @@ def _tracked_repo_files(
     continue
    results.append(Path(dirpath) / name)
  return results
-
 def _json_syntax_failures(root: Path) -> list[str]:
  failures: list[str] = []
  for path in _tracked_repo_files(root, suffix=".json"):
@@ -427,14 +397,12 @@ def _json_syntax_failures(root: Path) -> list[str]:
   except (OSError, json.JSONDecodeError, UnicodeError) as exc:
    failures.append(f"{path}: {exc}")
  return failures
-
 def _command_failures(argv: list[str]) -> list[str]:
  completed = subprocess.run(argv, capture_output=True, text=True, check=False)
  if completed.returncode == 0:
   return []
  detail = (completed.stderr or completed.stdout).strip()
  return [detail or " ".join(argv)]
-
 def _sync_ce_ui_check(root: Path) -> list[str]:
  module = _load(root, "scripts/ci/sync_ce_ui.py", "ce_sync_ce_ui_offline")
  try:
@@ -444,7 +412,6 @@ def _sync_ce_ui_check(root: Path) -> list[str]:
  if matched:
   return []
  return ["ce_ui inline drift: run python3 scripts/ci/sync_ce_ui.py"]
-
 def _brand_mark_check(root: Path) -> list[str]:
  module = _load(root, "scripts/ci/render_brand_mark.py", "ce_brand_mark_offline")
  try:
@@ -454,7 +421,6 @@ def _brand_mark_check(root: Path) -> list[str]:
  if code:
   return ["brand mark drift: run python3 scripts/ci/render_brand_mark.py"]
  return []
-
 def _shell_syntax_failures(root: Path) -> list[str]:
  script = root / "install.sh"
  failures: list[str] = []
@@ -471,7 +437,6 @@ def _shell_syntax_failures(root: Path) -> list[str]:
  if caliber.is_file():
   failures.extend(_command_failures([sys.executable, str(caliber)]))
  return failures
-
 def _markdown_link_failures(root: Path) -> list[str]:
  failures: list[str] = []
  for path in _tracked_repo_files(root, suffix=".md", prune_vendor=True):
@@ -484,7 +449,6 @@ def _markdown_link_failures(root: Path) -> list[str]:
    if not os.path.exists(os.path.normpath(os.path.join(dirpath, target))):
     failures.append(f"{path}: {target}")
  return failures
-
 def _committed_text(root: Path, relative: str) -> str | None:
  """Blob at HEAD. ``None`` when this root is not a git checkout or the path is absent.
 
@@ -502,13 +466,11 @@ def _committed_text(root: Path, relative: str) -> str | None:
  if completed.returncode != 0:
   return None
  return completed.stdout
-
 def _dead_reference_failures(root: Path) -> list[str]:
  if not (root / "scripts" / "ci" / "dead_reference.py").is_file():
   return []
  module = _load(root, "scripts/ci/dead_reference.py", "ce_dead_reference_offline")
  return list(module.dangling_references(root))
-
 def _reference_failures(root: Path) -> list[str]:
  if not (root / "scripts" / "docs" / "gen_reference.py").is_file():
   return []
@@ -522,12 +484,10 @@ def _reference_failures(root: Path) -> list[str]:
   if current != text:
    failures.append(f"{relative} drifted; run python3 scripts/docs/gen_reference.py")
  return failures
-
 def _harness_map_failures(root: Path) -> list[str]:
  if not (root / "harness" / "runtime" / "harness_map.py").is_file():
   return []
  from runtime.repo_layout import ensure_import_path
-
  ensure_import_path(root)
  module = _load(root, "harness/runtime/harness_map.py", "ce_harness_map_offline")
  try:
@@ -537,7 +497,6 @@ def _harness_map_failures(root: Path) -> list[str]:
  if code:
   return ["harness map is stale; run python3 harness/runtime/harness_map.py --write"]
  return []
-
 def _source_inventory_failures(root: Path) -> list[str]:
  script = root / "scripts" / "ci" / "validate_chaos_engine_readme.py"
  if not script.is_file():
@@ -547,7 +506,6 @@ def _source_inventory_failures(root: Path) -> list[str]:
  if errors:
   return [f"source inventory drift: {item}" for item in errors]
  return []
-
 def _script_failures(root: Path, rel: str, name: str, msg: str, argv: list[str] | None = None) -> list[str]:
  script = root / rel
  if not script.is_file():
@@ -566,7 +524,6 @@ def _script_failures(root: Path, rel: str, name: str, msg: str, argv: list[str] 
   except SystemExit as exc:
    code = exc.code or 1
  return [msg] if code else []
-
 def _docs_mode_failures(root: Path, mode: str) -> list[str]:
  module = _load(root, "scripts/ci/docs_drift.py", "ce_docs_drift_offline")
  if mode == "--markdown":
@@ -576,11 +533,8 @@ def _docs_mode_failures(root: Path, mode: str) -> list[str]:
  if mode == "--mermaid":
   return list(module.mermaid_findings(root))
  return list(module.gate_findings(root, None))
-
 OfflineCheck = Callable[[Path], list[str]]
-
 # Step names are the ``run:`` steps in job offline-checks before Harness eval suite.
-
 OFFLINE_RUN_REGISTRY: dict[str, OfflineCheck] = {
  "Ceiling ratchet": _ceiling_failures,
  "Repo hygiene": _hygiene_failures,
@@ -606,7 +560,6 @@ OFFLINE_RUN_REGISTRY: dict[str, OfflineCheck] = {
  "Skill OS portability": lambda r: _script_failures(r, "scripts/ci/validate_skill_os_portability.py", "ce_os_portability_offline", "skill OS portability failed; run python3 scripts/ci/validate_skill_os_portability.py --check", ["--check", "--root", str(r)]),
  "Render snapshot PR diff": lambda r: _script_failures(r, "scripts/ci/render_snapshot.py", "ce_render_snapshot_offline", "render snapshot failed; run python3 scripts/ci/render_snapshot.py --root .", ["--root", str(r)]),
 }
-
 def _offline_uncached(root: Path) -> list[str]:
  """Hygiene is first. Later registry steps keep CI order.
 
@@ -624,7 +577,6 @@ def _offline_uncached(root: Path) -> list[str]:
   except (OSError, RuntimeError, ValueError, ImportError) as exc:
    failures.append(f"{name}: {exc}")
  return failures
-
 def _offline_cached(root: Path) -> list[str]:
  key = _head_tree(root)
  if key is not None and key in _OFFLINE_CACHE:
@@ -633,7 +585,6 @@ def _offline_cached(root: Path) -> list[str]:
  if key is not None:
   _OFFLINE_CACHE[key] = list(found)
  return found
-
 def _fresh_bundle_bytes(root: Path) -> bytes | None:
  """Bytes ``build_bootstrap.py`` would write, or None when it cannot run."""
  script = root / "scripts" / "ci" / "build_bootstrap.py"
@@ -649,7 +600,6 @@ def _fresh_bundle_bytes(root: Path) -> bytes | None:
  if isinstance(payload, bytes):
   return payload
  return None
-
 def _generated_bundle_failures(root: Path, paths: list[str]) -> list[str]:
  touched = [item for item in paths if item in _GENERATED_BUNDLE]
  if not touched:
@@ -663,7 +613,6 @@ def _generated_bundle_failures(root: Path, paths: list[str]) -> list[str]:
   if expected is None or current != expected:
    return [_GENERATED_BUNDLE_DENIAL]
  return []
-
 def _powershell_bom_failures(root: Path, paths: list[str]) -> list[str]:
  """Fail when ``install.ps1`` or a touched ``.ps1`` file starts with a UTF-8 BOM."""
  candidates: list[Path] = []
@@ -688,7 +637,6 @@ def _powershell_bom_failures(root: Path, paths: list[str]) -> list[str]:
    rel = path.relative_to(root).as_posix()
    failures.append(f"powershell-bom: {rel} starts with UTF-8 BOM (strip leading 0xEF 0xBB 0xBF)")
  return failures
-
 def _portable_installer_neutrality_failures(root: Path, paths: list[str]) -> list[str]:
  """Fail when portable ``installer/install_parts/`` names the repository profile."""
  parts_dir = root / "installer" / "install_parts"
@@ -708,7 +656,6 @@ def _portable_installer_neutrality_failures(root: Path, paths: list[str]) -> lis
     f"installer-neutrality: {rel} contains repository-specific token 'shaft'; split or parameterize it"
    )
  return failures
-
 _DERIVED_ARTIFACTS = (
  "docs/source-inventory.md",
  "harness/references/harness-map.md",
@@ -722,7 +669,6 @@ _DERIVED_ARTIFACTS = (
  "docs/agents/reference.md",
  "llms.txt",
 )
-
 _HOOK_LAZY_PROBE = r"""
 import io, json, os, re, runpy, sys
 root, raw_payload = sys.argv[1], sys.argv[2]
@@ -749,7 +695,6 @@ present = [m for m in banned if m in sys.modules]
 del_group = any("delete|cleanup" in p or "delete-check" in p for p in patterns)
 sys.stdout.write("\n" + json.dumps({"code": code, "present": present, "delete_group": del_group}))
 """
-
 _HOOK_IMPORT_PROBE = r"""
 import importlib, os, pathlib, sys
 root = sys.argv[1]
@@ -779,7 +724,6 @@ for mod_name, file_path in parts:
     if file_path.is_file():
         importlib.import_module(mod_name)
 """
-
 def _dirty_generated_artifact_failures(root: Path) -> list[str]:
  """Fail when CI-checked derived artifacts have uncommitted edits (uncached live check, #848)."""
  if not (root / ".git").exists():
@@ -812,11 +756,9 @@ def _dirty_generated_artifact_failures(root: Path) -> list[str]:
   f"dirty-generated: uncommitted derived artifact(s) ({', '.join(dirty)}); "
   f"stage and commit before pushing (git add -- {' '.join(dirty)} && git commit)"
  ]
-
 def _hook_lazy_and_standalone_failures(root: Path, paths: list[str]) -> list[str]:
  """Verify hook allow-path lazy imports and standalone module imports when hooks change (#848)."""
  import tempfile
-
  if paths and not any(item.startswith(("harness/hooks/", "harness/runtime/install_options.py")) for item in paths):
   return []
  guard_py = root / "harness" / "hooks" / "guard.py"
@@ -895,7 +837,6 @@ def _hook_lazy_and_standalone_failures(root: Path, paths: list[str]) -> list[str
   except (OSError, subprocess.SubprocessError) as exc:
    failures.append(f"hook-standalone-import: {exc}")
  return failures
-
 def _upstream_changed_paths(root: Path) -> list[str] | None:
  """Return paths changed since @{u}, or None when upstream diff is unavailable."""
  if not (root / ".git").exists():
@@ -917,7 +858,6 @@ def _upstream_changed_paths(root: Path) -> list[str] | None:
  if proc.returncode != 0:
   return None
  return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
-
 def overlay_pre_push_failures(
  root: Path,
  paths: list[str] | None = None,
@@ -951,7 +891,6 @@ def overlay_pre_push_failures(
  if any(item in _RETRIEVE_PATHS for item in normalized):
   failures.extend(retrieve_router_sync_failures(root))
  return failures
-
 def _docs_drift_failures(root: Path, paths: list[str] | None) -> list[str]:
  """Run the docs-drift gate when the diff touches a scanned file."""
  path = root / "scripts" / "ci" / "docs_drift.py"
@@ -963,11 +902,9 @@ def _docs_drift_failures(root: Path, paths: list[str] | None) -> list[str]:
  module = importlib.util.module_from_spec(spec)
  spec.loader.exec_module(module)
  return module.gate_findings(root, paths)
-
 def skill_budget_findings(root: Path) -> tuple[list[str], list[str]]:
  """Failures above the skill byte cap, warnings in the top 5 percent."""
  import json
-
  max_bytes = 20000
  budget_path = root / "scripts/ci/agent_guidance_budget.json"
  if budget_path.is_file():
@@ -987,12 +924,10 @@ def skill_budget_findings(root: Path) -> tuple[list[str], list[str]]:
   elif size >= warn_at:
    warnings.append(f"{name} skill is {size} bytes, near {max_bytes}")
  return failures, warnings
-
 def _skill_doc_paths(paths: list[str]) -> bool:
  """True when the diff touches a skill or a reference."""
  prefixes = ("harness/skills/", "harness/references/", "skills/", "references/")
  return any(item.startswith(prefixes) for item in paths)
-
 def skill_doc_contract_failures(root: Path) -> list[str]:
  """AGENTS marker, always-loaded bytes, and YAML-folded skill descriptions."""
  root = Path(root)
@@ -1012,12 +947,9 @@ def skill_doc_contract_failures(root: Path) -> list[str]:
  if index_path.is_file():
   failures.extend(_skill_frontmatter_failures(root, index_path))
  return failures
-
 OFFLINE_RUN_REGISTRY["Skill-doc contract"] = skill_doc_contract_failures
-
 def _agents_marker_failures(root: Path, agents_path: Path, hosts_path: Path) -> list[str]:
  import importlib.util
-
  spec = importlib.util.spec_from_file_location("ce_hosts_skill_doc", hosts_path)
  if spec is None or spec.loader is None:
   return ["skill-doc: hosts.py did not load"]
@@ -1045,13 +977,11 @@ def _agents_marker_failures(root: Path, agents_path: Path, hosts_path: Path) -> 
  if block != expected:
   return ["skill-doc: AGENTS CHAOSENGINE marker != hosts.instruction_block()"]
  return []
-
 def _always_loaded_budget_failures(root: Path, budget_path: Path) -> list[str]:
  import json
  import os
  import subprocess
  import tempfile
-
  tool = root / "tool.py"
  bot = root / "harness" / "references" / "bot-entry.md"
  agents = root / "AGENTS.md"
@@ -1089,11 +1019,9 @@ def _always_loaded_budget_failures(root: Path, budget_path: Path) -> list[str]:
  if recorded != measured:
   return [f"skill-doc: always-loaded budget {recorded} != measured {measured}"]
  return []
-
 def _skill_frontmatter_failures(root: Path, index_path: Path) -> list[str]:
  import importlib.util
  import re
-
  spec = importlib.util.spec_from_file_location("ce_harness_index_skill_doc", index_path)
  if spec is None or spec.loader is None:
   return ["skill-doc: harness_index.py did not load"]
@@ -1158,7 +1086,6 @@ def _skill_frontmatter_failures(root: Path, index_path: Path) -> list[str]:
    c_spec.loader.exec_module(c_mod)
    failures.extend(c_mod.citation_findings(root))
  return failures
-
 def main(argv: list[str] | None = None) -> int:
  """Fast CLI: ``overlay_pre_push.py <root>`` prints failures, if any."""
  args = list(sys.argv[1:] if argv is None else argv)
@@ -1174,6 +1101,5 @@ def main(argv: list[str] | None = None) -> int:
  for item in failures:
   print(item, file=sys.stderr)
  return 1 if failures else 0
-
 if __name__ == "__main__":
  raise SystemExit(main())

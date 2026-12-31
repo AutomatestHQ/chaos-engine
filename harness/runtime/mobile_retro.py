@@ -140,11 +140,11 @@ def _mode_fallback(value: str = "fallback-ok") -> str:
  """Picklable fallback used by device-fallback live CLI and spawn tests."""
  return value
 def run_with_time_cap(
-    primary: Callable[[], object],
-    fallback: Callable[[], object],
-    *,
-    cap_s: float,
-    start_method: str | None = None,
+ primary: Callable[[], object],
+ fallback: Callable[[], object],
+ *,
+ cap_s: float,
+ start_method: str | None = None,
 ) -> object:
  """Run primary under a wall-clock cap; kill it and use fallback on hang or error.
     Uses a child process so a hung primary can be terminated. On POSIX, fork keeps
@@ -210,13 +210,13 @@ def named_blocks_by_gap(scenarios: Iterable[tuple[str, str, str]]) -> list[Named
   blocks.append(NamedBlock(gap_id=gap_id, scenarios=scenarios_ids, reason=reason))
  return blocks
 def post_run_freeze(
-    results_dir: Path,
-    snapshot_dir: Path,
-    *,
-    green: bool,
-    pin_path: Path | None = None,
-    build_id: str | None = None,
-    branch: str | None = None,
+ results_dir: Path,
+ snapshot_dir: Path,
+ *,
+ green: bool,
+ pin_path: Path | None = None,
+ build_id: str | None = None,
+ branch: str | None = None,
 ) -> Path | None:
  """Post-run path: freeze green results; optionally persist an evidence pin."""
  kept = freeze_results_snapshot(results_dir, snapshot_dir, green=green)
@@ -235,21 +235,21 @@ def rebuild_loop_classify(signature: str, *, rebuild: Callable[[], object] | Non
   rebuild()
  return classification
 def device_fallback_run(
-    primary: Callable[[], object],
-    fallback: Callable[[], object],
-    *,
-    cap_s: float,
-    start_method: str | None = None,
+ primary: Callable[[], object],
+ fallback: Callable[[], object],
+ *,
+ cap_s: float,
+ start_method: str | None = None,
 ) -> object:
  """Device-fallback path: time-cap the primary, then authorized fallback."""
  return run_with_time_cap(primary, fallback, cap_s=cap_s, start_method=start_method)
 def device_fallback_mode(
-    mode: str,
-    *,
-    fallback: str = "fallback-ok",
-    error_msg: str = "",
-    cap_s: float = 5.0,
-    start_method: str | None = None,
+ mode: str,
+ *,
+ fallback: str = "fallback-ok",
+ error_msg: str = "",
+ cap_s: float = 5.0,
+ start_method: str | None = None,
 ) -> object:
  """Device-fallback using picklable module-level primary/fallback (spawn-safe)."""
  return device_fallback_run(
@@ -282,9 +282,9 @@ def require_evidence_pin(pin_path: Path, *, build_id: str, branch: str) -> None:
   f"from {Path(pin_path)}"
   )
 def live_report_named_blocks(
-    scenarios: Iterable[tuple[str, str, str]],
-    *,
-    report_path: Path | None = None,
+ scenarios: Iterable[tuple[str, str, str]],
+ *,
+ report_path: Path | None = None,
 ) -> list[NamedBlock]:
  """Live reporter: NamedBlocks keyed by gap id; optional JSON report write."""
  blocks = named_blocks_by_gap(scenarios)

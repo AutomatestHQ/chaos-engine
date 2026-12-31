@@ -12,9 +12,7 @@ Rule IDs:
   CE-MCP-PATH-001  (CWE-22): unconfined file-manager path operation
   CE-MCP-EXEC-001  (CWE-94): dynamic eval / exec / compile code execution
 """
-
 from __future__ import annotations
-
 import argparse
 import ast
 import errno
@@ -36,7 +34,6 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
-
 RULE_META: dict[str, dict[str, str]] = {
  "CE-MCP-SHELL-001": {
  "cwe": "CWE-78",
@@ -87,7 +84,6 @@ RULE_META: dict[str, dict[str, str]] = {
  "title": "MCP tool safety annotation contradicts handler mutations",
  },
 }
-
 _HTTP_MUTATING_METHODS = frozenset({"post", "put", "patch", "delete"})
 _SQL_MUTATING_RE = re.compile(r"\b(?:INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|DROP\s+(?:TABLE|DATABASE|INDEX)|ALTER\s+TABLE|TRUNCATE\s+TABLE)\b", re.IGNORECASE)
 _SQL_DESTRUCTIVE_RE = re.compile(r"\b(?:DELETE\s+FROM|DROP\s+(?:TABLE|DATABASE|INDEX)|TRUNCATE\s+TABLE)\b", re.IGNORECASE)
@@ -103,7 +99,6 @@ _TS_DESTRUCT_RE = re.compile(
  r"(?:\b(?:exec|execSync|spawn|spawnSync)\s*\(|\bfs\.(?:unlink|rm|rmdir)\w*\s*\(|\b(?:unlinkSync|rmSync)\s*\(|" + _SQL_DESTRUCTIVE_RE.pattern + ")",
  re.IGNORECASE,
 )
-
 _SUBPROCESS_FUNCS = frozenset({"run", "Popen", "call", "check_call", "check_output"})
 _RAW_ARG_NAMES = frozenset({"additional_args", "extra_args", "raw_args", "cli_args", "extra_flags"})
 _ARG_VALIDATION_FUNCS = frozenset({
@@ -131,7 +126,6 @@ _PATH_CONFINEMENT_FUNCS = frozenset({"resolve_confined_path", "is_relative_to", 
 _FILE_OPS_OS = frozenset({"remove", "unlink", "rmdir", "rename", "replace", "makedirs", "mkdir"})
 _FILE_OPS_SHUTIL = frozenset({"rmtree", "copy", "copy2", "copytree", "move"})
 _FILE_OPS_METHOD = frozenset({"read_text", "read_bytes", "write_text", "write_bytes", "unlink", "rmdir"})
-
 @dataclass(frozen=True)
 class Finding:
  rule_id: str
@@ -143,10 +137,8 @@ class Finding:
  col: int
  message: str
  snippet: str = ""
-
  def to_dict(self) -> dict[str, Any]:
   return asdict(self)
-
 @dataclass(frozen=True)
 class RunResult:
  returncode: int | None
@@ -154,7 +146,6 @@ class RunResult:
  stderr: bytes
  timed_out: bool = False
  truncated: bool = False
-
 def _call_name(node: ast.Call) -> tuple[str | None, str]:
  """Return (receiver_name, func_name) for a Call node."""
  func = node.func
@@ -164,7 +155,6 @@ def _call_name(node: ast.Call) -> tuple[str | None, str]:
   owner = func.value.id if isinstance(func.value, ast.Name) else None
   return owner, func.attr
  return None, ""
-
 def _is_shell_suspicious(node: ast.Call) -> bool:
  for kw in node.keywords:
   if kw.arg is None:
@@ -174,7 +164,6 @@ def _is_shell_suspicious(node: ast.Call) -> bool:
     continue
    return True
  return False
-
 def _collect_import_aliases(tree: ast.AST) -> tuple[dict[str, str], dict[str, tuple[str, str]]]:
  """Return (module_aliases, symbol_aliases) mapping local name -> module / (module, attr)."""
  mod_aliases: dict[str, str] = {}
@@ -189,7 +178,6 @@ def _collect_import_aliases(tree: ast.AST) -> tuple[dict[str, str], dict[str, tu
     local = alias.asname or alias.name
     sym_aliases[local] = (node.module, alias.name)
  return mod_aliases, sym_aliases
-
 def _collect_tainted_vars(
  func_node: ast.FunctionDef | ast.AsyncFunctionDef, seed: set[str]
 ) -> set[str]:
@@ -219,7 +207,6 @@ def _collect_tainted_vars(
       tainted.add(sub.func.value.id)
       changed = True
  return tainted
-
 def _vars_validated_by(
  func_node: ast.FunctionDef | ast.AsyncFunctionDef, validators: frozenset[str]
 ) -> set[str]:
@@ -243,11 +230,8 @@ def _vars_validated_by(
     for arg in sub.args:
      validated |= _collect_names(arg)
  return validated
-
-
 def _collect_names(node: ast.AST) -> set[str]:
  return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
-
 def _func_contains_call(func_node: ast.FunctionDef | ast.AsyncFunctionDef, names: frozenset[str]) -> bool:
  for sub in ast.walk(func_node):
   if isinstance(sub, ast.Call):
@@ -255,23 +239,19 @@ def _func_contains_call(func_node: ast.FunctionDef | ast.AsyncFunctionDef, names
    if fname in names:
     return True
  return False
-
 def _line_snippet(lines: Sequence[str], lineno: int) -> str:
  if 1 <= lineno <= len(lines):
   return lines[lineno - 1].strip()
  return ""
-
 def _decorator_is_route(dec: ast.AST) -> bool:
  target = dec.func if isinstance(dec, ast.Call) else dec
  if isinstance(target, ast.Attribute) and target.attr in _ROUTE_DECORATOR_ATTRS:
   return True
  return False
-
 def _decorator_is_auth(dec: ast.AST) -> bool:
  return bool(_collect_names(dec) & _AUTH_MARKERS) or any(
  isinstance(n, ast.Attribute) and n.attr in _AUTH_MARKERS for n in ast.walk(dec)
  )
-
 def _func_has_auth(func_node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
  if any(_decorator_is_auth(d) for d in func_node.decorator_list):
   return True
@@ -279,7 +259,6 @@ def _func_has_auth(func_node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
   if default is not None and _decorator_is_auth(default):
    return True
  return _func_contains_call(func_node, _AUTH_MARKERS)
-
 def _func_param_names(func_node: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
  params: set[str] = set()
  for arg in (
@@ -293,10 +272,8 @@ def _func_param_names(func_node: ast.FunctionDef | ast.AsyncFunctionDef) -> set[
  if func_node.args.kwarg:
   params.add(func_node.args.kwarg.arg)
  return params
-
 _MAX_SOURCE_BYTES = 16 * 1024 * 1024
 _SCANNABLE_SUFFIXES = frozenset({".py", ".ts", ".mts", ".js", ".mjs"})
-
 def _read_source_file(path_or_source: str | Path, *, base_dir: str | Path | None = None) -> tuple[str, str]:
  path = resolve_confined_path(base_dir, path_or_source) if base_dir is not None else Path(path_or_source)
  path_str = str(path).replace("\\", "/")
@@ -329,7 +306,6 @@ def _read_source_file(path_or_source: str | Path, *, base_dir: str | Path | None
   return path_str, b"".join(chunks).decode("utf-8")
  finally:
   os.close(fd)
-
 def _extract_mcp_tool_annotations(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[dict[str, bool], bool] | None:
  found = False
  ann: dict[str, bool] = {}
@@ -380,7 +356,6 @@ def _extract_mcp_tool_annotations(fn: ast.FunctionDef | ast.AsyncFunctionDef) ->
      else:
       indeterminate = True
  return (ann, indeterminate) if found else None
-
 def _collect_str_bindings(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> dict[str, list[ast.AST]]:
  bindings: dict[str, list[ast.AST]] = {}
  for sub in ast.walk(fn):
@@ -391,7 +366,6 @@ def _collect_str_bindings(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> dict[st
   elif isinstance(sub, ast.AnnAssign) and isinstance(sub.target, ast.Name) and sub.value is not None:
    bindings.setdefault(sub.target.id, []).append(sub.value)
  return bindings
-
 def _sql_texts(node: ast.AST, bindings: dict[str, list[ast.AST]], seen: set[str] | None = None) -> tuple[list[str], bool]:
  if isinstance(node, ast.Constant) and isinstance(node.value, str):
   return [node.value], False
@@ -428,7 +402,6 @@ def _sql_texts(node: ast.AST, bindings: dict[str, list[ast.AST]], seen: set[str]
    dyn = dyn or d
   return out, dyn
  return [], True
-
 def _handler_mutations(fn: ast.FunctionDef | ast.AsyncFunctionDef, resolve_call: Callable[[ast.Call], tuple[str | None, str]]) -> tuple[list[str], list[str]]:
  muts: set[str] = set()
  destr: set[str] = set()
@@ -474,7 +447,6 @@ def _handler_mutations(fn: ast.FunctionDef | ast.AsyncFunctionDef, resolve_call:
    if is_dyn and not matched_write and not (non_empty and all(q.upper().startswith("SELECT ") and ";" not in q for q in non_empty)):
     muts.add("sql.dynamic")
  return sorted(muts), sorted(destr)
-
 def _skip_ws_and_comments(text: str, pos: int) -> int:
  n = len(text)
  while pos < n:
@@ -490,7 +462,6 @@ def _skip_ws_and_comments(text: str, pos: int) -> int:
   else:
    break
  return pos
-
 def _brace_slice(text: str, start: int) -> tuple[str, int]:
  n = len(text)
  if start < 0 or start >= n or text[start] != "{":
@@ -527,7 +498,6 @@ def _brace_slice(text: str, start: int) -> tuple[str, int]:
     return text[start : i + 1], i + 1
   i += 1
  return "", start
-
 def _paren_or_arg_slice(text: str, start: int) -> str:
  """Slice arrow-expression handler body until unmatched ')' or top-level ','."""
  n = len(text)
@@ -568,7 +538,6 @@ def _paren_or_arg_slice(text: str, start: int) -> str:
    return text[start:i]
   i += 1
  return text[start:]
-
 def _ts_scan_balanced(text: str, pos: int, open_ch: str, close_ch: str) -> int:
  depth, in_quote, b_depth, tpl_stack, i, n = 0, None, 0, [], pos, len(text)
  while i < n:
@@ -601,7 +570,6 @@ def _ts_scan_balanced(text: str, pos: int, open_ch: str, close_ch: str) -> int:
     return _skip_ws_and_comments(text, i + 1)
   i += 1
  return n
-
 def _ts_skip_return_type(text: str, pos: int, *, for_arrow: bool) -> int:
  if pos >= len(text) or text[pos] != ":":
   return pos
@@ -653,7 +621,6 @@ def _ts_skip_return_type(text: str, pos: int, *, for_arrow: bool) -> int:
    i = j; continue
   i += 1
  return n
-
 def _ts_handler_body(text: str, mend: int) -> str:
  pos = _skip_ws_and_comments(text, mend)
  if pos >= len(text) or text[pos] != ",":
@@ -693,7 +660,6 @@ def _ts_handler_body(text: str, mend: int) -> str:
  if pos < len(text) and text[pos] == "{":
   return _brace_slice(text, pos)[0]
  return ""
-
 def scan_ts_tool_server(
  path_or_source: str | Path,
  *,
@@ -718,7 +684,6 @@ def scan_ts_tool_server(
   elif ds is not True and _TS_DESTRUCT_RE.search(body):
    out.append(Finding("CE-MCP-ANNOT-001", meta["cwe"], meta["asvs"], meta["severity"], ps, ln, 0, f"TS MCP tool {m.group(1)!r} omits destructiveHint=true.", _line_snippet(lines, ln)))
  return out
-
 def _check_annot_001(node: ast.FunctionDef | ast.AsyncFunctionDef, resolve_call, add) -> None:
  parsed = _extract_mcp_tool_annotations(node)
  if parsed is None: return
@@ -730,7 +695,6 @@ def _check_annot_001(node: ast.FunctionDef | ast.AsyncFunctionDef, resolve_call,
   add("CE-MCP-ANNOT-001", node, f"MCP tool '{node.name}' readOnlyHint=True contradicts {', '.join(muts)}.")
  elif ann.get("destructiveHint") is not True and destr:
   add("CE-MCP-ANNOT-001", node, f"MCP tool '{node.name}' omits destructiveHint=True for {', '.join(destr)}.")
-
 def scan_python_tool_server(
  path_or_source: str | Path,
  *,
@@ -743,13 +707,11 @@ def scan_python_tool_server(
  else:
   path_str = str(path_or_source).replace("\\", "/")
   text = source
-
  tree = ast.parse(text, filename=path_str)
  lines = text.splitlines()
  mod_aliases, sym_aliases = _collect_import_aliases(tree)
  findings: list[Finding] = []
  seen: set[tuple[str, int, int]] = set()
-
  def resolve_call(node: ast.Call) -> tuple[str | None, str]:
   owner, name = _call_name(node)
   if owner is not None and owner in mod_aliases:
@@ -757,7 +719,6 @@ def scan_python_tool_server(
   if owner is None and name in sym_aliases:
    return sym_aliases[name]
   return owner, name
-
  def add(rule_id: str, node: ast.AST, message: str) -> None:
   lineno = getattr(node, "lineno", 1)
   col = getattr(node, "col_offset", 0)
@@ -779,17 +740,14 @@ def scan_python_tool_server(
   snippet=_line_snippet(lines, lineno),
   )
   )
-
  def scan_call(node: ast.Call, func_ctx: ast.FunctionDef | ast.AsyncFunctionDef | None) -> None:
   owner, name = resolve_call(node)
-
   # CE-MCP-SHELL-001
   if (
   (owner == "os" and (name in _OS_SHELL_FUNCS or name.startswith(("exec", "spawn"))))
   or (owner == "commands" and name in {"getoutput", "getstatusoutput"})
   ):
    add("CE-MCP-SHELL-001", node, f"Avoid shell execution via {owner}.{name}().")
-
    # CE-MCP-SHELL-002
   if (owner == "subprocess" and name in _SUBPROCESS_FUNCS) or name == "create_subprocess_shell":
    if name == "create_subprocess_shell" or _is_shell_suspicious(node):
@@ -798,7 +756,6 @@ def scan_python_tool_server(
     node,
     f"Avoid shell execution via {name}() with shell=True or dynamic shell kwargs.",
     )
-
     # CE-MCP-EXEC-001
   if owner in {None, "builtins"} and name in {"eval", "exec"}:
    add("CE-MCP-EXEC-001", node, f"Avoid dynamic code execution via {name}().")
@@ -811,7 +768,6 @@ def scan_python_tool_server(
      mode_val = kw.value.value
    if mode_val in {"exec", "eval", "single"}:
     add("CE-MCP-EXEC-001", node, f"Avoid dynamic compile(..., mode={mode_val!r}).")
-
     # CE-MCP-ARG-001
   if owner == "subprocess" and name in _SUBPROCESS_FUNCS:
    cmd_nodes = ([node.args[0]] if node.args else []) + [
@@ -833,7 +789,6 @@ def scan_python_tool_server(
      node,
      f"Unvalidated argument pass-through ({', '.join(raw_hits)}) to subprocess.{name}().",
      )
-
      # CE-MCP-AUTH-001: wildcard host binding
   if name in {"run", "HTTPServer", "ThreadingHTTPServer", "bind"}:
    for kw in node.keywords:
@@ -870,7 +825,6 @@ def scan_python_tool_server(
      if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
       return not ip.ipv4_mapped.is_loopback
      return not ip.is_loopback
-
     direct = _ip_unsafe(raw_target)
     if direct is not None:
      return direct
@@ -887,7 +841,6 @@ def scan_python_tool_server(
      return False
     ip_res = _ip_unsafe(host)
     return bool(ip_res) if ip_res is not None else False
-
    seq_nodes: list[ast.AST] = []
    for arg in node.args:
     if isinstance(arg, (ast.List, ast.Tuple)):
@@ -935,7 +888,6 @@ def scan_python_tool_server(
     node,
     f"{owner}.{name}() called without explicit approval lease argument.",
     )
-
     # CE-MCP-PATH-001: unconfined file operations inside a function
   if func_ctx is not None:
    params = _func_param_names(func_ctx)
@@ -966,7 +918,6 @@ def scan_python_tool_server(
      node,
      f"File operation {name}() uses unconfined parameter(s): {', '.join(tainted)}.",
      )
-
  def walk(node: ast.AST, func_ctx: ast.FunctionDef | ast.AsyncFunctionDef | None) -> None:
   if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
    _check_annot_001(node, resolve_call, add)
@@ -995,11 +946,9 @@ def scan_python_tool_server(
    scan_call(node, func_ctx)
   for child in ast.iter_child_nodes(node):
    walk(child, func_ctx)
-
  walk(tree, None)
  findings.sort(key=lambda f: (f.path, f.line, f.col, f.rule_id))
  return findings
-
 def _read_bounded(stream: Any, limit: int, chunks: list[bytes], flag: list[bool]) -> None:
  total = 0
  try:
@@ -1015,10 +964,8 @@ def _read_bounded(stream: Any, limit: int, chunks: list[bytes], flag: list[bool]
     flag[0] = True
  finally:
   stream.close()
-
 class BoundedSubprocessRunner:
  """Safe subprocess wrapper enforcing shell=False, allowlists, timeout, and output caps."""
-
  def __init__(
  self,
  allowed_executables: Iterable[str],
@@ -1038,7 +985,6 @@ class BoundedSubprocessRunner:
   self.timeout_seconds = float(timeout_seconds)
   self.max_output_bytes = int(max_output_bytes)
   self.use_operand_separator = bool(use_operand_separator)
-
  def build_argv(
  self,
  executable: str,
@@ -1057,12 +1003,10 @@ class BoundedSubprocessRunner:
     resolved_exe = str(Path(found).resolve())
   else:
    raise PermissionError(f"Executable not allowlisted: {executable}")
-
   if self._per_exe_flags is not None:
    allowed = self._per_exe_flags.get(exe_key, frozenset())
   else:
    allowed = self._global_flags or frozenset()
-
   argv: list[str] = [resolved_exe]
   for flag in flags:
    if "\x00" in flag or not flag.startswith("-"):
@@ -1071,7 +1015,6 @@ class BoundedSubprocessRunner:
    if flag_name not in allowed:
     raise PermissionError(f"Flag not allowlisted for {exe_key}: {flag_name}")
    argv.append(flag)
-
   if operands:
    if self.use_operand_separator:
     argv.append("--")
@@ -1080,7 +1023,6 @@ class BoundedSubprocessRunner:
      raise ValueError("NUL byte in operand")
     argv.append(operand)
   return argv
-
  def run(
  self,
  executable: str,
@@ -1118,7 +1060,6 @@ class BoundedSubprocessRunner:
   stderr_chunks: list[bytes] = []
   out_trunc = [False]
   err_trunc = [False]
-
   t_out = threading.Thread(
   target=_read_bounded,
   args=(proc.stdout, self.max_output_bytes, stdout_chunks, out_trunc),
@@ -1131,7 +1072,6 @@ class BoundedSubprocessRunner:
   )
   t_out.start()
   t_err.start()
-
   timed_out = False
   try:
    proc.wait(timeout=self.timeout_seconds)
@@ -1158,7 +1098,6 @@ class BoundedSubprocessRunner:
   timed_out=timed_out,
   truncated=out_trunc[0] or err_trunc[0],
   )
-
  @staticmethod
  def _terminate_group(proc: subprocess.Popen[Any]) -> None:
   if os.name == "posix" and hasattr(os, "killpg"):
@@ -1189,10 +1128,8 @@ class BoundedSubprocessRunner:
    proc.kill()
   except OSError:
    pass
-
 class ContextTTLCache:
  """Thread-safe monotonic TTL + LRU + max-byte cache for tool-server context."""
-
  def __init__(
  self,
  *,
@@ -1215,7 +1152,6 @@ class ContextTTLCache:
   self._lock = threading.Lock()
   self._entries: OrderedDict[str, tuple[Any, float, int]] = OrderedDict()
   self._total_bytes = 0
-
  @staticmethod
  def _estimate_size(value: Any) -> int:
   if isinstance(value, (bytes, bytearray)):
@@ -1223,13 +1159,11 @@ class ContextTTLCache:
   if isinstance(value, str):
    return len(value.encode("utf-8"))
   return len(json.dumps(value, default=str).encode("utf-8"))
-
  def _evict_expired(self, now: float) -> None:
   expired = [k for k, (_, exp, _) in self._entries.items() if exp <= now]
   for key in expired:
    _, _, size = self._entries.pop(key)
    self._total_bytes -= size
-
  def get(self, key: str, default: Any = None) -> Any:
   with self._lock:
    now = self._clock()
@@ -1240,7 +1174,6 @@ class ContextTTLCache:
    value, _, _ = item
    self._entries.move_to_end(key)
    return value
-
  def set(
  self,
  key: str,
@@ -1274,18 +1207,15 @@ class ContextTTLCache:
    self._entries[key] = (value, now + ttl, size)
    self._total_bytes += size
   return True
-
  def delete(self, key: str) -> None:
   with self._lock:
    item = self._entries.pop(key, None)
    if item is not None:
     self._total_bytes -= item[2]
-
  def clear(self) -> None:
   with self._lock:
    self._entries.clear()
    self._total_bytes = 0
-
  def stats(self) -> dict[str, int]:
   with self._lock:
    now = self._clock()
@@ -1296,7 +1226,6 @@ class ContextTTLCache:
    "max_entries": self._max_entries,
    "max_bytes": self._max_bytes,
    }
-
 def resolve_confined_path(root: str | Path, candidate: str | Path) -> Path:
  """Resolve candidate strictly inside root; raise ValueError on escape."""
  root_str = str(root)
@@ -1310,7 +1239,6 @@ def resolve_confined_path(root: str | Path, candidate: str | Path) -> Path:
  if not resolved.is_relative_to(root_resolved):
   raise ValueError(f"Path escapes confined root: {candidate!r}")
  return resolved
-
 def to_sarif(findings: Sequence[Finding]) -> dict[str, Any]:
  rules = [
  {
@@ -1353,7 +1281,6 @@ def to_sarif(findings: Sequence[Finding]) -> dict[str, Any]:
  }
  ],
  }
-
 def _iter_python_files(targets: Sequence[str]) -> list[Path]:
  files: list[Path] = []
  for raw in targets:
@@ -1365,7 +1292,6 @@ def _iter_python_files(targets: Sequence[str]) -> list[Path]:
   elif p.suffix in _SCANNABLE_SUFFIXES:
    files.append(p)
  return files
-
 def main(argv: Sequence[str] | None = None) -> int:
  parser = argparse.ArgumentParser(
  prog="tool_server_guard",
@@ -1381,13 +1307,11 @@ def main(argv: Sequence[str] | None = None) -> int:
  help="Exit 1 if one or more findings are reported.",
  )
  args = parser.parse_args(list(argv) if argv is not None else None)
-
  try:
   py_files = _iter_python_files(args.paths)
  except FileNotFoundError as exc:
   print(str(exc), file=sys.stderr)
   return 2
-
  all_findings: list[Finding] = []
  try:
   for path in py_files:
@@ -1398,7 +1322,6 @@ def main(argv: Sequence[str] | None = None) -> int:
  except (OSError, SyntaxError, UnicodeDecodeError) as exc:
   print(str(exc), file=sys.stderr)
   return 2
-
  if args.sarif:
   print(json.dumps(to_sarif(all_findings), indent=2))
  elif args.json:
@@ -1408,8 +1331,6 @@ def main(argv: Sequence[str] | None = None) -> int:
    print(f"{f.path}:{f.line}:{f.col + 1} [{f.rule_id}/{f.cwe}] {f.message}")
   if not all_findings:
    print("OK: 0 findings.")
-
  return 1 if (args.fail_on_findings and all_findings) else 0
-
 if __name__ == "__main__":
  raise SystemExit(main())

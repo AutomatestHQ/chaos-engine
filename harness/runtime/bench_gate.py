@@ -414,10 +414,10 @@ def run_benchmark(
 def main(argv: list[str] | None = None) -> int:
  p = argparse.ArgumentParser(description=__doc__)
  for f, kw in (("--base-cmd", {"required": True}), ("--cand-cmd", {"required": True}), ("--control-cmd", {"default": None}),
-                  ("--runs", {"type": int, "default": DEFAULT_RUNS}), ("--max-runs", {"type": int, "default": DEFAULT_MAX_RUNS}),
-                  ("--warmup", {"type": int, "default": DEFAULT_WARMUP}), ("--min-gain-pct", {"type": float, "default": DEFAULT_MIN_GAIN_PCT}),
-                  ("--max-mem-growth-pct", {"type": float, "default": DEFAULT_MAX_MEM_GROWTH_PCT}), ("--seed", {"type": int, "default": 0}),
-                  ("--cwd", {"type": Path, "default": None}), ("--project", {"type": Path, "default": None}), ("--json", {"action": "store_true"})):
+  ("--runs", {"type": int, "default": DEFAULT_RUNS}), ("--max-runs", {"type": int, "default": DEFAULT_MAX_RUNS}),
+  ("--warmup", {"type": int, "default": DEFAULT_WARMUP}), ("--min-gain-pct", {"type": float, "default": DEFAULT_MIN_GAIN_PCT}),
+  ("--max-mem-growth-pct", {"type": float, "default": DEFAULT_MAX_MEM_GROWTH_PCT}), ("--seed", {"type": int, "default": 0}),
+  ("--cwd", {"type": Path, "default": None}), ("--project", {"type": Path, "default": None}), ("--json", {"action": "store_true"})):
   p.add_argument(f, **kw)  # type: ignore[arg-type]
  a = p.parse_args(argv)
  try: out = run_benchmark(a.base_cmd, a.cand_cmd, control_cmd=a.control_cmd, runs=a.runs, max_runs=a.max_runs, warmup=a.warmup, min_gain_pct=a.min_gain_pct, max_mem_growth_pct=a.max_mem_growth_pct, seed=a.seed, cwd=a.cwd, project=a.project)

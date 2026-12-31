@@ -14,63 +14,63 @@ from pathlib import Path
 from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # noqa: E402
 from tests.scripts.test_chaos_engine_installer import (
-  C1,
-  C2,
-  C3,
-  ChaosEngineDependenciesRunner,
-  ChaosEngineInstallerBase,
-  INSTALLER,
-  MODULE,
-  SOURCE,
-  TEST_COMMIT,
-  _CE,
-  _DEP_J,
-  _HST_J,
-  _MAN_J,
-  _PAL,
-  _RT_DIR,
-  _SK,
-  _TD,
-  _TDP,
-  _TmpConsumer,
-  _acct_py_install,
-  _changed_hosts_src,
-  _consumer,
-  _cross_rb_setup,
-  _cs,
-  _dep_provision,
-  _dep_spec,
-  _dwd,
-  _harness_tree,
-  _hosts,
-  _inst,
-  _iwd,
-  _iwd_noop,
-  _lic,
-  _load_dep,
-  _mk,
-  _noop,
-  _patch_hosts,
-  _pm,
-  _rb,
-  _rj,
-  _rt,
-  _st,
-  _st_c,
-  _swd,
-  _uwd,
-  _vi,
-  _wj,
-  _wt,
-  copy_source,
-  create_chroma_state,
-  evals_experiments_root,
-  install_doc,
-  legacy_dependency_controller_fixture,
-  manifest_path,
-  module_source,
-  sha256,
-  tree_digest,
+ C1,
+ C2,
+ C3,
+ ChaosEngineDependenciesRunner,
+ ChaosEngineInstallerBase,
+ INSTALLER,
+ MODULE,
+ SOURCE,
+ TEST_COMMIT,
+ _CE,
+ _DEP_J,
+ _HST_J,
+ _MAN_J,
+ _PAL,
+ _RT_DIR,
+ _SK,
+ _TD,
+ _TDP,
+ _TmpConsumer,
+ _acct_py_install,
+ _changed_hosts_src,
+ _consumer,
+ _cross_rb_setup,
+ _cs,
+ _dep_provision,
+ _dep_spec,
+ _dwd,
+ _harness_tree,
+ _hosts,
+ _inst,
+ _iwd,
+ _iwd_noop,
+ _lic,
+ _load_dep,
+ _mk,
+ _noop,
+ _patch_hosts,
+ _pm,
+ _rb,
+ _rj,
+ _rt,
+ _st,
+ _st_c,
+ _swd,
+ _uwd,
+ _vi,
+ _wj,
+ _wt,
+ copy_source,
+ create_chroma_state,
+ evals_experiments_root,
+ install_doc,
+ legacy_dependency_controller_fixture,
+ manifest_path,
+ module_source,
+ sha256,
+ tree_digest,
 )
 class ChaosEngineInstallerMiddleTest(ChaosEngineInstallerBase):
  def test_doctor_uses_receipt_python_for_account_mcps_and_hooks(self):
@@ -81,7 +81,7 @@ class ChaosEngineInstallerMiddleTest(ChaosEngineInstallerBase):
    _acct_py_install(project, account_python)
    hosts = _hosts(project)
    with mock.patch.object(hosts, "retrieval_runtime_status", return_value={"status": "healthy"}) as retrieval_probe, mock.patch.object(
-     hosts, "mcp_runtime_status", return_value={"status": "recovery-required", "detail": "mempalace-mcp-initialize", },
+    hosts, "mcp_runtime_status", return_value={"status": "recovery-required", "detail": "mempalace-mcp-initialize", },
    ) as mcp_probe, mock.patch.object(hosts, "hook_runtime_healthy", return_value=True) as hook_probe, _patch_hosts(hosts):
     result = _dwd(project)
    self._eq("recovery-required", result["status"])
@@ -135,21 +135,21 @@ class ChaosEngineInstallerMiddleTest(ChaosEngineInstallerBase):
    _acct_py_install(project, account_python)
    hosts = _hosts(project)
    with mock.patch.object(hosts, "retrieval_runtime_status", return_value={"status": "healthy"}), mock.patch.object(
-     hosts, "mcp_runtime_status", return_value={"status": "healthy"},
+    hosts, "mcp_runtime_status", return_value={"status": "healthy"},
    ) as mcp_probe, mock.patch.object(hosts, "hook_runtime_healthy", return_value=True) as hook_probe, _pm(
-     "resolve_managed_python", wraps=MODULE.resolve_managed_python,
+    "resolve_managed_python", wraps=MODULE.resolve_managed_python,
    ), _patch_hosts(hosts), _pm(
-     "status_with_dependencies",
-     return_value={
-     "status": "healthy",
-     "commit": TEST_COMMIT,
-     "distribution": "repository",
-     "policySha256": "a" * 64,
-     "kernel": {"status": "healthy"},
-     "hosts": {"status": "healthy"},
-     "dependencies": {"status": "healthy", "path": str(generation), },
-     "components": {"hooks": {"status": "healthy", "taskImpact": "required"}, "mcps": {"status": "healthy", "taskImpact": "required"}, "memory": {"status": "healthy", "taskImpact": "required"}, },
-     },
+    "status_with_dependencies",
+    return_value={
+    "status": "healthy",
+    "commit": TEST_COMMIT,
+    "distribution": "repository",
+    "policySha256": "a" * 64,
+    "kernel": {"status": "healthy"},
+    "hosts": {"status": "healthy"},
+    "dependencies": {"status": "healthy", "path": str(generation), },
+    "components": {"hooks": {"status": "healthy", "taskImpact": "required"}, "mcps": {"status": "healthy", "taskImpact": "required"}, "memory": {"status": "healthy", "taskImpact": "required"}, },
+    },
    ):
     result = _dwd(project)
    self._ne("managed-python-missing", (result.get("components") or {}).get("hooks", {}).get("detail"))
@@ -163,9 +163,9 @@ class ChaosEngineInstallerMiddleTest(ChaosEngineInstallerBase):
    _acct_py_install(project, account_python)
    hosts = _hosts(project)
    with mock.patch.object(hosts, "retrieval_runtime_status", return_value={"status": "healthy"}), mock.patch.object(
-     hosts,
-     "mcp_runtime_status",
-     return_value={"status": "compatible-legacy", "detail": "memory-origin-main-desync", "code": "CE_MEMORY_ORIGIN_MAIN_DESYNC", "fixNext": "git fetch origin main && git merge --ff-only origin/main", },
+    hosts,
+    "mcp_runtime_status",
+    return_value={"status": "compatible-legacy", "detail": "memory-origin-main-desync", "code": "CE_MEMORY_ORIGIN_MAIN_DESYNC", "fixNext": "git fetch origin main && git merge --ff-only origin/main", },
    ), mock.patch.object(hosts, "hook_runtime_healthy", return_value=True), _patch_hosts(hosts):
     result = _dwd(project)
    self._eq("compatible-legacy", result["components"]["mcps"]["status"])
@@ -186,9 +186,9 @@ class ChaosEngineInstallerMiddleTest(ChaosEngineInstallerBase):
     resolve_calls["n"] += 1
     return None if resolve_calls["n"] == 1 else healed.resolve()
    with _pm("repair_component", return_value={"status": "repaired"}), mock.patch.object(
-     hosts, "retrieval_runtime_status", return_value={"status": "healthy"}
+    hosts, "retrieval_runtime_status", return_value={"status": "healthy"}
    ), mock.patch.object(hosts, "mcp_runtime_status", return_value={"status": "healthy"}) as mcp_probe, mock.patch.object(
-     hosts, "hook_runtime_healthy", return_value=True
+    hosts, "hook_runtime_healthy", return_value=True
    ) as hook_probe, _pm("resolve_managed_python", side_effect=resolve_side_effect), _pm("heal_managed_python", return_value=healed.resolve()) as heal, _patch_hosts(hosts):
     result = _dwd(project)
    heal.assert_called_once()
@@ -224,7 +224,7 @@ class ChaosEngineInstallerMiddleTest(ChaosEngineInstallerBase):
   with _TmpConsumer() as project:
    self._eq("portable", MODULE.detect_distribution(project, SOURCE))
    _wt(
-     project / "pom.xml",
+    project / "pom.xml",
      """<project>
                   <modelVersion>4.0.0</modelVersion>
                   <groupId>example</groupId>
@@ -366,8 +366,8 @@ class ChaosEngineInstallerMiddleTest(ChaosEngineInstallerBase):
    project = Path(temporary) / "consumer project"
    project.mkdir()
    completed = subprocess.run(  # nosec B603 - fixed interpreter and repository installer.
-     [sys.executable, str(INSTALLER), "install", "--project", str(project), "--source", str(SOURCE), "--commit", TEST_COMMIT, "--skip-tools", ],
-     capture_output=True, text=True, check=False,
+    [sys.executable, str(INSTALLER), "install", "--project", str(project), "--source", str(SOURCE), "--commit", TEST_COMMIT, "--skip-tools", ],
+    capture_output=True, text=True, check=False,
    )
    self._eq(0, completed.returncode, completed.stderr)
    install_root = project / _CE
@@ -568,10 +568,10 @@ class ChaosEngineInstallerMiddleTest(ChaosEngineInstallerBase):
   with _TmpConsumer() as project:
    specification = _dep_spec()
    for rel, body in (
-     (".agents/skills/graphify/user.txt", "keep graphify\n"),
-     ("graphify-out/user.txt", "keep graph\n"),
-     (".memory/config.json", "keep memory\n"),
-     (f"{_PAL}/user.txt", "keep palace\n"),
+    (".agents/skills/graphify/user.txt", "keep graphify\n"),
+    ("graphify-out/user.txt", "keep graph\n"),
+    (".memory/config.json", "keep memory\n"),
+    (f"{_PAL}/user.txt", "keep palace\n"),
    ):
     _mk((project / rel).parent)
     _wt(project / rel, body)
@@ -579,9 +579,9 @@ class ChaosEngineInstallerMiddleTest(ChaosEngineInstallerBase):
    def install_account_dependencies(target, _specification):
     _wt(target / _DEP_J, "new receipt\n")
     for rel, body in (
-      (".agents/skills/graphify/SKILL.md", "generated\n"),
-      ("graphify-out/graph.json", "{}\n"),
-      (".memory/config.json", "{}\n"),
+     (".agents/skills/graphify/SKILL.md", "generated\n"),
+     ("graphify-out/graph.json", "{}\n"),
+     (".memory/config.json", "{}\n"),
     ):
      _mk((target / rel).parent)
      _wt(target / rel, body)

@@ -63,9 +63,9 @@ def validate_subagent_steering(parent_taint: int | str, worker_taint: int | str)
   ""
   if ok
   else (
-   "taint-lattice violation: isolate web/untrusted retrieval inside read-only "
-   "Scout subagents returning structured summaries, and spawn a fresh "
-   "zero-attachment PURE_COMPUTE builder instead of steering an existing worker."
+  "taint-lattice violation: isolate web/untrusted retrieval inside read-only "
+  "Scout subagents returning structured summaries, and spawn a fresh "
+  "zero-attachment PURE_COMPUTE builder instead of steering an existing worker."
   )
  )
  return {
@@ -314,32 +314,32 @@ def lint_subagent_brief(
     if pat.search(line):
      violations.append(
       {
-       "code": "ARTIFICIAL_OFFLINE_BAN",
-       "invariant": "pre_authorized_full_network",
-       "line": str(lineno),
-       "message": (
-        "Artificial offline/zero-network restriction detected; pre-authorize "
-        "outbound HTTPS or pass --airgapped-fixture-test explicitly."
-       ),
+      "code": "ARTIFICIAL_OFFLINE_BAN",
+      "invariant": "pre_authorized_full_network",
+      "line": str(lineno),
+      "message": (
+      "Artificial offline/zero-network restriction detected; pre-authorize "
+      "outbound HTTPS or pass --airgapped-fixture-test explicitly."
+      ),
       }
      )
      break
   if _TAINT_FORWARD_PATTERN.search(line) and not _NEGATION_LINE_GUARD.search(line):
    violations.append(
     {
-     "code": "WEB_TAINT_TOOL_FORWARDED",
-     "invariant": "untainted_vm",
-     "line": str(lineno),
-     "message": "Subagent brief forwards or invokes a web-tainting tool inside a VM subagent.",
+    "code": "WEB_TAINT_TOOL_FORWARDED",
+    "invariant": "untainted_vm",
+    "line": str(lineno),
+    "message": "Subagent brief forwards or invokes a web-tainting tool inside a VM subagent.",
     }
    )
   if _ASK_QUESTION_ALLOW_PATTERN.search(line) and not _NEGATION_LINE_GUARD.search(line):
    violations.append(
     {
-     "code": "INTERACTIVE_QUESTION_ALLOWED",
-     "invariant": "pre_authorized_full_vm",
-     "line": str(lineno),
-     "message": "Subagent brief permits interactive ask_question calls inside an autonomous worker.",
+    "code": "INTERACTIVE_QUESTION_ALLOWED",
+    "invariant": "pre_authorized_full_vm",
+    "line": str(lineno),
+    "message": "Subagent brief permits interactive ask_question calls inside an autonomous worker.",
     }
    )
  return violations
@@ -354,10 +354,10 @@ def validate_subagent_brief_text(
  if "untainted" not in lower:
   violations.append(
    {
-    "code": "MISSING_UNTAINTED_DECLARATION",
-    "invariant": "untainted_vm",
-    "line": "0",
-    "message": "Brief must explicitly declare untainted VM isolation (zero web-taint tools/stdout leaks).",
+   "code": "MISSING_UNTAINTED_DECLARATION",
+   "invariant": "untainted_vm",
+   "line": "0",
+   "message": "Brief must explicitly declare untainted VM isolation (zero web-taint tools/stdout leaks).",
    }
   )
  if not airgapped_fixture_test and not (
@@ -365,10 +365,10 @@ def validate_subagent_brief_text(
  ):
   violations.append(
    {
-    "code": "MISSING_FULL_NETWORK_PREAUTH",
-    "invariant": "pre_authorized_full_network",
-    "line": "0",
-    "message": "Brief must explicitly pre-authorize full network access for SDKs, registries, and APIs.",
+   "code": "MISSING_FULL_NETWORK_PREAUTH",
+   "invariant": "pre_authorized_full_network",
+   "line": "0",
+   "message": "Brief must explicitly pre-authorize full network access for SDKs, registries, and APIs.",
    }
   )
  has_full_vm = "full vm" in lower or "full-vm" in lower or "full_vm" in lower
@@ -379,10 +379,10 @@ def validate_subagent_brief_text(
  if not (has_full_vm and has_no_ask):
   violations.append(
    {
-    "code": "MISSING_FULL_VM_NONINTERACTIVE_PREAUTH",
-    "invariant": "pre_authorized_full_vm",
-    "line": "0",
-    "message": "Brief must pre-authorize full VM execution and explicitly forbid ask_question.",
+   "code": "MISSING_FULL_VM_NONINTERACTIVE_PREAUTH",
+   "invariant": "pre_authorized_full_vm",
+   "line": "0",
+   "message": "Brief must pre-authorize full VM execution and explicitly forbid ask_question.",
    }
   )
  if not any(
@@ -391,10 +391,10 @@ def validate_subagent_brief_text(
  ):
   violations.append(
    {
-    "code": "MISSING_OWNER_ESCALATION_PROTOCOL",
-    "invariant": "owner_escalation_and_stall_replacement",
-    "line": "0",
-    "message": "Brief must specify mid-run owner escalation (Completed Paths, Exact Blocker, 2 Unblock Options).",
+   "code": "MISSING_OWNER_ESCALATION_PROTOCOL",
+   "invariant": "owner_escalation_and_stall_replacement",
+   "line": "0",
+   "message": "Brief must specify mid-run owner escalation (Completed Paths, Exact Blocker, 2 Unblock Options).",
    }
   )
  return {
@@ -414,55 +414,55 @@ def validate_subagent_contract(
  if contract.get("untainted_vm") is not True:
   violations.append(
    {
-    "code": "UNTAINTED_VM_REQUIRED",
-    "invariant": "untainted_vm",
-    "line": "0",
-    "message": "contract['untainted_vm'] must be True.",
+   "code": "UNTAINTED_VM_REQUIRED",
+   "invariant": "untainted_vm",
+   "line": "0",
+   "message": "contract['untainted_vm'] must be True.",
    }
   )
  if contract.get("taint_tools"):
   violations.append(
    {
-    "code": "TAINT_TOOLS_NONEMPTY",
-    "invariant": "untainted_vm",
-    "line": "0",
-    "message": "contract['taint_tools'] must be empty inside VM subagents.",
+   "code": "TAINT_TOOLS_NONEMPTY",
+   "invariant": "untainted_vm",
+   "line": "0",
+   "message": "contract['taint_tools'] must be empty inside VM subagents.",
    }
   )
  if not airgapped_fixture_test and contract.get("full_network") is not True:
   violations.append(
    {
-    "code": "FULL_NETWORK_REQUIRED",
-    "invariant": "pre_authorized_full_network",
-    "line": "0",
-    "message": "contract['full_network'] must be True unless airgapped_fixture_test=True.",
+   "code": "FULL_NETWORK_REQUIRED",
+   "invariant": "pre_authorized_full_network",
+   "line": "0",
+   "message": "contract['full_network'] must be True unless airgapped_fixture_test=True.",
    }
   )
  if contract.get("full_vm") is not True:
   violations.append(
    {
-    "code": "FULL_VM_REQUIRED",
-    "invariant": "pre_authorized_full_vm",
-    "line": "0",
-    "message": "contract['full_vm'] must be True.",
+   "code": "FULL_VM_REQUIRED",
+   "invariant": "pre_authorized_full_vm",
+   "line": "0",
+   "message": "contract['full_vm'] must be True.",
    }
   )
  if contract.get("interactive_questions") != "forbidden":
   violations.append(
    {
-    "code": "INTERACTIVE_QUESTIONS_MUST_BE_FORBIDDEN",
-    "invariant": "pre_authorized_full_vm",
-    "line": "0",
-    "message": "contract['interactive_questions'] must equal 'forbidden'.",
+   "code": "INTERACTIVE_QUESTIONS_MUST_BE_FORBIDDEN",
+   "invariant": "pre_authorized_full_vm",
+   "line": "0",
+   "message": "contract['interactive_questions'] must equal 'forbidden'.",
    }
   )
  if contract.get("owner_escalation") is False:
   violations.append(
    {
-    "code": "OWNER_ESCALATION_REQUIRED",
-    "invariant": "owner_escalation_and_stall_replacement",
-    "line": "0",
-    "message": "contract['owner_escalation'] cannot be disabled.",
+   "code": "OWNER_ESCALATION_REQUIRED",
+   "invariant": "owner_escalation_and_stall_replacement",
+   "line": "0",
+   "message": "contract['owner_escalation'] cannot be disabled.",
    }
   )
  brief_text = contract.get("brief_text")
@@ -526,12 +526,12 @@ def _run_subagent_contract_self_test() -> None:
   raise AssertionError(f"Expected --airgapped-fixture-test to allow offline fixture: {airgapped_ok}")
  contract_ok = validate_subagent_contract(
   {
-   "untainted_vm": True,
-   "full_network": True,
-   "full_vm": True,
-   "interactive_questions": "forbidden",
-   "taint_tools": [],
-   "brief_text": emitted,
+  "untainted_vm": True,
+  "full_network": True,
+  "full_vm": True,
+  "interactive_questions": "forbidden",
+  "taint_tools": [],
+  "brief_text": emitted,
   }
  )
  if not contract_ok["valid"]:

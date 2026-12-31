@@ -7,7 +7,6 @@ firewalling, concern-routed spec diff resolution (specs_for_diff), INV15/DEC-29 
 PR review attribution, Check-17 anti-slop auditing, and 5-axis Vibe-Eval scoring.
 """
 from __future__ import annotations
-
 import copy
 from dataclasses import dataclass
 import math
@@ -16,10 +15,8 @@ import re
 import shlex
 from typing import Any, Mapping, Sequence
 from urllib.parse import unquote
-
 API_VERSION = 1
 L1_BUDGET_BYTES = 7083
-
 APPEND_ONLY_ERROR_CODES: tuple[str, ...] = (
  "ERR_UNKNOWN",
  "ERR_UNKNOWN_COMPONENT",
@@ -31,7 +28,6 @@ APPEND_ONLY_ERROR_CODES: tuple[str, ...] = (
  "ERR_UNRECOGNIZED_MCP_TRANSPORT",
  "ERR_L1_BUDGET_CLOBBER_FORBIDDEN",
 )
-
 VALID_DETAIL_TIERS: frozenset[str] = frozenset({"brief", "compact", "full"})
 BOOTSTRAP_OR_UNPUBLISHED_PKGS: frozenset[str] = frozenset({
  "@astryxdesign/charts",
@@ -60,8 +56,6 @@ _OTHER_VALUE_FLAGS: frozenset[str] = frozenset({
  "-w",
 })
 _SHELL_BINS: frozenset[str] = frozenset({"sh", "bash", "dash", "zsh"})
-
-
 def _levenshtein(a: str, b: str) -> int:
  s1, s2 = a.lower(), b.lower()
  if s1 == s2:
@@ -78,21 +72,15 @@ def _levenshtein(a: str, b: str) -> int:
    cur.append(min(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost))
   prev = cur
  return prev[-1]
-
-
 def _require_non_bool_int(value: Any, name: str, minimum: int) -> int:
  if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
   raise ValueError(f"{name} must be an integer >= {minimum}")
  return value
-
-
 def _strip_dot_slash(path: str) -> str:
  norm = str(path).replace("\\", "/").strip()
  while norm.startswith("./"):
   norm = norm[2:]
  return norm
-
-
 def format_cli_envelope(
  type_name: str,
  data: Any,
@@ -106,15 +94,13 @@ def format_cli_envelope(
   "type": str(type_name),
   "data": data,
   "meta": {
-   "answeredBy": {
-    "cli": str(cli_ver),
-    "core": str(core_ver),
-    "copy": str(copy_source),
-   }
+  "answeredBy": {
+  "cli": str(cli_ver),
+  "core": str(core_ver),
+  "copy": str(copy_source),
+  }
   },
  }
-
-
 def format_error_envelope(
  code: str,
  error: str,
@@ -140,8 +126,6 @@ def format_error_envelope(
   "error": str(error),
   "suggestions": suggestions,
  }
-
-
 def project_component_doc(
  doc: Mapping[str, Any],
  *,
@@ -181,21 +165,15 @@ def project_component_doc(
  if dense:
   projected = {k: v for k, v in projected.items() if v not in ("", [], {}, None)}
  return format_cli_envelope(f"component.{tier}", projected)
-
-
 def _norm_bin(token: str) -> str:
  name = PurePath(token).name.lower()
  for ext in (".cmd", ".exe", ".bat"):
   if name.endswith(ext):
    name = name[: -len(ext)]
  return name
-
-
 def _is_squat_pkg(pkg: str) -> bool:
  p = pkg.strip().lower()
  return p == "astryx" or p.startswith("astryx@")
-
-
 def _split_shell_segments(cmd_str: str) -> list[list[str]]:
  segments: list[list[str]] = []
  for raw_seg in _SHELL_SPLIT_RE.split(cmd_str):
@@ -220,8 +198,6 @@ def _split_shell_segments(cmd_str: str) -> list[list[str]]:
   if idx < len(parts):
    segments.append(parts[idx:])
  return segments
-
-
 def _find_subcmd_start(tokens: Sequence[str], valid_subs: set[str]) -> tuple[str, int] | None:
  idx = 1
  while idx < len(tokens):
@@ -239,8 +215,6 @@ def _find_subcmd_start(tokens: Sequence[str], valid_subs: set[str]) -> tuple[str
    return sub, idx + 1
   return None
  return None
-
-
 def _has_unscoped_astryx_squat(tokens: Sequence[str], depth: int = 0) -> str | None:
  if depth > 4 or not tokens:
   return None
@@ -261,7 +235,6 @@ def _has_unscoped_astryx_squat(tokens: Sequence[str], depth: int = 0) -> str | N
       return hit
     break
   return None
-
  start_idx: int | None = None
  label = head
  if head in {"npx", "pnpx", "bunx"} and len(tokens) >= 2:
@@ -283,7 +256,6 @@ def _has_unscoped_astryx_squat(tokens: Sequence[str], depth: int = 0) -> str | N
    label = f"yarn {sub}"
  if start_idx is None:
   return None
-
  pkg_specs: list[str] = []
  positional: list[str] = []
  call_cmds: list[str] = []
@@ -332,7 +304,6 @@ def _has_unscoped_astryx_squat(tokens: Sequence[str], depth: int = 0) -> str | N
   if not positional:
    positional.append(low)
   idx += 1
-
  # When explicit -p/--package is present, validate those packages instead of positional bin name.
  check_pkgs = pkg_specs if pkg_specs else positional
  for pkg in check_pkgs:
@@ -346,8 +317,6 @@ def _has_unscoped_astryx_squat(tokens: Sequence[str], depth: int = 0) -> str | N
    if hit:
     return hit
  return None
-
-
 def _is_forbidden_mcp_url(raw_url: Any) -> bool:
  if raw_url is None:
   return False
@@ -365,8 +334,6 @@ def _is_forbidden_mcp_url(raw_url: Any) -> bool:
   if unquote(cur) != cur:
    return True
  return bool(cur.strip())
-
-
 def audit_design_cli_and_mcp(
  cmd_argv: Sequence[str],
  packages: Mapping[str, str],
@@ -382,8 +349,8 @@ def audit_design_cli_and_mcp(
  if targets_root_l1_docs:
   errors.append(
    format_error_envelope(
-    "ERR_L1_BUDGET_CLOBBER_FORBIDDEN",
-    f"Root AGENTS.md/CLAUDE.md/GEMINI.md injection forbidden; preserve {L1_BUDGET_BYTES} B L1 budget via addons/skills.",
+   "ERR_L1_BUDGET_CLOBBER_FORBIDDEN",
+   f"Root AGENTS.md/CLAUDE.md/GEMINI.md injection forbidden; preserve {L1_BUDGET_BYTES} B L1 budget via addons/skills.",
    )
   )
  for pkg_name, ver in sorted(packages.items()):
@@ -392,16 +359,16 @@ def audit_design_cli_and_mcp(
   if p_norm in BOOTSTRAP_OR_UNPUBLISHED_PKGS or "0.0.0-bootstrap" in v_clean.lower():
    errors.append(
     format_error_envelope(
-     "ERR_PLACEHOLDER_BOOTSTRAP_PKG",
-     f"Package {pkg_name}@{v_clean} is a 0.0.0-bootstrap placeholder or unpublished internal package.",
+    "ERR_PLACEHOLDER_BOOTSTRAP_PKG",
+    f"Package {pkg_name}@{v_clean} is a 0.0.0-bootstrap placeholder or unpublished internal package.",
     )
    )
  if mcp_config:
   if "url" in mcp_config and _is_forbidden_mcp_url(mcp_config.get("url")):
    errors.append(
     format_error_envelope(
-     "ERR_HOSTED_MCP_FORBIDDEN",
-     "Remote HTTP/WS/URL design MCP egress is forbidden; run project-pinned local stdio MCP.",
+    "ERR_HOSTED_MCP_FORBIDDEN",
+    "Remote HTTP/WS/URL design MCP egress is forbidden; run project-pinned local stdio MCP.",
     )
    )
   if "transport" in mcp_config:
@@ -409,13 +376,11 @@ def audit_design_cli_and_mcp(
    if not isinstance(transport, str) or transport != "stdio":
     errors.append(
      format_error_envelope(
-      "ERR_UNRECOGNIZED_MCP_TRANSPORT",
-      f"Transport {transport!r} risks silent 0-tool exposure; only exact local 'stdio' is permitted.",
+     "ERR_UNRECOGNIZED_MCP_TRANSPORT",
+     f"Transport {transport!r} risks silent 0-tool exposure; only exact local 'stdio' is permitted.",
      )
     )
  return errors
-
-
 def resolve_concern_routed_specs(
  changed_paths: Sequence[str],
  global_claims: Mapping[str, Mapping[str, str]],
@@ -438,8 +403,6 @@ def resolve_concern_routed_specs(
   "matchedGlobalClaims": matched_global_claims,
   "exposedGlobalClaimCount": sum(len(v) for v in matched_global_claims.values()),
  }
-
-
 def evaluate_pr_review_findings(
  findings: Sequence[Mapping[str, Any]],
  *,
@@ -473,8 +436,6 @@ def evaluate_pr_review_findings(
   "preservedRemedies": remedies,
   "escalateToOwner": escalate,
  }
-
-
 def audit_check17_anti_slop(text: str) -> list[str]:
  src = text or ""
  violations: list[str] = []
@@ -491,8 +452,6 @@ def audit_check17_anti_slop(text: str) -> list[str]:
  if _NOT_ONLY_RE.search(src):
   violations.append("RHETORIC_NOT_ONLY_BUT_ALSO")
  return violations
-
-
 @dataclass(frozen=True)
 class VibeScoreReceipt:
  decisions_per_element: float
@@ -500,8 +459,6 @@ class VibeScoreReceipt:
  escape_hatches: int
  composite_score: float
  passed: bool
-
-
 def score_vibe_generation(
  *,
  decisions_per_element: float,
@@ -531,8 +488,6 @@ def score_vibe_generation(
   composite_score=score,
   passed=passed,
  )
-
-
 def build_gap_report(
  *,
  exported_symbols: Sequence[str],
@@ -544,13 +499,13 @@ def build_gap_report(
  return format_cli_envelope(
   "gap-report",
   {
-   "exportedSymbolCount": len(set(exported_symbols)),
-   "deduplicatedImportPaths": len(set(import_paths)),
-   "l1BudgetBytes": L1_BUDGET_BYTES,
-   "l1DeltaBytes": 0,
-   "vibeScore": vibe.composite_score,
-   "vibePassed": vibe.passed,
-   "firewallErrorCount": len(firewall_errors),
-   "antiSlopViolationCount": len(slop_violations),
+  "exportedSymbolCount": len(set(exported_symbols)),
+  "deduplicatedImportPaths": len(set(import_paths)),
+  "l1BudgetBytes": L1_BUDGET_BYTES,
+  "l1DeltaBytes": 0,
+  "vibeScore": vibe.composite_score,
+  "vibePassed": vibe.passed,
+  "firewallErrorCount": len(firewall_errors),
+  "antiSlopViolationCount": len(slop_violations),
   },
  )

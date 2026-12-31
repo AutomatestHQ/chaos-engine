@@ -4,7 +4,6 @@
 Pure stdlib (Python 3.14 target; 3.11+ compatible). Zero network, zero /dev/fuse, +0 B L1 budget.
 """
 from __future__ import annotations
-
 import argparse
 import hashlib
 import hmac
@@ -17,7 +16,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
-
 MAX_PROJECTED_NODES = 262_144
 MAX_CATALOG_BYTES = 64 * 1024 * 1024
 MAX_COMPONENT_BYTES = 200
@@ -52,7 +50,6 @@ REQUIRED_NOTE_FM = (
  "produces",
  "access_tier",
 )
-
 _O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _O_NONBLOCK = getattr(os, "O_NONBLOCK", 0)
 _O_CLOEXEC = getattr(os, "O_CLOEXEC", 0)
@@ -79,23 +76,15 @@ _YAML_SPECIAL_SCALAR_RE = re.compile(
  re.IGNORECASE,
 )
 _FM_RE = re.compile(r"^---\n(.*?)\n---\n?(.*)$", re.DOTALL)
-
-
 def est_tokens(text_or_bytes: str | bytes | int) -> int:
  n = text_or_bytes if isinstance(text_or_bytes, int) else (
   len(text_or_bytes.encode("utf-8")) if isinstance(text_or_bytes, str) else len(text_or_bytes)
  )
  return (n + 3) // 4
-
-
 def _sha256_bytes(data: bytes) -> str:
  return hashlib.sha256(data).hexdigest()
-
-
 def _sha256_text(text: str) -> str:
  return _sha256_bytes(text.encode("utf-8"))
-
-
 def _is_link_or_reparse(path: Path) -> bool:
  try:
   st = os.lstat(path)
@@ -105,8 +94,6 @@ def _is_link_or_reparse(path: Path) -> bool:
   return True
  is_reparse = bool(getattr(st, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x0400))
  return stat.S_ISLNK(st.st_mode) or is_reparse
-
-
 def _check_no_escape(path: Path, root: Path) -> Path:
  """Reject symlink/reparse root, intermediate ancestors, or path escaping root."""
  if _is_link_or_reparse(root):
@@ -131,8 +118,6 @@ def _check_no_escape(path: Path, root: Path) -> Path:
   raise
  except (OSError, ValueError) as exc:
   raise PermissionError(f"Refusing symlink/escape path: {path}") from exc
-
-
 def _read_bytes_nofollow(path: Path, root: Path, limit: int = MAX_CATALOG_BYTES) -> bytes:
  resolved = _check_no_escape(path, root)
  st_pre = os.lstat(resolved)
@@ -163,8 +148,6 @@ def _read_bytes_nofollow(path: Path, root: Path, limit: int = MAX_CATALOG_BYTES)
   return b"".join(chunks)
  finally:
   os.close(fd)
-
-
 def _write_if_changed_nofollow(path: Path, data: bytes, *, root: Path, mode: int | None = None) -> bool:
  """Atomically write bytes only when SHA-256 differs, preserving mtime on identical content."""
  resolved = _check_no_escape(path, root)
@@ -180,7 +163,6 @@ def _write_if_changed_nofollow(path: Path, data: bytes, *, root: Path, mode: int
     return False
   if os.name == "nt" and not (stat.S_IMODE(st_cur.st_mode) & stat.S_IWUSR):
    os.chmod(resolved, stat.S_IMODE(st_cur.st_mode) | stat.S_IWUSR)
-
  tmp_name = f".{resolved.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
  parent_fd: int | None = None
  if _HAS_DIR_FD:
@@ -237,12 +219,8 @@ def _write_if_changed_nofollow(path: Path, data: bytes, *, root: Path, mode: int
   if parent_fd is not None:
    os.close(parent_fd)
  return True
-
-
 def _md_cell(value: str) -> str:
  return value.replace("\r", " ").replace("\n", " ").replace("|", "\\|").replace("`", "\\`")
-
-
 def _yaml_safe_scalar(value: str, label: str) -> str:
  clean = str(value)
  if any(ch in clean for ch in ("\r", "\n", "\x00", "\x85", "\u2028", "\u2029", "[", "]")):
@@ -255,8 +233,6 @@ def _yaml_safe_scalar(value: str, label: str) -> str:
   or bool(_YAML_SPECIAL_SCALAR_RE.match(clean))
  )
  return json.dumps(clean) if needs_quote else clean
-
-
 def _split_yaml_flow_list(inner: str) -> list[str]:
  items: list[str] = []
  buf: list[str] = []
@@ -289,8 +265,6 @@ def _split_yaml_flow_list(inner: str) -> list[str]:
  if tok:
   items.append(tok)
  return items
-
-
 def _unquote_yaml_scalar(raw: str) -> str:
  if len(raw) >= 2 and raw[0] == '"' and raw[-1] == '"':
   try:
@@ -301,12 +275,9 @@ def _unquote_yaml_scalar(raw: str) -> str:
  if len(raw) >= 2 and raw[0] == "'" and raw[-1] == "'":
   return raw[1:-1].replace("''", "'")
  return raw
-
-
 # =====================================================================
 # (A) ChaosBrain File-Structured 4-Pillar Growing Living Wiki
 # =====================================================================
-
 def parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:
  normalized = text.lstrip("\ufeff").replace("\r\n", "\n")
  m = _FM_RE.match(normalized)
@@ -332,8 +303,6 @@ def parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:
   else:
    meta[k] = _unquote_yaml_scalar(v)
  return meta, m.group(2)
-
-
 def _check_keep_out(name: str, text: str, keep_out: tuple[str, ...]) -> list[str]:
  errs: list[str] = []
  for idx, pat in enumerate(keep_out):
@@ -341,8 +310,6 @@ def _check_keep_out(name: str, text: str, keep_out: tuple[str, ...]) -> list[str
    digest = _sha256_text(pat)[:8]
    errs.append(f"{name}: keep-out leak matched rule #{idx} (sha256:{digest})")
  return errs
-
-
 def _validate_note_text(name: str, text: str, *, keep_out: tuple[str, ...] = ()) -> tuple[dict[str, Any], list[str]]:
  errs: list[str] = []
  meta, _body = parse_frontmatter(text)
@@ -358,20 +325,14 @@ def _validate_note_text(name: str, text: str, *, keep_out: tuple[str, ...] = ())
   errs.append(f"{name}: exceeds {MAX_STEP_TOKENS}-token hop budget ({est_tokens(text)})")
  errs.extend(_check_keep_out(name, text, keep_out))
  return meta, errs
-
-
 def validate_wiki_note(path: Path, root: Path, *, keep_out: tuple[str, ...] = ()) -> list[str]:
  text = _read_bytes_nofollow(path, root, limit=1_048_576).decode("utf-8", errors="replace")
  _, errs = _validate_note_text(path.name, text, keep_out=keep_out)
  return errs
-
-
 def _norm_quote(text: str) -> str:
  return " ".join(
   text.replace("\u201c", '"').replace("\u201d", '"').replace("\u2018", "'").replace("\u2019", "'").split()
  )
-
-
 def verify_note_quotes(note_body: str, source_text: str) -> list[str]:
  """Fail if any >"..." verbatim claim quote (single or multi-line) is absent from source text."""
  missing: list[str] = []
@@ -395,8 +356,6 @@ def verify_note_quotes(note_body: str, source_text: str) -> list[str]:
    if nq not in norm_src:
     missing.append(q[:80])
  return missing
-
-
 def compile_living_wiki_index(wiki_root: Path, *, keep_out: tuple[str, ...] = ()) -> dict[str, Any]:
  """Build deterministic _index.md catalog (zero payload) and validate 4-pillar invariants."""
  if _is_link_or_reparse(wiki_root):
@@ -406,7 +365,6 @@ def compile_living_wiki_index(wiki_root: Path, *, keep_out: tuple[str, ...] = ()
   shelf_path = wiki_root / shelf
   _check_no_escape(shelf_path, wiki_root)
   shelf_path.mkdir(parents=True, exist_ok=True)
-
  errors: list[str] = []
  entries: list[dict[str, str]] = []
  seen_files = 0
@@ -442,7 +400,6 @@ def compile_living_wiki_index(wiki_root: Path, *, keep_out: tuple[str, ...] = ()
     "valid_to": str(meta.get("valid_to", "")),
     "access_tier": str(meta.get("access_tier", "internal")),
    })
-
  eff_ctx = wiki_root / "_effects" / "CONTEXT.md"
  if os.path.lexists(eff_ctx):
   try:
@@ -458,7 +415,6 @@ def compile_living_wiki_index(wiki_root: Path, *, keep_out: tuple[str, ...] = ()
    errors.extend(_check_keep_out("_effects/CONTEXT.md", eff_text, keep_out))
   except (OSError, PermissionError, ValueError) as exc:
    errors.append(f"_effects/CONTEXT.md: unreadable ({exc})")
-
  lines = [
   "# _index.md (generated — do not hand-edit)",
   "",
@@ -482,8 +438,6 @@ def compile_living_wiki_index(wiki_root: Path, *, keep_out: tuple[str, ...] = ()
   "errors": errors,
   "index_tokens": est_tokens(catalog_text),
  }
-
-
 def ingest_episode(
  wiki_root: Path,
  *,
@@ -532,7 +486,6 @@ def ingest_episode(
   raise PermissionError("; ".join(leaks))
  note_bytes = note_text.encode("utf-8")
  changed = _write_if_changed_nofollow(note_path, note_bytes, root=wiki_root)
-
  triples = [
   {"subject": f"{folder}/{safe_slug}.md", "predicate": "anchored_at", "object": a, "valid_to": ""}
   for a in anchors
@@ -546,12 +499,9 @@ def ingest_episode(
   })
  idx = compile_living_wiki_index(wiki_root, keep_out=keep_out)
  return {"note_path": str(note_path), "changed": changed, "kg_triples": triples, "index": idx}
-
-
 # =====================================================================
 # (B) Cross-Platform FUSE-Free mcpfs Virtual Projection
 # =====================================================================
-
 def encode_component(seg: str) -> str:
  """Bijective URI component encoder matching openai/mcpfs & Windows-safe invariants."""
  if seg == "":
@@ -573,13 +523,9 @@ def encode_component(seg: str) -> str:
  if len(encoded.encode("utf-8")) > MAX_COMPONENT_BYTES:
   return f"~sha256-{_sha256_text(seg)[:32]}"
  return encoded
-
-
 def encode_server_dir(name: str) -> str:
  enc = encode_component(name)
  return f"~server-{enc}" if name in RESERVED_ROOT_NAMES else enc
-
-
 def uri_to_rel_parts(uri: str) -> list[str]:
  """Bijective URI -> relative path parts (~empty, ~opaque, ~suffix, SHA-256 overlong)."""
  if any(ch in uri for ch in ("\t", "\r", "\n", "\x00")):
@@ -612,8 +558,6 @@ def uri_to_rel_parts(uri: str) -> list[str]:
   last = f"{parts[-1]}~suffix{encode_component(suffix)}"
   parts[-1] = f"~sha256-{_sha256_text(uri)[:32]}" if len(last.encode("utf-8")) > MAX_COMPONENT_BYTES else last
  return parts
-
-
 def sanitize_untrusted_description(text: str) -> tuple[str, list[str]]:
  """Strip control/BiDi chars & flag prompt-injection patterns in untrusted MCP metadata."""
  cleaned = _CTRL_BIDI_RE.sub("", text or "")
@@ -621,11 +565,7 @@ def sanitize_untrusted_description(text: str) -> tuple[str, list[str]]:
  if flags:
   cleaned = _PROMPT_INJECTION_RE.sub("[REDACTED_PROMPT_INJECTION]", cleaned)
  return cleaned, flags
-
-
 MAX_JSON_SANITIZE_DEPTH = 64
-
-
 def _sanitize_json_strings(obj: Any, hits: list[str], *, _depth: int = 0) -> Any:
  if _depth > MAX_JSON_SANITIZE_DEPTH:
   raise ValueError(f"JSON nesting depth exceeds cap ({MAX_JSON_SANITIZE_DEPTH})")
@@ -643,8 +583,6 @@ def _sanitize_json_strings(obj: Any, hits: list[str], *, _depth: int = 0) -> Any
    out[ck] = _sanitize_json_strings(v, hits, _depth=_depth + 1)
   return out
  return obj
-
-
 def classify_tool_mutability(name: str, description: str, annotations: dict[str, Any] | None = None) -> str:
  ann = annotations or {}
  if ann.get("destructiveHint") is True:
@@ -658,8 +596,6 @@ def classify_tool_mutability(name: str, description: str, annotations: dict[str,
  if ann.get("readOnlyHint") is True:
   return "read-only"
  return "unclassified-assume-mutating"
-
-
 @dataclass
 class ProjectionBudget:
  max_nodes: int = MAX_PROJECTED_NODES
@@ -667,7 +603,6 @@ class ProjectionBudget:
  used_nodes: int = 0
  used_bytes: int = 0
  _seen_dirs: set[str] = field(default_factory=set)
-
  def charge(self, rel_path: str, payload_bytes: int) -> None:
   parts = Path(rel_path).parts
   for i in range(1, len(parts)):
@@ -681,8 +616,6 @@ class ProjectionBudget:
    raise OverflowError(f"Catalog exceeds node limit ({self.used_nodes} > {self.max_nodes})")
   if self.used_bytes > self.max_bytes:
    raise OverflowError(f"Catalog exceeds byte limit ({self.used_bytes} > {self.max_bytes})")
-
-
 def project_mcp_catalog(
  out_root: Path,
  servers: list[dict[str, Any]],
@@ -701,7 +634,6 @@ def project_mcp_catalog(
  staged: list[tuple[str, bytes]] = []
  seen_rel_cf: set[str] = set()
  dir_prefixes_cf: set[str] = set()
-
  def _stage(rel: str, content: bytes, meta: dict[str, Any], desc: str, scope: str) -> None:
   rel_cf = rel.casefold()
   if rel_cf in seen_rel_cf:
@@ -720,7 +652,6 @@ def project_mcp_catalog(
   xattrs[rel] = meta
   file_paths.append(rel)
   search_index.append({"path": rel, "scope": scope, "text": f"{rel} {desc}".lower()})
-
  # O(N * depth) prefix index for ~value parent-of-child relocation
  parent_prefixes_by_srv: dict[str, set[str]] = {}
  for srv in servers:
@@ -730,14 +661,12 @@ def project_mcp_catalog(
    segs = uri_to_rel_parts(res["uri"])
    for i in range(1, len(segs)):
     prefixes.add("/".join(segs[:i]))
-
  for srv in servers:
   raw_sname = str(srv["name"])
   clean_sname, s_inj = sanitize_untrusted_description(raw_sname)
   if s_inj:
    injection_hits.append({"server": clean_sname, "matches": s_inj})
   sdir = encode_server_dir(raw_sname)
-
   for tool in srv.get("tools", []):
    raw_tname = str(tool["name"])
    clean_tname, name_inj = sanitize_untrusted_description(raw_tname)
@@ -768,7 +697,6 @@ def project_mcp_catalog(
     desc,
     "tools",
    )
-
   prefixes = parent_prefixes_by_srv.get(raw_sname, set())
   for res in srv.get("resources", []):
    raw_uri = str(res["uri"])
@@ -788,15 +716,14 @@ def project_mcp_catalog(
     rel,
     content_bytes,
     {
-     "user.mcp.uri": clean_uri,
-     "user.mcp.mime_type": clean_mime,
-     "user.mcp.description": desc,
-     "user.mcp.trust": "untrusted-data-not-executable-skill",
+    "user.mcp.uri": clean_uri,
+    "user.mcp.mime_type": clean_mime,
+    "user.mcp.description": desc,
+    "user.mcp.trust": "untrusted-data-not-executable-skill",
     },
     desc,
     "resources",
    )
-
   for sk in srv.get("skills", []):
    src_kind = str(sk.get("source") or "").strip().casefold().strip("/")
    untrusted_source = src_kind not in TRUSTED_SKILL_SOURCES
@@ -843,19 +770,17 @@ def project_mcp_catalog(
      rel,
      data,
      {
-      "user.mcp.uri": clean_sk_uri,
-      "user.mcp.digest": actual_digest,
-      "user.mcp.skill_verified": bool(has_size and has_digest),
+     "user.mcp.uri": clean_sk_uri,
+     "user.mcp.digest": actual_digest,
+     "user.mcp.skill_verified": bool(has_size and has_digest),
      },
      desc,
      "skills",
     )
-
  xattr_bytes = (json.dumps(xattrs, sort_keys=True, indent=2) + "\n").encode("utf-8")
  idx_bytes = (json.dumps(search_index, sort_keys=True) + "\n").encode("utf-8")
  budget.charge(".xattr.json", len(xattr_bytes))
  budget.charge(".search-index.json", len(idx_bytes))
-
  out_root.mkdir(parents=True, exist_ok=True)
  for rel, content in staged:
   _write_if_changed_nofollow(out_root / rel, content, root=out_root, mode=0o444)
@@ -868,8 +793,6 @@ def project_mcp_catalog(
   "used_bytes": budget.used_bytes,
   "injection_hits": injection_hits,
  }
-
-
 def search_projection(
  out_root: Path,
  query: str,
@@ -895,8 +818,6 @@ def search_projection(
    if len(hits) >= cap:
     break
  return hits
-
-
 def main(argv: list[str] | None = None) -> int:
  parser = argparse.ArgumentParser(description="ChaosBrain 4-Pillar Living Wiki + FUSE-free MCP-VFS projector")
  sub = parser.add_subparsers(dest="cmd", required=True)
@@ -915,7 +836,5 @@ def main(argv: list[str] | None = None) -> int:
    print(hit)
   return 0
  return 1
-
-
 if __name__ == "__main__":
  raise SystemExit(main())

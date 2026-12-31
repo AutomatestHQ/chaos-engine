@@ -41,7 +41,7 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
  return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
 GAP_STATUSES = ("blocked", "skipped")
 STATUS_WORDS = ("passed", "pass", "done", "failed", "fail", "blocked", "skipped", "wip", "todo",
-                "in progress", "pending", "mocked")
+ "in progress", "pending", "mocked")
 ALIASES = dict(zip(("pass", "fail", "approved", "fixed"), ("passed", "failed", "passed", "passed")))
 _NEGATED_PASS = re.compile(r"\b(?:not(?:\s+yet)?|never|no|without)\s+(?:passed|pass|done|approved|fixed)\b", re.I)
 _FAILURE_FIRST_WORDS = ("failed", "fail", "blocked", "skipped", "wip", "todo", "in progress", "pending")
@@ -172,14 +172,14 @@ def review(text: str, roots: list[Path] | None = None) -> list[str]:
  return findings
 _DIFF_FILE = re.compile(r"^diff --git a/(.+?) b/(.+)$")
 _PARAM_INTRO = re.compile(
-    r"(os\.environ|getenv|getProperty|config(?:uration)?\s*[\.\[]|"
-    r"parameters?\s*[\.\[]|@Parameter|suite[_\s-]*param|params\.get)",
-    re.I,
+ r"(os\.environ|getenv|getProperty|config(?:uration)?\s*[\.\[]|"
+ r"parameters?\s*[\.\[]|@Parameter|suite[_\s-]*param|params\.get)",
+ re.I,
 )
 _STRING_LITERAL = re.compile(r"""(?P<q>['"])(?P<body>[^'"\n]{2,80})(?P=q)""")
 _NUMBER_LITERAL = re.compile(r"(?<![\w.])(\d{2,})(?![\w.])")
 _READER_SUFFIXES = frozenset({
-    ".py", ".java", ".js", ".ts", ".md", ".properties", ".xml", ".yml", ".yaml", ".json", ".feature", ".kt",
+ ".py", ".java", ".js", ".ts", ".md", ".properties", ".xml", ".yml", ".yaml", ".json", ".feature", ".kt",
 })
 _BRIDGE = None
 _QUALITY = None
@@ -387,13 +387,13 @@ def _smudge_autocrlf(blob: bytes) -> bytes:
  """Worktree bytes git writes for a text blob when ``core.autocrlf`` is true."""
  return blob.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
 def _cr_growth(
-    root: Path,
-    git_path: str,
-    attr_path: str,
-    base_ref: str,
-    worktree: bytes,
-    *,
-    autocrlf: bool,
+ root: Path,
+ git_path: str,
+ attr_path: str,
+ base_ref: str,
+ worktree: bytes,
+ *,
+ autocrlf: bool,
 ) -> tuple[int, int, bool]:
  """Return ``(before, after, grew)`` for the new-CR check.
     When ``core.autocrlf`` is true and the path is not ``eol=lf`` or ``-text``,
@@ -431,10 +431,10 @@ def _bash_syntax_detail(bash_exe: str, root: Path, target: Path) -> str | None:
  lines = [line.strip() for line in raw_msg.decode("utf-8", errors="replace").splitlines() if line.strip()]
  return "; ".join(lines) if lines else f"bash -n exited {completed.returncode}"
 def shell_script_problems(
-    project_root: Path,
-    files: Sequence[str] | None = None,
-    *,
-    base_ref: str = "HEAD",
+ project_root: Path,
+ files: Sequence[str] | None = None,
+ *,
+ base_ref: str = "HEAD",
 ) -> list[str]:
  """Check edited shell scripts with ``bash -n`` and CR-byte growth vs ``base_ref``."""
  root = Path(project_root)
@@ -1026,13 +1026,13 @@ def hook_latency_summary(root: Path, *, samples: int = 3, measure_fn=None) -> li
     parts.append(f"{name}={round(float(row['p50']), 1)}/{round(float(row['p95']), 1)}ms")
  return [f"pre-done: hook-latency p50/p95: {', '.join(parts)}"] if parts else []
 def render_efficiency_summary(
-    root: Path,
-    *,
-    run_shards: bool = False,
-    total: int = 8,
-    base: str | None = None,
-    include_latency: bool = False,
-    latency_samples: int = 3,
+ root: Path,
+ *,
+ run_shards: bool = False,
+ total: int = 8,
+ base: str | None = None,
+ include_latency: bool = False,
+ latency_samples: int = 3,
 ) -> tuple[list[str], int]:
  """Format diff-efficiency telemetry, sibling checklist, and optional affected-shard run."""
  proj = Path(root)
@@ -1374,12 +1374,12 @@ def main(argv: list[str]) -> int:
  return 1 if findings else 0
 COMMIT_GATE_MODES = ("off", "observe", "enforce")
 DIFF_RELIABILITY_CHECKS = (
-    ("installer-catalog-embed", ("harness/runtime/install_options.py", "installer/bootstrap_parts/05.py"), r"_INSTALL_CATALOG_EMBED|CATALOG", "#1019", "Run scripts/ci/build_bootstrap.py --check after catalog edits."),
-    ("sqlite-quick-check-stamp", ("harness/runtime/stores_parts/", "harness/runtime/retrieve_parts/"), r"quick-check-stamp|progress_handler", "#1019", "Verify SQLite 1.5s progress handler and stamp fallback."),
-    ("windows-hook-argv-9009", ("harness/hooks/launch.py", "harness/runtime/hosts_parts/"), r"\bargv\b|launch\.py|windows-hook-argv", "#1019", "Verify hook argv avoids unquoted Windows 9009 shell strings."),
-    ("always-loaded-and-skill-budget", ("harness/identity.md", "harness/companions/", "harness/skills/"), r"SKILL\.md|always-loaded", "#1019", "Preserve always-loaded-budget.json (7083 B) and max_skill_listing_chars."),
-    ("crlf-gitattributes-guard", (".gitattributes", "install.sh", "install.ps1"), r"\beol=", "#1019", "Keep LF for .sh and expected line endings per .gitattributes."),
-    ("worktree-overlay-push", ("harness/runtime/worktree_overlay.py", "harness/runtime/git_hooks.py"), r"worktree|overlay", "#1019", "Verify worktree overlay preserves primary checkout safety."),
+ ("installer-catalog-embed", ("harness/runtime/install_options.py", "installer/bootstrap_parts/05.py"), r"_INSTALL_CATALOG_EMBED|CATALOG", "#1019", "Run scripts/ci/build_bootstrap.py --check after catalog edits."),
+ ("sqlite-quick-check-stamp", ("harness/runtime/stores_parts/", "harness/runtime/retrieve_parts/"), r"quick-check-stamp|progress_handler", "#1019", "Verify SQLite 1.5s progress handler and stamp fallback."),
+ ("windows-hook-argv-9009", ("harness/hooks/launch.py", "harness/runtime/hosts_parts/"), r"\bargv\b|launch\.py|windows-hook-argv", "#1019", "Verify hook argv avoids unquoted Windows 9009 shell strings."),
+ ("always-loaded-and-skill-budget", ("harness/identity.md", "harness/companions/", "harness/skills/"), r"SKILL\.md|always-loaded", "#1019", "Preserve always-loaded-budget.json (7083 B) and max_skill_listing_chars."),
+ ("crlf-gitattributes-guard", (".gitattributes", "install.sh", "install.ps1"), r"\beol=", "#1019", "Keep LF for .sh and expected line endings per .gitattributes."),
+ ("worktree-overlay-push", ("harness/runtime/worktree_overlay.py", "harness/runtime/git_hooks.py"), r"worktree|overlay", "#1019", "Verify worktree overlay preserves primary checkout safety."),
 )
 def select_diff_triggered_checks(changed_files: list[str] | tuple[str, ...], diff_text: str = "") -> list[dict[str, str]]:
  """Select only incident-backed checks matching touched files or diff symbols (#1019 Slice 3)."""
@@ -1392,11 +1392,11 @@ def select_diff_triggered_checks(changed_files: list[str] | tuple[str, ...], dif
    selected.append({"id": check_id, "ref": ref, "hint": hint})
  return selected
 def evaluate_commit_gate_escape(
-    block_ids: list[str] | tuple[str, ...],
-    *,
-    mode: str | None = None,
-    attempt_count: int = 1,
-    is_security: bool = False,
+ block_ids: list[str] | tuple[str, ...],
+ *,
+ mode: str | None = None,
+ attempt_count: int = 1,
+ is_security: bool = False,
 ) -> dict[str, object]:
  """Allow pass #3 after 2 identical non-security blocks with audited stamp, never 'verified' (#1019 Slice 3)."""
  eff_mode = (mode or os.environ.get("CHAOS_ENGINE_COMMIT_GATE_MODE") or "enforce").strip().casefold()

@@ -5,7 +5,6 @@ Probes local binaries, versions, caches, env vars, and optional loopback
 status URLs. Never installs packages, pulls images, downloads SDKs, or boots
 devices. Every probe argv must pass ``command_allowed`` first.
 """
-
 import argparse
 import json
 import os
@@ -16,7 +15,6 @@ import subprocess  # nosec B404 - allowlisted argv, shell is never used.
 import sys
 import urllib.request
 from pathlib import Path
-
 SCHEMA_VERSION = 1
 DEFAULT_GRID_URL = "http://127.0.0.1:4444/status"
 DEFAULT_APPIUM_URL = "http://127.0.0.1:4723/status"
@@ -43,25 +41,25 @@ PROFILES = {
  "web": ("node", "playwright"),
  "grid": ("docker", "grid"),
  "mobile-android": (
-  "node",
-  "java",
-  "appium",
-  "appium-drivers",
-  "android-sdk",
-  "android-accel",
-  "android-avd",
-  "android-device",
+ "node",
+ "java",
+ "appium",
+ "appium-drivers",
+ "android-sdk",
+ "android-accel",
+ "android-avd",
+ "android-device",
  ),
  "mobile-ios": ("node", "appium", "appium-drivers", "ios-sim"),
  "mobile-ios-xtool": ("xtool",),
  "api": ("python", "java", "mvn"),
  "ecosystem": (
-  "chaos-engine",
-  "chaos-control",
-  "chaos-terminal",
-  "shaft-engine",
-  "xtool",
-  "chaos-hub",
+ "chaos-engine",
+ "chaos-control",
+ "chaos-terminal",
+ "shaft-engine",
+ "xtool",
+ "chaos-hub",
  ),
  "all": CHECK_IDS,
 }
@@ -105,37 +103,37 @@ _SYSTEMD_ECO_UNITS = frozenset({
 _RELEASE_CADENCE_IDS = frozenset({"shaft-engine"})
 _EXACT = frozenset(
  {
-  ("python", "--version"),
-  ("python3", "--version"),
-  ("node", "--version"),
-  ("java", "-version"),
-  ("mvn", "--version"),
-  ("mvn", "-version"),
-  ("docker", "info"),
-  ("adb", "version"),
-  ("adb", "devices"),
-  ("emulator", "-version"),
-  ("emulator", "-accel-check"),
-  ("emulator", "-list-avds"),
-  ("sdkmanager", "--version"),
-  ("xcode-select", "-p"),
-  ("xtool", "--version"),
-  ("xtool", "auth", "status"),
-  ("xtool", "devices", "--no-wait"),
-  ("chaos-control", "doctor", "--json"),
-  ("chaos-control", "doctor", "--skip-systemd", "--json"),
-  ("chaos-control", "--version"),
-  ("chaos-terminal", "--version"),
-  ("chaos-terminal", "doctor", "--json"),
-  ("chaos-daemon", "--version"),
-  ("chaos-vr", "--version"),
-  ("chaos-vr-companion", "--version"),
-  ("chaos-cut", "--version"),
-  ("shaft-mcp", "--version"),
-  ("shaft-cli", "--version"),
-  ("mit-client", "--version"),
-  *(("systemctl", "--user", "is-active", u) for u in _SYSTEMD_ECO_UNITS),
-  *(("systemctl", "--user", "show", "-p", "ExecStart", "--value", u) for u in _SYSTEMD_ECO_UNITS),
+ ("python", "--version"),
+ ("python3", "--version"),
+ ("node", "--version"),
+ ("java", "-version"),
+ ("mvn", "--version"),
+ ("mvn", "-version"),
+ ("docker", "info"),
+ ("adb", "version"),
+ ("adb", "devices"),
+ ("emulator", "-version"),
+ ("emulator", "-accel-check"),
+ ("emulator", "-list-avds"),
+ ("sdkmanager", "--version"),
+ ("xcode-select", "-p"),
+ ("xtool", "--version"),
+ ("xtool", "auth", "status"),
+ ("xtool", "devices", "--no-wait"),
+ ("chaos-control", "doctor", "--json"),
+ ("chaos-control", "doctor", "--skip-systemd", "--json"),
+ ("chaos-control", "--version"),
+ ("chaos-terminal", "--version"),
+ ("chaos-terminal", "doctor", "--json"),
+ ("chaos-daemon", "--version"),
+ ("chaos-vr", "--version"),
+ ("chaos-vr-companion", "--version"),
+ ("chaos-cut", "--version"),
+ ("shaft-mcp", "--version"),
+ ("shaft-cli", "--version"),
+ ("mit-client", "--version"),
+ *(("systemctl", "--user", "is-active", u) for u in _SYSTEMD_ECO_UNITS),
+ *(("systemctl", "--user", "show", "-p", "ExecStart", "--value", u) for u in _SYSTEMD_ECO_UNITS),
  }
 )
 GRID_FIX = (
@@ -187,19 +185,15 @@ _XTOOL_UDID = re.compile(r"\b(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{16}|[0-9a-fA-F]{40})\
 _XTOOL_NO_DEV = re.compile(r"\bno\b.*\bdevices?\b", re.I)
 _XTOOL_UNAUTH = re.compile(r"\b(?:not (?:logged|signed) in|not authenticated|unauthenticated|no (?:account|signed in)|(?:logged|signed) out|(?:authenticated|logged in|signed in) (?:false|no|0)|status none|expired|revoked|invalid|please run|usage|error)\b")
 _XTOOL_AUTH_OK = re.compile(r"\b(?:logged in|signed in|authenticated(?:\s+as|\s+true)?)\b")
-
 class ReadOnlyViolation(RuntimeError):
  """A probe argv is outside the read-only allowlist."""
-
 def _flat(text: str) -> str:
  return " ".join(text.split())
-
 def _clip(text: str, limit: int = 180) -> str:
  flat = _flat(text)
  if len(flat) <= limit:
   return flat
  return flat[: limit - 3] + "..."
-
 def _row(check_id: str, state: str, evidence: str, fix_next: str = "") -> dict[str, str]:
  return {
   "id": check_id,
@@ -207,17 +201,14 @@ def _row(check_id: str, state: str, evidence: str, fix_next: str = "") -> dict[s
   "evidence": _clip(evidence, 300),
   "fixNext": _flat(fix_next),
  }
-
 def parse_version(text: str) -> tuple[int, int, int] | None:
  match = _VERSION.search(text)
  if not match:
   return None
  return int(match.group(1)), int(match.group(2)), int(match.group(3) or 0)
-
 def _caret(version: tuple[int, int, int], major: int, minor: int, patch: int) -> bool:
  """npm caret for major >= 1: >=X.Y.Z and <(X+1).0.0."""
  return (major, minor, patch) <= version < (major + 1, 0, 0)
-
 def classify_node(text: str) -> str:
  """Return appium4, appium3, or unsupported.
 
@@ -240,7 +231,6 @@ def classify_node(text: str) -> str:
  ):
   return "appium3"
  return "unsupported"
-
 def parse_http_url(url: str) -> tuple[str, str, str, str] | None:
  match = _HTTP_URL.fullmatch(url.strip())
  if not match:
@@ -254,7 +244,6 @@ def parse_http_url(url: str) -> tuple[str, str, str, str] | None:
  if not host:
   return None
  return match.group(1).lower(), host, match.group(3) or "", match.group(4) or ""
-
 def url_block_reason(url: str, allow_remote: bool) -> str:
  parsed = parse_http_url(url)
  if parsed is None:
@@ -263,7 +252,6 @@ def url_block_reason(url: str, allow_remote: bool) -> str:
  if allow_remote or host in LOOPBACK_HOSTS:
   return ""
  return "refusing non-loopback status URL without --allow-remote-status"
-
 def status_fallback_url(url: str) -> str:
  parsed = parse_http_url(url)
  if parsed is None:
@@ -274,14 +262,12 @@ def status_fallback_url(url: str) -> str:
  shown = f"[{host}]" if ":" in host else host
  port_bit = f":{port}" if port else ""
  return f"{scheme}://{shown}{port_bit}/wd/hub/status"
-
 def _basename(argv0: str) -> str:
  name = os.path.basename(argv0.replace("\\", "/")).lower()
  for ext in (".exe", ".cmd", ".bat"):
   if name.endswith(ext):
    return name[:-len(ext)]
  return name
-
 def command_allowed(argv: list[str]) -> bool:
  """True only for version, list, status, and boot-completed probes."""
  if not argv or not argv[0]:
@@ -311,7 +297,6 @@ def command_allowed(argv: list[str]) -> bool:
  if name == "xcrun" and rest == ("simctl", "list", "devices", "available", "-j"):
   return True
  return False
-
 def run_probe(argv: list[str], timeout: float, *, include_stderr: bool = True) -> tuple[int, str]:
  if not command_allowed(argv):
   raise ReadOnlyViolation("refused read-only probe: " + " ".join(argv))
@@ -333,11 +318,9 @@ def run_probe(argv: list[str], timeout: float, *, include_stderr: bool = True) -
  parts = (completed.stdout or "", completed.stderr or "") if include_stderr else (completed.stdout or "",)
  output = "\n".join(part for part in parts if part)
  return int(completed.returncode), output.strip()
-
 class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
  def redirect_request(self, req, fp, code, msg, headers, newurl):
   return None
-
 def http_get(url: str, timeout: float = 3.0, *, follow_redirects: bool = True, bypass_proxy: bool = False) -> tuple[int | None, bytes, str]:
  request = urllib.request.Request(url, method="GET")
  try:
@@ -370,7 +353,6 @@ def http_get(url: str, timeout: float = 3.0, *, follow_redirects: bool = True, b
     raw = raw.encode("utf-8", "replace")
    return code, raw or b"", ""
   return None, b"", f"{exc.__class__.__name__}: {exc}"
-
 def parse_json_bytes(body: bytes) -> object | None:
  if not body:
   return None
@@ -378,7 +360,6 @@ def parse_json_bytes(body: bytes) -> object | None:
   return json.loads(body.decode("utf-8", "replace"))
  except json.JSONDecodeError:
   return None
-
 def parse_embedded_json(text: str) -> object | None:
  """Parse the first JSON value. Trailing warnings must not fail the probe."""
  starts = [index for index in (text.find("{"), text.find("[")) if index >= 0]
@@ -389,10 +370,8 @@ def parse_embedded_json(text: str) -> object | None:
  except json.JSONDecodeError:
   return None
  return payload
-
 def norm_path(value: str) -> str:
  return os.path.normcase(os.path.normpath(os.path.expanduser(value.strip())))
-
 def sdk_root_choice() -> tuple[str, str, str, bool]:
  """Return ANDROID_HOME, ANDROID_SDK_ROOT, the chosen root, and mismatch."""
  home = os.environ.get("ANDROID_HOME", "").strip()
@@ -400,7 +379,6 @@ def sdk_root_choice() -> tuple[str, str, str, bool]:
  mismatch = bool(home and root and norm_path(home) != norm_path(root))
  chosen = "" if mismatch else (home or root)
  return home, root, chosen, mismatch
-
 def sdk_bin_dirs(sdk_root: str) -> list[Path]:
  root = Path(sdk_root)
  return [
@@ -411,7 +389,6 @@ def sdk_bin_dirs(sdk_root: str) -> list[Path]:
   root / "tools" / "bin",
   root / "tools",
  ]
-
 def which(name: str, sdk_root: str = "") -> str | None:
  found = shutil.which(name)
  if found:
@@ -423,7 +400,6 @@ def which(name: str, sdk_root: str = "") -> str | None:
    if candidate.is_file():
     return str(candidate)
  return None
-
 def check_version_tool(check_id: str, names: tuple[str, ...], args: tuple[str, ...], fix: str) -> dict[str, str]:
  last = ""
  seen = False
@@ -439,16 +415,12 @@ def check_version_tool(check_id: str, names: tuple[str, ...], args: tuple[str, .
  if not seen:
   return _row(check_id, "absent", f"{' or '.join(names)} not on PATH", fix)
  return _row(check_id, "unready", last or "version probe failed", fix)
-
 def check_python() -> dict[str, str]:
  return check_version_tool("python", ("python3", "python"), ("--version",), "Ask before installing Python 3.14 or newer.")
-
 def check_java() -> dict[str, str]:
  return check_version_tool("java", ("java",), ("-version",), "Ask before installing a JDK on PATH.")
-
 def check_mvn() -> dict[str, str]:
  return check_version_tool("mvn", ("mvn",), ("--version",), "Ask before installing Maven.")
-
 def check_node() -> dict[str, str]:
  path = which("node")
  if not path:
@@ -463,14 +435,12 @@ def check_node() -> dict[str, str]:
  if kind == "unsupported":
   return _row("node", "unready", evidence, NODE_FIX)
  return _row("node", "ready", evidence, "")
-
 def node_kind(check: dict[str, str]) -> str:
  if "class=appium4" in check["evidence"]:
   return "appium4"
  if "class=appium3" in check["evidence"]:
   return "appium3"
  return "unsupported"
-
 def appium_fix(kind: str) -> str:
  if kind == "appium4":
   package = "appium@4"
@@ -482,7 +452,6 @@ def appium_fix(kind: str) -> str:
    "appium@3 (Node must meet ^20.19 || ^22.12 || >=24)"
   )
  return f"Ask before installing {package}. Keep the server base path at /."
-
 def check_docker() -> dict[str, str]:
  path = which("docker")
  if not path:
@@ -495,7 +464,6 @@ def check_docker() -> dict[str, str]:
  if code != 0:
   return _row("docker", "unready", f"exit {code} {evidence} {_clip(output)}", DOCKER_FIX)
  return _row("docker", "ready", evidence, "")
-
 def parse_docker_info(output: str) -> tuple[str, bool]:
  context = "unknown"
  rootless = "rootless" in output.casefold()
@@ -509,7 +477,6 @@ def parse_docker_info(output: str) -> tuple[str, bool]:
     context = parsed.split()[0]
    break
  return context, rootless
-
 def testcontainers_hint(context: str, rootless: bool) -> str:
  host = os.environ.get("DOCKER_HOST", "")
  blob = f"{context} {host}".casefold()
@@ -522,7 +489,6 @@ def testcontainers_hint(context: str, rootless: bool) -> str:
   detected.append("rootless")
  prefix = f"detected {'/'.join(detected)}; " if detected else ""
  return prefix + TC_HINT
-
 def check_testcontainers(docker: dict[str, str]) -> dict[str, str]:
  context = "unknown"
  rootless = False
@@ -538,7 +504,6 @@ def check_testcontainers(docker: dict[str, str]) -> dict[str, str]:
  if docker["state"] == "absent":
   return _row("testcontainers", "absent", f"docker absent; {hint}", DOCKER_FIX)
  return _row("testcontainers", "unready", f"docker {docker['state']}; context={context}; {hint}", DOCKER_FIX)
-
 def check_grid(url: str) -> dict[str, str]:
  status, body, err = http_get(url)
  used = url
@@ -555,7 +520,6 @@ def check_grid(url: str) -> dict[str, str]:
  if ready:
   return _row("grid", "ready", f"value.ready=true via {used}", "")
  return _row("grid", "unready", f"HTTP {status} from {used} value.ready is not true", GRID_FIX)
-
 def check_appium(url: str, kind: str) -> dict[str, str]:
  fix = appium_fix(kind)
  status, body, err = http_get(url)
@@ -573,7 +537,6 @@ def check_appium(url: str, kind: str) -> dict[str, str]:
  if status == 200 and version and ready_flag is not False:
   return _row("appium", "ready", f"version={version}", "")
  return _row("appium", "unready", f"HTTP {status} from {url} version={version or 'missing'}", fix)
-
 def driver_count(payload: object) -> int:
  if isinstance(payload, list):
   return len(payload)
@@ -590,7 +553,6 @@ def driver_count(payload: object) -> int:
   elif isinstance(value, list):
    total += len(value)
  return total
-
 def check_appium_drivers() -> dict[str, str]:
  appium = which("appium")
  npx = which("npx")
@@ -610,7 +572,6 @@ def check_appium_drivers() -> dict[str, str]:
    return _row("appium-drivers", "ready", f"installed={count}", "")
   return _row("appium-drivers", "absent", "driver list empty", DRIVER_FIX)
  return _row("appium-drivers", "unready", f"exit {code}: {_clip(output)}", DRIVER_FIX)
-
 def check_android_sdk() -> dict[str, str]:
  home, root, chosen, mismatch = sdk_root_choice()
  if mismatch:
@@ -657,7 +618,6 @@ def check_android_sdk() -> dict[str, str]:
  if present:
   return _row("android-sdk", "unready", evidence, SDK_FIX)
  return _row("android-sdk", "absent", evidence, SDK_FIX)
-
 def accel_note() -> str:
  system = platform.system()
  if system == "Linux":
@@ -668,7 +628,6 @@ def accel_note() -> str:
  if system == "Windows":
   return "accel=WHPX"
  return ""
-
 def check_android_accel() -> dict[str, str]:
  _home, _root, chosen, _mismatch = sdk_root_choice()
  emulator = which("emulator", chosen)
@@ -679,7 +638,6 @@ def check_android_accel() -> dict[str, str]:
  if code == 0:
   return _row("android-accel", "ready", f"exit 0 {_clip(output)} {note}", "")
  return _row("android-accel", "unready", f"exit {code} {_clip(output)} {note}", ACCEL_FIX)
-
 def avd_names(text: str) -> list[str]:
  names: list[str] = []
  for raw in text.splitlines():
@@ -697,7 +655,6 @@ def avd_names(text: str) -> list[str]:
   if " " not in line and not line.startswith("-") and not line.endswith(":"):
    names.append(line)
  return names
-
 def check_android_avd() -> dict[str, str]:
  _home, _root, chosen, _mismatch = sdk_root_choice()
  android = which("android", chosen)
@@ -719,7 +676,6 @@ def check_android_avd() -> dict[str, str]:
  if android:
   return _row("android-avd", "unready", "android emulator list returned no AVD", AVD_FIX)
  return _row("android-avd", "absent", "android and emulator not on PATH", AVD_FIX)
-
 def online_serials(text: str) -> list[str]:
  found: list[str] = []
  for raw in text.splitlines():
@@ -730,7 +686,6 @@ def online_serials(text: str) -> list[str]:
   if len(parts) >= 2 and parts[1] == "device" and _SAFE_SERIAL.fullmatch(parts[0]):
    found.append(parts[0])
  return found
-
 def check_android_device() -> dict[str, str]:
  _home, _root, chosen, _mismatch = sdk_root_choice()
  adb = which("adb", chosen)
@@ -761,7 +716,6 @@ def check_android_device() -> dict[str, str]:
   f"online but boot incomplete: {','.join(pending)}",
   DEVICE_FIX,
  )
-
 def sim_device_count(payload: object) -> int:
  if not isinstance(payload, dict):
   return 0
@@ -773,7 +727,6 @@ def sim_device_count(payload: object) -> int:
   if isinstance(entries, list):
    total += len(entries)
  return total
-
 def check_ios_sim() -> dict[str, str]:
  if platform.system() != "Darwin":
   return _row("ios-sim", "skipped", "ios-sim is checked on Darwin only", "")
@@ -792,7 +745,6 @@ def check_ios_sim() -> dict[str, str]:
  if count >= 1:
   return _row("ios-sim", "ready", f"xcode={developer} devices={count}", "")
  return _row("ios-sim", "absent", f"xcode={developer} devices=0", "Ask before creating a simulator.")
-
 def _xtool_authenticated(code: int, out: str) -> bool:
  if code != 0 or not out.strip(): return False
  obj = parse_embedded_json(out)
@@ -827,7 +779,6 @@ def check_xtool(timeout: float = 5.0) -> dict[str, str]:
  dc, do = run_probe([xt, "devices", "--no-wait"], timeout=timeout, include_stderr=False)
  ev = f"version={f'{v[0]}.{v[1]}.{v[2]}' if v else 'unknown'} authenticated={str(_xtool_authenticated(ac, ao)).lower()} devices={_xtool_device_count(do) if dc == 0 else 'unknown'} {deps}"
  return _row("xtool", "ready", ev, "") if hz and hu and (not lin or hm or ha) else _row("xtool", "unready", ev, XTOOL_FIX)
-
 def playwright_cache_dir() -> Path:
  override = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "").strip()
  if override and override != "0":
@@ -841,14 +792,12 @@ def playwright_cache_dir() -> Path:
   base = Path(local) if local else home / "AppData" / "Local"
   return base / "ms-playwright"
  return home / ".cache" / "ms-playwright"
-
 def cache_nonempty(path: Path) -> bool:
  if not path.is_dir():
   return False
  for _child in path.iterdir():
   return True
  return False
-
 def check_playwright() -> dict[str, str]:
  npx = which("npx")
  if not npx:
@@ -860,7 +809,6 @@ def check_playwright() -> dict[str, str]:
  if cache_nonempty(cache):
   return _row("playwright", "ready", f"version={_clip(output, 80)} cache={cache}", "")
  return _row("playwright", "unready", f"version={_clip(output, 80)} cache empty at {cache}", PLAYWRIGHT_FIX)
-
 def collect_checks(grid_url: str, appium_url: str) -> list[dict[str, str]]:
  node = check_node()
  kind = node_kind(node)
@@ -883,7 +831,6 @@ def collect_checks(grid_url: str, appium_url: str) -> list[dict[str, str]]:
   check_playwright(),
   check_testcontainers(docker),
  ]
-
 def build_report(grid_url: str, appium_url: str, profile: str | None) -> dict[str, object]:
  report: dict[str, object] = {
   "schemaVersion": SCHEMA_VERSION,
@@ -894,7 +841,6 @@ def build_report(grid_url: str, appium_url: str, profile: str | None) -> dict[st
   report["profile"] = profile
  report["checks"] = collect_checks(grid_url, appium_url)
  return report
-
 def render_text(report: dict[str, object]) -> str:
  header = f"Chaos Engine Environment Doctor | schemaVersion={report['schemaVersion']} mode={report['mode']} platform={report['platform']}"
  if "profile" in report:
@@ -905,7 +851,6 @@ def render_text(report: dict[str, object]) -> str:
   for check in checks:
    lines.append(f"{check['id']:<18} {check['state']:<10} {check['evidence']}")
  return "\n".join(lines) + "\n"
-
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
 _PEM_RE = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?:.*?-----END [A-Z0-9 ]*PRIVATE KEY-----|.*)", re.S)
 _TOK_PATS = (
@@ -934,7 +879,6 @@ _ECO_ALLOWED_STATUSES = frozenset({"ok", "healthy", "ready", "alive", "running",
 _ECO_LICENSE_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 _ECO_VER_KEYS = ("version", "calver", "app_version", "daemon_version", "engine_version")
 _ECO_TIMEOUT_RE = re.compile(r"timed?\s*out|timeout", re.I)
-
 def validate_timeout(value: float) -> str:
  """Enforce CE-CMD-BOUND-001 finite bounded timeout in [0.2, 30.0]s."""
  if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -942,14 +886,12 @@ def validate_timeout(value: float) -> str:
  if value != value or value == float("inf") or value == float("-inf") or value < MIN_PROBE_TIMEOUT or value > MAX_PROBE_TIMEOUT:
   return f"CE-CMD-BOUND-001: probe timeout {value!r} outside {MIN_PROBE_TIMEOUT:g}..{MAX_PROBE_TIMEOUT:g}s"
  return ""
-
 def _valid_yyyymmdd(date_str: str) -> bool:
  if len(date_str) != 8 or not date_str.isdigit(): return False
  y, m, d = int(date_str[:4]), int(date_str[4:6]), int(date_str[6:8])
  if not (2020 <= y <= 2100 and 1 <= m <= 12): return False
  mdays = (31, 29 if (y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)) else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
  return 1 <= d <= mdays[m - 1]
-
 def parse_calver(text: str) -> tuple[str, str]:
  """Extract (version, YYYYMMDD) from Chaos or SHAFT CalVer strings."""
  if not text: return "", ""
@@ -957,7 +899,6 @@ def parse_calver(text: str) -> tuple[str, str]:
   for m in pat.finditer(text):
    if _valid_yyyymmdd(m.group(2)): return m.group(1), m.group(2)
  return "", ""
-
 def _load_denylist_tokens(project: Path | None, *, read_project_file: bool = True) -> tuple[str, ...]:
  raw_tokens: list[str] = []
  if env_raw := os.environ.get("CHAOS_ENGINE_CLIENT_NAME_DENYLIST", "").strip():
@@ -975,7 +916,6 @@ def _load_denylist_tokens(project: Path | None, *, read_project_file: bool = Tru
   if len(tok) >= 3 and (k := tok.casefold()) not in seen:
    seen.add(k); out.append(tok)
  return tuple(out)
-
 def _read_git_origin_url(project: Path) -> str:
  try:
   dot_git, cfg = project / ".git", None
@@ -1003,7 +943,6 @@ def _read_git_origin_url(project: Path) -> str:
   return um.group(1).strip() if um else ""
  except OSError:
   return ""
-
 def check_workspace_exclusion(project: Path | None) -> tuple[dict[str, object], tuple[str, ...]]:
  """Enforce Automatest-only workspace policy; never scan non-Automatest client repos."""
  base: dict[str, object] = {"policy": "automatest-only", "nonAutomatestWorkspacesScanned": 0, "currentWorkspaceAllowed": True, "excludedReason": ""}
@@ -1023,7 +962,6 @@ def check_workspace_exclusion(project: Path | None) -> tuple[dict[str, object], 
    base["currentWorkspaceAllowed"], base["excludedReason"] = False, "non-automatest-remote"
    return base, tuple({x for x in (name, res.name) if len(x) >= 3})
  return base, ()
-
 def redact_ecosystem_text(text: str, *, project: Path | None = None, read_project_denylist: bool = True, excluded_names: tuple[str, ...] = ()) -> str:
  """Strictly scrub secrets, tokens, emails, UDIDs, private IPs, home paths, and client names."""
  s = _PEM_RE.sub("<redacted:private-key>", _CTRL_RE.sub("", text if isinstance(text, str) else str(text)))
@@ -1042,30 +980,25 @@ def redact_ecosystem_text(text: str, *, project: Path | None = None, read_projec
  for ename in sorted({x for x in excluded_names if len(x) >= 3}, key=len, reverse=True):
   s = re.sub(re.escape(ename), "<excluded-workspace>", s, flags=re.I)
  return s
-
 def sanitize_url_for_evidence(url: str) -> str:
  parsed = parse_http_url(url)
  if parsed is None: return "<redacted:url>"
  scheme, host, port, path = parsed
  return f"{scheme}://{f'[{host}]' if ':' in host else host}{f':{port}' if port else ''}{path or ''}"
-
 def _normalize_hub_url(raw: str) -> str:
  s = raw.strip()
  parsed = parse_http_url(s) if s else None
  if parsed is None: return s
  scheme, host, port, path = parsed
  return f"{scheme}://{f'[{host}]' if ':' in host else host}{f':{port}' if port else ''}/api/v1/health" if path in ("", "/") else s
-
 def _url_with_path(url: str, new_path: str) -> str:
  parsed = parse_http_url(url)
  if parsed is None: return url
  scheme, host, port, _p = parsed
  return f"{scheme}://{f'[{host}]' if ':' in host else host}{f':{port}' if port else ''}{new_path}"
-
 def _eco_row(check_id: str, state: str, *, version: str = "", calver_date: str = "", source: str = "none", evidence: str = "", fix_next: str = "", project: Path | None = None, read_project_denylist: bool = True, excluded_names: tuple[str, ...] = ()) -> dict[str, str]:
  red = lambda t: redact_ecosystem_text(t, project=project, read_project_denylist=read_project_denylist, excluded_names=excluded_names)
  return {"id": check_id, "product": ECOSYSTEM_PRODUCT_NAMES.get(check_id, check_id), "state": state, "version": _clip(red(version), 64), "calverDate": calver_date, "calverParity": "unknown", "source": source, "evidence": _clip(red(evidence), 260), "fixNext": _flat(fix_next)}
-
 def _extract_safe_health_fields(payload: object) -> tuple[str, str, str, bool | None]:
  """Extract only allowlisted non-secret version/health fields from JSON."""
  if not isinstance(payload, dict): return "", "", "", None
@@ -1084,7 +1017,6 @@ def _extract_safe_health_fields(payload: object) -> tuple[str, str, str, bool | 
  if isinstance(lm := payload.get("license_mode"), str) and _ECO_LICENSE_RE.fullmatch(lm.strip()): bits.append(f"license_mode={lm.strip()}")
  if isinstance(pv := payload.get("active_policy_version"), int) and not isinstance(pv, bool): bits.append(f"policy_v={pv}")
  return version, calver_date, " ".join(bits), healthy_flag
-
 def _fallback_urls(url: str, fallback_paths: tuple[str, ...]) -> list[str]:
  parsed = parse_http_url(url)
  if parsed is None: return []
@@ -1098,7 +1030,6 @@ def _fallback_urls(url: str, fallback_paths: tuple[str, ...]) -> list[str]:
   root = _url_with_path(url, fp)
   if root != url and root not in cands: cands.append(root)
  return cands
-
 def _probe_http_daemon(check_id: str, url: str, timeout: float, *, fallback_paths: tuple[str, ...] = (), fix_next: str = "", **ctx) -> dict[str, str]:
  parsed = parse_http_url(url)
  bypass_proxy = bool(parsed and parsed[1] in LOOPBACK_HOSTS)
@@ -1119,7 +1050,6 @@ def _probe_http_daemon(check_id: str, url: str, timeout: float, *, fallback_path
   return _eco_row(check_id, "ready", version=ver, calver_date=cdate, source="loopback-http", evidence=ev, **ctx)
  ev = f"http={status} via {safe_url}" + (f" {extra}" if extra else " unhealthy-payload")
  return _eco_row(check_id, "unready", version=ver, calver_date=cdate, source="loopback-http", evidence=ev, fix_next=fix_next, **ctx)
-
 def _probe_chaos_engine(repo_root: Path | None, **ctx) -> dict[str, str]:
  here = Path(__file__).resolve()
  cands = ([Path(repo_root) / "VERSION"] if repo_root is not None else []) + [here.parents[i] / "VERSION" for i in (2, 1) if i < len(here.parents)]
@@ -1131,7 +1061,6 @@ def _probe_chaos_engine(repo_root: Path | None, **ctx) -> dict[str, str]:
   except OSError:
    continue
  return _eco_row("chaos-engine", "unready", source="version-file", evidence="VERSION file missing or invalid CalVer", fix_next="Verify Chaos Engine VERSION file matches <MAJOR>.<YYYYMMDD>.<INDEX>.", **ctx)
-
 def _is_trusted_local_path(p: Path) -> bool:
  """Verify absolute resolved file & parent dir are owned by root/self and not group/world-writable."""
  try:
@@ -1146,7 +1075,6 @@ def _is_trusted_local_path(p: Path) -> bool:
   return True
  except OSError:
   return False
-
 def _version_from_execstart(exec_line: str, timeout: float) -> tuple[str, str]:
  """Safely derive a CalVer/SemVer from a trusted absolute user systemd unit ExecStart path."""
  raw = ""
@@ -1176,7 +1104,6 @@ def _version_from_execstart(exec_line: str, timeout: float) -> tuple[str, str]:
    vt = parse_version(out)
    if vt: return f"{vt[0]}.{vt[1]}.{vt[2]}", ""
  return "", ""
-
 def _probe_user_systemd_unit(check_id: str, unit: str, timeout: float, **ctx) -> dict[str, str] | None:
  """Discover an active user systemd unit from the strict 4-unit Automatest allowlist (#1483)."""
  if unit not in _SYSTEMD_ECO_UNITS or not (sc := which("systemctl")):
@@ -1188,7 +1115,6 @@ def _probe_user_systemd_unit(check_id: str, unit: str, timeout: float, **ctx) ->
  ver, cdate = _version_from_execstart(ex_out, timeout)
  ev = f"systemd={unit} active" + (f" version={ver}" if ver else "")
  return _eco_row(check_id, "ready", version=ver, calver_date=cdate, source="systemd-user", evidence=ev, **ctx)
-
 def _probe_chaos_control(url: str, timeout: float, **ctx) -> dict[str, str]:
  fix = "Install or start Chaos Control daemon, or pass --chaos-control-url http://127.0.0.1:<port>/healthz."
  if url: return _probe_http_daemon("chaos-control", url, timeout, fallback_paths=("/healthz", "/health"), fix_next=fix, **ctx)
@@ -1215,7 +1141,6 @@ def _probe_chaos_control(url: str, timeout: float, **ctx) -> dict[str, str]:
   vt = parse_version(vout); ver = f"{vt[0]}.{vt[1]}.{vt[2]}" if vt else ""
  if vcode == 0 and ver: return _eco_row("chaos-control", "ready", version=ver, calver_date=cdate, source="cli", evidence=f"cli=version version={ver}", **ctx)
  return _eco_row("chaos-control", "unready", source="cli", evidence=f"chaos-control doctor exit={code}", fix_next=fix, **ctx)
-
 def _probe_chaos_terminal(url: str, timeout: float, **ctx) -> dict[str, str]:
  fix = "Install or start Chaos Terminal daemon, or pass --chaos-terminal-url http://127.0.0.1:<port>/health."
  if url: return _probe_http_daemon("chaos-terminal", url, timeout, fallback_paths=("/health", "/healthz"), fix_next=fix, **ctx)
@@ -1230,7 +1155,6 @@ def _probe_chaos_terminal(url: str, timeout: float, **ctx) -> dict[str, str]:
   return _eco_row("chaos-terminal", "unready", source="cli", evidence=f"{name} --version exit={code}", fix_next=fix, **ctx)
  if sd := _probe_user_systemd_unit("chaos-terminal", "chaos-terminal.service", timeout, **ctx): return sd
  return _eco_row("chaos-terminal", "absent", source="none", evidence="chaos-terminal not on PATH and no loopback health URL configured", fix_next=fix, **ctx)
-
 def _probe_shaft_engine(url: str, timeout: float, **ctx) -> dict[str, str]:
  fix = "Install shaft-mcp or shaft-cli after owner approval, or pass --shaft-mcp-url http://127.0.0.1:<port>/health."
  http_row = _probe_http_daemon("shaft-engine", url, timeout, fallback_paths=("/health", "/healthz"), fix_next=fix, **ctx) if url else None
@@ -1256,14 +1180,12 @@ def _probe_shaft_engine(url: str, timeout: float, **ctx) -> dict[str, str]:
  if any_ok: return _eco_row("shaft-engine", "ready", version=chosen_ver, calver_date=chosen_date, source="cli", evidence=" ".join(parts), **ctx)
  if any_cli and any_fail: return _eco_row("shaft-engine", "unready", source="cli", evidence=" ".join(parts), fix_next=fix, **ctx)
  return _eco_row("shaft-engine", "absent", source="none", evidence="shaft-mcp and shaft-cli not on PATH", fix_next=fix, **ctx)
-
 def _probe_xtool_ecosystem(timeout: float, **ctx) -> dict[str, str]:
  raw = check_xtool(timeout=timeout)
  vm = re.search(r"\bversion=(\d+\.\d+\.\d+)\b", raw["evidence"])
  row = _eco_row("xtool", raw["state"], version=vm.group(1) if vm else "", source="cli" if raw["state"] != "absent" else "none", evidence=raw["evidence"], fix_next=raw["fixNext"], **ctx)
  row["calverParity"] = "not-applicable"
  return row
-
 def _probe_chaos_hub(url: str, timeout: float, **ctx) -> dict[str, str]:
  fix = "Optional: pass --chaos-hub-url http://127.0.0.1:<port>/api/v1/health (or set CHAOS_HUB_URL / CHAOSHUB_URL) for Chaos Hub mit-client health."
  if norm_url := _normalize_hub_url(url):
@@ -1282,7 +1204,6 @@ def _probe_chaos_hub(url: str, timeout: float, **ctx) -> dict[str, str]:
    return hp
   return sd
  return _eco_row("chaos-hub", "skipped", source="none", evidence="optional Chaos Hub (mit-client) endpoint not configured", **ctx)
-
 def _probe_chaos_vr(url: str, timeout: float, **ctx) -> dict[str, str]:
  fix = "Optional: start chaos-vr-companion.service or pass --chaos-vr-url http://127.0.0.1:<port>/health."
  if url: return _probe_http_daemon("chaos-vr", url, timeout, fallback_paths=("/health", "/healthz"), fix_next=fix, **ctx)
@@ -1295,7 +1216,6 @@ def _probe_chaos_vr(url: str, timeout: float, **ctx) -> dict[str, str]:
   return _eco_row("chaos-vr", "unready", source="cli", evidence=f"{name} --version exit={code}", fix_next=fix, **ctx)
  if sd := _probe_user_systemd_unit("chaos-vr", "chaos-vr-companion.service", timeout, **ctx): return sd
  return _eco_row("chaos-vr", "skipped", source="none", evidence="optional Chaos VR companion not detected", **ctx)
-
 def _probe_chaos_cut(url: str, timeout: float, **ctx) -> dict[str, str]:
  fix = "Optional: install chaos-cut CLI or pass --chaos-cut-url http://127.0.0.1:<port>/health."
  if url: return _probe_http_daemon("chaos-cut", url, timeout, fallback_paths=("/health", "/healthz"), fix_next=fix, **ctx)
@@ -1306,7 +1226,6 @@ def _probe_chaos_cut(url: str, timeout: float, **ctx) -> dict[str, str]:
   if code == 0 and ver: return _eco_row("chaos-cut", "ready", version=ver, calver_date=cdate, source="cli", evidence=f"cli=chaos-cut version={ver}", **ctx)
   return _eco_row("chaos-cut", "unready", source="cli", evidence=f"chaos-cut --version exit={code}", fix_next=fix, **ctx)
  return _eco_row("chaos-cut", "skipped", source="none", evidence="optional Chaos Cut CLI not detected", **ctx)
-
 def compute_calver_parity(rows: list[dict[str, str]]) -> dict[str, object]:
  eng = next((r for r in rows if r["id"] == "chaos-engine"), None)
  engine_ver, engine_date = (eng["version"], eng["calverDate"]) if eng else ("", "")
@@ -1323,7 +1242,6 @@ def compute_calver_parity(rows: list[dict[str, str]]) -> dict[str, object]:
   else: r["calverParity"] = "unknown"
  status = "drift" if drifted else ("aligned" if checked else "insufficient-data")
  return {"engineProduct": ECOSYSTEM_PRODUCT_NAMES["chaos-engine"], "engineVersion": engine_ver, "engineDate": engine_date, "status": status, "checkedCount": checked, "alignedCount": aligned, "driftCount": len(drifted), "drifted": drifted, "releaseCadenceNotes": cadence_notes}
-
 def resolve_ecosystem_urls(*, chaos_control_url: str = "", chaos_terminal_url: str = "", chaos_hub_url: str = "", shaft_mcp_url: str = "", chaos_vr_url: str = "", chaos_cut_url: str = "") -> dict[str, str]:
  return {
   "chaos-control": (chaos_control_url or os.environ.get("CHAOS_CONTROL_HEALTH_URL", "")).strip(),
@@ -1333,12 +1251,10 @@ def resolve_ecosystem_urls(*, chaos_control_url: str = "", chaos_terminal_url: s
   "chaos-vr": (chaos_vr_url or os.environ.get("CHAOS_VR_HEALTH_URL", "")).strip(),
   "chaos-cut": (chaos_cut_url or os.environ.get("CHAOS_CUT_HEALTH_URL", "")).strip(),
  }
-
 def validate_ecosystem_urls(urls: dict[str, str], allow_remote: bool) -> tuple[str, str]:
  for key, url in urls.items():
   if url and (reason := url_block_reason(url, allow_remote)): return key, reason
  return "", ""
-
 def build_ecosystem_report(*, chaos_control_url: str = "", chaos_terminal_url: str = "", chaos_hub_url: str = "", shaft_mcp_url: str = "", chaos_vr_url: str = "", chaos_cut_url: str = "", timeout: float = DEFAULT_PROBE_TIMEOUT, strict: bool = False, project: Path | None = None, repo_root: Path | None = None) -> dict[str, object]:
  if t_err := validate_timeout(timeout): raise ValueError(t_err)
  ws_excl, excluded_names = check_workspace_exclusion(project)
@@ -1360,14 +1276,12 @@ def build_ecosystem_report(*, chaos_control_url: str = "", chaos_terminal_url: s
  active = [r for r in rows if r["state"] != "skipped"]
  overall = "unhealthy" if any(r["state"] == "unready" for r in active) else ("degraded" if any(r["state"] == "absent" for r in active) or parity["status"] == "drift" else "healthy")
  return {"schemaVersion": ECOSYSTEM_SCHEMA_VERSION, "kind": "ecosystem-doctor", "product": ECOSYSTEM_PRODUCT_NAMES["chaos-engine"], "mode": "strict" if strict else "report", "status": overall, "platform": platform.system(), "timeoutSeconds": float(timeout), "calverParity": parity, "workspaceExclusion": ws_excl, "products": rows}
-
 def ecosystem_exit_code(report: dict[str, object], *, strict: bool, strict_parity: bool = False) -> int:
  if strict:
   products = report.get("products")
   if not isinstance(products, list) or any(isinstance(i, dict) and i.get("state") in _FAIL_STATES for i in products): return 1
  if strict_parity and isinstance(p := report.get("calverParity"), dict) and p.get("status") == "drift": return 1
  return 0
-
 def render_ecosystem_text(report: dict[str, object]) -> str:
  parity = report.get("calverParity") if isinstance(report.get("calverParity"), dict) else {}
  ws = report.get("workspaceExclusion") if isinstance(report.get("workspaceExclusion"), dict) else {}
@@ -1380,7 +1294,6 @@ def render_ecosystem_text(report: dict[str, object]) -> str:
    lines.append(f"{str(item.get('product', '')):<16} {str(item.get('state', '')):<9} {str(item.get('version') or '-'):<15} {str(item.get('calverParity', '')):<15} {str(item.get('source', '')):<14} {str(item.get('evidence', ''))}")
  lines.append(f"CalVer Parity: {parity.get('status', 'unknown')} (engine={parity.get('engineVersion') or '-'} checked={parity.get('checkedCount', 0)} aligned={parity.get('alignedCount', 0)} drift={parity.get('driftCount', 0)}) | Workspace Policy: {ws.get('policy', 'automatest-only')} (non-Automatest scanned={ws.get('nonAutomatestWorkspacesScanned', 0)})")
  return "\n".join(lines) + "\n"
-
 def build_parser() -> argparse.ArgumentParser:
  parser = argparse.ArgumentParser(prog="env_doctor", description="Read-only Chaos Engine test environment doctor.")
  parser.add_argument("--json", action="store_true", help="Write JSON to stdout (default).")
@@ -1409,7 +1322,6 @@ def build_parser() -> argparse.ArgumentParser:
   help="Permit a non-loopback status URL.",
  )
  return parser
-
 def exit_code(report: dict[str, object], profile: str | None) -> int:
  if not profile:
   return 0
@@ -1421,7 +1333,6 @@ def exit_code(report: dict[str, object], profile: str | None) -> int:
   if check["id"] in required and check["state"] in _FAIL_STATES:
    return 1
  return 0
-
 def main(argv: list[str] | None = None) -> int:
  parser = build_parser()
  try:
@@ -1482,6 +1393,5 @@ def main(argv: list[str] | None = None) -> int:
   json.dump(report, sys.stdout, indent=2)
   sys.stdout.write("\n")
  return exit_code(report, args.strict)
-
 if __name__ == "__main__":
  sys.exit(main())

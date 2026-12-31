@@ -109,32 +109,32 @@ def color_level(environ=None, *, enabled: bool) -> str:
 # >>> generated: brand_mark
 # Scan of docs/brand/symbol-primary.svg (caliber-v1). Regenerate: python3 scripts/ci/render_brand_mark.py --write
 BRAND_MARK_WIDE = (
-    ('   ▄██████ ███▄  ', '           cccc  '),
-    (' ▄████████ █████▄', '           cccccc'),
-    ('████▀        ████', '             cccc'),
-    ('████   ▄██▄      ', '       cccc      '),
-    ('████   █████     ', '       ccccc     '),
-    ('████   ▀██▀      ', '       cccc      '),
-    ('████▄        ████', '                 '),
-    (' ▀██████████████▀', '                 '),
-    ('   ▀██████████▀  ', '                 '),
+ ('   ▄██████ ███▄  ', '           cccc  '),
+ (' ▄████████ █████▄', '           cccccc'),
+ ('████▀        ████', '             cccc'),
+ ('████   ▄██▄      ', '       cccc      '),
+ ('████   █████     ', '       ccccc     '),
+ ('████   ▀██▀      ', '       cccc      '),
+ ('████▄        ████', '                 '),
+ (' ▀██████████████▀', '                 '),
+ ('   ▀██████████▀  ', '                 '),
 )
 BRAND_MARK_STACK = (
-    ('   ▄██████ ███▄  ', '           cccc  '),
-    (' ▄████████ █████▄', '           cccccc'),
-    ('████▀        ████', '             cccc'),
-    ('████   ▄██▄      ', '       cccc      '),
-    ('████   █████     ', '       ccccc     '),
-    ('████   ▀██▀      ', '       cccc      '),
-    ('████▄        ████', '                 '),
-    (' ▀██████████████▀', '                 '),
-    ('   ▀██████████▀  ', '                 '),
+ ('   ▄██████ ███▄  ', '           cccc  '),
+ (' ▄████████ █████▄', '           cccccc'),
+ ('████▀        ████', '             cccc'),
+ ('████   ▄██▄      ', '       cccc      '),
+ ('████   █████     ', '       ccccc     '),
+ ('████   ▀██▀      ', '       cccc      '),
+ ('████▄        ████', '                 '),
+ (' ▀██████████████▀', '                 '),
+ ('   ▀██████████▀  ', '                 '),
 )
 # Wordmark scan of docs/brand/lockup-light.svg. Strokes are steel, not garnet.
 BRAND_WORDMARK_WIDE = (
-    ('█▀▀▀ ▐▌ ▐▌  ▐▛█▖ ▐▛▀▀█▌▐▛▀▀▀   ▐▛▀▀▘ █▙ ▐▌ █▀▀▀▘ █ ▐█▖▐█ ▐▛▀▀', '                                                             '),
-    ('█    ▐███▌ ▗█▙█▙ ▐▌  ▐▌▝███▙   ▐███  █▜▙▟▌ █ ▄▄▖ █ ▐▛█▟█ ▐███', '                                                             '),
-    ('█▄▄▄ ▐▌ ▐▌ ▟▌  █▖▐▙▄▄█▌▗▄▄▟█   ▐▙▄▄▖ █ ▀█▌ █▄▄▟▌ █ ▐▌▝██ ▐▙▄▄', '                                                             '),
+ ('█▀▀▀ ▐▌ ▐▌  ▐▛█▖ ▐▛▀▀█▌▐▛▀▀▀   ▐▛▀▀▘ █▙ ▐▌ █▀▀▀▘ █ ▐█▖▐█ ▐▛▀▀', '                                                             '),
+ ('█    ▐███▌ ▗█▙█▙ ▐▌  ▐▌▝███▙   ▐███  █▜▙▟▌ █ ▄▄▖ █ ▐▛█▟█ ▐███', '                                                             '),
+ ('█▄▄▄ ▐▌ ▐▌ ▟▌  █▖▐▙▄▄█▌▗▄▄▟█   ▐▙▄▄▖ █ ▀█▌ █▄▄▟▌ █ ▐▌▝██ ▐▙▄▄', '                                                             '),
 )
 BRAND_WORDMARK_ROW = 3
 # <<< generated: brand_mark
@@ -401,39 +401,39 @@ def run_captured(argv, runner=None, *, trace=None, **kwargs):
 _REDACTION_FAILED = "redaction failed; artifact withheld"
 _CLIENT_SCRUB_MODULE: object = None
 _TOKEN_PATTERNS = (
-    ("github-token", re.compile(r"github_pat_[A-Za-z0-9_]{16,}")),
-    ("github-token", re.compile(r"gh[pous]_[A-Za-z0-9_]{16,}")),
-    ("gitlab-token", re.compile(r"glpat-[A-Za-z0-9_\-]{16,}")),
-    ("openai-token", re.compile(r"\bsk-[A-Za-z0-9_\-]{16,}")),
-    ("xai-token", re.compile(r"\bxai-[A-Za-z0-9_\-]{16,}")),
-    ("google-api-key", re.compile(r"\bAIza[0-9A-Za-z_\-]{20,}")),
-    ("aws-access-key", re.compile(r"\bAKIA[A-Z0-9]{16}\b")),
+ ("github-token", re.compile(r"github_pat_[A-Za-z0-9_]{16,}")),
+ ("github-token", re.compile(r"gh[pous]_[A-Za-z0-9_]{16,}")),
+ ("gitlab-token", re.compile(r"glpat-[A-Za-z0-9_\-]{16,}")),
+ ("openai-token", re.compile(r"\bsk-[A-Za-z0-9_\-]{16,}")),
+ ("xai-token", re.compile(r"\bxai-[A-Za-z0-9_\-]{16,}")),
+ ("google-api-key", re.compile(r"\bAIza[0-9A-Za-z_\-]{20,}")),
+ ("aws-access-key", re.compile(r"\bAKIA[A-Z0-9]{16}\b")),
 )
 # Stop before JSON quotes and brackets so a serialized trace stays valid.
 _SECRET_VALUE = r"[^\s\"'`<>\[\]{},;]+"
 _BEARER = re.compile(
-    rf"(?i)\b((?:authorization\s*[:=]\s*)?bearer)\s+{_SECRET_VALUE}"
+ rf"(?i)\b((?:authorization\s*[:=]\s*)?bearer)\s+{_SECRET_VALUE}"
 )
 _USER_PASS = re.compile(r"(?i)\b[A-Za-z0-9._%+\-]{1,64}:[^@\s/:]{1,256}@")
 _ENV_ASSIGN = re.compile(
-    rf"(?i)\b([A-Za-z_][A-Za-z0-9_]*(?:_TOKEN|_KEY|_SECRET|_PASSWORD))\s*=\s*{_SECRET_VALUE}"
+ rf"(?i)\b([A-Za-z_][A-Za-z0-9_]*(?:_TOKEN|_KEY|_SECRET|_PASSWORD))\s*=\s*{_SECRET_VALUE}"
 )
 _LEGACY_ASSIGN = re.compile(
-    rf"(?i)\b(token|secret|password|api_key)\s*=\s*{_SECRET_VALUE}"
+ rf"(?i)\b(token|secret|password|api_key)\s*=\s*{_SECRET_VALUE}"
 )
 _ENV_NAME = re.compile(r"(?i).*(_TOKEN|_KEY|_SECRET|_PASSWORD)$")
 _HOME_PATTERNS = (
-    re.compile(r"(?<![:\w])/mnt/[a-z]/Users/[^/\s]+", re.IGNORECASE),
-    re.compile(r"(?<![:\w])[A-Za-z]:[\\/]Users[\\/][^\\/\s]+"),
-    re.compile(r"(?<![:\w])/Users/[^/\s]+"),
-    re.compile(r"(?<![:\w])/home/[^/\s]+"),
-    re.compile(
-        r"(?<![:\w])\\\\wsl(?:\$|\.localhost)\\[^\\]+\\(?:home|Users)\\[^\\\s]+",
-        re.IGNORECASE,
-    ),
+ re.compile(r"(?<![:\w])/mnt/[a-z]/Users/[^/\s]+", re.IGNORECASE),
+ re.compile(r"(?<![:\w])[A-Za-z]:[\\/]Users[\\/][^\\/\s]+"),
+ re.compile(r"(?<![:\w])/Users/[^/\s]+"),
+ re.compile(r"(?<![:\w])/home/[^/\s]+"),
+ re.compile(
+ r"(?<![:\w])\\\\wsl(?:\$|\.localhost)\\[^\\]+\\(?:home|Users)\\[^\\\s]+",
+ re.IGNORECASE,
+ ),
 )
 _OTHER_ABS = re.compile(
-    rf"(?<![:\w])(?:[A-Za-z]:[\\/]|\\\\[^\s\"'`<>\[\]{{}},;\\/]+[\\/]|/(?:media|mnt|Volumes|tmp|var|private|dev)/){_SECRET_VALUE}"
+ rf"(?<![:\w])(?:[A-Za-z]:[\\/]|\\\\[^\s\"'`<>\[\]{{}},;\\/]+[\\/]|/(?:media|mnt|Volumes|tmp|var|private|dev)/){_SECRET_VALUE}"
 )
 _CONTROLS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
 def strip_controls(text: str) -> str:
@@ -567,8 +567,6 @@ def redact(text: str, root: Path | None = None) -> str:
 def redact_report_text(text: str, root: Path | None = None) -> str:
  """Redact paths and secrets in installer reports. ``redact`` is the contract."""
  return redact(text, root=root)
-
-
 def _ce_ui_is_link(p: Path) -> bool: return p.is_symlink() or bool(getattr(p, "is_junction", lambda: False)())
 _CE_UI_MOD_CACHE: dict[tuple[str, str], object] = {}
 def _load_sibling_runtime_mod(mod_name: str, filename: str):
@@ -613,25 +611,22 @@ def load_hidpi_caps(*, environ: dict[str, str] | None = None, probe: bool = Fals
   fn = getattr(_load_sibling_runtime_mod("_ce_ui_ignition_inline", "ce_ui_ignition.py"), "detect_display_caps", None)
   if not callable(fn): return None
  return fn(environ=environ, probe=probe)
-
 CALIBER_GEOMETRY = "caliber-v1"
 CALIBER_PALETTE = {"bg": "#FFFFFF", "titanium": "#526378", "navy": "#00335C", "garnet": "#C4162A"}
 CALIBER_SYNC_BEGIN, CALIBER_SYNC_END = "\x1b[?2026h", "\x1b[?2026l"
 _CALIBER_PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAnUlEQVR42u3WsQ2AMAwEwJ+CIWjZhJqOJRiQvSBlBMn7cQyiSOSO8IeIjcDx8kIH/g7M61asdGkfxlRNQC09B0wDjvQLwA040u8AMeBILwI1A0p67ekUwwb4GbYC8XPAAbE1nYDYNs5PhdgzNoBpyes7IOwVESDmkDkQ0KYXwDTMzTZADGUnlNvEejAHUels0ELSjUluT+//RR0IWSfIVOxdc7fnIwAAAABJRU5ErkJggg=="
 _CALIBER_QUAD_FG = {"t": "\x1b[38;2;82;99;120m", "n": "\x1b[38;2;0;51;92m", "g": CYBERNETIC_RED}
 _CALIBER_QUAD_GRID = (
-    ("                 ", "                 "),
-    ("     ▄▄▄▄▖▄▖     ", "     tttttgg     "),
-    ("   ▄█████▌██▙▖   ", "   tttttttgggg   "),
-    ("   ██▌  ▄▖ ▀▀▘   ", "   ttt  gg ggg   "),
-    ("   ▄▄▖ ███▌      ", "   nnn gggg      "),
-    ("   ██▌  ▀▘ ▄▄▖   ", "   nnn  gg nnn   "),
-    ("   ▀████████▛▘   ", "   nnnnnnnnnnn   "),
-    ("     ▀▀▀▀▀▀▘     ", "     nnnnnnn     "),
-    ("                 ", "                 "),
+ ("                 ", "                 "),
+ ("     ▄▄▄▄▖▄▖     ", "     tttttgg     "),
+ ("   ▄█████▌██▙▖   ", "   tttttttgggg   "),
+ ("   ██▌  ▄▖ ▀▀▘   ", "   ttt  gg ggg   "),
+ ("   ▄▄▖ ███▌      ", "   nnn gggg      "),
+ ("   ██▌  ▀▘ ▄▄▖   ", "   nnn  gg nnn   "),
+ ("   ▀████████▛▘   ", "   nnnnnnnnnnn   "),
+ ("     ▀▀▀▀▀▀▘     ", "     nnnnnnn     "),
+ ("                 ", "                 "),
 )
-
-
 def _caliber_dark_bg(environ=None) -> bool:
  e = _environ(environ); t = (e.get("CHAOS_ENGINE_THEME") or "").strip().casefold()
  if t in {"light", "dark"}: return t == "dark"
@@ -666,4 +661,3 @@ def caliber_osc94_progress(percent: int | None = None, *, enabled: bool = False)
  return "" if not enabled else ("\x1b]9;4;0\x07" if percent is None else f"\x1b]9;4;1;{max(0, min(100, int(percent)))}\x07")
 def caliber_sync_wrap(frame: str, *, enabled: bool = False) -> str:
  return f"{CALIBER_SYNC_BEGIN}{frame}{CALIBER_SYNC_END}" if enabled else frame
-

@@ -150,7 +150,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_FILE_ISSUE`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/00.py#L1460)|
 |`CHAOS_ENGINE_FORCE_PATH_DIRS`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/hooks/launch.js#L246)|
 |`CHAOS_ENGINE_FORCE_REPROVISION`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/runtime/dependencies_parts/04.py#L1378)|
-|`CHAOS_ENGINE_FORCE_TTY`|opt-in|`unset`|When 1, tre…|[owner](../../harness/runtime/ce_ui.py#L642)|
+|`CHAOS_ENGINE_FORCE_TTY`|opt-in|`unset`|When 1, tre…|[owner](../../harness/runtime/ce_ui.py#L637)|
 |`CHAOS_ENGINE_GRAPHIFY_NO_CLUSTER`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/runtime/stores_parts/01.py#L520)|
 |`CHAOS_ENGINE_HOOKS`|opt-out|`unset`|Set to off…|[owner](../../harness/hooks/launch.js#L398)|
 |`CHAOS_ENGINE_HOOKS_DISABLE_OWNER_CODE`|opt-in|`0`|Require own…|[owner](../../harness/runtime/hooks_cli.py#L79)|
@@ -186,8 +186,8 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_SHAFT_AUTO_TOOLS`|value|`unset`|1=auto-prov…|[owner](../../harness/packs/shaft/sync.py#L1109)|
 |`CHAOS_ENGINE_SHAFT_FORCE`|opt-in|`unset`|When 1, byp…|[owner](../../harness/packs/shaft/provision.py#L172)|
 |`CHAOS_ENGINE_SIGNIFICANCE_CAPTURE`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/runtime/significance.py#L203)|
-|`CHAOS_ENGINE_SKILL_CACHE`|value|`unset`|Override th…|[owner](../../harness/runtime/skill_overlay.py#L73)|
-|`CHAOS_ENGINE_SKILL_OVERLAY_PATH`|value|`unset`|Optional ov…|[owner](../../harness/runtime/skill_overlay.py#L179)|
+|`CHAOS_ENGINE_SKILL_CACHE`|value|`unset`|Override th…|[owner](../../harness/runtime/skill_overlay.py#L59)|
+|`CHAOS_ENGINE_SKILL_OVERLAY_PATH`|value|`unset`|Optional ov…|[owner](../../harness/runtime/skill_overlay.py#L29)|
 |`CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL`|opt-out|`unset`|Set to 1 to…|[owner](../../harness/hooks/entry_gate.py#L355)|
 |`CHAOS_ENGINE_SKIP_UPDATE_CHECK`|opt-out|`unset`|Set to 1 to…|[owner](../../harness/hooks/lifecycle.py#L573)|
 |`CHAOS_ENGINE_SKIP_WORKER_ENTRY`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/hooks/delegation_gate_parts/02.py#L1102)|
@@ -196,7 +196,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_STAGE_DIR`|internal|`unset`|Verified ex…|[owner](../../installer/bootstrap_parts/04.py#L500)|
 |`CHAOS_ENGINE_STORE_MAX_WALL_SECONDS`|value|`7200`|Upper wall-…|[owner](../../harness/runtime/stores_parts/00.py#L1535)|
 |`CHAOS_ENGINE_STORE_WALL_SECONDS`|value|`900`|Base wall-c…|[owner](../../harness/runtime/stores_parts/00.py#L1532)|
-|`CHAOS_ENGINE_THEME`|value|`system`|3-state emb…|[owner](../../harness/runtime/ce_ui.py#L636)|
+|`CHAOS_ENGINE_THEME`|value|`system`|3-state emb…|[owner](../../harness/runtime/ce_ui.py#L631)|
 |`CHAOS_ENGINE_TICKET`|value|`unset`|Explicit ti…|[owner](../../harness/runtime/task_ledger.py#L160)|
 |`CHAOS_ENGINE_TOKEN_BUDGET`|value|`balanced`|Selects ult…|[owner](../../harness/hooks/lifecycle.py#L94)|
 |`CHAOS_ENGINE_TOOL_INSTALL_TIMEOUT`|value|`900`|Seconds all…|[owner](../../harness/runtime/dependencies_parts/04.py#L926)|

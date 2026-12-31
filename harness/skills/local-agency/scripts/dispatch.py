@@ -370,11 +370,11 @@ def require_ce_pointers(project: Path | None = None) -> dict[str, object]:
    "project": str(root),
    "missing": missing,
    "advice": (
-    "ChaosEngine project pointers missing for OpenCode: "
-    + ", ".join(missing)
-    + ". Install/activate ChaosEngine in this worktree "
-    "(python3 .chaos-engine/install.py doctor --project .), then retry. "
-    "Note: opencode --pure only disables plugins; it does not replace CE pointers (#6070)."
+   "ChaosEngine project pointers missing for OpenCode: "
+   + ", ".join(missing)
+   + ". Install/activate ChaosEngine in this worktree "
+   "(python3 .chaos-engine/install.py doctor --project .), then retry. "
+   "Note: opencode --pure only disables plugins; it does not replace CE pointers (#6070)."
    ),
   }
  return {"ok": True, "project": str(root), "missing": []}
@@ -629,21 +629,21 @@ def opencode_config(
   "$schema": "https://opencode.ai/config.json",
   "enabled_providers": [provider_id],
   "provider": {
-   provider_id: {
-    "npm": "@ai-sdk/openai-compatible",
-    "name": f"{provider_id} (local)",
-    "options": {
-     "baseURL": base,
-     "apiKey": "local",
-    },
-    "models": {
-     model: {
-      "name": model,
-      "tool_call": True,
-      "limit": {"context": ctx_limit, "output": out_limit},
-     },
-    },
-   }
+  provider_id: {
+  "npm": "@ai-sdk/openai-compatible",
+  "name": f"{provider_id} (local)",
+  "options": {
+  "baseURL": base,
+  "apiKey": "local",
+  },
+  "models": {
+  model: {
+  "name": model,
+  "tool_call": True,
+  "limit": {"context": ctx_limit, "output": out_limit},
+  },
+  },
+  }
   },
   "model": f"{provider_id}/{model}",
  }
@@ -771,8 +771,8 @@ def cmd_config(args: argparse.Namespace) -> int:
   "chosen": chosen,
   "opencode_config_path": str(path),
   "env": {
-   "OPENCODE_CONFIG": str(path),
-   "OPENCODE_CONFIG_CONTENT": content,
+  "OPENCODE_CONFIG": str(path),
+  "OPENCODE_CONFIG_CONTENT": content,
   },
   "durable_config_rewrite": False,
   "may_ft_launch": False,
@@ -857,8 +857,8 @@ def cmd_argv(args: argparse.Namespace) -> int:
   "chosen": chosen,
   "opencode_config_path": str(path),
   "env": {
-   "OPENCODE_CONFIG": str(path),
-   "OPENCODE_CONFIG_CONTENT": content,
+  "OPENCODE_CONFIG": str(path),
+  "OPENCODE_CONFIG_CONTENT": content,
   },
   "argv": argv,
   "stdin": "prompt",
@@ -936,15 +936,15 @@ def cmd_chat(args: argparse.Namespace) -> int:
    if ledger is not None:
     print(
      json.dumps(
-      {
-       "session_token_usage": {
-        "recorded": True,
-        "channel": "local",
-        "runtimeClass": runtime_class_for(str(chosen.get("runtime") or "unknown")),
-        "path": ledger.get("path"),
-       }
-      },
-      sort_keys=True,
+     {
+     "session_token_usage": {
+     "recorded": True,
+     "channel": "local",
+     "runtimeClass": runtime_class_for(str(chosen.get("runtime") or "unknown")),
+     "path": ledger.get("path"),
+     }
+     },
+     sort_keys=True,
      )
     )
  return 0
@@ -979,13 +979,13 @@ def cmd_loop(args: argparse.Namespace, trailing_cmd: list[str]) -> int:
   )
  return int(
   loop_runner.run_loop(
-   task_name,
-   cmd,
-   max_iterations=int(getattr(args, "max_iterations", 25)),
-   idle_timeout=float(getattr(args, "idle_timeout", 300.0)),
-   session_id=str(getattr(args, "session_id", "") or ""),
-   workdir=str(getattr(args, "workdir", "") or ""),
-   check_cmd=str(getattr(args, "check_cmd", "") or ""),
+  task_name,
+  cmd,
+  max_iterations=int(getattr(args, "max_iterations", 25)),
+  idle_timeout=float(getattr(args, "idle_timeout", 300.0)),
+  session_id=str(getattr(args, "session_id", "") or ""),
+  workdir=str(getattr(args, "workdir", "") or ""),
+  check_cmd=str(getattr(args, "check_cmd", "") or ""),
   )
  )
 _WRITER_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
