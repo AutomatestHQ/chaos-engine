@@ -69,12 +69,12 @@ class TestReflectionGateReadonly504(unittest.TestCase):
  def test_guard_state_read_only_returns_empty_reason(self) -> None:
   self._trigger_third_fix()
   for cmd in (
-    "git -C /tmp/repo log -n 5",
-    "git status",
-    "git cat-file -e HEAD:README.md",
-    "git merge-base --is-ancestor origin/main HEAD",
-    "git fetch origin main && git rev-parse origin/main && git merge-base --is-ancestor origin/main HEAD",
-    "git log --grep='rm cp fix' -n 1",
+  "git -C /tmp/repo log -n 5",
+  "git status",
+  "git cat-file -e HEAD:README.md",
+  "git merge-base --is-ancestor origin/main HEAD",
+  "git fetch origin main && git rev-parse origin/main && git merge-base --is-ancestor origin/main HEAD",
+  "git log --grep='rm cp fix' -n 1",
   ):
    event = {"cwd": self.td.name}
    receipt, mutation, reason = self.guard._command_guard_state(event, "PreToolUse", (cmd,), "Bash", {}, "", "", self.sid)
@@ -105,33 +105,33 @@ class TestReflectionGateReadonly504(unittest.TestCase):
    self.reflection.record_failure(self.sid, phase="tool-outcome", target=f"kill-{index}", failure_class="interrupted", attempted=True, command=f"python3 ce-watch-{index}.py", )
    self.reflection.record_failure(self.sid, phase="tool-outcome", target=f"deny-{index}", failure_class="hook-deny", attempted=True, command="hook deny delegation_gate.py record", )
   self.reflection.append_entry(
-    self.sid,
-    {
-    "schemaVersion": 1,
-    "kind": "task-failure",
-    "failureId": "failure-already-interrupted",
-    "fingerprint": "interrupted-fingerprint",
-    "attempted": True,
-    "failureClass": "interrupted",
-    "phase": "tool-outcome",
-    "target": "legacy-kill",
-    "platform": "linux",
-    "invariant": "command-outcome",
-    "head": "unknown",
-    },
+  self.sid,
+  {
+  "schemaVersion": 1,
+  "kind": "task-failure",
+  "failureId": "failure-already-interrupted",
+  "fingerprint": "interrupted-fingerprint",
+  "attempted": True,
+  "failureClass": "interrupted",
+  "phase": "tool-outcome",
+  "target": "legacy-kill",
+  "platform": "linux",
+  "invariant": "command-outcome",
+  "head": "unknown",
+  },
   )
   self.assertEqual(0, self.reflection.attempted_failure_count(self.sid))
   self.assertIsNone(self.reflection.pending_checkpoint(self.sid))
  def test_session_diagnostics_stay_under_third_fix(self) -> None:
   """12:00-12:28 shape: one real regression, diagnostics do not deny."""
   rows = [
-    ("python3 -m pytest tests/scripts/test_rollback.py", "real", "tool-failure"),
-    ("git checkout origin/main && python3 -m pytest tests/scripts/test_rollback.py", "base-1", "tool-failure", ),
-    ("python3 -m pytest tests/scripts/test_rollback.py baseline", "base-2", "tool-failure", ),
-    ("python3 -m pytest tests/scripts/test_rollback.py baseline", "base-3", "tool-failure", ),
-    ("gh pr checks 165", "checks", "tool-failure"),
-    ("python3 ce-watch-526.py", "watch", "interrupted"),
-    ("hook deny", "deny", "hook-deny"),
+  ("python3 -m pytest tests/scripts/test_rollback.py", "real", "tool-failure"),
+  ("git checkout origin/main && python3 -m pytest tests/scripts/test_rollback.py", "base-1", "tool-failure", ),
+  ("python3 -m pytest tests/scripts/test_rollback.py baseline", "base-2", "tool-failure", ),
+  ("python3 -m pytest tests/scripts/test_rollback.py baseline", "base-3", "tool-failure", ),
+  ("gh pr checks 165", "checks", "tool-failure"),
+  ("python3 ce-watch-526.py", "watch", "interrupted"),
+  ("hook deny", "deny", "hook-deny"),
   ]
   for command, target, failure_class in rows:
    self.reflection.record_failure(self.sid, phase="tool-outcome", target=target, failure_class=failure_class, attempted=True, command=command, )
@@ -387,12 +387,12 @@ class TestIssue544Closeout(TestReflectionGateReadonly504):
   win_rel = rel.replace("/", "\\")
   intake = _load("architect_intake_677", runtime_root(ROOT) / "architect_intake.py")
   cases = [
-    (f"cd {ROOT} && python3 {rel} receipt --session-id {self.sid} --assumption a --alternative b --change c --proof d --outcome e", True),
-    (f"Set-Location {ROOT}; python3 {rel} receipt --session-id={self.sid} --assumption a", True),
-    (f'py -3 "{win_rel}" receipt --session-id {self.sid} --assumption a', True),
-    (f"python3 {rel} receipt --session-id {self.sid} --assumption a && rm -rf /", False),
-    (f"rm -rf / && python3 {rel} receipt --session-id {self.sid} --assumption a", False),
-    (f"cd $(pwd) && python3 {rel} receipt --session-id {self.sid} --assumption a", False),
+  (f"cd {ROOT} && python3 {rel} receipt --session-id {self.sid} --assumption a --alternative b --change c --proof d --outcome e", True),
+  (f"Set-Location {ROOT}; python3 {rel} receipt --session-id={self.sid} --assumption a", True),
+  (f'py -3 "{win_rel}" receipt --session-id {self.sid} --assumption a', True),
+  (f"python3 {rel} receipt --session-id {self.sid} --assumption a && rm -rf /", False),
+  (f"rm -rf / && python3 {rel} receipt --session-id {self.sid} --assumption a", False),
+  (f"cd $(pwd) && python3 {rel} receipt --session-id {self.sid} --assumption a", False),
   ]
   saved_cwd = os.getcwd()
   os.chdir(ROOT)
@@ -457,8 +457,8 @@ class TestIssue544Closeout(TestReflectionGateReadonly504):
   self.assertEqual(str(self.reflection.ledger_path(self.sid)), status_doc["ledgerPath"])
   self.assertTrue(status_doc["envSource"])
   rcpt_proc = subprocess.run(
-    [sys.executable, str(tool_py), "reflection", "receipt", "--session-id", self.sid, "--assumption", "a", "--alternative", "b", "--change", "c", "--proof", "d", "--outcome", "e"],
-    capture_output=True, text=True, check=False,
+  [sys.executable, str(tool_py), "reflection", "receipt", "--session-id", self.sid, "--assumption", "a", "--alternative", "b", "--change", "c", "--proof", "d", "--outcome", "e"],
+  capture_output=True, text=True, check=False,
   )
   self.assertEqual(0, rcpt_proc.returncode, rcpt_proc.stderr)
   rcpt_doc = json.loads(rcpt_proc.stdout)
@@ -467,21 +467,21 @@ class TestIssue544Closeout(TestReflectionGateReadonly504):
  def test_948_replan_double_quoted_rca_allowed_and_injection_blocked(self) -> None:
   intake = _load("architect_intake_948", runtime_root(ROOT) / "architect_intake.py")
   allowed = (
-    'python3 .chaos-engine/tool.py architect replan --rca "a; b && c | d > out; rm old"',
-    'python3 .chaos-engine/tool.py architect replan --task t1 --rca="foo; bar"',
-    "python3 .chaos-engine/tool.py architect replan --rca 'a; b'",
+  'python3 .chaos-engine/tool.py architect replan --rca "a; b && c | d > out; rm old"',
+  'python3 .chaos-engine/tool.py architect replan --task t1 --rca="foo; bar"',
+  "python3 .chaos-engine/tool.py architect replan --rca 'a; b'",
   )
   for cmd in allowed:
    self.assertTrue(intake._architect_diagnostic_command(cmd), cmd)
   blocked = (
-    'python3 .chaos-engine/tool.py architect replan --rca "a; $(rm -rf /)"',
-    'python3 .chaos-engine/tool.py architect replan --rca "a; `id`"',
-    'python3 .chaos-engine/tool.py architect replan --rca "a; b" && rm -rf /',
-    'python3 .chaos-engine/tool.py architect replan --rca "a; b" > /tmp/x',
-    "python3 .chaos-engine/tool.py architect replan --rca 'x\\' ; rm -rf / '",
-    "python3 .chaos-engine/tool.py plan \\' ; rm -rf / '",
-    "git status \\' && rm -rf / '",
-    'python3 .chaos-engine/tool.py status; rm -rf /',
+  'python3 .chaos-engine/tool.py architect replan --rca "a; $(rm -rf /)"',
+  'python3 .chaos-engine/tool.py architect replan --rca "a; `id`"',
+  'python3 .chaos-engine/tool.py architect replan --rca "a; b" && rm -rf /',
+  'python3 .chaos-engine/tool.py architect replan --rca "a; b" > /tmp/x',
+  "python3 .chaos-engine/tool.py architect replan --rca 'x\\' ; rm -rf / '",
+  "python3 .chaos-engine/tool.py plan \\' ; rm -rf / '",
+  "git status \\' && rm -rf / '",
+  'python3 .chaos-engine/tool.py status; rm -rf /',
   )
   for cmd in blocked:
    self.assertFalse(intake._architect_diagnostic_command(cmd), cmd)

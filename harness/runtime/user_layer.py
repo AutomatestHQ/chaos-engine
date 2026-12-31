@@ -114,10 +114,10 @@ def _host_dir(home: Path, name: str) -> Path:
 def _pointer(payload: Path) -> str:
  skill = (payload / "skills" / PROJECT_SKILL / "SKILL.md").as_posix()
  return (
-  f"{START}\n"
-  "If this repository already has `.chaos-engine/`, follow the project overlay only; do not reload twice. "
-  f"Otherwise follow `{skill}`.\n"
-  f"{END}\n"
+ f"{START}\n"
+ "If this repository already has `.chaos-engine/`, follow the project overlay only; do not reload twice. "
+ f"Otherwise follow `{skill}`.\n"
+ f"{END}\n"
  )
 def resolve_managed_python(
  data_root: Path, *, is_windows: bool = False, fallback: str | None = None
@@ -125,15 +125,15 @@ def resolve_managed_python(
  """Prefer provisioned managed Python 3.14 under user data_root before ambient PATH python."""
  try:
   candidates = (
-   [
-    data_root / "python" / "signed-3.14" / "tools" / "python.exe",
-    data_root / "bin" / "python.exe",
-   ]
-   if is_windows
-   else [
-    data_root / "bin" / "python3",
-    data_root / "bin" / "python",
-   ]
+  [
+  data_root / "python" / "signed-3.14" / "tools" / "python.exe",
+  data_root / "bin" / "python.exe",
+  ]
+  if is_windows
+  else [
+  data_root / "bin" / "python3",
+  data_root / "bin" / "python",
+  ]
   )
   for cand in candidates:
    if cand.is_file():
@@ -146,37 +146,37 @@ def unified_user_skill_markdown(current_tool: Path, data_root: Path) -> str:
  payload_glob = (data_root / "payload").as_posix()
  tool_posix = current_tool.as_posix()
  return (
-  "---\n"
-  f"name: {CANONICAL_SKILL_NAME}\n"
-  "description: Use at task start on every host: canonical ChaosEngine router (project install wins when present).\n"
-  "---\n"
-  f"{USER_LAYER_MARKER}\n"
-  "1. If `./.chaos-engine/skills/chaos-engine/SKILL.md` exists in this workspace, read and follow that project pin only.\n"
-  f"2. Otherwise resolve the active commit from `{(data_root / 'user-receipt.json').as_posix()}`, load "
-  f"`{payload_glob}/<commit>/skills/chaos-engine/SKILL.md`, and invoke `{tool_posix}` for all `tool.py` operations.\n"
-  f"3. Once at session start without `.chaos-engine/`, run `{tool_posix} self-heal` to wire project parity (including git hooks) and `{tool_posix} update-check --once` (offer upgrade if behind; never auto-apply).\n"
+ "---\n"
+ f"name: {CANONICAL_SKILL_NAME}\n"
+ "description: Use at task start on every host: canonical ChaosEngine router (project install wins when present).\n"
+ "---\n"
+ f"{USER_LAYER_MARKER}\n"
+ "1. If `./.chaos-engine/skills/chaos-engine/SKILL.md` exists in this workspace, read and follow that project pin only.\n"
+ f"2. Otherwise resolve the active commit from `{(data_root / 'user-receipt.json').as_posix()}`, load "
+ f"`{payload_glob}/<commit>/skills/chaos-engine/SKILL.md`, and invoke `{tool_posix}` for all `tool.py` operations.\n"
+ f"3. Once at session start without `.chaos-engine/`, run `{tool_posix} self-heal` to wire project parity (including git hooks) and `{tool_posix} update-check --once` (offer upgrade if behind; never auto-apply).\n"
  )
 def gemini_command_toml(current_tool: Path, data_root: Path) -> str:
  """Gemini CLI ~/.gemini/commands/chaos-engine.toml so `/chaos-engine` works natively in Gemini CLI."""
  return (
-  'description = "Activate the ChaosEngine engineering router in the current folder"\n'
-  "prompt = '''\n"
-  f"{USER_LAYER_MARKER}\n"
-  "If ./.chaos-engine/skills/chaos-engine/SKILL.md exists in the current directory, read and follow it.\n"
-  f"Otherwise read {(data_root / 'user-receipt.json').as_posix()} to locate payload/<commit>/skills/chaos-engine/SKILL.md, "
-  f"follow it, and run {current_tool.as_posix()} for all tool.py commands.\n"
-  f"Once at session start without ./.chaos-engine/, run {current_tool.as_posix()} self-heal to wire git hooks/parity and {current_tool.as_posix()} update-check --once (offer upgrade if behind; never auto-apply).\n"
-  "{{args}}\n"
-  "'''\n"
+ 'description = "Activate the ChaosEngine engineering router in the current folder"\n'
+ "prompt = '''\n"
+ f"{USER_LAYER_MARKER}\n"
+ "If ./.chaos-engine/skills/chaos-engine/SKILL.md exists in the current directory, read and follow it.\n"
+ f"Otherwise read {(data_root / 'user-receipt.json').as_posix()} to locate payload/<commit>/skills/chaos-engine/SKILL.md, "
+ f"follow it, and run {current_tool.as_posix()} for all tool.py commands.\n"
+ f"Once at session start without ./.chaos-engine/, run {current_tool.as_posix()} self-heal to wire git hooks/parity and {current_tool.as_posix()} update-check --once (offer upgrade if behind; never auto-apply).\n"
+ "{{args}}\n"
+ "'''\n"
  )
 def _command_markdown(current_tool: Path, data_root: Path) -> str:
  return (
-  f"{USER_LAYER_MARKER}\n"
-  "If `./.chaos-engine/skills/chaos-engine/SKILL.md` exists in this workspace, read and follow that project pin only.\n"
-  f"Otherwise read `{(data_root / 'user-receipt.json').as_posix()}` to load "
-  f"`{(data_root / 'payload').as_posix()}/<commit>/skills/chaos-engine/SKILL.md` and run "
-  f"`{current_tool.as_posix()}` for all `tool.py` operations.\n"
-  f"Once at session start without `./.chaos-engine/`, run `{current_tool.as_posix()} self-heal` (wires project git hooks/parity) and `{current_tool.as_posix()} update-check --once` (offer upgrade if behind; never auto-apply).\n"
+ f"{USER_LAYER_MARKER}\n"
+ "If `./.chaos-engine/skills/chaos-engine/SKILL.md` exists in this workspace, read and follow that project pin only.\n"
+ f"Otherwise read `{(data_root / 'user-receipt.json').as_posix()}` to load "
+ f"`{(data_root / 'payload').as_posix()}/<commit>/skills/chaos-engine/SKILL.md` and run "
+ f"`{current_tool.as_posix()}` for all `tool.py` operations.\n"
+ f"Once at session start without `./.chaos-engine/`, run `{current_tool.as_posix()} self-heal` (wires project git hooks/parity) and `{current_tool.as_posix()} update-check --once` (offer upgrade if behind; never auto-apply).\n"
  )
 def is_ce_owned_user_skill(skill_dir: Path, data_root: Path | None = None) -> bool:
  """Exempt legitimate CE user-layer `chaos-engine` skills in colliding_user_skills()."""
@@ -197,9 +197,9 @@ def is_ce_owned_user_skill(skill_dir: Path, data_root: Path | None = None) -> bo
   try:
    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
    recorded = {
-    str(Path(item["path"]).resolve())
-    for item in receipt.get("files", [])
-    if isinstance(item, dict) and item.get("path")
+   str(Path(item["path"]).resolve())
+   for item in receipt.get("files", [])
+   if isinstance(item, dict) and item.get("path")
    }
    if str(skill_md.resolve()) in recorded:
     return True
@@ -234,7 +234,7 @@ def _is_ce_user_command(command: str) -> bool:
  if "chaos-engine-user" in text:
   return True
  return "launch.py" in text and (
-  "--layer user" in text or "chaos-engine" in text or "chaosengine" in text
+ "--layer user" in text or "chaos-engine" in text or "chaosengine" in text
  )
 def _merge_json_hooks(
  path: Path | None,
@@ -263,10 +263,10 @@ def _merge_json_hooks(
  if path is None:
   return (json.dumps({"hooks": desired_by_event}, indent=2, sort_keys=False) + "\n").encode("utf-8")
  data, _changed = merge_json_hooks_preserving_format(
-  path,
-  desired_by_event=desired_by_event,
-  is_ce_command=_is_ce_user_command,
-  recorded_commands=recorded_commands,
+ path,
+ desired_by_event=desired_by_event,
+ is_ce_command=_is_ce_user_command,
+ recorded_commands=recorded_commands,
  )
  return data
 def _merge_cursor_hooks(
@@ -284,11 +284,11 @@ def _merge_cursor_hooks(
    entry["failClosed"] = fail_closed
   desired_by_event[name] = [entry]
  data, _changed = merge_json_hooks_preserving_format(
-  path,
-  desired_by_event=desired_by_event,
-  is_ce_command=_is_ce_user_command,
-  recorded_commands=recorded_commands,
-  top_defaults={"version": 1},
+ path,
+ desired_by_event=desired_by_event,
+ is_ce_command=_is_ce_user_command,
+ recorded_commands=recorded_commands,
+ top_defaults={"version": 1},
  )
  return data
 def _copilot_document(launch: Path) -> bytes:
@@ -297,10 +297,10 @@ def _copilot_document(launch: Path) -> bytes:
   bash_cmd = _stable_command(launch, "copilot", event, windows=False)
   ps_cmd = _stable_command(launch, "copilot", event, windows=True)
   entry: dict[str, object] = {
-   "type": "command",
-   "bash": bash_cmd,
-   "powershell": ps_cmd,
-   "timeoutSec": 1 if name == "sessionEnd" else 30,
+  "type": "command",
+  "bash": bash_cmd,
+  "powershell": ps_cmd,
+  "timeoutSec": 1 if name == "sessionEnd" else 30,
   }
   if name == "sessionEnd":
    entry["timeoutMs"] = 900
@@ -346,8 +346,8 @@ def _merge_antigravity_hooks(path: Path, launch: Path) -> bytes:
   if event in ANTIGRAVITY_MATCHER_EVENTS:
    matcher = preventive if event == "PreToolUse" else observational
    spec[event] = [{
-    "matcher": matcher,
-    "hooks": [{"type": "command", "command": text}],
+   "matcher": matcher,
+   "hooks": [{"type": "command", "command": text}],
    }]
   else:
    spec[event] = [{"type": "command", "command": text}]
@@ -363,72 +363,72 @@ def _opencode_plugin(launch: Path, *, data_root: Path | None = None) -> bytes:
  pinned_py = managed_py if managed_py and managed_py != "py" and Path(managed_py).is_file() else ""
  session_observe = ", ".join(json.dumps(name) for name in _OPENCODE_SESSION_OBSERVE)
  return (
-  "// ChaosEngine guard bridge. User layer. Project install wins.\n"
-  "import { existsSync } from 'node:fs';\n"
-  "import { spawn } from 'node:child_process';\n"
-  "import { dirname, join } from 'node:path';\n"
-  "import { Plugin } from '@opencode/plugin';\n"
-  "\n"
-  "const SESSION_OBSERVE = [" + session_observe + "];\n"
-  "\n"
-  "function projectWins(start) {\n"
-  "  let dir = start || process.cwd();\n"
-  "  while (dir) {\n"
-  "    if (existsSync(join(dir, '.chaos-engine', 'hooks', 'launch.py'))) return true;\n"
-  "    const parent = dirname(dir);\n"
-  "    if (parent === dir) return false;\n"
-  "    dir = parent;\n"
-  "  }\n"
-  "  return false;\n"
-  "}\n"
-  "\n"
-  "const USER_LAUNCH = " + json.dumps(str(launch)) + ";\n"
-  "const MANAGED_PYTHON = " + json.dumps(pinned_py) + ";\n"
-  "function runUser(directory, eventName, event) {\n"
-  "  if (projectWins(directory)) return Promise.resolve({ decision: 'allow' });\n"
-  "  const launch = process.env.CHAOS_ENGINE_USER_LAUNCH || USER_LAUNCH;\n"
-  "  const win = process.platform === 'win32';\n"
-  "  const command = process.env.CE_OPENCODE_PYTHON || MANAGED_PYTHON || (win ? 'py' : 'python3');\n"
-  "  const args = (win && command === 'py') ? ['-3', launch] : [launch];\n"
-  "  if (/^[A-Za-z]+$/.test(String(eventName || ''))) {\n"
-  "    args.push('opencode', eventName, '--layer', 'user');\n"
-  "  } else {\n"
-  "    args.push('opencode', '--layer', 'user');\n"
-  "  }\n"
-  "  const payload = { hook_event_name: eventName, ...(event && typeof event === 'object' ? event : {}) };\n"
-  "  return new Promise((resolve) => {\n"
-  "    const child = spawn(command, args, { cwd: directory, stdio: ['pipe', 'pipe', 'pipe'] });\n"
-  "    let out = '';\n"
-  "    child.stdout.on('data', (chunk) => { out += chunk; });\n"
-  "    child.on('error', () => resolve({ decision: 'allow' }));\n"
-  "    child.on('close', () => {\n"
-  "      try { resolve(JSON.parse(String(out || '').trim() || '{}')); }\n"
-  "      catch (error) { resolve({ decision: 'allow' }); }\n"
-  "    });\n"
-  "    child.stdin.on('error', () => {});\n"
-  "    try {\n"
-  "      child.stdin.write(JSON.stringify(payload));\n"
-  "      child.stdin.end();\n"
-  "    } catch (error) {}\n"
-  "  });\n"
-  "}\n"
-  "\n"
-  "export default Plugin.define({\n"
-  "  id: 'chaos-engine-user',\n"
-  "  async setup(ctx) {\n"
-  "    const directory = (ctx && ctx.location && ctx.location.directory) || process.cwd();\n"
-  "    await ctx.tool.hook('execute.before', (event) => runUser(directory, 'PreToolUse', event));\n"
-  "    await ctx.tool.hook('execute.after', (event) => runUser(directory, 'PostToolUse', event));\n"
-  "    await ctx.session.hook('prompt', (event) => runUser(directory, 'UserPromptSubmit', event));\n"
-  "    await ctx.session.hook('start', (event) => runUser(directory, 'SessionStart', event));\n"
-  "    await ctx.session.hook('idle', (event) => runUser(directory, 'Stop', event));\n"
-  "    await ctx.session.hook('subagent.start', (event) => runUser(directory, 'SubagentStart', event));\n"
-  "    await ctx.session.hook('subagent.stop', (event) => runUser(directory, 'SubagentStop', event));\n"
-  "    for (const name of SESSION_OBSERVE) {\n"
-  "      await ctx.session.hook(name, (event) => runUser(directory, name, event));\n"
-  "    }\n"
-  "  },\n"
-  "});\n"
+ "// ChaosEngine guard bridge. User layer. Project install wins.\n"
+ "import { existsSync } from 'node:fs';\n"
+ "import { spawn } from 'node:child_process';\n"
+ "import { dirname, join } from 'node:path';\n"
+ "import { Plugin } from '@opencode/plugin';\n"
+ "\n"
+ "const SESSION_OBSERVE = [" + session_observe + "];\n"
+ "\n"
+ "function projectWins(start) {\n"
+ "  let dir = start || process.cwd();\n"
+ "  while (dir) {\n"
+ "    if (existsSync(join(dir, '.chaos-engine', 'hooks', 'launch.py'))) return true;\n"
+ "    const parent = dirname(dir);\n"
+ "    if (parent === dir) return false;\n"
+ "    dir = parent;\n"
+ "  }\n"
+ "  return false;\n"
+ "}\n"
+ "\n"
+ "const USER_LAUNCH = " + json.dumps(str(launch)) + ";\n"
+ "const MANAGED_PYTHON = " + json.dumps(pinned_py) + ";\n"
+ "function runUser(directory, eventName, event) {\n"
+ "  if (projectWins(directory)) return Promise.resolve({ decision: 'allow' });\n"
+ "  const launch = process.env.CHAOS_ENGINE_USER_LAUNCH || USER_LAUNCH;\n"
+ "  const win = process.platform === 'win32';\n"
+ "  const command = process.env.CE_OPENCODE_PYTHON || MANAGED_PYTHON || (win ? 'py' : 'python3');\n"
+ "  const args = (win && command === 'py') ? ['-3', launch] : [launch];\n"
+ "  if (/^[A-Za-z]+$/.test(String(eventName || ''))) {\n"
+ "    args.push('opencode', eventName, '--layer', 'user');\n"
+ "  } else {\n"
+ "    args.push('opencode', '--layer', 'user');\n"
+ "  }\n"
+ "  const payload = { hook_event_name: eventName, ...(event && typeof event === 'object' ? event : {}) };\n"
+ "  return new Promise((resolve) => {\n"
+ "    const child = spawn(command, args, { cwd: directory, stdio: ['pipe', 'pipe', 'pipe'] });\n"
+ "    let out = '';\n"
+ "    child.stdout.on('data', (chunk) => { out += chunk; });\n"
+ "    child.on('error', () => resolve({ decision: 'allow' }));\n"
+ "    child.on('close', () => {\n"
+ "      try { resolve(JSON.parse(String(out || '').trim() || '{}')); }\n"
+ "      catch (error) { resolve({ decision: 'allow' }); }\n"
+ "    });\n"
+ "    child.stdin.on('error', () => {});\n"
+ "    try {\n"
+ "      child.stdin.write(JSON.stringify(payload));\n"
+ "      child.stdin.end();\n"
+ "    } catch (error) {}\n"
+ "  });\n"
+ "}\n"
+ "\n"
+ "export default Plugin.define({\n"
+ "  id: 'chaos-engine-user',\n"
+ "  async setup(ctx) {\n"
+ "    const directory = (ctx && ctx.location && ctx.location.directory) || process.cwd();\n"
+ "    await ctx.tool.hook('execute.before', (event) => runUser(directory, 'PreToolUse', event));\n"
+ "    await ctx.tool.hook('execute.after', (event) => runUser(directory, 'PostToolUse', event));\n"
+ "    await ctx.session.hook('prompt', (event) => runUser(directory, 'UserPromptSubmit', event));\n"
+ "    await ctx.session.hook('start', (event) => runUser(directory, 'SessionStart', event));\n"
+ "    await ctx.session.hook('idle', (event) => runUser(directory, 'Stop', event));\n"
+ "    await ctx.session.hook('subagent.start', (event) => runUser(directory, 'SubagentStart', event));\n"
+ "    await ctx.session.hook('subagent.stop', (event) => runUser(directory, 'SubagentStop', event));\n"
+ "    for (const name of SESSION_OBSERVE) {\n"
+ "      await ctx.session.hook(name, (event) => runUser(directory, name, event));\n"
+ "    }\n"
+ "  },\n"
+ "});\n"
  ).encode()
 def _write_merge(
  path: Path,
@@ -444,13 +444,13 @@ def _write_merge(
 ) -> None:
  previous = path.read_bytes() if path.is_file() and not path.is_symlink() else None
  result = merge_marker_block_idempotent(
-  previous,
-  block,
-  start_marker=START,
-  end_marker=END,
-  recorded_fragment=recorded_fragment,
-  placement="top",
-  keep_edits=keep_edits,
+ previous,
+ block,
+ start_marker=START,
+ end_marker=END,
+ recorded_fragment=recorded_fragment,
+ placement="top",
+ keep_edits=keep_edits,
  )
  if result.status == "healed" and healed_out is not None:
   healed_out.append(f"{path} (removed {result.healed_duplicates} duplicate block(s))")
@@ -458,12 +458,12 @@ def _write_merge(
   kept_edited_out.append(str(path))
  if result.status == "handoff" and handoffs_out is not None:
   handoffs_out.append(
-   {
-    "path": str(path),
-    "kind": "marker-merge",
-    "component": f"handoff:{path.parent.name}-{path.name}",
-    "reason": "customized or unbalanced CHAOSENGINE markers preserved; manual merge needed",
-   }
+  {
+  "path": str(path),
+  "kind": "marker-merge",
+  "component": f"handoff:{path.parent.name}-{path.name}",
+  "reason": "customized or unbalanced CHAOSENGINE markers preserved; manual merge needed",
+  }
   )
  _store(path, previous, result.content, records, prior, fragment=block)
 def _safe_merge_json_hook(
@@ -480,12 +480,12 @@ def _safe_merge_json_hook(
   merged = builder(path)
  except (OSError, UnicodeDecodeError, ValueError, TypeError) as err:
   handoffs_out.append(
-   {
-    "path": str(path),
-    "kind": "json-hooks",
-    "component": f"handoff:{host}-hooks",
-    "reason": f"malformed JSON in {path.name}; left untouched ({err})",
-   }
+  {
+  "path": str(path),
+  "kind": "json-hooks",
+  "component": f"handoff:{host}-hooks",
+  "reason": f"malformed JSON in {path.name}; left untouched ({err})",
+  }
   )
   return
  _put(path, merged, records, prior)
@@ -508,14 +508,14 @@ def _store(
   records.append(updated_record)
  else:
   records.append(
-   {
-    "path": str(path),
-    "existed": previous is not None,
-    "pre_sha256": hashlib.sha256(previous).hexdigest() if previous is not None else None,
-    "pre_b64": base64.b64encode(previous).decode("ascii") if previous is not None else None,
-    "sha256": digest,
-    **({"fragment": fragment} if fragment is not None else {}),
-   }
+  {
+  "path": str(path),
+  "existed": previous is not None,
+  "pre_sha256": hashlib.sha256(previous).hexdigest() if previous is not None else None,
+  "pre_b64": base64.b64encode(previous).decode("ascii") if previous is not None else None,
+  "sha256": digest,
+  **({"fragment": fragment} if fragment is not None else {}),
+  }
   )
  if previous == data:
   return
@@ -575,31 +575,31 @@ def write_current_forwarders(data_root: Path) -> tuple[Path, Path]:
  managed = resolve_managed_python(data_root, is_windows=(os.name == "nt"), fallback="")
  py_expr = repr(managed) if managed and managed != "py" and Path(managed).is_file() else "sys.executable"
  launch_text = (
-  "#!/usr/bin/env python3\nimport json,os,re,shutil,subprocess,sys\nfrom pathlib import Path\n"
-  "r=Path(__file__).resolve().parents[1];s=str(json.loads((r/'user-receipt.json').read_text(encoding='utf-8')).get('commit')or'')\n"
-  "if not re.fullmatch(r'[0-9a-f]{1,40}',s):raise SystemExit(2)\n"
-  "pr=r/'payload';p=pr/s\n"
-  "if p.is_symlink()or getattr(p,'is_junction',lambda:False)()or not p.resolve().is_relative_to(pr.resolve()):raise SystemExit(2)\n"
-  f"os.environ['CHAOS_ENGINE_USER_PAYLOAD']=str(p);py={py_expr}\n"
-  "if not Path(py).is_file()and shutil.which(py)is None:py=shutil.which('python3')or sys.executable\n"
-  "a=[py,str(p/'hooks'/'launch.py'),*sys.argv[1:]]\n"
-  "raise SystemExit(subprocess.call(a))if os.name == 'nt' else os.execv(py,a)\n"
+ "#!/usr/bin/env python3\nimport json,os,re,shutil,subprocess,sys\nfrom pathlib import Path\n"
+ "r=Path(__file__).resolve().parents[1];s=str(json.loads((r/'user-receipt.json').read_text(encoding='utf-8')).get('commit')or'')\n"
+ "if not re.fullmatch(r'[0-9a-f]{1,40}',s):raise SystemExit(2)\n"
+ "pr=r/'payload';p=pr/s\n"
+ "if p.is_symlink()or getattr(p,'is_junction',lambda:False)()or not p.resolve().is_relative_to(pr.resolve()):raise SystemExit(2)\n"
+ f"os.environ['CHAOS_ENGINE_USER_PAYLOAD']=str(p);py={py_expr}\n"
+ "if not Path(py).is_file()and shutil.which(py)is None:py=shutil.which('python3')or sys.executable\n"
+ "a=[py,str(p/'hooks'/'launch.py'),*sys.argv[1:]]\n"
+ "raise SystemExit(subprocess.call(a))if os.name == 'nt' else os.execv(py,a)\n"
  )
  tool_text = (
-  "#!/usr/bin/env python3\nimport json,os,re,shutil,subprocess,sys\nfrom pathlib import Path\n"
-  f"r=Path(__file__).resolve().parents[1];cwd=Path.cwd().resolve();py={py_expr}\n"
-  "if not Path(py).is_file()and shutil.which(py)is None:py=shutil.which('python3')or sys.executable\n"
-  "for c in(cwd,*cwd.parents):\n"
-  " lt=c/'.chaos-engine'/'tool.py'\n"
-  " if lt.is_file()and not lt.is_symlink()and not getattr(lt,'is_junction',lambda:False)():\n"
-  "  a=[py,str(lt),*sys.argv[1:]];raise SystemExit(subprocess.call(a))if os.name == 'nt' else os.execv(py,a)\n"
-  "s=str(json.loads((r/'user-receipt.json').read_text(encoding='utf-8')).get('commit')or'')\n"
-  "if not re.fullmatch(r'[0-9a-f]{1,40}',s):raise SystemExit(2)\n"
-  "pr=r/'payload';p=pr/s\n"
-  "if p.is_symlink()or getattr(p,'is_junction',lambda:False)()or not p.resolve().is_relative_to(pr.resolve()):raise SystemExit(2)\n"
-  "os.environ['CHAOS_ENGINE_USER_PAYLOAD']=str(p);os.environ.setdefault('CHAOS_ENGINE_PROJECT_DIR',str(cwd))\n"
-  "a=[py,str(p/'tool.py'),*sys.argv[1:]]\n"
-  "raise SystemExit(subprocess.call(a))if os.name == 'nt' else os.execv(py,a)\n"
+ "#!/usr/bin/env python3\nimport json,os,re,shutil,subprocess,sys\nfrom pathlib import Path\n"
+ f"r=Path(__file__).resolve().parents[1];cwd=Path.cwd().resolve();py={py_expr}\n"
+ "if not Path(py).is_file()and shutil.which(py)is None:py=shutil.which('python3')or sys.executable\n"
+ "for c in(cwd,*cwd.parents):\n"
+ " lt=c/'.chaos-engine'/'tool.py'\n"
+ " if lt.is_file()and not lt.is_symlink()and not getattr(lt,'is_junction',lambda:False)():\n"
+ "  a=[py,str(lt),*sys.argv[1:]];raise SystemExit(subprocess.call(a))if os.name == 'nt' else os.execv(py,a)\n"
+ "s=str(json.loads((r/'user-receipt.json').read_text(encoding='utf-8')).get('commit')or'')\n"
+ "if not re.fullmatch(r'[0-9a-f]{1,40}',s):raise SystemExit(2)\n"
+ "pr=r/'payload';p=pr/s\n"
+ "if p.is_symlink()or getattr(p,'is_junction',lambda:False)()or not p.resolve().is_relative_to(pr.resolve()):raise SystemExit(2)\n"
+ "os.environ['CHAOS_ENGINE_USER_PAYLOAD']=str(p);os.environ.setdefault('CHAOS_ENGINE_PROJECT_DIR',str(cwd))\n"
+ "a=[py,str(p/'tool.py'),*sys.argv[1:]]\n"
+ "raise SystemExit(subprocess.call(a))if os.name == 'nt' else os.execv(py,a)\n"
  )
  for path, body in ((launch, launch_text), (tool, tool_text)):
   changed = write_if_changed(path, body.encode("utf-8"))
@@ -609,45 +609,45 @@ def write_current_forwarders(data_root: Path) -> tuple[Path, Path]:
 def _windows_shim_py() -> str:
  """Standalone walker. ``--migrate-to-user`` bypasses project install.py to payload bootstrap.py."""
  return (
-  "import json, os, re, subprocess, sys\n"
-  "from pathlib import Path\n"
-  "root = Path(__file__).resolve().parents[1]\n"
-  "argv = list(sys.argv[1:])\n"
-  "def _pay():\n"
-  "    c = str(json.loads((root / 'user-receipt.json').read_text(encoding='utf-8')).get('commit') or '')\n"
-  "    if not re.fullmatch(r'[0-9a-fA-F]{7,40}', c): raise SystemExit('invalid receipt commit')\n"
-  "    base = (root / 'payload').resolve()\n"
-  "    p = (base / c).resolve()\n"
-  "    if not p.is_relative_to(base): raise SystemExit('receipt commit escapes payload')\n"
-  "    return p\n"
-  "env_mig = os.environ.get('CHAOS_ENGINE_MIGRATE_TO_USER', '').strip().casefold() in {'1', 'true', 'yes'}\n"
-  "if '--migrate-to-user' in argv or (env_mig and (not argv or argv[0] == 'install' or argv[0].startswith('-'))):\n"
-  "    if argv and argv[0] == 'install':\n"
-  "        argv = argv[1:]\n"
-  "    if '--migrate-to-user' not in argv:\n"
-  "        argv.append('--migrate-to-user')\n"
-  "    if '--repository' not in argv and not any(a.startswith('--repository=') for a in argv):\n"
-  "        argv.extend(['--repository', 'AutomatestHQ/chaos-engine'])\n"
-  "    if '--project' not in argv and not any(a.startswith('--project=') for a in argv):\n"
-  "        argv.extend(['--project', str(Path.cwd())])\n"
-  "    pay = _pay()\n"
-  "    boot = pay / 'bootstrap.py' if (pay / 'bootstrap.py').is_file() else pay / 'installer' / 'bootstrap.py'\n"
-  "    raise SystemExit(subprocess.call([sys.executable, str(boot), *argv]))\n"
-  "entry = 'install.py'\n"
-  "if argv and argv[0] in {'tool', 'delegation'}:\n"
-  "    entry = 'tool.py'\n"
-  "    if argv[0] == 'tool': argv = argv[1:]\n"
-  "cwd = Path.cwd()\n"
-  "for d in (cwd, *cwd.parents):\n"
-  "    cand = d / '.chaos-engine' / entry\n"
-  "    if cand.is_file():\n"
-  "        raise SystemExit(subprocess.call([sys.executable, str(cand), *argv]))\n"
-  "pay = _pay()\n"
-  "if entry == 'tool.py':\n"
-  "    os.environ['CHAOS_ENGINE_USER_PAYLOAD'] = str(pay)\n"
-  "    os.environ.setdefault('CHAOS_ENGINE_PROJECT_DIR', str(cwd))\n"
-  "tgt = pay / entry if (pay / entry).is_file() else pay / 'installer' / entry\n"
-  "raise SystemExit(subprocess.call([sys.executable, str(tgt), *argv]))\n"
+ "import json, os, re, subprocess, sys\n"
+ "from pathlib import Path\n"
+ "root = Path(__file__).resolve().parents[1]\n"
+ "argv = list(sys.argv[1:])\n"
+ "def _pay():\n"
+ "    c = str(json.loads((root / 'user-receipt.json').read_text(encoding='utf-8')).get('commit') or '')\n"
+ "    if not re.fullmatch(r'[0-9a-fA-F]{7,40}', c): raise SystemExit('invalid receipt commit')\n"
+ "    base = (root / 'payload').resolve()\n"
+ "    p = (base / c).resolve()\n"
+ "    if not p.is_relative_to(base): raise SystemExit('receipt commit escapes payload')\n"
+ "    return p\n"
+ "env_mig = os.environ.get('CHAOS_ENGINE_MIGRATE_TO_USER', '').strip().casefold() in {'1', 'true', 'yes'}\n"
+ "if '--migrate-to-user' in argv or (env_mig and (not argv or argv[0] == 'install' or argv[0].startswith('-'))):\n"
+ "    if argv and argv[0] == 'install':\n"
+ "        argv = argv[1:]\n"
+ "    if '--migrate-to-user' not in argv:\n"
+ "        argv.append('--migrate-to-user')\n"
+ "    if '--repository' not in argv and not any(a.startswith('--repository=') for a in argv):\n"
+ "        argv.extend(['--repository', 'AutomatestHQ/chaos-engine'])\n"
+ "    if '--project' not in argv and not any(a.startswith('--project=') for a in argv):\n"
+ "        argv.extend(['--project', str(Path.cwd())])\n"
+ "    pay = _pay()\n"
+ "    boot = pay / 'bootstrap.py' if (pay / 'bootstrap.py').is_file() else pay / 'installer' / 'bootstrap.py'\n"
+ "    raise SystemExit(subprocess.call([sys.executable, str(boot), *argv]))\n"
+ "entry = 'install.py'\n"
+ "if argv and argv[0] in {'tool', 'delegation'}:\n"
+ "    entry = 'tool.py'\n"
+ "    if argv[0] == 'tool': argv = argv[1:]\n"
+ "cwd = Path.cwd()\n"
+ "for d in (cwd, *cwd.parents):\n"
+ "    cand = d / '.chaos-engine' / entry\n"
+ "    if cand.is_file():\n"
+ "        raise SystemExit(subprocess.call([sys.executable, str(cand), *argv]))\n"
+ "pay = _pay()\n"
+ "if entry == 'tool.py':\n"
+ "    os.environ['CHAOS_ENGINE_USER_PAYLOAD'] = str(pay)\n"
+ "    os.environ.setdefault('CHAOS_ENGINE_PROJECT_DIR', str(cwd))\n"
+ "tgt = pay / entry if (pay / entry).is_file() else pay / 'installer' / entry\n"
+ "raise SystemExit(subprocess.call([sys.executable, str(tgt), *argv]))\n"
  )
 def _stale_local_cli_stub(managed_shim: Path) -> Path | None:
  """Detect stale non-symlink ~/.local/bin/chaosengine-harness import stub."""
@@ -807,16 +807,16 @@ def _strip_ce_user_hooks(
  """Remove CE entries from unselected host hook files while preserving foreign entries."""
  removed: list[str] = []
  json_targets: dict[str, Path] = {
-  "claude": _host_dir(home, "claude") / "settings.json",
-  "codex": _host_dir(home, "codex") / "hooks.json",
-  "cursor": home / ".cursor" / "hooks.json",
-  "gemini": Path(os.environ.get("GEMINI_HOME") or (home / ".gemini")) / "settings.json",
-  "antigravity": Path(os.environ.get("GEMINI_HOME") or (home / ".gemini")) / "config" / "hooks.json",
+ "claude": _host_dir(home, "claude") / "settings.json",
+ "codex": _host_dir(home, "codex") / "hooks.json",
+ "cursor": home / ".cursor" / "hooks.json",
+ "gemini": Path(os.environ.get("GEMINI_HOME") or (home / ".gemini")) / "settings.json",
+ "antigravity": Path(os.environ.get("GEMINI_HOME") or (home / ".gemini")) / "config" / "hooks.json",
  }
  dedicated_files: dict[str, Path] = {
-  "grok": _host_dir(home, "grok") / "hooks" / "chaos-engine-user.json",
-  "copilot": _host_dir(home, "copilot") / "hooks" / "chaos-engine-user.json",
-  "opencode": _host_dir(home, "opencode") / "plugins" / "chaos-engine-user" / "index.js",
+ "grok": _host_dir(home, "grok") / "hooks" / "chaos-engine-user.json",
+ "copilot": _host_dir(home, "copilot") / "hooks" / "chaos-engine-user.json",
+ "opencode": _host_dir(home, "opencode") / "plugins" / "chaos-engine-user" / "index.js",
  }
  for host, path in json_targets.items():
   if host in keep_hosts or not path.is_file() or path.is_symlink():
@@ -834,9 +834,9 @@ def _strip_ce_user_hooks(
     removed.append(host)
    continue
   stripped_bytes, changed = strip_json_hooks_preserving_format(
-   path,
-   is_ce_command=_is_ce_user_command,
-   recorded_commands=recorded_commands,
+  path,
+  is_ce_command=_is_ce_user_command,
+  recorded_commands=recorded_commands,
   )
   if changed:
    _put(path, stripped_bytes, records, prior)
@@ -855,11 +855,11 @@ def _compute_exempt_hashes(data_root: Path, commit: str, payload_root: Path) -> 
  import hashlib as _hashlib
  hashes: dict[str, str] = {}
  targets = [
-  ("current/tool.py", data_root / "current" / "tool.py"),
-  ("current/launch.py", data_root / "current" / "launch.py"),
-  (f"payload/{commit}/tool.py", payload_root / "tool.py"),
-  (f"payload/{commit}/hooks/launch.py", payload_root / "hooks" / "launch.py"),
-  (f"payload/{commit}/install.py", payload_root / "install.py"),
+ ("current/tool.py", data_root / "current" / "tool.py"),
+ ("current/launch.py", data_root / "current" / "launch.py"),
+ (f"payload/{commit}/tool.py", payload_root / "tool.py"),
+ (f"payload/{commit}/hooks/launch.py", payload_root / "hooks" / "launch.py"),
+ (f"payload/{commit}/install.py", payload_root / "install.py"),
  ]
  for rel, path in targets:
   if path.is_file() and not path.is_symlink():
@@ -995,36 +995,36 @@ def probe_user_hooks(
   else:
    probe_tool.write_text("# probe\n", encoding="utf-8")
   hashes = {
-   rel: sha256_bytes(path.read_bytes())
-   for rel, path in (
-    ("current/tool.py", probe_tool),
-    ("current/launch.py", p_cur / "launch.py"),
-    (f"payload/{resolved_commit}/tool.py", payload_root / "tool.py"),
-    (f"payload/{resolved_commit}/hooks/launch.py", payload_root / "hooks" / "launch.py"),
-    (f"payload/{resolved_commit}/install.py", payload_root / "install.py"),
-   )
-   if path.is_file() and not path.is_symlink()
+  rel: sha256_bytes(path.read_bytes())
+  for rel, path in (
+  ("current/tool.py", probe_tool),
+  ("current/launch.py", p_cur / "launch.py"),
+  (f"payload/{resolved_commit}/tool.py", payload_root / "tool.py"),
+  (f"payload/{resolved_commit}/hooks/launch.py", payload_root / "hooks" / "launch.py"),
+  (f"payload/{resolved_commit}/install.py", payload_root / "install.py"),
+  )
+  if path.is_file() and not path.is_symlink()
   }
   (p_data / "user-receipt.json").write_text(
-   json.dumps({"schemaVersion": 1, "commit": resolved_commit, "identityPolicy": "degrade", "hashes": hashes}),
-   encoding="utf-8",
+  json.dumps({"schemaVersion": 1, "commit": resolved_commit, "identityPolicy": "degrade", "hashes": hashes}),
+  encoding="utf-8",
   )
   base_env = {
-   "PATH": os.environ.get("PATH", ""),
-   "CHAOS_ENGINE_USER_HOME": str(p_home),
-   "CHAOS_ENGINE_USER_DIR": str(p_data),
-   "CHAOS_ENGINE_STATE_DIR": str(p_state),
-   "CHAOS_ENGINE_USER_PAYLOAD": str(payload_root),
-   "PYTHONDONTWRITEBYTECODE": "1",
-   "PYTHONPYCACHEPREFIX": str(tmp / "pyc"),
-   **{k: v for k in ("SYSTEMROOT", "COMSPEC", "TEMP", "TMP", "PATHEXT") if (v := os.environ.get(k, ""))},
+  "PATH": os.environ.get("PATH", ""),
+  "CHAOS_ENGINE_USER_HOME": str(p_home),
+  "CHAOS_ENGINE_USER_DIR": str(p_data),
+  "CHAOS_ENGINE_STATE_DIR": str(p_state),
+  "CHAOS_ENGINE_USER_PAYLOAD": str(payload_root),
+  "PYTHONDONTWRITEBYTECODE": "1",
+  "PYTHONPYCACHEPREFIX": str(tmp / "pyc"),
+  **{k: v for k in ("SYSTEMROOT", "COMSPEC", "TEMP", "TMP", "PATHEXT") if (v := os.environ.get(k, ""))},
   }
   doctor_cmd = subprocess.list2cmdline([py, str(probe_tool), "doctor"]) if os.name == "nt" else " ".join(shlex.quote(p) for p in (py, str(probe_tool), "doctor"))
   cases = (
-   ("a_echo_with_id", {"hook_event_name": "PreToolUse", "session_id": "ce-probe-sess", "tool_name": "Shell", "tool_input": {"command": "echo ce-probe"}, "cwd": str(p_ws)}, False),
-   ("b_echo_no_id", {"hook_event_name": "PreToolUse", "tool_name": "Shell", "tool_input": {"command": "echo ce-probe"}, "cwd": str(p_ws)}, False),
-   ("c_doctor_no_id", {"hook_event_name": "PreToolUse", "tool_name": "Shell", "tool_input": {"command": doctor_cmd}, "cwd": str(p_ws)}, False),
-   ("d_delete_guard", {"hook_event_name": "PreToolUse", "tool_name": "Shell", "tool_input": {"command": "rm -rf /"}, "cwd": str(p_ws)}, True),
+  ("a_echo_with_id", {"hook_event_name": "PreToolUse", "session_id": "ce-probe-sess", "tool_name": "Shell", "tool_input": {"command": "echo ce-probe"}, "cwd": str(p_ws)}, False),
+  ("b_echo_no_id", {"hook_event_name": "PreToolUse", "tool_name": "Shell", "tool_input": {"command": "echo ce-probe"}, "cwd": str(p_ws)}, False),
+  ("c_doctor_no_id", {"hook_event_name": "PreToolUse", "tool_name": "Shell", "tool_input": {"command": doctor_cmd}, "cwd": str(p_ws)}, False),
+  ("d_delete_guard", {"hook_event_name": "PreToolUse", "tool_name": "Shell", "tool_input": {"command": "rm -rf /"}, "cwd": str(p_ws)}, True),
   )
   def _run_host(host: str) -> dict[str, object]:
    h0 = time.monotonic()
@@ -1044,10 +1044,10 @@ def probe_user_hooks(
     s0 = time.monotonic()
     try:
      done = subprocess.run(
-      [py, str(staged_launch), host, "PreToolUse", "--layer", "user"],
-      cwd=str(p_ws), env={**base_env, "CHAOS_ENGINE_STATE_DIR": str(c_state)},
-      input=json.dumps(payload_obj), text=True, capture_output=True, check=False,
-      timeout=min(float(case_timeout), max(0.05, rem)) if deadline is not None else float(case_timeout),
+     [py, str(staged_launch), host, "PreToolUse", "--layer", "user"],
+     cwd=str(p_ws), env={**base_env, "CHAOS_ENGINE_STATE_DIR": str(c_state)},
+     input=json.dumps(payload_obj), text=True, capture_output=True, check=False,
+     timeout=min(float(case_timeout), max(0.05, rem)) if deadline is not None else float(case_timeout),
      )
     except (subprocess.TimeoutExpired, OSError) as exc:
      shape_ms[shape] = ms(s0)
@@ -1199,23 +1199,23 @@ def finalize_user_layer_upgrade(
  """Run post-verify legacy cleanup and old payload pruning (keep previous commit for rollback)."""
  removed_legacy: list[str] = []
  for legacy_file in (
-  _host_dir(home, "grok") / "hooks" / "chaos-engine.json",
-  _host_dir(home, "copilot") / "hooks" / "chaos-engine.json",
-  _host_dir(home, "opencode") / "plugins" / "chaos-engine-user.js",
+ _host_dir(home, "grok") / "hooks" / "chaos-engine.json",
+ _host_dir(home, "copilot") / "hooks" / "chaos-engine.json",
+ _host_dir(home, "opencode") / "plugins" / "chaos-engine-user.js",
  ):
   if legacy_file.is_file() and not legacy_file.is_symlink():
    legacy_file.unlink()
    removed_legacy.append(str(legacy_file))
  gemini_root = Path(os.environ.get("GEMINI_HOME") or (home / ".gemini"))
  for stale_skill_dir in (
-  _host_dir(home, "claude") / "skills" / LEGACY_USER_SKILL_NAME,
-  home / ".agents" / "skills" / LEGACY_USER_SKILL_NAME,
-  home / ".cursor" / "skills" / LEGACY_USER_SKILL_NAME,
-  _host_dir(home, "copilot") / "skills" / LEGACY_USER_SKILL_NAME,
-  _host_dir(home, "grok") / "skills" / LEGACY_USER_SKILL_NAME,
-  gemini_root / "skills" / LEGACY_USER_SKILL_NAME,
-  _host_dir(home, "opencode") / "skills" / LEGACY_USER_SKILL_NAME,
-  gemini_root / "config" / "skills" / LEGACY_USER_SKILL_NAME,
+ _host_dir(home, "claude") / "skills" / LEGACY_USER_SKILL_NAME,
+ home / ".agents" / "skills" / LEGACY_USER_SKILL_NAME,
+ home / ".cursor" / "skills" / LEGACY_USER_SKILL_NAME,
+ _host_dir(home, "copilot") / "skills" / LEGACY_USER_SKILL_NAME,
+ _host_dir(home, "grok") / "skills" / LEGACY_USER_SKILL_NAME,
+ gemini_root / "skills" / LEGACY_USER_SKILL_NAME,
+ _host_dir(home, "opencode") / "skills" / LEGACY_USER_SKILL_NAME,
+ gemini_root / "config" / "skills" / LEGACY_USER_SKILL_NAME,
  ):
   if stale_skill_dir.is_dir() and not stale_skill_dir.is_symlink():
    shutil.rmtree(stale_skill_dir)
@@ -1272,7 +1272,7 @@ def install_user_layer(
  defer_cleanup: bool = False,
  progress_cb=None,
 ) -> dict[str, object]:
- """Write the user-layer home files atomically. The project directory is not touched."""
+ """Write user-layer home files atomically; tracked project files stay untouched while git hooks/info/exclude are auto-healed unless opted out (#1488)."""
  selected = _selected_hosts(hosts)
  data = data_dir()
  prior: dict[str, dict[str, object]] = {}
@@ -1290,9 +1290,9 @@ def install_user_layer(
     prior[str(item["path"])] = item
  prev_manifest = synthesize_legacy_manifest(None, scope="user", home=home, data_root=data)
  prev_entry_map = {
-  str(item["path"]): item
-  for item in (prev_manifest.get("entries") or () if isinstance(prev_manifest, dict) else ())
-  if isinstance(item, dict) and item.get("path")
+ str(item["path"]): item
+ for item in (prev_manifest.get("entries") or () if isinstance(prev_manifest, dict) else ())
+ if isinstance(item, dict) and item.get("path")
  }
  payload_root = data / "payload"
  payload = _checked_payload_dir(data, commit)
@@ -1302,21 +1302,21 @@ def install_user_layer(
   return {"status": "dry-run", "scope": "user", "files": planned, "root": str(data)}
  gemini_base = Path(os.environ.get("GEMINI_HOME") or (home / ".gemini"))
  for _json_target in (
-  _host_dir(home, "claude") / "settings.json",
-  _host_dir(home, "codex") / "hooks.json",
-  home / ".cursor" / "hooks.json",
-  gemini_base / "settings.json",
-  gemini_base / "config" / "hooks.json",
+ _host_dir(home, "claude") / "settings.json",
+ _host_dir(home, "codex") / "hooks.json",
+ home / ".cursor" / "hooks.json",
+ gemini_base / "settings.json",
+ gemini_base / "config" / "hooks.json",
  ):
   if _json_target.is_symlink():
    raise ValueError(f"refusing to write through symlink {_json_target}")
  _reap_stage_dirs(payload_root)
  _stop_user_hook_daemon(state_dir())
  hook_hosts = _selected_hook_hosts(
-  selected_hosts=selected,
-  explicit_hosts=hosts,
-  user_hooks=user_hooks,
-  hooks=hooks,
+ selected_hosts=selected,
+ explicit_hosts=hosts,
+ user_hooks=user_hooks,
+ hooks=hooks,
  )
  hook_set = set(hook_hosts)
  stage_payload = payload_root / f".stage-{commit}-{os.getpid()}"
@@ -1328,13 +1328,13 @@ def install_user_layer(
  staged_tool = stage_payload / "tool.py"
  if hook_hosts and (stage_payload / "hooks" / "guard.py").is_file():
   probe_result = probe_user_hooks(
-   hook_hosts,
-   payload_root=stage_payload,
-   launch=staged_launch if staged_launch.is_file() else (data / "current" / "launch.py"),
-   current_tool=staged_tool if staged_tool.is_file() else (data / "current" / "tool.py"),
-   home=home,
-   commit=commit,
-   progress_cb=progress_cb,
+  hook_hosts,
+  payload_root=stage_payload,
+  launch=staged_launch if staged_launch.is_file() else (data / "current" / "launch.py"),
+  current_tool=staged_tool if staged_tool.is_file() else (data / "current" / "tool.py"),
+  home=home,
+  commit=commit,
+  progress_cb=progress_cb,
   )
   if not probe_result.get("passed"):
    shutil.rmtree(stage_payload, ignore_errors=True)
@@ -1349,9 +1349,9 @@ def install_user_layer(
   except FileNotFoundError:
    st_payload = None
   if st_payload is not None and (
-   stat.S_ISLNK(st_payload.st_mode)
-   or bool(getattr(st_payload, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x0400))
-   or not stat.S_ISDIR(st_payload.st_mode)
+  stat.S_ISLNK(st_payload.st_mode)
+  or bool(getattr(st_payload, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x0400))
+  or not stat.S_ISDIR(st_payload.st_mode)
   ):
    raise OSError(f"refusing symlink, junction, or non-directory user payload target: {payload}")
   if st_payload is None:
@@ -1482,20 +1482,20 @@ def install_user_layer(
  if resolved_pol not in {"strict", "degrade"}:
   resolved_pol = "degrade"
  receipt = {
-  "scope": "user",
-  "commit": commit,
-  "source": str(Path(source).resolve()),
-  "files": records,
-  "hashes": _compute_exempt_hashes(data, commit, payload),
-  "hookHosts": list(hook_hosts),
-  "removedHooks": removed_hooks,
-  "promotedHooks": ["cursor"] if cursor_fail_closed else [],
-  "handoffs": handoffs,
-  "identityPolicy": resolved_pol,
-  "hooksProbe": probe_result,
-  "shim": str(shim),
-  "launch": str(launch),
-  "tool": str(current_tool),
+ "scope": "user",
+ "commit": commit,
+ "source": str(Path(source).resolve()),
+ "files": records,
+ "hashes": _compute_exempt_hashes(data, commit, payload),
+ "hookHosts": list(hook_hosts),
+ "removedHooks": removed_hooks,
+ "promotedHooks": ["cursor"] if cursor_fail_closed else [],
+ "handoffs": handoffs,
+ "identityPolicy": resolved_pol,
+ "hooksProbe": probe_result,
+ "shim": str(shim),
+ "launch": str(launch),
+ "tool": str(current_tool),
  }
  if receipt_path.is_file() and not receipt_path.is_symlink():
   atomic_write_bytes(data / "user-receipt.prev.json", receipt_path.read_bytes())
@@ -1517,19 +1517,24 @@ def install_user_layer(
   atomic_write_text(payload / "RELEASE_META.json", json.dumps(release_meta, indent=2, sort_keys=True) + "\n")
  if not defer_cleanup:
   finalize_user_layer_upgrade(home=home, data_root=data, commit=commit, previous_commit=previous_commit)
+ known_sweep: dict[str, object] = {}
+ with contextlib.suppress(Exception):
+  from runtime.auto_heal import sweep_known_projects
+  known_sweep = sweep_known_projects(commit=commit, payload_root=payload, current_project=Path(project), trigger="user-install")
  return {
-  "status": "installed",
-  "scope": "user",
-  "root": str(data),
-  "dataRoot": str(data),
-  "payload": str(payload),
-  "commit": commit,
-  "previousCommit": previous_commit,
-  "deferred_finalize": bool(defer_cleanup),
-  "files": [item["path"] for item in records],
-  "keptEdited": kept_edited,
-  "healed": healed,
-  "handoffs": handoffs,
+ "status": "installed",
+ "scope": "user",
+ "root": str(data),
+ "dataRoot": str(data),
+ "payload": str(payload),
+ "commit": commit,
+ "previousCommit": previous_commit,
+ "deferred_finalize": bool(defer_cleanup),
+ "files": [item["path"] for item in records],
+ "keptEdited": kept_edited,
+ "knownProjects": known_sweep,
+ "healed": healed,
+ "handoffs": handoffs,
  }
 def uninstall_user_layer(home: Path | None = None, *, data_root: Path | None = None, state_root: Path | None = None) -> dict[str, object]:
  """Restore every recorded home file without clobbering later user edits on merged files."""
@@ -1563,14 +1568,14 @@ def uninstall_user_layer(home: Path | None = None, *, data_root: Path | None = N
  try:
   from runtime import identity_audit as _id_audit
   _id_audit.append_health_event(
-   state_root=eff_state,
-   host="all",
-   event="UserUninstall",
-   tier="none",
-   source="cli.uninstall",
-   policy="uninstalled",
-   decision="allow",
-   code="CE_USER_UNINSTALLED",
+  state_root=eff_state,
+  host="all",
+  event="UserUninstall",
+  tier="none",
+  source="cli.uninstall",
+  policy="uninstalled",
+  decision="allow",
+  code="CE_USER_UNINSTALLED",
   )
  except Exception:
   pass
@@ -1578,9 +1583,9 @@ def uninstall_user_layer(home: Path | None = None, *, data_root: Path | None = N
 def project_skill_wins(project: Path) -> Path:
  """The project skill name is ``chaos-engine``. The user skill never uses that name."""
  candidates = (
-  project / ".claude" / "skills" / PROJECT_SKILL / "SKILL.md",
-  project / ".agents" / "skills" / PROJECT_SKILL / "SKILL.md",
-  project / ".chaos-engine" / "skills" / PROJECT_SKILL / "SKILL.md",
+ project / ".claude" / "skills" / PROJECT_SKILL / "SKILL.md",
+ project / ".agents" / "skills" / PROJECT_SKILL / "SKILL.md",
+ project / ".chaos-engine" / "skills" / PROJECT_SKILL / "SKILL.md",
  )
  for path in candidates:
   if path.is_file():
@@ -1624,8 +1629,8 @@ def _user_receipt_origin_drift(project: Path, receipt_path: Path, payload: Path 
  """Zero-network user-receipt commit vs origin/main check scoped to harness checkouts."""
  import importlib.util
  candidates = [
-  *([] if payload is None else [payload / "hooks" / "reflection.py"]),
-  Path(__file__).resolve().parents[1] / "hooks" / "reflection.py",
+ *([] if payload is None else [payload / "hooks" / "reflection.py"]),
+ Path(__file__).resolve().parents[1] / "hooks" / "reflection.py",
  ]
  for candidate in candidates:
   if not candidate.is_file():
@@ -1674,11 +1679,11 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True, 
  stale_stub = _stale_local_cli_stub(shim)
  if stale_stub is not None:
   components["cli-shim"] = {
-   "status": "sync-advisory",
-   "taskImpact": "advisory",
-   "code": "CE_STALE_CLI_STUB",
-   "detail": f"stale chaosengine-harness stub detected at {stale_stub}",
-   "fixNext": "Run `chaosengine-harness heal` or reinstall cleanly with `--scope user`.",
+  "status": "sync-advisory",
+  "taskImpact": "advisory",
+  "code": "CE_STALE_CLI_STUB",
+  "detail": f"stale chaosengine-harness stub detected at {stale_stub}",
+  "fixNext": "Run `chaosengine-harness heal` or reinstall cleanly with `--scope user`.",
   }
  if not bin_dir_on_path(data / "bin"):
   _is_fish = Path(os.environ.get("SHELL", "").strip()).name.casefold() == "fish"
@@ -1690,40 +1695,40 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True, 
    except ValueError:
     _hint = f'Add "{data / "bin"}" to PATH'
   components["cli-path"] = {
-   "status": "advisory",
-   "taskImpact": "optional",
-   "code": "CE_CLI_NOT_ON_PATH",
-   "detail": f"{data / 'bin'} is not on PATH",
-   "fixNext": f"{_hint} or rerun the installer without `--no-modify-path`, then open a new shell.",
+  "status": "advisory",
+  "taskImpact": "optional",
+  "code": "CE_CLI_NOT_ON_PATH",
+  "detail": f"{data / 'bin'} is not on PATH",
+  "fixNext": f"{_hint} or rerun the installer without `--no-modify-path`, then open a new shell.",
   }
  skill_md = (payload / "skills" / "chaos-engine" / "SKILL.md") if payload is not None else None
  skill_dirs_ok = payload is None or not any(
-  d.exists() and _is_link_or_junction(d)
-  for d in (payload / "skills", payload / "skills" / "chaos-engine")
+ d.exists() and _is_link_or_junction(d)
+ for d in (payload / "skills", payload / "skills" / "chaos-engine")
  )
  skill_ok = bool(skills) and (
-  payload is None
-  or (len(skills) >= 2 and skill_dirs_ok and skill_md is not None and skill_md.is_file() and not _is_link_or_junction(skill_md))
+ payload is None
+ or (len(skills) >= 2 and skill_dirs_ok and skill_md is not None and skill_md.is_file() and not _is_link_or_junction(skill_md))
  )
  components["skills"] = {
-  "status": "healthy" if skill_ok else "recovery-required",
-  "count": len(skills),
-  "detail": f"{len(skills)} portable skills resolved from user payload",
+ "status": "healthy" if skill_ok else "recovery-required",
+ "count": len(skills),
+ "detail": f"{len(skills)} portable skills resolved from user payload",
  }
  receipt_files = list(receipt_doc.get("files") or []) if isinstance(receipt_doc, dict) else []
  missing_host_files = [
-  str(item["path"])
-  for item in receipt_files
-  if isinstance(item, dict) and item.get("path") and not Path(str(item["path"])).is_file()
+ str(item["path"])
+ for item in receipt_files
+ if isinstance(item, dict) and item.get("path") and not Path(str(item["path"])).is_file()
  ]
  components["hosts"] = {
-  "status": "recovery-required" if missing_host_files else "healthy",
-  "registeredFiles": len(receipt_files),
-  "detail": (
-   "missing registered user host file(s): " + ", ".join(missing_host_files[:5])
-   if missing_host_files
-   else f"{len(receipt_files)} user host file(s) present"
-  ),
+ "status": "recovery-required" if missing_host_files else "healthy",
+ "registeredFiles": len(receipt_files),
+ "detail": (
+ "missing registered user host file(s): " + ", ".join(missing_host_files[:5])
+ if missing_host_files
+ else f"{len(receipt_files)} user host file(s) present"
+ ),
  }
  hooked_hosts = tuple(receipt_doc.get("hookHosts") or ("claude",)) if isinstance(receipt_doc, dict) else ("claude",)
  hook_status, hook_detail, hook_meta, fast_ts = "healthy", "probe skipped", {}, 0.0
@@ -1771,11 +1776,11 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True, 
    continue
   comp_name = str(item.get("component") or f"handoff:{Path(str(item['path'])).name}")
   components[comp_name] = {
-   "status": "recovery-required",
-   "taskImpact": "required",
-   "path": str(item["path"]),
-   "detail": str(item.get("reason") or "manual merge required"),
-   "fixNext": f"Merge ChaosEngine block into `{item['path']}` or run `chaosengine-harness heal`.",
+  "status": "recovery-required",
+  "taskImpact": "required",
+  "path": str(item["path"]),
+  "detail": str(item.get("reason") or "manual merge required"),
+  "fixNext": f"Merge ChaosEngine block into `{item['path']}` or run `chaosengine-harness heal`.",
   }
  if project is not None:
   link_path = Path(project) / ".chaos-engine-state" / "user-link.json"
@@ -1796,56 +1801,56 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True, 
   user_commit = str(receipt_doc.get("commit") or (payload.name if payload is not None else ""))
   if has_project and proj_commit and user_commit and proj_commit != user_commit:
    components["dual-layer"] = {
-    "status": "warn",
-    "taskImpact": "advisory",
-    "detail": f"commit skew: project {proj_commit[:12]} vs user {user_commit[:12]}; project wins",
-    "fixNext": "Rerun installer at project or user scope so both layers match.",
+   "status": "warn",
+   "taskImpact": "advisory",
+   "detail": f"commit skew: project {proj_commit[:12]} vs user {user_commit[:12]}; project wins",
+   "fixNext": "Rerun installer at project or user scope so both layers match.",
    }
   else:
    components["dual-layer"] = {
-    "status": "healthy",
-    "taskImpact": "advisory",
-    "detail": "project wins; user active" if has_project else "user-only",
+   "status": "healthy",
+   "taskImpact": "advisory",
+   "detail": "project wins; user active" if has_project else "user-only",
    }
   if not has_project:
    from runtime.setup_optimizer import find_orphaned_project_hooks as _foph
    orphans = _foph(Path(project))
    if orphans:
     components["orphan-project-hooks"] = {
-     "status": "recovery-required",
-     "detail": "stranded project hook(s): " + ", ".join(orphans),
-     "fixNext": "Run `tool.py self-heal` or rerun user-scope installer (`--scope user --migrate-to-user`).",
+    "status": "recovery-required",
+    "detail": "stranded project hook(s): " + ", ".join(orphans),
+    "fixNext": "Run `tool.py self-heal` or rerun user-scope installer (`--scope user --migrate-to-user`).",
     }
   if (Path(project) / "harness" / "tool.py").is_file() and receipt_path.is_file():
    drift_info = _user_receipt_origin_drift(Path(project), receipt_path, payload)
    if drift_info:
     components["origin-drift"] = {
-     "status": "advisory",
-     "taskImpact": "optional",
-     "commit": drift_info["commit"],
-     "origin": drift_info["origin"],
-     **({"behind": drift_info["behind"]} if drift_info.get("behind") is not None else {}),
-     "detail": str(drift_info["detail"]),
-     "fixNext": "Rerun the ChaosEngine user-scope installer (`--scope user`).",
+    "status": "advisory",
+    "taskImpact": "optional",
+    "commit": drift_info["commit"],
+    "origin": drift_info["origin"],
+    **({"behind": drift_info["behind"]} if drift_info.get("behind") is not None else {}),
+    "detail": str(drift_info["detail"]),
+    "fixNext": "Rerun the ChaosEngine user-scope installer (`--scope user`).",
     }
  with contextlib.suppress(Exception):
   from runtime.state_prune import doctor_state_size_warning as _state_warn
   if _warn := _state_warn(project):
    components["state-size"] = {"status": "warn", "taskImpact": "advisory", "detail": _warn, "fixNext": "Run `tool.py state prune`."}
  bad = [
-  k
-  for k, v in components.items()
-  if v.get("status") not in {"healthy", "advisory", "compatible-legacy"}
-  and not (v.get("status") == "warn" and v.get("taskImpact") == "advisory")
+ k
+ for k, v in components.items()
+ if v.get("status") not in {"healthy", "advisory", "compatible-legacy"}
+ and not (v.get("status") == "warn" and v.get("taskImpact") == "advisory")
  ]
  return {
-  "status": "recovery-required" if bad else "healthy",
-  "scope": "user",
-  "commit": payload.name if payload is not None else "",
-  "root": str(data),
-  "payload": str(payload) if payload is not None else "",
-  "skillsCount": len(skills),
-  "components": components,
+ "status": "recovery-required" if bad else "healthy",
+ "scope": "user",
+ "commit": payload.name if payload is not None else "",
+ "root": str(data),
+ "payload": str(payload) if payload is not None else "",
+ "skillsCount": len(skills),
+ "components": components,
  }
 def is_non_actionable_doctor_component(name: str, row: Mapping[str, object]) -> bool:
  """Return True when a doctor component row requires no attention (#943)."""
@@ -1854,17 +1859,17 @@ def is_non_actionable_doctor_component(name: str, row: Mapping[str, object]) -> 
  detail = str(row.get("detail") or "").strip().lower()
  fix_next = str(row.get("fixNext") or "").strip().lower()
  return (
-  status in {"healthy", "compatible-legacy"}
-  or (status == "absent" and impact == "optional")
-  or (str(name) == "cli-path" and status == "advisory" and impact == "optional")
-  or (
-   status == "sync-advisory"
-   and (
-    "not current for this worktree" in detail
-    or "not current for this worktree" in fix_next
-   )
-  )
-  or (status == "warn" and impact == "advisory" and str(name) != "dual-layer")
+ status in {"healthy", "compatible-legacy"}
+ or (status == "absent" and impact == "optional")
+ or (str(name) == "cli-path" and status == "advisory" and impact == "optional")
+ or (
+ status == "sync-advisory"
+ and (
+ "not current for this worktree" in detail
+ or "not current for this worktree" in fix_next
+ )
+ )
+ or (status == "warn" and impact == "advisory" and str(name) != "dual-layer")
  )
 def _unresolved_user_items(doctor_doc: dict[str, object]) -> list[tuple[str, str, str, str]]:
  items: list[tuple[str, str, str, str]] = []
@@ -1916,30 +1921,30 @@ def write_user_heal_handoff(
   return None
  prompt = consolidated_user_heal_prompt(doctor_doc, path)
  body = [
-  "# ChaosEngine Heal Handoff",
-  "",
-  f"Scope: `{doctor_doc.get('scope', 'user')}`",
-  f"Project: `{project}`" if project is not None else "Project: `(none)`",
-  "",
-  "## Unresolved Items",
-  "",
+ "# ChaosEngine Heal Handoff",
+ "",
+ f"Scope: `{doctor_doc.get('scope', 'user')}`",
+ f"Project: `{project}`" if project is not None else "Project: `(none)`",
+ "",
+ "## Unresolved Items",
+ "",
  ]
  for name, status, detail, fix_next in unresolved:
   body.append(f"- **{name}** (`{status}`): {detail or 'needs manual review'}")
   if fix_next:
    body.append(f"  - Next: {fix_next}")
  body.extend(
-  [
-   "",
-   "## One-Command Consolidated Agentic Prompt",
-   "",
-   "```text",
-   prompt,
-   "```",
-   "",
-   "Or run `chaosengine-harness heal`.",
-   "",
-  ]
+ [
+ "",
+ "## One-Command Consolidated Agentic Prompt",
+ "",
+ "```text",
+ prompt,
+ "```",
+ "",
+ "Or run `chaosengine-harness heal`.",
+ "",
+ ]
  )
  atomic_write_text(path, "\n".join(body))
  return path
@@ -1962,9 +1967,9 @@ def heal_user_scope(project: Path | None = None, *, re_probe: bool = True) -> di
   except (OSError, ValueError):
    receipt_doc = {}
  handoff_paths = {
-  str(item.get("path"))
-  for item in (receipt_doc.get("handoffs") or [])
-  if isinstance(item, dict) and item.get("path")
+ str(item.get("path"))
+ for item in (receipt_doc.get("handoffs") or [])
+ if isinstance(item, dict) and item.get("path")
  }
  skipped_handoffs.extend(sorted(handoff_paths))
  if src_mismatch := receipt_source_commit_mismatch(receipt_doc):
@@ -2015,12 +2020,12 @@ def heal_user_scope(project: Path | None = None, *, re_probe: bool = True) -> di
  if re_probe and payload is not None and (payload / "hooks" / "guard.py").is_file():
   hooked = tuple(receipt_doc.get("hookHosts") or ()) or VERIFIED_HOOK_HOSTS
   probe_out = probe_user_hooks(
-   hooked,
-   payload_root=payload,
-   launch=data / "current" / "launch.py",
-   current_tool=data / "current" / "tool.py",
-   home=user_home(),
-   commit=str(receipt_doc.get("commit") or payload.name),
+  hooked,
+  payload_root=payload,
+  launch=data / "current" / "launch.py",
+  current_tool=data / "current" / "tool.py",
+  home=user_home(),
+  commit=str(receipt_doc.get("commit") or payload.name),
   )
   probe_ok = bool(probe_out.get("passed"))
   if probe_ok and "probedAt" not in probe_out:
@@ -2036,4 +2041,8 @@ def heal_user_scope(project: Path | None = None, *, re_probe: bool = True) -> di
   if probe_ok:
    cleared_breakers.extend(_id_audit.clear_expired_circuit_breakers(st_root))
    healed.extend(f"circuit-breaker:{h}" for h in cleared_breakers)
- return {"status": "healed" if healed else "clean", "scope": "user", "healed": healed, "orphanHooksRemoved": orphan_healed, "clearedBreakers": cleared_breakers, "skippedHandoffs": skipped_handoffs, **({"identityHealthLog": id_log_rot} if id_log_rot is not None else {})}
+ known_sweep: dict[str, object] = {}
+ with contextlib.suppress(Exception):
+  from runtime.auto_heal import sweep_known_projects
+  known_sweep = sweep_known_projects(commit=str(receipt_doc.get("commit") or (payload.name if payload else "")), payload_root=payload, current_project=Path(project) if project is not None else None, trigger="user-heal")
+ return {"status": "healed" if (healed or int(known_sweep.get("healed") or 0) > 0) else "clean", "scope": "user", "healed": healed, "orphanHooksRemoved": orphan_healed, "clearedBreakers": cleared_breakers, "skippedHandoffs": skipped_handoffs, "knownProjects": known_sweep, **({"identityHealthLog": id_log_rot} if id_log_rot is not None else {})}

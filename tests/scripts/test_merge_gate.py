@@ -181,15 +181,15 @@ class MergeGateTests(unittest.TestCase):
    return ready(checks=[{"name": "installer", "status": "IN_PROGRESS", "conclusion": ""}])
   self.guard.live_merge_probe = probe
   _receipt, _mutation, reason = self.guard._command_guard_state(
-      {"hook_event_name": "PreToolUse", "cwd": str(ROOT), "session_id": "merge-gate-unit", "tool_name": "Bash", },
-      "PreToolUse",
-      ("gh pr merge 76 --auto --merge",),
-      "Bash",
-      {"command": "gh pr merge 76 --auto --merge"},
-      "",
-      "",
-      "merge-gate-unit",
-    )
+  {"hook_event_name": "PreToolUse", "cwd": str(ROOT), "session_id": "merge-gate-unit", "tool_name": "Bash", },
+  "PreToolUse",
+  ("gh pr merge 76 --auto --merge",),
+  "Bash",
+  {"command": "gh pr merge 76 --auto --merge"},
+  "",
+  "",
+  "merge-gate-unit",
+  )
   self.assertEqual(["76"], seen)
   self.assertIn("installer has not finished", reason)
  def test_quoted_body_separators_still_gate_the_merge(self):
@@ -211,16 +211,16 @@ class MergeGateTests(unittest.TestCase):
    environment = {**os.environ, "TMPDIR": temporary, "TEMP": temporary}
    with mock.patch.dict(os.environ, environment):
     posted = self.guard._run_event(
-          {
-            "hook_event_name": "PostToolUse",
-            "cwd": temporary,
-            "tool_name": "Bash",
-            "tool_input": {"command": "gh pr merge 99 --auto --merge"},
-            "tool_response": {"status": "error", "exit_code": 1, "stderr": "GraphQL: Resource not accessible by integration (EnablePullRequestAutoMerge)\nHTTP 403\n"},
-            "session_id": session,
-          },
-          "grok",
-        )
+    {
+    "hook_event_name": "PostToolUse",
+    "cwd": temporary,
+    "tool_name": "Bash",
+    "tool_input": {"command": "gh pr merge 99 --auto --merge"},
+    "tool_response": {"status": "error", "exit_code": 1, "stderr": "GraphQL: Resource not accessible by integration (EnablePullRequestAutoMerge)\nHTTP 403\n"},
+    "session_id": session,
+    },
+    "grok",
+    )
     self.assertEqual(0, posted)
     captured = io.StringIO()
     with redirect_stdout(captured):
@@ -306,10 +306,10 @@ class InstallerContractMergeGateTests(unittest.TestCase):
   self.assertIn("BLOCKED", self._mrr(ready(checks=[], mergeStateStatus="BLOCKED", repoHasWorkflows=False)))
  def test_rollup_preserves_workflow_name_and_probe_reads_files(self):
   checks = self.guard.checks_from_rollup_contexts([
-      _cr(_UBU_UPG, conclusion="FAILURE", wf=_INST_WF),
-      _cr("build", required=True, workflowName="offline"),
-      {"__typename": "StatusContext", "context": "ci", "state": "SUCCESS", "isRequired": True},
-    ])
+  _cr(_UBU_UPG, conclusion="FAILURE", wf=_INST_WF),
+  _cr("build", required=True, workflowName="offline"),
+  {"__typename": "StatusContext", "context": "ci", "state": "SUCCESS", "isRequired": True},
+  ])
   self.assertEqual(_INST_WF, checks[0]["workflowName"])
   self.assertEqual("offline", checks[1]["workflowName"])
   self.assertNotIn("workflowName", checks[2])
@@ -355,11 +355,11 @@ class InstallerContractMergeGateTests(unittest.TestCase):
   return fake
  def test_live_probe_paginates_pr_files_beyond_100_and_blocks(self):
   self.guard._gh_json = self._paginated_fake(
-      "PR_big",
-      201,
-      (_gql_files([{"path": _DEP_PY}], has_next=False, end_cursor="CUR143"), ""),
-      [_cr(_OFFLINE_NAME, required=True), _cr("windows-latest fresh shaft-dev", conclusion="FAILURE", wf=_INST_WF)],
-    )
+  "PR_big",
+  201,
+  (_gql_files([{"path": _DEP_PY}], has_next=False, end_cursor="CUR143"), ""),
+  [_cr(_OFFLINE_NAME, required=True), _cr("windows-latest fresh shaft-dev", conclusion="FAILURE", wf=_INST_WF)],
+  )
   snapshot = self.guard.live_merge_probe("201")
   self.assertTrue(snapshot["filesComplete"])
   self.assertIn(_DEP_PY, snapshot["files"])
@@ -368,11 +368,11 @@ class InstallerContractMergeGateTests(unittest.TestCase):
   self.assertIn("windows-latest fresh shaft-dev", reason)
  def test_live_probe_pagination_error_marks_files_incomplete_and_fails_closed(self):
   self.guard._gh_json = self._paginated_fake(
-      "PR_trunc",
-      202,
-      (None, "gh timed out."),
-      [_cr(_OFFLINE_NAME, required=True), _cr(_UBU_UPG, conclusion="FAILURE")],
-    )
+  "PR_trunc",
+  202,
+  (None, "gh timed out."),
+  [_cr(_OFFLINE_NAME, required=True), _cr(_UBU_UPG, conclusion="FAILURE")],
+  )
   snapshot = self.guard.live_merge_probe("202")
   self.assertFalse(snapshot["filesComplete"])
   reason = self._mrr(snapshot)
@@ -382,11 +382,11 @@ class InstallerContractMergeGateTests(unittest.TestCase):
   for page2_info in ({}, {"hasNextPage": None}):
    with self.subTest(page2_info=page2_info):
     self.guard._gh_json = self._paginated_fake(
-          "PR_p2",
-          203,
-          (_gql_files(_docs(prefix="docs/page2-"), page_info=page2_info), ""),
-          [_cr(_OFFLINE_NAME, required=True), _cr(_UBU_UPG, conclusion="FAILURE")],
-        )
+    "PR_p2",
+    203,
+    (_gql_files(_docs(prefix="docs/page2-"), page_info=page2_info), ""),
+    [_cr(_OFFLINE_NAME, required=True), _cr(_UBU_UPG, conclusion="FAILURE")],
+    )
     snapshot = self.guard.live_merge_probe("203")
     self.assertFalse(snapshot["filesComplete"])
     reason = self._mrr(snapshot)
@@ -394,14 +394,14 @@ class InstallerContractMergeGateTests(unittest.TestCase):
     self.assertIn(_UBU_UPG, reason)
  def test_live_probe_empty_graphql_with_100_view_files_fails_closed(self):
   self.guard._gh_json = self._paginated_fake(
-      "PR_v100",
-      204,
-      None,
-      [_cr(_OFFLINE_NAME, required=True), _cr(_UBU_UPG, conclusion="FAILURE")],
-      page1_has_next=False,
-      page1_cursor=None,
-      page1_nodes=[],
-    )
+  "PR_v100",
+  204,
+  None,
+  [_cr(_OFFLINE_NAME, required=True), _cr(_UBU_UPG, conclusion="FAILURE")],
+  page1_has_next=False,
+  page1_cursor=None,
+  page1_nodes=[],
+  )
   snapshot = self.guard.live_merge_probe("204")
   self.assertFalse(snapshot["filesComplete"])
   reason = self._mrr(snapshot)
@@ -450,11 +450,11 @@ class InstallerContractMergeGateTests(unittest.TestCase):
    self.assertTrue(_json.loads(_rt(wf)).get("consumedAt"))
    self.assertIn("second empty-step cancel", self._mrr(snap))
   for bad_snap in (
-      dict(no_waiver, runnerReclaimWaiver=dict(waiver, prNumber=999)),
-      dict({k: v for k, v in no_waiver.items() if k != "headRefOid"}, runnerReclaimWaiver=waiver),
-      dict(no_waiver, runnerReclaimWaiver={k: v for k, v in waiver.items() if k != "prNumber"}),
-      dict(no_waiver, runnerReclaimWaiver={k: v for k, v in waiver.items() if k != "headRefOid"}),
-    ):
+  dict(no_waiver, runnerReclaimWaiver=dict(waiver, prNumber=999)),
+  dict({k: v for k, v in no_waiver.items() if k != "headRefOid"}, runnerReclaimWaiver=waiver),
+  dict(no_waiver, runnerReclaimWaiver={k: v for k, v in waiver.items() if k != "prNumber"}),
+  dict(no_waiver, runnerReclaimWaiver={k: v for k, v in waiver.items() if k != "headRefOid"}),
+  ):
    self.assertIn("second empty-step cancel", self._mrr(bad_snap))
  def _job_fake(self, job_id: int, cancelled_node):
   def fake(args, *_rest, **_kwargs):
@@ -482,9 +482,9 @@ class InstallerContractMergeGateTests(unittest.TestCase):
   details = "https://github.com/ShaftHQ/chaos-engine/actions/runs/1/job/98765"
   self.guard._gh_json = self._job_fake(98765, _cr(_UBU_FRESH, conclusion="CANCELLED", detailsUrl=details))
   self.guard._marked_required_checks = lambda *a, **k: (
-      [_chk(_OFFLINE_NAME, databaseId=1001, isRequired=True), _chk(_UBU_FRESH, conclusion="CANCELLED", detailsUrl=details, isRequired=False)],
-      "",
-    )
+  [_chk(_OFFLINE_NAME, databaseId=1001, isRequired=True), _chk(_UBU_FRESH, conclusion="CANCELLED", detailsUrl=details, isRequired=False)],
+  "",
+  )
   try:
    reason = self._mrr(self.guard.live_merge_probe("205"))
    self.assertIn("runner reclaim", reason)
@@ -494,9 +494,9 @@ class InstallerContractMergeGateTests(unittest.TestCase):
  def test_superseded_check_failure_allows_merge_when_latest_passes_823(self):
   rng = "Release-note governance"
   checks = [
-      _cr(rng, required=True, wf=rng, databaseId=200, startedAt="2026-12-12T06:17:40Z", completedAt="2026-12-12T06:17:56Z"),
-      _cr(rng, conclusion="FAILURE", required=True, wf=rng, databaseId=100, startedAt="2026-12-12T06:13:10Z", completedAt="2026-12-12T06:13:29Z"),
-    ]
+  _cr(rng, required=True, wf=rng, databaseId=200, startedAt="2026-12-12T06:17:40Z", completedAt="2026-12-12T06:17:56Z"),
+  _cr(rng, conclusion="FAILURE", required=True, wf=rng, databaseId=100, startedAt="2026-12-12T06:13:10Z", completedAt="2026-12-12T06:13:29Z"),
+  ]
   collapsed = self.guard.checks_from_rollup_contexts(checks)
   self.assertEqual(1, len(collapsed))
   self.assertEqual("SUCCESS", collapsed[0]["conclusion"])
@@ -508,15 +508,15 @@ class InstallerContractMergeGateTests(unittest.TestCase):
   self.assertIn("has not finished", self._mrr(ready(checks=[_chk(rng, status="QUEUED", conclusion=""), _chk(rng, completedAt=t0)])))
   self.assertIn("has not finished", self._mrr(ready(checks=[_chk("CI", databaseId=100, completedAt="2026-12-12T06:15:00Z"), _chk("CI", status="IN_PROGRESS", conclusion="", databaseId=200, startedAt="2026-12-12T06:11:00Z")])))
   collapsed_ctx = self.guard._collapse_superseded_checks([
-      {"context": "ci/external", "name": "", "state": "SUCCESS", "createdAt": "2026-12-12T06:20:00+02:00"},
-      {"context": "ci/external", "name": None, "state": "FAILURE", "createdAt": "2026-12-12T04:10:00Z"},
-    ])
+  {"context": "ci/external", "name": "", "state": "SUCCESS", "createdAt": "2026-12-12T06:20:00+02:00"},
+  {"context": "ci/external", "name": None, "state": "FAILURE", "createdAt": "2026-12-12T04:10:00Z"},
+  ])
   self.assertEqual(1, len(collapsed_ctx))
   self.assertEqual("SUCCESS", collapsed_ctx[0]["state"])
   distinct_wf = self.guard._collapse_superseded_checks([
-      _chk("lint", conclusion="FAILURE", workflowName="WF-A", completedAt="2026-12-12T06:00:00Z"),
-      _chk("lint", workflowName="WF-B", completedAt="2026-12-12T06:01:00Z"),
-    ])
+  _chk("lint", conclusion="FAILURE", workflowName="WF-A", completedAt="2026-12-12T06:00:00Z"),
+  _chk("lint", workflowName="WF-B", completedAt="2026-12-12T06:01:00Z"),
+  ])
   self.assertEqual(2, len(distinct_wf))
   req_kept = self.guard._collapse_superseded_checks([_chk("Req", conclusion="FAILURE", isRequired=True, completedAt="2026-12-12T06:00:00Z"), _chk("Req", completedAt="2026-12-12T06:05:00Z")])
   self.assertIs(True, req_kept[0].get("isRequired"))
@@ -636,25 +636,25 @@ class StarvedMacOSAdvisoryMergeGateTests(unittest.TestCase):
  def test_1464_required_checks_green_advisory_macos_starved_allowed(self):
   req = _chk("Linux CI", isRequired=True)
   for chk in (
-   _chk("iOS macOS-15 Zero-Secret xtool .ipa Build & Verify (#113)", conclusion="CANCELLED", isRequired=False),
-   _chk("Core macos-15-intel", conclusion="TIMED_OUT", isRequired=False),
-   _chk("macos-15 build", status="QUEUED", conclusion="", isRequired=False),
-   _chk("macos-latest test", status="IN_PROGRESS", conclusion="", isRequired=False),
+  _chk("iOS macOS-15 Zero-Secret xtool .ipa Build & Verify (#113)", conclusion="CANCELLED", isRequired=False),
+  _chk("Core macos-15-intel", conclusion="TIMED_OUT", isRequired=False),
+  _chk("macos-15 build", status="QUEUED", conclusion="", isRequired=False),
+  _chk("macos-latest test", status="IN_PROGRESS", conclusion="", isRequired=False),
   ):
    with self.subTest(check=chk["name"], state=chk["conclusion"] or chk["status"]):
     self.assertEqual("", self._mrr(ready(checks=[req, chk], mergeStateStatus="UNSTABLE")))
  def test_1464_no_required_checks_linux_windows_green_advisory_macos_starved_allowed(self):
   base = [_chk("Linux C++20 Build", isRequired=False), _chk("Android APK Build", isRequired=False), _chk("Windows CI", isRequired=False)]
   starved = (
-   _chk("iOS macOS-15 Zero-Secret xtool .ipa Build & Verify (#113)", conclusion="CANCELLED", isRequired=False),
-   _chk("iOS macOS-15 Zero-Secret xtool .ipa Build & Verify (#113)", conclusion="TIMED_OUT", isRequired=False),
-   _chk("macos-15 build", status="QUEUED", conclusion="", isRequired=False),
-   _chk("macos-15 build", status="WAITING", conclusion="", isRequired=False),
-   _chk("macos-15 build", status="PENDING", conclusion="", isRequired=False),
-   _chk("macos-15 build", status="REQUESTED", conclusion="", isRequired=False),
-   _chk("macos-15-intel", status="IN_PROGRESS", conclusion="", isRequired=False),
-   {"context": "ci/macos-15", "state": "PENDING", "isRequired": False},
-   {"context": "ci/macos-latest", "state": "EXPECTED", "isRequired": False},
+  _chk("iOS macOS-15 Zero-Secret xtool .ipa Build & Verify (#113)", conclusion="CANCELLED", isRequired=False),
+  _chk("iOS macOS-15 Zero-Secret xtool .ipa Build & Verify (#113)", conclusion="TIMED_OUT", isRequired=False),
+  _chk("macos-15 build", status="QUEUED", conclusion="", isRequired=False),
+  _chk("macos-15 build", status="WAITING", conclusion="", isRequired=False),
+  _chk("macos-15 build", status="PENDING", conclusion="", isRequired=False),
+  _chk("macos-15 build", status="REQUESTED", conclusion="", isRequired=False),
+  _chk("macos-15-intel", status="IN_PROGRESS", conclusion="", isRequired=False),
+  {"context": "ci/macos-15", "state": "PENDING", "isRequired": False},
+  {"context": "ci/macos-latest", "state": "EXPECTED", "isRequired": False},
   )
   for chk in starved:
    with self.subTest(check=chk):
@@ -662,11 +662,11 @@ class StarvedMacOSAdvisoryMergeGateTests(unittest.TestCase):
  def test_1464_non_macos_failure_or_pending_still_refused(self):
   macos_starved = _chk("iOS macOS-15 Build", conclusion="CANCELLED", isRequired=False)
   for bad in (
-   _chk("Linux CI", conclusion="FAILURE", isRequired=False),
-   _chk("Windows CI", status="IN_PROGRESS", conclusion="", isRequired=False),
-   _chk("Linux CI", status="QUEUED", conclusion="", isRequired=False),
-   _chk("Windows CI", conclusion="CANCELLED", isRequired=False),
-   _chk("Linux CI", conclusion="TIMED_OUT", isRequired=False),
+  _chk("Linux CI", conclusion="FAILURE", isRequired=False),
+  _chk("Windows CI", status="IN_PROGRESS", conclusion="", isRequired=False),
+  _chk("Linux CI", status="QUEUED", conclusion="", isRequired=False),
+  _chk("Windows CI", conclusion="CANCELLED", isRequired=False),
+  _chk("Linux CI", conclusion="TIMED_OUT", isRequired=False),
   ):
    with self.subTest(bad=bad):
     reason = self._mrr(ready(checks=[_chk("Android CI", isRequired=False), bad, macos_starved]))
@@ -675,16 +675,16 @@ class StarvedMacOSAdvisoryMergeGateTests(unittest.TestCase):
   linux_ok = _chk("Linux CI", isRequired=False)
   req_linux = _chk("Linux CI", isRequired=True)
   for snap in (
-   ready(checks=[req_linux, _chk("macos-15", conclusion="FAILURE", isRequired=True)]),
-   ready(checks=[req_linux, _chk("macos-15", conclusion="CANCELLED", isRequired=True)]),
-   ready(checks=[req_linux, _chk("macos-15", conclusion="TIMED_OUT", isRequired=True)]),
-   ready(checks=[req_linux, _chk("macos-15", status="QUEUED", conclusion="", isRequired=True)]),
-   ready(checks=[linux_ok, _chk("iOS macOS-15 Build", conclusion="FAILURE", isRequired=False)]),
-   ready(checks=[linux_ok, _chk("macos-15", conclusion="ACTION_REQUIRED", isRequired=False)]),
-   ready(checks=[linux_ok, _chk("macos-15", conclusion="STARTUP_FAILURE", isRequired=False)]),
-   ready(checks=[linux_ok, _chk("macos-15", conclusion="STALE", isRequired=False)]),
-   ready(checks=[linux_ok, {"context": "ci/macos-15", "state": "FAILURE", "isRequired": False}]),
-   ready(checks=[linux_ok, {"context": "ci/macos-15", "state": "ERROR", "isRequired": False}]),
+  ready(checks=[req_linux, _chk("macos-15", conclusion="FAILURE", isRequired=True)]),
+  ready(checks=[req_linux, _chk("macos-15", conclusion="CANCELLED", isRequired=True)]),
+  ready(checks=[req_linux, _chk("macos-15", conclusion="TIMED_OUT", isRequired=True)]),
+  ready(checks=[req_linux, _chk("macos-15", status="QUEUED", conclusion="", isRequired=True)]),
+  ready(checks=[linux_ok, _chk("iOS macOS-15 Build", conclusion="FAILURE", isRequired=False)]),
+  ready(checks=[linux_ok, _chk("macos-15", conclusion="ACTION_REQUIRED", isRequired=False)]),
+  ready(checks=[linux_ok, _chk("macos-15", conclusion="STARTUP_FAILURE", isRequired=False)]),
+  ready(checks=[linux_ok, _chk("macos-15", conclusion="STALE", isRequired=False)]),
+  ready(checks=[linux_ok, {"context": "ci/macos-15", "state": "FAILURE", "isRequired": False}]),
+  ready(checks=[linux_ok, {"context": "ci/macos-15", "state": "ERROR", "isRequired": False}]),
   ):
    with self.subTest(check=snap["checks"][1]):
     self.assertNotEqual("", self._mrr(snap))
@@ -697,11 +697,11 @@ class StarvedMacOSAdvisoryMergeGateTests(unittest.TestCase):
   skipped_linux = self._mrr(ready(checks=[_chk("Linux CI", conclusion="SKIPPED", isRequired=False), _chk("macos-15", conclusion="CANCELLED", isRequired=False)]))
   self.assertIn("no passing non-macOS check yet", skipped_linux)
   for name in (
-   "ubuntu-latest + macos-15", "windows-macos-15", "android-macos-15", "notmacos-15",
-   "macos-15-ubuntu24", "ubuntu24-macos-15", "macos-15 (ubuntu22.04)", "macos-15-windows2022",
-   "macos-15 win11", "macos-15 linux64", "macos-15-and-manylinux", "macos-15 android34",
-   "macos-15 freebsd", "macos-15 wasm", "macos-15 cros",
-   "lint-macos-config", "test-macos-parser", "verify-macos-plist-schema", "docs / macos-install-guide", "macos-release-notes",
+  "ubuntu-latest + macos-15", "windows-macos-15", "android-macos-15", "notmacos-15",
+  "macos-15-ubuntu24", "ubuntu24-macos-15", "macos-15 (ubuntu22.04)", "macos-15-windows2022",
+  "macos-15 win11", "macos-15 linux64", "macos-15-and-manylinux", "macos-15 android34",
+  "macos-15 freebsd", "macos-15 wasm", "macos-15 cros",
+  "lint-macos-config", "test-macos-parser", "verify-macos-plist-schema", "docs / macos-install-guide", "macos-release-notes",
   ):
    with self.subTest(name=name):
     self.assertIn(name, self._mrr(ready(checks=[linux_ok, _chk(name, conclusion="CANCELLED", isRequired=False)])))
@@ -732,11 +732,11 @@ class StarvedMacOSAdvisoryMergeGateTests(unittest.TestCase):
   old = self.guard._gh_json
   try:
    for label, pages, needle in (
-    ("mismatch_p1", [("9999dead", False, "")], "PR head commit changed"),
-    ("missing_p1", [(None, False, "")], "PR head commit could not be verified"),
-    ("empty_p1", [("", False, "")], "PR head commit could not be verified"),
-    ("drift_p2", [("5ac3785d", True, "C1"), ("deadbeef", False, "")], "PR head commit changed"),
-    ("missing_p2", [("5ac3785d", True, "C1"), ("", False, "")], "PR head commit could not be verified"),
+   ("mismatch_p1", [("9999dead", False, "")], "PR head commit changed"),
+   ("missing_p1", [(None, False, "")], "PR head commit could not be verified"),
+   ("empty_p1", [("", False, "")], "PR head commit could not be verified"),
+   ("drift_p2", [("5ac3785d", True, "C1"), ("deadbeef", False, "")], "PR head commit changed"),
+   ("missing_p2", [("5ac3785d", True, "C1"), ("", False, "")], "PR head commit could not be verified"),
    ):
     with self.subTest(case=label):
      self.guard._gh_json = _make_fake(pages)
@@ -751,40 +751,40 @@ class StarvedMacOSAdvisoryMergeGateTests(unittest.TestCase):
  def test_1464_subprocess_e2e_guard_pretooluse_with_fake_gh(self):
   """Real subprocess PreToolUse E2E through guard.py + fake gh binary on PATH."""
   fake_gh_code = (
-   f"#!{sys.executable}\n"
-   "import json, os, sys\n"
-   "cfg = json.loads(open(os.environ['CE_E2E_SCENARIO'], encoding='utf-8').read())\n"
-   "argv = sys.argv[1:]\n"
-   "files = cfg.get('files', [{'path': 'README.md'}])\n"
-   "if argv[:2] == ['pr', 'view']:\n"
-   " print(json.dumps({'id': 'PR_121', 'url': 'https://github.com/AutomatestHQ/chaos-vr/pull/121', 'mergeStateStatus': cfg.get('mergeStateStatus', 'UNSTABLE'), 'baseRefName': 'main', 'reviewDecision': '', 'headRefOid': '5ac3785d', 'files': files, 'statusCheckRollup': cfg.get('restRollup', [])}))\n"
-   " sys.exit(0)\n"
-   "q = argv[-1] if argv else ''\n"
-   "if 'reviewThreads' in q:\n"
-   " threads = [{'id': 'T1', 'isResolved': False, 'path': 'README.md', 'line': 1, 'comments': {'nodes': [{'author': {'__typename': 'User', 'login': 'rev'}, 'body': 'fix'}]}}]*cfg.get('unresolved', 0)\n"
-   " print(json.dumps({'data': {'repository': {'pullRequest': {'files': {'pageInfo': {'hasNextPage': False}, 'nodes': files}, 'reviewThreads': {'pageInfo': {'hasNextPage': False}, 'nodes': threads}, 'comments': {'pageInfo': {'hasNextPage': False}, 'nodes': []}}}}}))\n"
-   " sys.exit(0)\n"
-   "if cfg.get('gqlCheckError'):\n"
-   " sys.exit(1)\n"
-   "ctx = {'pageInfo': {'hasNextPage': False}, 'nodes': cfg['nodes']}\n"
-   "commit = {'statusCheckRollup': {'contexts': ctx}}\n"
-   "if 'commitOid' not in cfg or cfg['commitOid'] is not None:\n"
-   " commit['oid'] = cfg.get('commitOid', '5ac3785d')\n"
-   "print(json.dumps({'data': {'repository': {'pullRequest': {'commits': {'nodes': [{'commit': commit}]}}}}}))\n"
+  f"#!{sys.executable}\n"
+  "import json, os, sys\n"
+  "cfg = json.loads(open(os.environ['CE_E2E_SCENARIO'], encoding='utf-8').read())\n"
+  "argv = sys.argv[1:]\n"
+  "files = cfg.get('files', [{'path': 'README.md'}])\n"
+  "if argv[:2] == ['pr', 'view']:\n"
+  " print(json.dumps({'id': 'PR_121', 'url': 'https://github.com/AutomatestHQ/chaos-vr/pull/121', 'mergeStateStatus': cfg.get('mergeStateStatus', 'UNSTABLE'), 'baseRefName': 'main', 'reviewDecision': '', 'headRefOid': '5ac3785d', 'files': files, 'statusCheckRollup': cfg.get('restRollup', [])}))\n"
+  " sys.exit(0)\n"
+  "q = argv[-1] if argv else ''\n"
+  "if 'reviewThreads' in q:\n"
+  " threads = [{'id': 'T1', 'isResolved': False, 'path': 'README.md', 'line': 1, 'comments': {'nodes': [{'author': {'__typename': 'User', 'login': 'rev'}, 'body': 'fix'}]}}]*cfg.get('unresolved', 0)\n"
+  " print(json.dumps({'data': {'repository': {'pullRequest': {'files': {'pageInfo': {'hasNextPage': False}, 'nodes': files}, 'reviewThreads': {'pageInfo': {'hasNextPage': False}, 'nodes': threads}, 'comments': {'pageInfo': {'hasNextPage': False}, 'nodes': []}}}}}))\n"
+  " sys.exit(0)\n"
+  "if cfg.get('gqlCheckError'):\n"
+  " sys.exit(1)\n"
+  "ctx = {'pageInfo': {'hasNextPage': False}, 'nodes': cfg['nodes']}\n"
+  "commit = {'statusCheckRollup': {'contexts': ctx}}\n"
+  "if 'commitOid' not in cfg or cfg['commitOid'] is not None:\n"
+  " commit['oid'] = cfg.get('commitOid', '5ac3785d')\n"
+  "print(json.dumps({'data': {'repository': {'pullRequest': {'commits': {'nodes': [{'commit': commit}]}}}}}))\n"
   )
   guard_py = str(hooks_root(ROOT) / "guard.py")
   linux_ok = _cr("Linux C++20 & Brand Check", required=False)
   android_ok = _cr("Android APK Check", required=False)
   cases = [
-   ("allow_starved_advisory_macos", {"nodes": [linux_ok, android_ok, _cr("iOS macOS-15 Zero-Secret xtool .ipa Build & Verify (#113)", conclusion="CANCELLED", required=False)]}, 0, ""),
-   ("refuse_failed_macos", {"nodes": [linux_ok, android_ok, _cr("iOS macOS-15 Zero-Secret xtool .ipa Build & Verify (#113)", conclusion="FAILURE", required=False)]}, 2, "is not successful"),
-   ("refuse_pending_linux", {"nodes": [_cr("Linux C++20", status="IN_PROGRESS", conclusion="", required=False), _cr("iOS macOS-15", conclusion="CANCELLED", required=False)]}, 2, "has not finished"),
-   ("refuse_required_macos_cancelled", {"nodes": [_cr("Linux C++20", required=True), _cr("iOS macOS-15", conclusion="CANCELLED", required=True)]}, 2, "is not successful"),
-   ("refuse_unresolved_thread", {"unresolved": 1, "nodes": [linux_ok, _cr("iOS macOS-15", conclusion="CANCELLED", required=False)]}, 2, "review comments are still open"),
-   ("refuse_head_oid_drift", {"commitOid": "deadbeef", "nodes": [linux_ok, _cr("iOS macOS-15", conclusion="CANCELLED", required=False)]}, 2, "PR head commit changed"),
-   ("refuse_missing_head_oid", {"commitOid": None, "nodes": [linux_ok, _cr("iOS macOS-15", conclusion="CANCELLED", required=False)]}, 2, "PR head commit could not be verified"),
-   ("refuse_unmarked_rest_fallback", {"gqlCheckError": True, "restRollup": [_chk("Linux C++20"), _chk("iOS macOS-15", conclusion="CANCELLED")], "nodes": []}, 2, "unmarked check"),
-   ("refuse_installer_diff_macos", {"files": [{"path": "install.py"}], "nodes": [linux_ok, _cr("macos-latest upgrade empty", conclusion="CANCELLED", wf=_INST_WF, required=False)]}, 2, _INST_WF),
+  ("allow_starved_advisory_macos", {"nodes": [linux_ok, android_ok, _cr("iOS macOS-15 Zero-Secret xtool .ipa Build & Verify (#113)", conclusion="CANCELLED", required=False)]}, 0, ""),
+  ("refuse_failed_macos", {"nodes": [linux_ok, android_ok, _cr("iOS macOS-15 Zero-Secret xtool .ipa Build & Verify (#113)", conclusion="FAILURE", required=False)]}, 2, "is not successful"),
+  ("refuse_pending_linux", {"nodes": [_cr("Linux C++20", status="IN_PROGRESS", conclusion="", required=False), _cr("iOS macOS-15", conclusion="CANCELLED", required=False)]}, 2, "has not finished"),
+  ("refuse_required_macos_cancelled", {"nodes": [_cr("Linux C++20", required=True), _cr("iOS macOS-15", conclusion="CANCELLED", required=True)]}, 2, "is not successful"),
+  ("refuse_unresolved_thread", {"unresolved": 1, "nodes": [linux_ok, _cr("iOS macOS-15", conclusion="CANCELLED", required=False)]}, 2, "review comments are still open"),
+  ("refuse_head_oid_drift", {"commitOid": "deadbeef", "nodes": [linux_ok, _cr("iOS macOS-15", conclusion="CANCELLED", required=False)]}, 2, "PR head commit changed"),
+  ("refuse_missing_head_oid", {"commitOid": None, "nodes": [linux_ok, _cr("iOS macOS-15", conclusion="CANCELLED", required=False)]}, 2, "PR head commit could not be verified"),
+  ("refuse_unmarked_rest_fallback", {"gqlCheckError": True, "restRollup": [_chk("Linux C++20"), _chk("iOS macOS-15", conclusion="CANCELLED")], "nodes": []}, 2, "unmarked check"),
+  ("refuse_installer_diff_macos", {"files": [{"path": "install.py"}], "nodes": [linux_ok, _cr("macos-latest upgrade empty", conclusion="CANCELLED", wf=_INST_WF, required=False)]}, 2, _INST_WF),
   ]
   with _TD() as td:
    tmp = Path(td)
@@ -811,27 +811,27 @@ class StarvedMacOSAdvisoryMergeGateTests(unittest.TestCase):
   """#1471: CodeQL SAST (swift) with labels=['macos-15'] or runsOn='macos-15' waived only when advisory+starved."""
   linux_ok = _chk("Linux CI", isRequired=False)
   for chk in (
-   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["macos-15"]),
-   _chk("CodeQL SAST (swift)", status="IN_PROGRESS", conclusion="", isRequired=False, labels=["macos-15"]),
-   _chk("CodeQL SAST (swift)", conclusion="CANCELLED", isRequired=False, labels=["macos-15"]),
-   _chk("CodeQL SAST (swift)", conclusion="TIMED_OUT", isRequired=False, runsOn="macos-15"),
-   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, runs_on=["macos-15-intel"]),
+  _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["macos-15"]),
+  _chk("CodeQL SAST (swift)", status="IN_PROGRESS", conclusion="", isRequired=False, labels=["macos-15"]),
+  _chk("CodeQL SAST (swift)", conclusion="CANCELLED", isRequired=False, labels=["macos-15"]),
+  _chk("CodeQL SAST (swift)", conclusion="TIMED_OUT", isRequired=False, runsOn="macos-15"),
+  _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, runs_on=["macos-15-intel"]),
   ):
    with self.subTest(check=chk):
     self.assertEqual("", self._mrr(ready(checks=[linux_ok, chk], mergeStateStatus="UNSTABLE")))
   for bad in (
-   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False),
-   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["ubuntu-latest"]),
-   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["ubuntu-latest", "macos-15"]),
-   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["self-hosted", "macos-15"]),
-   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["macos-15", "custom-pool"]),
-   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["macos-15", 123]),
-   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["${{ matrix.os }}", "macos-15"]),
-   _chk("CodeQL SAST (swift)", conclusion="FAILURE", isRequired=False, labels=["macos-15"]),
-   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=True, labels=["macos-15"]),
-   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", labels=["macos-15"]),
-   _chk("ubuntu + swift", status="QUEUED", conclusion="", isRequired=False, labels=["macos-15"]),
-   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", workflowName="Linux CI", isRequired=False, labels=["macos-15"]),
+  _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False),
+  _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["ubuntu-latest"]),
+  _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["ubuntu-latest", "macos-15"]),
+  _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["self-hosted", "macos-15"]),
+  _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["macos-15", "custom-pool"]),
+  _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["macos-15", 123]),
+  _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["${{ matrix.os }}", "macos-15"]),
+  _chk("CodeQL SAST (swift)", conclusion="FAILURE", isRequired=False, labels=["macos-15"]),
+  _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=True, labels=["macos-15"]),
+  _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", labels=["macos-15"]),
+  _chk("ubuntu + swift", status="QUEUED", conclusion="", isRequired=False, labels=["macos-15"]),
+  _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", workflowName="Linux CI", isRequired=False, labels=["macos-15"]),
   ):
    with self.subTest(bad=bad):
     self.assertNotEqual("", self._mrr(ready(checks=[linux_ok, bad], mergeStateStatus="UNSTABLE")))
@@ -842,11 +842,11 @@ class StarvedMacOSAdvisoryMergeGateTests(unittest.TestCase):
   orig_gh = self.guard._gh_json
   try:
    for job_resp, want_allow in (
-    ({"id": 7701, "name": "CodeQL SAST (swift)", "head_sha": "c975620d", "labels": ["macos-15"]}, True),
-    ({"id": 7701, "name": "CodeQL SAST (swift)", "head_sha": "deadbeef", "labels": ["macos-15"]}, False),
-    ({"id": 7701, "name": "Other MacOS Job", "head_sha": "c975620d", "labels": ["macos-15"]}, False),
-    ({"id": 7701, "name": "CodeQL SAST (swift)", "head_sha": "c975620d", "labels": ["ubuntu-latest"]}, False),
-    (None, False),
+   ({"id": 7701, "name": "CodeQL SAST (swift)", "head_sha": "c975620d", "labels": ["macos-15"]}, True),
+   ({"id": 7701, "name": "CodeQL SAST (swift)", "head_sha": "deadbeef", "labels": ["macos-15"]}, False),
+   ({"id": 7701, "name": "Other MacOS Job", "head_sha": "c975620d", "labels": ["macos-15"]}, False),
+   ({"id": 7701, "name": "CodeQL SAST (swift)", "head_sha": "c975620d", "labels": ["ubuntu-latest"]}, False),
+   (None, False),
    ):
     def fake(args, *_a, _resp=job_resp, **_k):
      if args[:2] == ["pr", "view"]:
@@ -880,18 +880,18 @@ class StarvedMacOSAdvisoryMergeGateTests(unittest.TestCase):
   finally:
    self.guard._gh_json = orig_gh
   fake_gh = (
-   f"#!{sys.executable}\n"
-   "import json, os, sys\n"
-   "cfg = json.loads(open(os.environ['CE_E2E_1471'], encoding='utf-8').read())\n"
-   "a = sys.argv[1:]\n"
-   "if a[:2] == ['pr', 'view']:\n"
-   " print(json.dumps(cfg['view'])); sys.exit(0)\n"
-   "if a[:2] == ['api', 'repos/AutomatestHQ/chaos-vr/actions/jobs/7701']:\n"
-   " if cfg.get('jobErr'): sys.exit(1)\n"
-   " print(json.dumps({'id': 7701, 'name': 'CodeQL SAST (swift)', 'head_sha': 'c975620d', 'labels': cfg['labels']})); sys.exit(0)\n"
-   "if 'reviewThreads' in (a[-1] if a else ''):\n"
-   " print(json.dumps(cfg['threads'])); sys.exit(0)\n"
-   "print(json.dumps(cfg['checks']))\n"
+  f"#!{sys.executable}\n"
+  "import json, os, sys\n"
+  "cfg = json.loads(open(os.environ['CE_E2E_1471'], encoding='utf-8').read())\n"
+  "a = sys.argv[1:]\n"
+  "if a[:2] == ['pr', 'view']:\n"
+  " print(json.dumps(cfg['view'])); sys.exit(0)\n"
+  "if a[:2] == ['api', 'repos/AutomatestHQ/chaos-vr/actions/jobs/7701']:\n"
+  " if cfg.get('jobErr'): sys.exit(1)\n"
+  " print(json.dumps({'id': 7701, 'name': 'CodeQL SAST (swift)', 'head_sha': 'c975620d', 'labels': cfg['labels']})); sys.exit(0)\n"
+  "if 'reviewThreads' in (a[-1] if a else ''):\n"
+  " print(json.dumps(cfg['threads'])); sys.exit(0)\n"
+  "print(json.dumps(cfg['checks']))\n"
   )
   guard_py = str(hooks_root(ROOT) / "guard.py")
   chk_doc = _gql_checks([_cr("CodeQL SAST (python)", required=False, wf="Security & CodeQL SAST", databaseId=7700), _cr("CodeQL SAST (swift)", status="QUEUED", conclusion="", required=False, wf="Security & CodeQL SAST", databaseId=7701)])

@@ -181,7 +181,7 @@ def kill_run(lease: dict, grace: float = 5.0) -> list[int]:
  group = lease.get("pgid")
  targets = set(run_members(run_id))
  group_alive = isinstance(group, int) and group > 1 and any(
-  pid_alive(pid, run_id) for pid in (group, lease.get("child_pid"))
+ pid_alive(pid, run_id) for pid in (group, lease.get("child_pid"))
  )
  if not targets and not group_alive:
   return []
@@ -192,7 +192,7 @@ def kill_run(lease: dict, grace: float = 5.0) -> list[int]:
  deadline = time.monotonic() + grace
  while time.monotonic() < deadline:
   if not [pid for pid in targets if pid_alive(pid)] and not (
-   group_alive and pid_alive(group, run_id)
+  group_alive and pid_alive(group, run_id)
   ):
    break
   time.sleep(0.1)
@@ -276,9 +276,9 @@ def list_live_jobs(root: Path) -> list[dict]:
    if isinstance(command, list):
     command = " ".join(str(part) for part in command)
    found.append({
-    "name": directory.name,
-    "pid": None if lease is None else lease.get("pid"),
-    "command": str(command or ""),
+   "name": directory.name,
+   "pid": None if lease is None else lease.get("pid"),
+   "command": str(command or ""),
    })
  return found
 def describe(name: str, directory: Path, now: float | None = None) -> dict:
@@ -288,12 +288,12 @@ def describe(name: str, directory: Path, now: float | None = None) -> dict:
  report: dict = {"job": name, "state": state, "dir": str(directory)}
  if lease:
   report.update({
-   key: lease.get(key)
-   for key in (
-    "pid", "child_pid", "command", "cwd", "exit_code", "runs", "run_id", "log",
-    "idle_timeout_s", "watch_logs", "last_activity_at", "stall_reason",
-    "stalled_tree", "stalled_tail",
-   )
+  key: lease.get(key)
+  for key in (
+  "pid", "child_pid", "command", "cwd", "exit_code", "runs", "run_id", "log",
+  "idle_timeout_s", "watch_logs", "last_activity_at", "stall_reason",
+  "stalled_tree", "stalled_tail",
+  )
   })
   activity = lease.get("last_activity_at")
   if isinstance(activity, (int, float)) and not isinstance(activity, bool):
@@ -330,8 +330,8 @@ def _spawn_supervisor(root: Path, name: str, run_id: str, cwd: str, log: Path) -
   options["start_new_session"] = True  # setsid: survives the session's death
  with open(log, "ab") as output:
   return subprocess.Popen(  # nosec B603 - this script, fixed argv.
-   [sys.executable, str(Path(__file__).resolve()), "--root", str(root), "_supervise", name],
-   cwd=cwd, env=environment, stdin=subprocess.DEVNULL, stdout=output, stderr=output, **options,
+  [sys.executable, str(Path(__file__).resolve()), "--root", str(root), "_supervise", name],
+  cwd=cwd, env=environment, stdin=subprocess.DEVNULL, stdout=output, stderr=output, **options,
   )
 def take_over(directory: Path, lease: dict | None, part_dirs: list[str]) -> dict:
  """Clear a dead run: kill its survivors, then delete its .part orphans."""
@@ -353,13 +353,13 @@ def launch(root: Path, name: str, command: list[str], *, cwd: str, heartbeat: fl
  log = directory / "output.log"
  now = time.time()
  lease = {
-  "schema": SCHEMA_VERSION, "job": name, "run_id": run_id, "state": "running",
-  "command": command, "cwd": cwd, "part_dirs": part_dirs, "host": socket.gethostname(),
-  "heartbeat_s": heartbeat, "stale_s": stale or heartbeat * STALE_FACTOR,
-  "max_runs": max_runs, "runs": runs, "started_at": now, "heartbeat_at": now,
-  "pid": None, "child_pid": None, "pgid": None, "exit_code": None, "ended_at": None, "log": str(log),
-  "idle_timeout_s": idle_timeout, "watch_logs": list(watch_logs or []),
-  "last_activity_at": now, "stall_reason": None, "stalled_tree": None, "stalled_tail": None,
+ "schema": SCHEMA_VERSION, "job": name, "run_id": run_id, "state": "running",
+ "command": command, "cwd": cwd, "part_dirs": part_dirs, "host": socket.gethostname(),
+ "heartbeat_s": heartbeat, "stale_s": stale or heartbeat * STALE_FACTOR,
+ "max_runs": max_runs, "runs": runs, "started_at": now, "heartbeat_at": now,
+ "pid": None, "child_pid": None, "pgid": None, "exit_code": None, "ended_at": None, "log": str(log),
+ "idle_timeout_s": idle_timeout, "watch_logs": list(watch_logs or []),
+ "last_activity_at": now, "stall_reason": None, "stalled_tree": None, "stalled_tail": None,
  }
  write_json(directory / "lease.json", lease)
  supervisor = _spawn_supervisor(root, name, run_id, cwd, log)
@@ -371,7 +371,7 @@ def launch(root: Path, name: str, command: list[str], *, cwd: str, heartbeat: fl
   time.sleep(0.05)
  current = read_lease(directory) or lease
  if current.get("run_id") == run_id and current.get("state") == "running" and not current.get("pid") \
-   and supervisor.poll() is not None:
+ and supervisor.poll() is not None:
   current = update_lease(directory, state="failed", exit_code=supervisor.returncode, ended_at=time.time())
  return current
 def start(root: Path, name: str, command: list[str], *, cwd: str | None = None,
@@ -390,9 +390,9 @@ def start(root: Path, name: str, command: list[str], *, cwd: str | None = None,
    return REFUSED, f"refused: {status_line(describe(name, directory))} (one worker per job)"
   cleanup = take_over(directory, lease, list(part_dirs or []))
   lease = launch(root, name, list(command), cwd=str(Path(cwd or os.getcwd()).resolve()),
-                       heartbeat=heartbeat, stale=stale, part_dirs=list(part_dirs or []),
-                       max_runs=max_runs, runs=1, idle_timeout=idle_timeout,
-                       watch_logs=list(watch_logs or []))
+  heartbeat=heartbeat, stale=stale, part_dirs=list(part_dirs or []),
+  max_runs=max_runs, runs=1, idle_timeout=idle_timeout,
+  watch_logs=list(watch_logs or []))
  return 0, _started_text(name, lease, state, cleanup)
 def resume(root: Path, name: str, *, force: bool = False) -> tuple[int, str]:
  """Watchdog entry point: never starts a second worker."""
@@ -413,11 +413,11 @@ def resume(root: Path, name: str, *, force: bool = False) -> tuple[int, str]:
    return EXIT["failed"], f"needs a human: {status_line(report)} after {runs} runs (--force restarts)"
   cleanup = take_over(directory, lease, [])
   lease = launch(root, name, list(lease["command"]), cwd=str(lease.get("cwd") or os.getcwd()),
-                       heartbeat=float(lease.get("heartbeat_s") or DEFAULT_HEARTBEAT),
-                       stale=float(lease.get("stale_s") or 0) or None,
-                       part_dirs=list(lease.get("part_dirs") or []), max_runs=max_runs, runs=runs + 1,
-                       idle_timeout=lease.get("idle_timeout_s"),
-                       watch_logs=list(lease.get("watch_logs") or []))
+  heartbeat=float(lease.get("heartbeat_s") or DEFAULT_HEARTBEAT),
+  stale=float(lease.get("stale_s") or 0) or None,
+  part_dirs=list(lease.get("part_dirs") or []), max_runs=max_runs, runs=runs + 1,
+  idle_timeout=lease.get("idle_timeout_s"),
+  watch_logs=list(lease.get("watch_logs") or []))
  return 0, _started_text(name, lease, state, cleanup)
 def _started_text(name: str, lease: dict, previous: str, cleanup: dict) -> str:
  text = f"job {name}: started pid {lease.get('pid')} (run {lease.get('runs')}, log {lease.get('log')})"
@@ -542,7 +542,7 @@ def supervise(root: Path, name: str) -> int:
   options["start_new_session"] = True  # own group: stop and takeover kill it whole
  try:
   child = subprocess.Popen(  # nosec B603 - the owner's recorded job argv, no shell.
-   list(lease["command"]), cwd=lease.get("cwd") or None, stdin=subprocess.DEVNULL, **options
+  list(lease["command"]), cwd=lease.get("cwd") or None, stdin=subprocess.DEVNULL, **options
   )
  except OSError as error:
   print(f"job {name}: cannot start command: {error}", file=sys.stderr)
@@ -552,9 +552,9 @@ def supervise(root: Path, name: str) -> int:
  def on_term(_signum, _frame):
   stopping["flag"] = True
   _terminate_tree(
-   child.pid,
-   pgid=None if os.name == "nt" else child.pid,
-   force=False,
+  child.pid,
+  pgid=None if os.name == "nt" else child.pid,
+  force=False,
   )
  with contextlib.suppress(ValueError, OSError):
   signal.signal(getattr(signal, "SIGTERM", 15), on_term)
@@ -592,17 +592,17 @@ def supervise(root: Path, name: str) -> int:
     except subprocess.TimeoutExpired:
      pass
     update_lease(
-     directory, state="stalled",
-     exit_code=child.returncode if child.returncode is not None else -int(getattr(signal, "SIGTERM", 15)),
-     ended_at=time.time(), heartbeat_at=time.time(), last_activity_at=last_activity_wall,
-     stall_reason=reason, stalled_tree=tree, stalled_tail=tail,
+    directory, state="stalled",
+    exit_code=child.returncode if child.returncode is not None else -int(getattr(signal, "SIGTERM", 15)),
+    ended_at=time.time(), heartbeat_at=time.time(), last_activity_at=last_activity_wall,
+    stall_reason=reason, stalled_tree=tree, stalled_tail=tail,
     )
     return 0
    update_lease(directory, heartbeat_at=now_wall, last_activity_at=last_activity_wall)
  current = read_lease(directory) or {}
  if current.get("run_id") == run_id:
   state = "stopped" if stopping["flag"] or current.get("state") == "stopped" else (
-   "done" if code == 0 else "failed")
+  "done" if code == 0 else "failed")
   update_lease(directory, state=state, exit_code=code, ended_at=time.time(), heartbeat_at=time.time())
  return 0
 def build_parser() -> argparse.ArgumentParser:
@@ -614,15 +614,15 @@ def build_parser() -> argparse.ArgumentParser:
  begin.add_argument("--heartbeat", type=float, default=DEFAULT_HEARTBEAT, help="seconds between heartbeats")
  begin.add_argument("--stale", type=float, help=f"heartbeat age that makes the lease stale (default {STALE_FACTOR}x)")
  begin.add_argument("--idle-timeout", type=float, default=None,
-                       help="seconds without output or checkpoint before marking stalled")
+ help="seconds without output or checkpoint before marking stalled")
  begin.add_argument("--watch-log", action="append", default=[],
-                       help="extra log path whose mtime/size counts as activity")
+ help="extra log path whose mtime/size counts as activity")
  begin.add_argument("--part-dir", action="append", default=[], help="dir whose *.part files a takeover deletes")
  begin.add_argument("--max-runs", type=int, default=DEFAULT_MAX_RUNS, help="resume gives up after this many runs")
  begin.add_argument("--cwd", help="working directory of the command")
  for action, text in (("status", "live|stale|stalled|done|failed|stopped|absent"),
-                         ("resume", "no-op while live or done; restart a stale, stalled, or failed run"),
-                         ("stop", "terminate the whole run and record stopped")):
+ ("resume", "no-op while live or done; restart a stale, stalled, or failed run"),
+ ("stop", "terminate the whole run and record stopped")):
   sub = commands.add_parser(action, help=text)
   sub.add_argument("name")
   if action == "status":
@@ -662,8 +662,8 @@ def main(argv: list[str] | None = None) -> int:
    return code
   if arguments.action == "start":
    code, text = start(root, arguments.name, command, cwd=arguments.cwd, heartbeat=arguments.heartbeat,
-                               stale=arguments.stale, part_dirs=arguments.part_dir, max_runs=arguments.max_runs,
-                               idle_timeout=arguments.idle_timeout, watch_logs=arguments.watch_log)
+   stale=arguments.stale, part_dirs=arguments.part_dir, max_runs=arguments.max_runs,
+   idle_timeout=arguments.idle_timeout, watch_logs=arguments.watch_log)
   elif arguments.action == "resume":
    code, text = resume(root, arguments.name, force=arguments.force)
   elif arguments.action == "stop":

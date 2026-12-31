@@ -32,14 +32,14 @@ class TestIssue477BNonHttpUpgradeFailurePrintsCauseUnhealthyAndExitsNonzero(unit
      return True
    clean_env = {k: v for k, v in os.environ.items() if k not in {"CHAOS_ENGINE_JSON", "CHAOS_ENGINE_QUIET", "CI"}}
    with mock.patch.object(bootstrap, "existing_core_doctor", return_value=doctor_return), \
-                 mock.patch.object(bootstrap, "resolve_version_pin", return_value=None), \
-                 mock.patch.object(bootstrap, "resolve_local_clone", return_value=None), \
-                 mock.patch.object(bootstrap, "resolve_latest", return_value=("a" * 40, "main")), \
-                 mock.patch.object(bootstrap, "download_source", side_effect=RuntimeError("proxy handshake broke")), \
-                 mock.patch.object(sys, "stdout", _Tty()), \
-                 mock.patch.object(sys, "stderr", stderr_capture), \
-                 mock.patch.object(bootstrap, "_defer_installed_upgrade", return_value=True), \
-                 mock.patch.dict(os.environ, clean_env, clear=True):
+   mock.patch.object(bootstrap, "resolve_version_pin", return_value=None), \
+   mock.patch.object(bootstrap, "resolve_local_clone", return_value=None), \
+   mock.patch.object(bootstrap, "resolve_latest", return_value=("a" * 40, "main")), \
+   mock.patch.object(bootstrap, "download_source", side_effect=RuntimeError("proxy handshake broke")), \
+   mock.patch.object(sys, "stdout", _Tty()), \
+   mock.patch.object(sys, "stderr", stderr_capture), \
+   mock.patch.object(bootstrap, "_defer_installed_upgrade", return_value=True), \
+   mock.patch.dict(os.environ, clean_env, clear=True):
     with mock.patch.object(sys, "argv", ["bootstrap.py", "--project", td, "--repository", "test/repo"]):
      result = bootstrap.main()
    stderr_text = stderr_capture.getvalue()
@@ -69,7 +69,7 @@ class TestIssue477CClaudeProbeUsesInstalledListAndHandlesTimeoutAndErrors(unitte
    (core / "install.py").write_text("# probe\n", encoding="utf-8")
    _which_factory = lambda c: "/bin/claude" if c == "claude" else None
    with mock.patch.object(hosts_mod, "activation_contract", return_value=(Path(td), "default-marketplace", "test-plugin-id", "1.0.0")), \
-                 mock.patch.object(hosts_mod, "activation_plugins", return_value={"test": {"id": "test-plugin-id"}}):
+   mock.patch.object(hosts_mod, "activation_plugins", return_value={"test": {"id": "test-plugin-id"}}):
     status = hosts_mod.detected_plugin_status(Path(td), runner=fake_runner_empty, which=_which_factory)
    self.assertIn(["/bin/claude", "plugin", "list", "--json"], [list(c[0]) for c in runner_calls])
    self.assertFalse(any("--available" in (c[0] if isinstance(c[0], list) else list(c[0])) for c in runner_calls))
@@ -86,7 +86,7 @@ class TestIssue477CClaudeProbeUsesInstalledListAndHandlesTimeoutAndErrors(unitte
    (core / "install.py").write_text("# probe\n", encoding="utf-8")
    _which_factory = lambda c: "/bin/claude" if c == "claude" else None
    with mock.patch.object(hosts_mod, "activation_contract", return_value=(Path(td), "default-marketplace", "test-plugin-id", "1.0.0")), \
-                 mock.patch.object(hosts_mod, "activation_plugins", return_value={"test": {"id": "test-plugin-id"}}):
+   mock.patch.object(hosts_mod, "activation_plugins", return_value={"test": {"id": "test-plugin-id"}}):
     status = hosts_mod.detected_plugin_status(Path(td), runner=fake_runner_timeout, which=_which_factory)
    claude_status = status.get("claude", {})
    self.assertEqual(claude_status.get("status"), "unverified")
@@ -104,7 +104,7 @@ class TestIssue477CClaudeProbeUsesInstalledListAndHandlesTimeoutAndErrors(unitte
    (core / "install.py").write_text("# probe\n", encoding="utf-8")
    _which_factory = lambda c: "/bin/claude" if c == "claude" else None
    with mock.patch.object(hosts_mod, "activation_contract", return_value=(Path(td), "default-marketplace", "test-plugin-id", "1.0.0")), \
-                 mock.patch.object(hosts_mod, "activation_plugins", return_value={"test": {"id": "test-plugin-id"}}):
+   mock.patch.object(hosts_mod, "activation_plugins", return_value={"test": {"id": "test-plugin-id"}}):
     status = hosts_mod.detected_plugin_status(Path(td), runner=fake_runner_subprocess_err, which=_which_factory)
    claude_status = status.get("claude", {})
    self.assertEqual(claude_status.get("status"), "unverified")
@@ -114,17 +114,17 @@ class TestIssue477CDocotorMainMapsTimeoutSubprocessAndGenericErrorToBlockedJson(
  def test_477_c_doctor_main_maps_timeout_subprocess_and_generic_error_to_blocked_json(self):
   install_mod = _load("ce_install_doctor", installer_entry(ROOT, "install.py"))
   for error, expected_code in [
-   (subprocess.TimeoutExpired(["claude"], 30), "CE_DOCTOR_PROBE_TIMEOUT"),
-   (subprocess.SubprocessError("sub err"), "CE_DOCTOR_SUBPROCESS_ERROR"),
-   (RuntimeError("unexpected"), "CE_DIAGNOSTIC_UNAVAILABLE"),
+  (subprocess.TimeoutExpired(["claude"], 30), "CE_DOCTOR_PROBE_TIMEOUT"),
+  (subprocess.SubprocessError("sub err"), "CE_DOCTOR_SUBPROCESS_ERROR"),
+  (RuntimeError("unexpected"), "CE_DIAGNOSTIC_UNAVAILABLE"),
   ]:
    td = tempfile.mkdtemp()
    try:
     stdout_capture = io.StringIO()
     with mock.patch.dict("os.environ", {"CHAOS_ENGINE_USER_DIR": os.path.join(td, ".ce-user")}), \
-                     mock.patch.object(install_mod, "_doctor_result", side_effect=error), \
-                     mock.patch.object(sys, "argv", ["install.py", "doctor", "--json", "--project", td]), \
-                     mock.patch("builtins.print", side_effect=print) as mock_print:
+    mock.patch.object(install_mod, "_doctor_result", side_effect=error), \
+    mock.patch.object(sys, "argv", ["install.py", "doctor", "--json", "--project", td]), \
+    mock.patch("builtins.print", side_effect=print) as mock_print:
      captured = []
      def capture_print(*args, **kwargs):
       captured.append(" ".join(str(a) for a in args))
@@ -146,12 +146,12 @@ class TestIssue477C5ComponentFixNextNeverRecommendsOnelinerWhenCoreExists(unitte
    core.mkdir(parents=True, exist_ok=True)
    (core / "install.py").write_text("# probe\n", encoding="utf-8")
    test_cases = [
-    ("core", "CE_CORE_MISSING"),
-    ("hosts", "CE_WIPED_RUNTIME"),
-    ("hosts", "CE_HOSTS_RECEIPT_MISSING"),
-    ("hosts", "CE_HOST_ADAPTER_DRIFT"),
-    ("hooks", "CE_HOOKS_PROBE_FAILED"),
-    ("mempalace", "CE_MEMPALACE_UNINITIALIZED"),
+   ("core", "CE_CORE_MISSING"),
+   ("hosts", "CE_WIPED_RUNTIME"),
+   ("hosts", "CE_HOSTS_RECEIPT_MISSING"),
+   ("hosts", "CE_HOST_ADAPTER_DRIFT"),
+   ("hooks", "CE_HOOKS_PROBE_FAILED"),
+   ("mempalace", "CE_MEMPALACE_UNINITIALIZED"),
    ]
    for name, code in test_cases:
     item = {"status": "recovery-required", "code": code, "taskImpact": "required", }
@@ -173,12 +173,12 @@ class TestIssue481Req6Req7NoAgentInstallSucceedsWithNoAgentNextSteps(unittest.Te
      return True
    clean_env = {k: v for k, v in os.environ.items() if k not in {"CHAOS_ENGINE_JSON", "CHAOS_ENGINE_QUIET", "CI"}}
    with mock.patch.object(bootstrap, "detect_install_hosts", return_value=[]), \
-                 mock.patch.object(bootstrap, "resolve_version_pin", return_value=None), \
-                 mock.patch.object(bootstrap, "install_latest", return_value={"status": "installed", "root": ".chaos-engine", "commit": "a" * 40}), \
-                 mock.patch.dict(os.environ, clean_env, clear=True):
+   mock.patch.object(bootstrap, "resolve_version_pin", return_value=None), \
+   mock.patch.object(bootstrap, "install_latest", return_value={"status": "installed", "root": ".chaos-engine", "commit": "a" * 40}), \
+   mock.patch.dict(os.environ, clean_env, clear=True):
     with mock.patch.object(bootstrap.sys, "stderr", stderr_capture), \
-                     mock.patch.object(bootstrap.sys, "stdout", _Tty()), \
-                     mock.patch.object(bootstrap.sys, "argv", ["bootstrap.py", "--project", str(project), "--repository", "test/repo"]):
+    mock.patch.object(bootstrap.sys, "stdout", _Tty()), \
+    mock.patch.object(bootstrap.sys, "argv", ["bootstrap.py", "--project", str(project), "--repository", "test/repo"]):
      exit_code = bootstrap.main()
     stderr_text = stderr_capture.getvalue()
     self.assertEqual(0, exit_code)
@@ -241,16 +241,16 @@ class TestIssue547DoctorDoesNotRecoverOnInstallerBudgetWarnings(unittest.TestCas
    claude = next(item for item in mode.conflicts(project) if item["id"] == "IC-08" and item["path"] == "CLAUDE.md")
    self.assertEqual("Shorten the file.", claude["fix"])
    base = {
-    "status": "recovery-required",
-    "commit": "a" * 40,
-    "components": {
-     "plugins": {"status": "healthy", "taskImpact": "required"},
-     "tools": {"status": "healthy", "taskImpact": "required"},
-     "graphify": {"status": "absent", "taskImpact": "required-when-indexed"},
-     "memory": {"status": "absent", "taskImpact": "advisory"},
-     "mempalace": {"status": "absent", "taskImpact": "advisory"},
-    },
-    "hosts": {"status": "healthy"},
+   "status": "recovery-required",
+   "commit": "a" * 40,
+   "components": {
+   "plugins": {"status": "healthy", "taskImpact": "required"},
+   "tools": {"status": "healthy", "taskImpact": "required"},
+   "graphify": {"status": "absent", "taskImpact": "required-when-indexed"},
+   "memory": {"status": "absent", "taskImpact": "advisory"},
+   "mempalace": {"status": "absent", "taskImpact": "advisory"},
+   },
+   "hosts": {"status": "healthy"},
    }
    install.reconcile_doctor_overall_status(base)
    self.assertEqual("healthy", base["status"])
@@ -258,7 +258,7 @@ class TestIssue547DoctorDoesNotRecoverOnInstallerBudgetWarnings(unittest.TestCas
     self.assertNotEqual("recovery-required", base["components"][name]["status"])
    args = install.parser().parse_args(["doctor", "--project", str(project)])
    with mock.patch.dict("os.environ", {"CHAOS_ENGINE_USER_DIR": str(project / ".ce-user")}), \
-                 mock.patch.object(install, "_doctor_result", return_value=base):
+   mock.patch.object(install, "_doctor_result", return_value=base):
     result = install._command_result(args, [])
    self.assertEqual("healthy", result["status"])
    self.assertEqual("warn", result["instructions_merge"]["status"])
@@ -283,16 +283,16 @@ class TestIssue547DoctorDoesNotRecoverOnInstallerBudgetWarnings(unittest.TestCas
    project = Path(temporary)
    self.assertFalse((project / ".chaos-engine-state" / "heal-handoff.md").exists())
    document = {
-    "status": "healthy",
-    "kind": "doctor",
-    "commit": "b" * 40,
-    "components": {
-     "plugins": {"status": "absent", "taskImpact": "required", "fixNext": _HEAL_HANDOFF_ONLY, },
-     "tools": {"status": "healthy", "taskImpact": "required"},
-     "graphify": {"status": "absent", "taskImpact": "required-when-indexed"},
-     "memory": {"status": "absent", "taskImpact": "advisory"},
-     "mempalace": {"status": "absent", "taskImpact": "advisory"},
-    },
+   "status": "healthy",
+   "kind": "doctor",
+   "commit": "b" * 40,
+   "components": {
+   "plugins": {"status": "absent", "taskImpact": "required", "fixNext": _HEAL_HANDOFF_ONLY, },
+   "tools": {"status": "healthy", "taskImpact": "required"},
+   "graphify": {"status": "absent", "taskImpact": "required-when-indexed"},
+   "memory": {"status": "absent", "taskImpact": "advisory"},
+   "mempalace": {"status": "absent", "taskImpact": "advisory"},
+   },
    }
    rendered = install.format_health_report(document)
    self.assertIn("ChaosEngine doctor: recovery-required", rendered)
@@ -307,14 +307,14 @@ class TestIssue547DoctorDoesNotRecoverOnInstallerBudgetWarnings(unittest.TestCas
   with tempfile.TemporaryDirectory() as temporary:
    project = Path(temporary)
    absent = {
-    "status": "healthy",
-    "kind": "doctor",
-    "commit": "c" * 40,
-    "components": {
-     "plugins": {"status": "healthy", "taskImpact": "required"},
-     "tools": {"status": "absent", "taskImpact": "required", "fixNext": _HEAL_HANDOFF_ONLY, },
-     "memory": {"status": "absent", "taskImpact": "advisory"},
-    },
+   "status": "healthy",
+   "kind": "doctor",
+   "commit": "c" * 40,
+   "components": {
+   "plugins": {"status": "healthy", "taskImpact": "required"},
+   "tools": {"status": "absent", "taskImpact": "required", "fixNext": _HEAL_HANDOFF_ONLY, },
+   "memory": {"status": "absent", "taskImpact": "advisory"},
+   },
    }
    rendered = install.format_health_report(absent)
    self.assertIn("ChaosEngine doctor: recovery-required", rendered)
@@ -325,16 +325,16 @@ class TestIssue547DoctorDoesNotRecoverOnInstallerBudgetWarnings(unittest.TestCas
    self.assertIn("--component tools", tools_fix)
    self.assertNotIn("heal-handoff.md", tools_fix)
    skipped = {
-    "status": "recovery-required",
-    "commit": "d" * 40,
-    "components": {
-     "plugins": {"status": "healthy", "taskImpact": "required"},
-     "tools": {"status": "absent", "taskImpact": "optional", "intentionalSkip": True, },
-     "graphify": {"status": "absent", "taskImpact": "advisory", "intentionalSkip": True},
-     "memory": {"status": "absent", "taskImpact": "advisory", "intentionalSkip": True},
-     "mempalace": {"status": "absent", "taskImpact": "advisory", "intentionalSkip": True},
-    },
-    "hosts": {"status": "healthy"},
+   "status": "recovery-required",
+   "commit": "d" * 40,
+   "components": {
+   "plugins": {"status": "healthy", "taskImpact": "required"},
+   "tools": {"status": "absent", "taskImpact": "optional", "intentionalSkip": True, },
+   "graphify": {"status": "absent", "taskImpact": "advisory", "intentionalSkip": True},
+   "memory": {"status": "absent", "taskImpact": "advisory", "intentionalSkip": True},
+   "mempalace": {"status": "absent", "taskImpact": "advisory", "intentionalSkip": True},
+   },
+   "hosts": {"status": "healthy"},
    }
    install.reconcile_doctor_overall_status(skipped)
    self.assertEqual("healthy", skipped["status"])

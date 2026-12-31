@@ -253,10 +253,10 @@ def _is_shell_script(path: Path, raw: bytes) -> bool:
 def _git_prefix(root: Path) -> str:
  try:
   completed = subprocess.run(
-      ["git", "rev-parse", "--show-prefix"],
-      cwd=str(root),
-      capture_output=True,
-      check=False,
+  ["git", "rev-parse", "--show-prefix"],
+  cwd=str(root),
+  capture_output=True,
+  check=False,
   )
  except OSError:
   return ""
@@ -276,33 +276,33 @@ def _git_edited_files(root: Path, base_ref: str) -> list[str]:
     found.append(rel)
  try:
   diff = subprocess.run(
-      [
-          "git", "-c", "core.quotepath=false", "diff",
-          "--relative", "-z", "--name-only", "--diff-filter=ACMR", base_ref,
-      ],
-      cwd=str(root),
-      capture_output=True,
-      check=False,
+  [
+  "git", "-c", "core.quotepath=false", "diff",
+  "--relative", "-z", "--name-only", "--diff-filter=ACMR", base_ref,
+  ],
+  cwd=str(root),
+  capture_output=True,
+  check=False,
   )
   if diff.returncode == 0:
    add_nul(diff.stdout)
   else:
    cached = subprocess.run(
-       [
-           "git", "-c", "core.quotepath=false", "diff",
-           "--relative", "-z", "--cached", "--name-only", "--diff-filter=ACMR",
-       ],
-       cwd=str(root),
-       capture_output=True,
-       check=False,
+   [
+   "git", "-c", "core.quotepath=false", "diff",
+   "--relative", "-z", "--cached", "--name-only", "--diff-filter=ACMR",
+   ],
+   cwd=str(root),
+   capture_output=True,
+   check=False,
    )
    if cached.returncode == 0:
     add_nul(cached.stdout)
   untracked = subprocess.run(
-      ["git", "-c", "core.quotepath=false", "ls-files", "-z", "--others", "--exclude-standard"],
-      cwd=str(root),
-      capture_output=True,
-      check=False,
+  ["git", "-c", "core.quotepath=false", "ls-files", "-z", "--others", "--exclude-standard"],
+  cwd=str(root),
+  capture_output=True,
+  check=False,
   )
   if untracked.returncode == 0:
    add_nul(untracked.stdout)
@@ -312,10 +312,10 @@ def _git_edited_files(root: Path, base_ref: str) -> list[str]:
 def _git_blob(root: Path, git_path: str, base_ref: str) -> bytes | None:
  try:
   shown = subprocess.run(
-      ["git", "show", f"{base_ref}:{git_path}"],
-      cwd=str(root),
-      capture_output=True,
-      check=False,
+  ["git", "show", f"{base_ref}:{git_path}"],
+  cwd=str(root),
+  capture_output=True,
+  check=False,
   )
  except OSError:
   return None
@@ -325,10 +325,10 @@ def _git_blob(root: Path, git_path: str, base_ref: str) -> bytes | None:
 def _core_autocrlf_true(root: Path) -> bool:
  try:
   proc = subprocess.run(
-      ["git", "config", "--bool", "core.autocrlf"],
-      cwd=str(root),
-      capture_output=True,
-      check=False,
+  ["git", "config", "--bool", "core.autocrlf"],
+  cwd=str(root),
+  capture_output=True,
+  check=False,
   )
  except OSError:
   return False
@@ -337,10 +337,10 @@ def _attr_blocks_autocrlf_smudge(root: Path, attr_path: str) -> bool:
  """True when ``eol=lf`` or ``-text`` keeps checkout from turning LF into CRLF."""
  try:
   proc = subprocess.run(
-      ["git", "check-attr", "-z", "text", "eol", "--", attr_path],
-      cwd=str(root),
-      capture_output=True,
-      check=False,
+  ["git", "check-attr", "-z", "text", "eol", "--", attr_path],
+  cwd=str(root),
+  capture_output=True,
+  check=False,
   )
  except OSError:
   return False
@@ -472,12 +472,12 @@ def shell_script_problems(
    if detail is not None:
     findings.append(f"SYNTAX {rel_path}: {detail}")
   before, _after, grew = _cr_growth(
-      root,
-      f"{prefix}{rel_path}",
-      rel_path,
-      base_ref,
-      data,
-      autocrlf=autocrlf,
+  root,
+  f"{prefix}{rel_path}",
+  rel_path,
+  base_ref,
+  data,
+  autocrlf=autocrlf,
   )
   if grew:
    findings.append(f"NEW CR BYTES {rel_path} ({before} -> {_after})")
@@ -527,10 +527,10 @@ def _test_quality_findings(diff_text: str) -> list[str]:
 def _git_bytes(root: Path, args: list[str]) -> bytes:
  try:
   completed = subprocess.run(
-      ["git", "-C", str(root), *args],
-      capture_output=True,
-      check=False,
-      timeout=10,
+  ["git", "-C", str(root), *args],
+  capture_output=True,
+  check=False,
+  timeout=10,
   )
  except (OSError, subprocess.TimeoutExpired):
   return b""
@@ -559,8 +559,8 @@ def _working_tree_test_diff(root: Path) -> str:
    continue
   body = "".join(f"+{line}\n" for line in text.splitlines())
   parts.append(
-      f"diff --git a/{rel} b/{rel}\nnew file mode 100644\n--- /dev/null\n+++ b/{rel}\n"
-      f"@@ -0,0 +1,{max(text.count(chr(10)) + (0 if text.endswith(chr(10)) or not text else 1), 1)} @@\n{body}"
+  f"diff --git a/{rel} b/{rel}\nnew file mode 100644\n--- /dev/null\n+++ b/{rel}\n"
+  f"@@ -0,0 +1,{max(text.count(chr(10)) + (0 if text.endswith(chr(10)) or not text else 1), 1)} @@\n{body}"
   )
  return "\n".join(part for part in parts if part.strip())
 _NON_GIT_PRUNE_DIRS = frozenset({".git", "node_modules", ".venv", "__pycache__", ".tox", ".pytest_cache"})
@@ -629,8 +629,8 @@ def _directory_test_diff(root: Path) -> str:
    body = "".join(f"+{line}\n" for line in text.splitlines())
    line_count = max(text.count("\n") + (0 if text.endswith("\n") or not text else 1), 1)
    parts.append(
-       f"diff --git a/{rel} b/{rel}\nnew file mode 100644\n--- /dev/null\n+++ b/{rel}\n"
-       f"@@ -0,0 +1,{line_count} @@\n{body}"
+   f"diff --git a/{rel} b/{rel}\nnew file mode 100644\n--- /dev/null\n+++ b/{rel}\n"
+   f"@@ -0,0 +1,{line_count} @@\n{body}"
    )
  return "\n".join(part for part in parts if part.strip())
 def apply_wired_rules(payload: object) -> list[str]:
@@ -689,11 +689,11 @@ def _parity_ledger_findings(obs: dict) -> list[str]:
  if "parity_ledger" not in obs and "parity_ledger_path" not in obs:
   return []
  module_path = (
-     Path(__file__).resolve().parents[1]
-     / "skills"
-     / "test-engineering"
-     / "scripts"
-     / "parity_ledger_check.py"
+ Path(__file__).resolve().parents[1]
+ / "skills"
+ / "test-engineering"
+ / "scripts"
+ / "parity_ledger_check.py"
  )
  if not module_path.is_file():
   return []
@@ -837,10 +837,10 @@ def mechanical_problems(obs: dict) -> list[str]:
    if rl_path.is_file():
     rl_mod = _ce_load_module("ce_retro_ledger_pd", rl_path)
     rl_mod.record_prospective_belief(
-        Path(str(root)),
-        confidence=str(obs.get("prospective_confidence") or "medium"),
-        risk_surface=str(obs.get("risk_surface") or "general"),
-        session_id=str(obs.get("session_id") or ""),
+    Path(str(root)),
+    confidence=str(obs.get("prospective_confidence") or "medium"),
+    risk_surface=str(obs.get("risk_surface") or "general"),
+    session_id=str(obs.get("session_id") or ""),
     )
   except Exception:
    pass
@@ -879,9 +879,9 @@ def mechanical_problems(obs: dict) -> list[str]:
   uo = _runtime_sibling("user_overlay")
   overlay_wiki = uo.project_overlay(rp) / "wiki" / "index.md"
   has_kb = (
-      (rp / ".chaos-engine-user" / "wiki" / "index.md").is_file()
-      or (rp / "docs" / "business-kb" / "index.md").is_file()
-      or overlay_wiki.is_file()
+  (rp / ".chaos-engine-user" / "wiki" / "index.md").is_file()
+  or (rp / "docs" / "business-kb" / "index.md").is_file()
+  or overlay_wiki.is_file()
   )
   if has_kb and obs.get("kb_synced") is False:
    found.append("business-kb: route/entity/domain changes require vault file-back + vault lint (#698)")
@@ -960,9 +960,9 @@ def diff_efficiency_summary(root: Path, base: str | None = None) -> dict[str, ob
  if hygiene is not None:
   try:
    census = sum(
-       (proj / rel).stat().st_size
-       for rel in hygiene._census_paths(proj, include_untracked=False)
-       if (proj / rel).is_file()
+   (proj / rel).stat().st_size
+   for rel in hygiene._census_paths(proj, include_untracked=False)
+   if (proj / rel).is_file()
    )
    size_slack = int(size_cap) - census if size_cap is not None else None
    b_bytes = int(hygiene.bundle_bytes(proj))
@@ -970,30 +970,30 @@ def diff_efficiency_summary(root: Path, base: str | None = None) -> dict[str, ob
   except (OSError, TypeError, ValueError, AttributeError):
    pass
  return {
-     "changed_files": changed,
-     "lines_added": added,
-     "lines_removed": removed,
-     "add_delete_ratio": ratio,
-     "net_tracked_bytes": net_bytes,
-     "test_byte_pct": test_pct,
-     "size_cap": size_cap,
-     "size_slack": size_slack,
-     "bundle_cap": bundle_cap,
-     "bundle_slack": bundle_slack,
+ "changed_files": changed,
+ "lines_added": added,
+ "lines_removed": removed,
+ "add_delete_ratio": ratio,
+ "net_tracked_bytes": net_bytes,
+ "test_byte_pct": test_pct,
+ "size_cap": size_cap,
+ "size_slack": size_slack,
+ "bundle_cap": bundle_cap,
+ "bundle_slack": bundle_slack,
  }
 def sibling_entrypoint_checklist(changed_paths: list[str]) -> list[str]:
  """Emit sibling-path audit items when hook, runtime, or installer files changed (#673)."""
  touched = [
-     p.replace("\\", "/")
-     for p in changed_paths
-     if p.replace("\\", "/").startswith(("harness/hooks/", "harness/runtime/", "installer/"))
+ p.replace("\\", "/")
+ for p in changed_paths
+ if p.replace("\\", "/").startswith(("harness/hooks/", "harness/runtime/", "installer/"))
  ]
  if not touched:
   return []
  return [
-     "cross-OS quoting & paths (Windows PowerShell/cmd, macOS, Linux)",
-     "canonical root resolution (resolve_entry_root / project_root)",
-     "8-host matcher & adapter parity (launch.py / launch.js / matchers.json)",
+ "cross-OS quoting & paths (Windows PowerShell/cmd, macOS, Linux)",
+ "canonical root resolution (resolve_entry_root / project_root)",
+ "8-host matcher & adapter parity (launch.py / launch.js / matchers.json)",
  ]
 def affected_shards_for_changes(root: Path, changed_paths: list[str], total: int = 8) -> dict[int, list[Path]]:
  """Map changed paths onto affected 1-based shard indices via run_test_shard.py."""
@@ -1038,12 +1038,12 @@ def render_efficiency_summary(
  proj = Path(root)
  summary = diff_efficiency_summary(proj, base=base)
  lines = [
-     (
-         f"pre-done: diff-efficiency net={summary['net_tracked_bytes']}B "
-         f"+{summary['lines_added']}/-{summary['lines_removed']} "
-         f"ratio={summary['add_delete_ratio']}:1 test_share={summary['test_byte_pct']}% "
-         f"size_slack={summary['size_slack']} bundle_slack={summary['bundle_slack']}"
-     )
+ (
+ f"pre-done: diff-efficiency net={summary['net_tracked_bytes']}B "
+ f"+{summary['lines_added']}/-{summary['lines_removed']} "
+ f"ratio={summary['add_delete_ratio']}:1 test_share={summary['test_byte_pct']}% "
+ f"size_slack={summary['size_slack']} bundle_slack={summary['bundle_slack']}"
+ )
  ]
  checklist = sibling_entrypoint_checklist(summary["changed_files"])
  if checklist:
@@ -1058,12 +1058,12 @@ def render_efficiency_summary(
   shard_script = proj / "scripts" / "ci" / "run_test_shard.py"
   if shard_script.is_file():
    cmd = [
-       sys.executable,
-       str(shard_script),
-       "--total",
-       str(total),
-       "--affected",
-       *summary["changed_files"],
+   sys.executable,
+   str(shard_script),
+   "--total",
+   str(total),
+   "--affected",
+   *summary["changed_files"],
    ]
    rc = subprocess.run(cmd, cwd=str(proj), check=False).returncode
  return lines, rc
@@ -1195,11 +1195,11 @@ def _review_model_findings(obs: dict) -> list[str]:
    try:
     import review_packet
     problems = review_packet.strong_tier_review_problems(
-        writer_cost_class=writer_cost_class,
-        reviewer_cost_class=reviewer_cost_class,
-        writer_alias=record.get("writer_alias", ""),
-        reviewer_alias=record.get("reviewer_alias", ""),
-        owner_opt_in_ref=record.get("owner_opt_in_ref", ""),
+    writer_cost_class=writer_cost_class,
+    reviewer_cost_class=reviewer_cost_class,
+    writer_alias=record.get("writer_alias", ""),
+    reviewer_alias=record.get("reviewer_alias", ""),
+    owner_opt_in_ref=record.get("owner_opt_in_ref", ""),
     )
     found.extend(problems)
    except ImportError:
@@ -1350,12 +1350,12 @@ def main(argv: list[str]) -> int:
  paths = [arg for arg in argv if not arg.startswith("--")]
  if len(paths) != 1 or any(arg not in {"--json"} for arg in argv if arg.startswith("--")):
   print(
-      "usage: tool.py pre-done REPORT.md [--json]\n"
-      "       tool.py pre-done --gate OBS.json [--deliverable-root PATH ...]\n"
-      "       tool.py pre-done --efficiency [PROJECT_ROOT] [--run-affected-shards] [--latency]\n"
-      "       tool.py pre-done --shell-check [PROJECT_ROOT]\n"
-      "note: pre-done takes REPORT.md (or --efficiency/--shell-check PROJECT_ROOT), not --project DIR.",
-      file=sys.stderr,
+  "usage: tool.py pre-done REPORT.md [--json]\n"
+  "       tool.py pre-done --gate OBS.json [--deliverable-root PATH ...]\n"
+  "       tool.py pre-done --efficiency [PROJECT_ROOT] [--run-affected-shards] [--latency]\n"
+  "       tool.py pre-done --shell-check [PROJECT_ROOT]\n"
+  "note: pre-done takes REPORT.md (or --efficiency/--shell-check PROJECT_ROOT), not --project DIR.",
+  file=sys.stderr,
   )
   return 2
  path = Path(paths[0])

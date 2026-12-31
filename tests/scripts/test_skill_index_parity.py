@@ -281,46 +281,46 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
  def test_l2_skill_cards_links_orphans_and_caps(self):
   skills_dir = skills_root(SOURCE)
   added_cards = (
-      "pre-done-self-review/references/iteration-diff-gap-analysis.md",
-      "incident-rca/references/pipeline-forensic-audit.md",
-      "work-item/references/backlog-grooming-and-specs.md",
-      "ci-cd/references/pr-ci-triage.md",
-      "architect/references/multi-epic-delivery.md",
-      "architect/references/adr-and-tradeoffs.md",
-      "ci-cd/references/release-and-dependency-hygiene.md",
-      "engineering-craft/references/performance-and-budgets.md",
-      "engineering-craft/references/cross-os-portability.md",
-      "test-engineering/references/compatibility-and-migrations.md",
-      "self-improve/references/meta-skill-calibration.md",
-      "engineering-craft/references/oop-principles.md",
-      "engineering-craft/references/java-coding.md",
-      "engineering-craft/references/typescript-coding.md",
-      "engineering-craft/references/vscode.md",
-      "engineering-craft/references/intellij-idea-mcp.md",
-      "test-engineering/references/domain-mindmap.md",
-      "test-engineering/references/json-test-data.md",
-      "test-engineering/references/properties-config.md",
-      "test-engineering/references/testng.md",
-      "test-engineering/references/junit.md",
-      "test-engineering/references/maven-surefire.md",
-      "test-engineering/references/allure-reporting.md",
-      "test-engineering/references/selenium-grid.md",
-      "test-engineering/references/appium-server-drivers.md",
-      "test-engineering/references/mobile-devices-emulators.md",
-      "test-env-setup/references/browserstack.md",
-      "test-env-setup/references/lambdatest.md",
-      "ci-cd/references/github-actions-workflows.md",
-      "security-audit/references/review-method.md",
-      "security-audit/references/review-logic-and-data.md",
-      "security-audit/references/review-auth-and-agents.md",
-      "engineering-craft/references/change-review-method.md",
-      "engineering-craft/references/finding-contract.md",
-      "engineering-craft/references/bug-hunt-delta.md",
-      "incident-rca/references/variant-search.md",
-      "explore/references/recovery-evidence.md",
-      "test-engineering/references/characterization-and-parity.md",
-      "test-engineering/references/traffic-to-spec.md",
-    )
+  "pre-done-self-review/references/iteration-diff-gap-analysis.md",
+  "incident-rca/references/pipeline-forensic-audit.md",
+  "work-item/references/backlog-grooming-and-specs.md",
+  "ci-cd/references/pr-ci-triage.md",
+  "architect/references/multi-epic-delivery.md",
+  "architect/references/adr-and-tradeoffs.md",
+  "ci-cd/references/release-and-dependency-hygiene.md",
+  "engineering-craft/references/performance-and-budgets.md",
+  "engineering-craft/references/cross-os-portability.md",
+  "test-engineering/references/compatibility-and-migrations.md",
+  "self-improve/references/meta-skill-calibration.md",
+  "engineering-craft/references/oop-principles.md",
+  "engineering-craft/references/java-coding.md",
+  "engineering-craft/references/typescript-coding.md",
+  "engineering-craft/references/vscode.md",
+  "engineering-craft/references/intellij-idea-mcp.md",
+  "test-engineering/references/domain-mindmap.md",
+  "test-engineering/references/json-test-data.md",
+  "test-engineering/references/properties-config.md",
+  "test-engineering/references/testng.md",
+  "test-engineering/references/junit.md",
+  "test-engineering/references/maven-surefire.md",
+  "test-engineering/references/allure-reporting.md",
+  "test-engineering/references/selenium-grid.md",
+  "test-engineering/references/appium-server-drivers.md",
+  "test-engineering/references/mobile-devices-emulators.md",
+  "test-env-setup/references/browserstack.md",
+  "test-env-setup/references/lambdatest.md",
+  "ci-cd/references/github-actions-workflows.md",
+  "security-audit/references/review-method.md",
+  "security-audit/references/review-logic-and-data.md",
+  "security-audit/references/review-auth-and-agents.md",
+  "engineering-craft/references/change-review-method.md",
+  "engineering-craft/references/finding-contract.md",
+  "engineering-craft/references/bug-hunt-delta.md",
+  "incident-rca/references/variant-search.md",
+  "explore/references/recovery-evidence.md",
+  "test-engineering/references/characterization-and-parity.md",
+  "test-engineering/references/traffic-to-spec.md",
+  )
   link_re = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
   linked_files: set[Path] = set()
   for md in sorted(skills_dir.rglob("*.md")):
@@ -349,10 +349,10 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
   identity = _rt(harness_root(SOURCE) / "identity.md")
   self.assertNotIn("Do not lie, hide a material tradeoff, or pad confidence.", identity)
   for rel, banned in (
-      ("local-agency/SKILL.md", "Free-first writer path under"),
-      ("local-agency/SKILL.md", "Default writer when free"),
-      ("local-agency/references/opencode-delegate.md", "The orchestrator delegates a free writer instead of editing the tree."),
-    ):
+  ("local-agency/SKILL.md", "Free-first writer path under"),
+  ("local-agency/SKILL.md", "Default writer when free"),
+  ("local-agency/references/opencode-delegate.md", "The orchestrator delegates a free writer instead of editing the tree."),
+  ):
    text = _rt(skills_root(SOURCE) / rel)
    self.assertNotIn(banned, text, rel)
    self.assertIn("single", text.casefold(), rel)
@@ -369,31 +369,31 @@ class HarnessIndexLocalCheckTest(unittest.TestCase):
    self.assertTrue(isinstance(ref["keywords"], list))
   tool = load_module("ce_tool_l2_search", harness_root(SOURCE) / "tool.py")
   for query, expected_path in (
-      ("selenium bidi", "skills/test-engineering/references/selenium-bidi.md"),
-      ("testng", "skills/test-engineering/references/testng.md"),
-      ("allure reporting", "skills/test-engineering/references/allure-reporting.md"),
-      ("browserstack", "skills/test-env-setup/references/browserstack.md"),
-      ("playwright cli", "skills/test-engineering/references/playwright.md"),
-      ("k6 soak spike load", "skills/test-engineering/references/performance-and-load.md"),
-      ("wcag axe-core contrast", "skills/test-engineering/references/accessibility-wcag.md"),
-      ("toxiproxy circuit breaker", "skills/test-engineering/references/chaos-and-fault-injection.md"),
-      ("schemathesis zap fuzzing", "skills/security-audit/references/dast-and-fuzzing.md"),
-      ("pact can-i-deploy dlq", "skills/test-engineering/references/consumer-contracts-and-async.md"),
-      ("object mother savepoint rollback", "skills/test-engineering/references/test-data-builders-and-seeding.md"),
-      ("feature flags migrations", "skills/ci-cd/references/feature-flags-and-migrations.md"),
-    ):
+  ("selenium bidi", "skills/test-engineering/references/selenium-bidi.md"),
+  ("testng", "skills/test-engineering/references/testng.md"),
+  ("allure reporting", "skills/test-engineering/references/allure-reporting.md"),
+  ("browserstack", "skills/test-env-setup/references/browserstack.md"),
+  ("playwright cli", "skills/test-engineering/references/playwright.md"),
+  ("k6 soak spike load", "skills/test-engineering/references/performance-and-load.md"),
+  ("wcag axe-core contrast", "skills/test-engineering/references/accessibility-wcag.md"),
+  ("toxiproxy circuit breaker", "skills/test-engineering/references/chaos-and-fault-injection.md"),
+  ("schemathesis zap fuzzing", "skills/security-audit/references/dast-and-fuzzing.md"),
+  ("pact can-i-deploy dlq", "skills/test-engineering/references/consumer-contracts-and-async.md"),
+  ("object mother savepoint rollback", "skills/test-engineering/references/test-data-builders-and-seeding.md"),
+  ("feature flags migrations", "skills/ci-cd/references/feature-flags-and-migrations.md"),
+  ):
    hits = tool.search_local_tools(query, limit=5, root=SOURCE)
    self.assertIn(expected_path, [h.get("path") for h in hits], query)
  def test_issue_710_perspectives_skill_sync_and_l2_playbooks(self):
   refs = {r["path"] for r in (index().get("references") or [])}
   for rel in (
-      "skills/product-discovery/references/advisory-panel.md",
-      "skills/architect/references/forensic-epic-audit.md",
-      "skills/kanban/references/mega-pr-wave-synthesis.md",
-      "skills/work-item/references/backlog-grooming-and-direct-filing.md",
-      "skills/ci-cd/references/ci-triage-and-runner-quotas.md",
-      "skills/self-improve/references/cross-agent-skill-sync.md",
-    ):
+  "skills/product-discovery/references/advisory-panel.md",
+  "skills/architect/references/forensic-epic-audit.md",
+  "skills/kanban/references/mega-pr-wave-synthesis.md",
+  "skills/work-item/references/backlog-grooming-and-direct-filing.md",
+  "skills/ci-cd/references/ci-triage-and-runner-quotas.md",
+  "skills/self-improve/references/cross-agent-skill-sync.md",
+  ):
    self.assertIn(rel, refs, rel)
   sys.path.insert(0, str(harness_root(SOURCE)))
   from runtime import perspectives, skill_sync  # noqa: E402

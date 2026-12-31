@@ -33,9 +33,9 @@ class RequiredCheckGateTests(unittest.TestCase):
   self.assertIn("is not successful", self.reason(snapshot))
  def test_non_required_skip_does_not_block_when_no_check_is_required(self):
   snapshot = ready(checks=[
-   {"name": "installer", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": False},
-   {"name": "macos", "status": "COMPLETED", "conclusion": "SKIPPED", "isRequired": False},
-   {"name": "codecov", "status": "COMPLETED", "conclusion": "NEUTRAL", "isRequired": False},
+  {"name": "installer", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": False},
+  {"name": "macos", "status": "COMPLETED", "conclusion": "SKIPPED", "isRequired": False},
+  {"name": "codecov", "status": "COMPLETED", "conclusion": "NEUTRAL", "isRequired": False},
   ])
   self.assertEqual("", self.reason(snapshot))
  def test_skipped_required_check_is_not_success(self):
@@ -49,9 +49,9 @@ class RequiredCheckGateTests(unittest.TestCase):
   self.assertEqual("", self.reason(snapshot))
  def test_contexts_keep_a_boolean_required_flag(self):
   checks = self.guard.checks_from_rollup_contexts([
-   {"__typename": "CheckRun", "name": "macos", "status": "COMPLETED", "conclusion": "SKIPPED", "isRequired": False, },
-   {"__typename": "StatusContext", "context": "ci", "state": "SUCCESS", "isRequired": True},
-   {"name": "plain", "status": "COMPLETED", "conclusion": "SUCCESS"},
+  {"__typename": "CheckRun", "name": "macos", "status": "COMPLETED", "conclusion": "SKIPPED", "isRequired": False, },
+  {"__typename": "StatusContext", "context": "ci", "state": "SUCCESS", "isRequired": True},
+  {"name": "plain", "status": "COMPLETED", "conclusion": "SUCCESS"},
   ])
   self.assertEqual(False, checks[0]["isRequired"])
   self.assertEqual("ci", checks[1]["context"])
@@ -66,27 +66,27 @@ class RequiredCheckGateTests(unittest.TestCase):
     return {"data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [], }, "comments": {"pageInfo": {"hasNextPage": False}, "nodes": []}}}}}, ""
    self.assertIn("isRequired", query)
    return {
-    "data": {
-     "repository": {
-      "pullRequest": {
-       "commits": {
-        "nodes": [{
-         "commit": {
-          "statusCheckRollup": {
-           "contexts": {
-            "pageInfo": {"hasNextPage": False},
-            "nodes": [
-             {"__typename": "CheckRun", "name": "unit", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": False, },
-             {"__typename": "CheckRun", "name": "macos", "status": "COMPLETED", "conclusion": "SKIPPED", "isRequired": False, },
-            ],
-           }
-          }
-         }
-        }]
-       }
-      }
-     }
-    }
+   "data": {
+   "repository": {
+   "pullRequest": {
+   "commits": {
+   "nodes": [{
+   "commit": {
+   "statusCheckRollup": {
+   "contexts": {
+   "pageInfo": {"hasNextPage": False},
+   "nodes": [
+   {"__typename": "CheckRun", "name": "unit", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": False, },
+   {"__typename": "CheckRun", "name": "macos", "status": "COMPLETED", "conclusion": "SKIPPED", "isRequired": False, },
+   ],
+   }
+   }
+   }
+   }]
+   }
+   }
+   }
+   }
    }, ""
   self.guard._gh_json = fake
   snapshot = self.guard.live_merge_probe("9")
@@ -101,21 +101,21 @@ class RequiredCheckGateTests(unittest.TestCase):
     return {"data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [], }, "comments": {"pageInfo": {"hasNextPage": False}, "nodes": []}}}}}, ""
    self.assertIn("PR_kwDO-abc", query)
    return {
-    "data": {
-     "repository": {
-      "pullRequest": {
-       "commits": {
-        "nodes": [{
-         "commit": {
-          "statusCheckRollup": {
-           "contexts": {"pageInfo": {"hasNextPage": False}, "nodes": [{"__typename": "CheckRun", "name": "installer", "status": "COMPLETED", "conclusion": "SKIPPED", "isRequired": False, }], }
-          }
-         }
-        }]
-       }
-      }
-     }
-    }
+   "data": {
+   "repository": {
+   "pullRequest": {
+   "commits": {
+   "nodes": [{
+   "commit": {
+   "statusCheckRollup": {
+   "contexts": {"pageInfo": {"hasNextPage": False}, "nodes": [{"__typename": "CheckRun", "name": "installer", "status": "COMPLETED", "conclusion": "SKIPPED", "isRequired": False, }], }
+   }
+   }
+   }]
+   }
+   }
+   }
+   }
    }, ""
   self.guard._gh_json = fake
   snapshot = self.guard.live_merge_probe("9")
@@ -185,9 +185,9 @@ class ConsumerStopTests(unittest.TestCase):
   self.assertNotIn("no-harness-runtime", completed.stderr)
  def test_generated_commands_pass_bash_n_and_zsh_n_when_zsh_exists(self):
   commands = [
-   hosts.chaos_guard_locator_command(windows=False, host="codex", event="PreToolUse"),
-   hosts.chaos_guard_locator_command(windows=False, host="codex", event="Stop"),
-   json.loads(hosts.lifecycle_hooks_document("grok"))["hooks"]["Stop"][0]["hooks"][0]["command"],
+  hosts.chaos_guard_locator_command(windows=False, host="codex", event="PreToolUse"),
+  hosts.chaos_guard_locator_command(windows=False, host="codex", event="Stop"),
+  json.loads(hosts.lifecycle_hooks_document("grok"))["hooks"]["Stop"][0]["hooks"][0]["command"],
   ]
   zsh = shutil.which("zsh")
   for command in commands:

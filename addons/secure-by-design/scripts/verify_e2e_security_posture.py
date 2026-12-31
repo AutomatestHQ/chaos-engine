@@ -101,11 +101,11 @@ class _FallbackVerify:
 
  @staticmethod
  def scan_posture(
-  repo_owned: bool,
-  target_named: bool,
-  active_requested: bool,
-  *,
-  authorized_target: bool = False,
+ repo_owned: bool,
+ target_named: bool,
+ active_requested: bool,
+ *,
+ authorized_target: bool = False,
  ) -> str:
   if not repo_owned and not authorized_target:
    return "stop"
@@ -118,8 +118,8 @@ class _FallbackVerify:
  @staticmethod
  def apply_cwe_floor(cwe: str, proposed_severity: str) -> str:
   floors = {
-   **dict.fromkeys(("CWE-77", "CWE-78", "CWE-94", "CWE-95", "CWE-287", "CWE-288", "CWE-347"), "critical"),
-   **dict.fromkeys(("CWE-22", "CWE-89", "CWE-90", "CWE-502", "CWE-611", "CWE-639", "CWE-862", "CWE-863", "CWE-918"), "high"),
+  **dict.fromkeys(("CWE-77", "CWE-78", "CWE-94", "CWE-95", "CWE-287", "CWE-288", "CWE-347"), "critical"),
+  **dict.fromkeys(("CWE-22", "CWE-89", "CWE-90", "CWE-502", "CWE-611", "CWE-639", "CWE-862", "CWE-863", "CWE-918"), "high"),
   }
   rank = {"low": 0, "medium": 1, "high": 2, "critical": 3}
   m = re.search(r"(?i)cwe[-_\s]*(\d+)", str(cwe or ""))
@@ -146,14 +146,14 @@ class _FallbackVerify:
   s_id = str(kwargs.get("skeptic_id") or "").strip()
   sevs = {str(kwargs.get(k) or "").strip().casefold() for k in ("advocate_severity", "skeptic_severity", "judge_severity")}
   ok = (
-   bool(str(kwargs.get("snapshot_sha") or "").strip())
-   and bool(kwargs.get("evidence_in_snapshot"))
-   and bool(f_id and s_id and f_id.casefold() != s_id.casefold())
-   and str(kwargs.get("advocate_verdict") or "").strip().casefold() == "validated"
-   and str(kwargs.get("skeptic_verdict") or "").strip().casefold() == "validated"
-   and len(sevs) == 1
-   and next(iter(sevs)) in rank
-   and next(iter(sevs)) != "low"
+  bool(str(kwargs.get("snapshot_sha") or "").strip())
+  and bool(kwargs.get("evidence_in_snapshot"))
+  and bool(f_id and s_id and f_id.casefold() != s_id.casefold())
+  and str(kwargs.get("advocate_verdict") or "").strip().casefold() == "validated"
+  and str(kwargs.get("skeptic_verdict") or "").strip().casefold() == "validated"
+  and len(sevs) == 1
+  and next(iter(sevs)) in rank
+  and next(iter(sevs)) != "low"
   )
   return {"status": "confirmed" if ok else "unconfirmed", "severity": sev}
 
@@ -194,11 +194,11 @@ def _is_high_entropy_secret(value: str) -> bool:
  if _JWT_RE.search(value) or _SECRET_PREFIX_RE.search(value):
   return True
  if (
-  " " not in value
-  and any(c.isdigit() for c in value)
-  and any(c.isupper() for c in value)
-  and any(c.islower() for c in value)
-  and _shannon_entropy(value) >= 3.8
+ " " not in value
+ and any(c.isdigit() for c in value)
+ and any(c.isupper() for c in value)
+ and any(c.islower() for c in value)
+ and _shannon_entropy(value) >= 3.8
  ):
   return True
  return False
@@ -258,53 +258,53 @@ def _check_cookie_invariants(
 ) -> None:
  if not http_only:
   emit(
-   "COOKIE-MISSING-HTTPONLY",
-   "medium",
-   "CWE-1004",
-   f"Cookie '{name}' is missing HttpOnly attribute.",
-   location,
+  "COOKIE-MISSING-HTTPONLY",
+  "medium",
+  "CWE-1004",
+  f"Cookie '{name}' is missing HttpOnly attribute.",
+  location,
   )
  if not secure:
   emit(
-   "COOKIE-MISSING-SECURE",
-   "medium",
-   "CWE-614",
-   f"Cookie '{name}' is missing Secure attribute.",
-   location,
+  "COOKIE-MISSING-SECURE",
+  "medium",
+  "CWE-614",
+  f"Cookie '{name}' is missing Secure attribute.",
+  location,
   )
  ss_norm = same_site.strip().casefold()
  if ss_norm not in {"strict", "lax", "none"}:
   emit(
-   "COOKIE-MISSING-SAMESITE",
-   "low",
-   "CWE-1275",
-   f"Cookie '{name}' is missing a valid SameSite attribute.",
-   location,
+  "COOKIE-MISSING-SAMESITE",
+  "low",
+  "CWE-1275",
+  f"Cookie '{name}' is missing a valid SameSite attribute.",
+  location,
   )
  elif ss_norm == "none" and not secure:
   emit(
-   "COOKIE-SAMESITE-NONE-INSECURE",
-   "high",
-   "CWE-614",
-   f"Cookie '{name}' sets SameSite=None without Secure.",
-   location,
+  "COOKIE-SAMESITE-NONE-INSECURE",
+  "high",
+  "CWE-614",
+  f"Cookie '{name}' sets SameSite=None without Secure.",
+  location,
   )
  if name.startswith("__Host-"):
   if not secure or path != "/" or has_domain:
    emit(
-    "COOKIE-HOST-PREFIX-INVALID",
-    "high",
-    "CWE-384",
-    f"Cookie '{name}' violates __Host- prefix invariants (requires Secure, Path=/, no Domain).",
-    location,
+   "COOKIE-HOST-PREFIX-INVALID",
+   "high",
+   "CWE-384",
+   f"Cookie '{name}' violates __Host- prefix invariants (requires Secure, Path=/, no Domain).",
+   location,
    )
  elif name.startswith("__Secure-") and not secure:
   emit(
-   "COOKIE-SECURE-PREFIX-INVALID",
-   "high",
-   "CWE-614",
-   f"Cookie '{name}' violates __Secure- prefix invariant (requires Secure).",
-   location,
+  "COOKIE-SECURE-PREFIX-INVALID",
+  "high",
+  "CWE-614",
+  f"Cookie '{name}' violates __Secure- prefix invariant (requires Secure).",
+  location,
   )
 
 def _inspect_http_entry(
@@ -324,32 +324,32 @@ def _inspect_http_entry(
  # Mixed content check
  if page_scheme == "https" and scheme == "http":
   emit(
-   "MIXED-CONTENT",
-   "medium",
-   "CWE-319",
-   f"Insecure http:// subresource loaded from HTTPS page context: {parsed.netloc}{parsed.path}",
-   location,
+  "MIXED-CONTENT",
+  "medium",
+  "CWE-319",
+  f"Insecure http:// subresource loaded from HTTPS page context: {parsed.netloc}{parsed.path}",
+  location,
   )
 
  # Sensitive query params (CWE-598)
  for qname, _qval in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True):
   if qname.casefold() in _SENSITIVE_QUERY_NAMES:
    emit(
-    "SENSITIVE-QUERY-PARAM",
-    "high",
-    "CWE-598",
-    f"Sensitive query parameter '{qname}' present in URL.",
-    location,
+   "SENSITIVE-QUERY-PARAM",
+   "high",
+   "CWE-598",
+   f"Sensitive query parameter '{qname}' present in URL.",
+   location,
    )
 
  # Served source maps (CWE-200)
  if status == 200 and parsed.path.casefold().endswith(".map"):
   emit(
-   "EXPOSED-SOURCEMAP",
-   "medium",
-   "CWE-200",
-   f"Source map served with HTTP 200: {parsed.path}",
-   location,
+  "EXPOSED-SOURCEMAP",
+  "medium",
+  "CWE-200",
+  f"Source map served with HTTP 200: {parsed.path}",
+  location,
   )
 
  # Leaked server stack traces (CWE-209)
@@ -358,11 +358,11 @@ def _inspect_http_entry(
   for pat in _STACK_TRACE_PATTERNS:
    if pat.search(scan_body):
     emit(
-     "LEAKED-STACK-TRACE",
-     "medium",
-     "CWE-209",
-     "Response body contains an apparent server stack trace.",
-     location,
+    "LEAKED-STACK-TRACE",
+    "medium",
+    "CWE-209",
+    "Response body contains an apparent server stack trace.",
+    location,
     )
     break
 
@@ -380,62 +380,62 @@ def _inspect_http_entry(
  if is_html or status in range(200, 300):
   if is_html and not csp:
    emit(
-    "MISSING-CSP",
-    "medium",
-    "CWE-693",
-    "HTML response is missing Content-Security-Policy header.",
-    location,
+   "MISSING-CSP",
+   "medium",
+   "CWE-693",
+   "HTML response is missing Content-Security-Policy header.",
+   location,
    )
   if scheme == "https" and not hsts:
    emit(
-    "MISSING-HSTS",
-    "medium",
-    "CWE-319",
-    "HTTPS response is missing Strict-Transport-Security header.",
-    location,
+   "MISSING-HSTS",
+   "medium",
+   "CWE-319",
+   "HTTPS response is missing Strict-Transport-Security header.",
+   location,
    )
   if xcto != "nosniff":
    emit(
-    "MISSING-NOSNIFF",
-    "low",
-    "CWE-693",
-    "Response is missing X-Content-Type-Options: nosniff header.",
-    location,
+   "MISSING-NOSNIFF",
+   "low",
+   "CWE-693",
+   "Response is missing X-Content-Type-Options: nosniff header.",
+   location,
    )
   if is_html:
    has_frame_ancestors = "frame-ancestors" in csp.casefold()
    if not has_frame_ancestors and not xfo:
     emit(
-     "MISSING-FRAME-GUARD",
-     "medium",
-     "CWE-1021",
-     "HTML response is missing CSP frame-ancestors and X-Frame-Options.",
-     location,
+    "MISSING-FRAME-GUARD",
+    "medium",
+    "CWE-1021",
+    "HTML response is missing CSP frame-ancestors and X-Frame-Options.",
+    location,
     )
    if not ref_pol:
     emit(
-     "MISSING-REFERRER-POLICY",
-     "low",
-     "CWE-200",
-     "HTML response is missing Referrer-Policy header.",
-     location,
+    "MISSING-REFERRER-POLICY",
+    "low",
+    "CWE-200",
+    "HTML response is missing Referrer-Policy header.",
+    location,
     )
    if not perm_pol:
     emit(
-     "MISSING-PERMISSIONS-POLICY",
-     "low",
-     "CWE-693",
-     "HTML response is missing Permissions-Policy header.",
-     location,
+    "MISSING-PERMISSIONS-POLICY",
+    "low",
+    "CWE-693",
+    "HTML response is missing Permissions-Policy header.",
+    location,
     )
 
  if _AUTH_PATH_RE.search(parsed.path or "") and "no-store" not in cache_ctrl:
   emit(
-   "AUTH-MISSING-NO-STORE",
-   "medium",
-   "CWE-524",
-   "Auth endpoint response is missing Cache-Control: no-store.",
-   location,
+  "AUTH-MISSING-NO-STORE",
+  "medium",
+  "CWE-524",
+  "Auth endpoint response is missing Cache-Control: no-store.",
+  location,
   )
 
  # Set-Cookie checks
@@ -444,14 +444,14 @@ def _inspect_http_entry(
   if not parsed_sc["name"]:
    continue
   _check_cookie_invariants(
-   parsed_sc["name"],
-   http_only="httponly" in parsed_sc["flags"],
-   secure="secure" in parsed_sc["flags"],
-   same_site=parsed_sc["attrs"].get("samesite", ""),
-   path=parsed_sc["attrs"].get("path", ""),
-   has_domain="domain" in parsed_sc["attrs"],
-   location=location,
-   emit=emit,
+  parsed_sc["name"],
+  http_only="httponly" in parsed_sc["flags"],
+  secure="secure" in parsed_sc["flags"],
+  same_site=parsed_sc["attrs"].get("samesite", ""),
+  path=parsed_sc["attrs"].get("path", ""),
+  has_domain="domain" in parsed_sc["attrs"],
+  location=location,
+  emit=emit,
   )
 
  # CORS misconfiguration
@@ -462,31 +462,31 @@ def _inspect_http_entry(
  if acac == "true":
   if acao == "*":
    emit(
-    "CORS-WILDCARD-CREDENTIALS",
-    "high",
-    "CWE-942",
-    "CORS allows wildcard '*' origin with Access-Control-Allow-Credentials: true.",
-    location,
+   "CORS-WILDCARD-CREDENTIALS",
+   "high",
+   "CWE-942",
+   "CORS allows wildcard '*' origin with Access-Control-Allow-Credentials: true.",
+   location,
    )
   elif acao.casefold() == "null":
    emit(
-    "CORS-NULL-CREDENTIALS",
-    "high",
-    "CWE-942",
-    "CORS allows 'null' origin with Access-Control-Allow-Credentials: true.",
-    location,
+   "CORS-NULL-CREDENTIALS",
+   "high",
+   "CWE-942",
+   "CORS allows 'null' origin with Access-Control-Allow-Credentials: true.",
+   location,
    )
   elif (
-   req_origin
-   and acao.casefold() == req_origin.casefold()
-   and (not target_origin or req_origin.casefold() != target_origin)
+  req_origin
+  and acao.casefold() == req_origin.casefold()
+  and (not target_origin or req_origin.casefold() != target_origin)
   ):
    emit(
-    "CORS-REFLECTED-CREDENTIALS",
-    "high",
-    "CWE-942",
-    "CORS reflects cross-origin request Origin with Access-Control-Allow-Credentials: true.",
-    location,
+   "CORS-REFLECTED-CREDENTIALS",
+   "high",
+   "CWE-942",
+   "CORS reflects cross-origin request Origin with Access-Control-Allow-Credentials: true.",
+   location,
    )
 
 def analyze_posture(
@@ -501,25 +501,25 @@ def analyze_posture(
  """Run passive E2E posture checks and return structured report."""
  verify_mod = _load_security_verify()
  posture = verify_mod.scan_posture(
-  repo_owned=repo_owned,
-  target_named=True,
-  active_requested=False,
+ repo_owned=repo_owned,
+ target_named=True,
+ active_requested=False,
  )
  classification = verify_mod.classify(
-  repo_owned=repo_owned,
-  verifier_is_writer=verifier_is_writer,
-  second_pass_verified=second_pass_verified,
+ repo_owned=repo_owned,
+ verifier_is_writer=verifier_is_writer,
+ second_pass_verified=second_pass_verified,
  )
  if posture == "stop" or classification == "stop":
   return {
-   "tool": TOOL_NAME,
-   "version": TOOL_VERSION,
-   "verdict": "STOP",
-   "scan_posture": posture,
-   "classification": classification,
-   "counts": {"total": 0, "high": 0, "medium": 0, "low": 0, "matrix_failed": 0},
-   "findings": [],
-   "matrix_results": [],
+  "tool": TOOL_NAME,
+  "version": TOOL_VERSION,
+  "verdict": "STOP",
+  "scan_posture": posture,
+  "classification": classification,
+  "counts": {"total": 0, "high": 0, "medium": 0, "low": 0, "matrix_failed": 0},
+  "findings": [],
+  "matrix_results": [],
   }
 
  findings: list[dict[str, str]] = []
@@ -532,12 +532,12 @@ def analyze_posture(
    return
   seen_keys.add(key)
   findings.append({
-   "rule_id": rule_id,
-   "severity": severity,
-   "cwe": cwe,
-   "message": message,
-   "location": location,
-   "classification": classification,
+  "rule_id": rule_id,
+  "severity": severity,
+  "cwe": cwe,
+  "message": message,
+  "location": location,
+  "classification": classification,
   })
 
  # HAR 1.2 entries
@@ -588,19 +588,19 @@ def analyze_posture(
    if not cname:
     continue
    _check_cookie_invariants(
-    cname,
-    http_only=bool(cookie.get("httpOnly") or cookie.get("httponly")),
-    secure=bool(cookie.get("secure")),
-    same_site=str(cookie.get("sameSite") or cookie.get("samesite") or ""),
-    path=str(cookie.get("path") or ""),
-    has_domain=bool(cookie.get("domain")),
-    location="browser.cookies",
-    emit=emit,
+   cname,
+   http_only=bool(cookie.get("httpOnly") or cookie.get("httponly")),
+   secure=bool(cookie.get("secure")),
+   same_site=str(cookie.get("sameSite") or cookie.get("samesite") or ""),
+   path=str(cookie.get("path") or ""),
+   has_domain=bool(cookie.get("domain")),
+   location="browser.cookies",
+   emit=emit,
    )
 
   storage_sources: list[tuple[str, Any]] = [
-   ("localStorage", browser_bundle.get("localStorage")),
-   ("sessionStorage", browser_bundle.get("sessionStorage")),
+  ("localStorage", browser_bundle.get("localStorage")),
+  ("sessionStorage", browser_bundle.get("sessionStorage")),
   ]
   nested_storage = browser_bundle.get("storage")
   if isinstance(nested_storage, dict):
@@ -615,19 +615,19 @@ def analyze_posture(
     val_str = str(val)
     if _JWT_RE.search(val_str):
      emit(
-      "STORAGE-JWT-SECRET",
-      "high",
-      "CWE-922",
-      f"JWT detected in {store_name} key '{key}'.",
-      f"browser.{store_name}.{key}",
+     "STORAGE-JWT-SECRET",
+     "high",
+     "CWE-922",
+     f"JWT detected in {store_name} key '{key}'.",
+     f"browser.{store_name}.{key}",
      )
     elif _is_high_entropy_secret(val_str):
      emit(
-      "STORAGE-HIGH-ENTROPY-SECRET",
-      "medium",
-      "CWE-922",
-      f"High-entropy secret-like value detected in {store_name} key '{key}'.",
-      f"browser.{store_name}.{key}",
+     "STORAGE-HIGH-ENTROPY-SECRET",
+     "medium",
+     "CWE-922",
+     f"High-entropy secret-like value detected in {store_name} key '{key}'.",
+     f"browser.{store_name}.{key}",
      )
 
   for idx, msg in enumerate(_as_list(browser_bundle.get("console"), "browser_bundle.console")):
@@ -635,11 +635,11 @@ def analyze_posture(
    text = "" if raw_text is None else str(raw_text)
    if _JWT_RE.search(text) or _SECRET_PREFIX_RE.search(text):
     emit(
-     "CONSOLE-SECRET-LEAK",
-     "high",
-     "CWE-532",
-     "Console message contains an apparent token or secret.",
-     f"browser.console[{idx}]",
+    "CONSOLE-SECRET-LEAK",
+    "high",
+    "CWE-532",
+    "Console message contains an apparent token or secret.",
+    f"browser.console[{idx}]",
     )
 
  # Declarative role/authz status matrix
@@ -665,22 +665,22 @@ def analyze_posture(
       break
    passed = observed is not None and observed in expected
    matrix_results.append({
-    "id": rule_id,
-    "role": role,
-    "method": method,
-    "path": path,
-    "expected_statuses": expected,
-    "observed_status": observed,
-    "passed": passed,
+   "id": rule_id,
+   "role": role,
+   "method": method,
+   "path": path,
+   "expected_statuses": expected,
+   "observed_status": observed,
+   "passed": passed,
    })
    if not passed:
     matrix_failed += 1
     emit(
-     "AUTHZ-MATRIX-MISMATCH",
-     "high",
-     "CWE-863",
-     f"Role '{role}' {method} {path} returned {observed}; expected {expected}.",
-     f"oracle.{rule_id}",
+    "AUTHZ-MATRIX-MISMATCH",
+    "high",
+    "CWE-863",
+    f"Role '{role}' {method} {path} returned {observed}; expected {expected}.",
+    f"oracle.{rule_id}",
     )
 
  high = sum(1 for f in findings if f["severity"] == "high")
@@ -689,35 +689,35 @@ def analyze_posture(
  verdict = "PASS" if not findings else "FAIL"
 
  return {
-  "tool": TOOL_NAME,
-  "version": TOOL_VERSION,
-  "verdict": verdict,
-  "scan_posture": posture,
-  "classification": classification,
-  "counts": {
-   "total": len(findings),
-   "high": high,
-   "medium": medium,
-   "low": low,
-   "matrix_failed": matrix_failed,
-  },
-  "findings": findings,
-  "matrix_results": matrix_results,
+ "tool": TOOL_NAME,
+ "version": TOOL_VERSION,
+ "verdict": verdict,
+ "scan_posture": posture,
+ "classification": classification,
+ "counts": {
+ "total": len(findings),
+ "high": high,
+ "medium": medium,
+ "low": low,
+ "matrix_failed": matrix_failed,
+ },
+ "findings": findings,
+ "matrix_results": matrix_results,
  }
 
 def format_text(report: dict[str, Any]) -> str:
  """Compact <= 15-line ChaosEngine verdict."""
  c = report["counts"]
  lines = [
-  f"VERDICT: {_sanitize_line(report['verdict'])} | posture={_sanitize_line(report['scan_posture'])} | classification={_sanitize_line(report['classification'])}",
-  f"COUNTS: total={c['total']} high={c['high']} medium={c['medium']} low={c['low']} matrix_failed={c['matrix_failed']}",
+ f"VERDICT: {_sanitize_line(report['verdict'])} | posture={_sanitize_line(report['scan_posture'])} | classification={_sanitize_line(report['classification'])}",
+ f"COUNTS: total={c['total']} high={c['high']} medium={c['medium']} low={c['low']} matrix_failed={c['matrix_failed']}",
  ]
  max_finding_lines = 12
  findings = report["findings"]
  for f in findings[:max_finding_lines]:
   lines.append(
-   f"- [{_sanitize_line(f['severity'].upper())}] {_sanitize_line(f['rule_id'])} "
-   f"({_sanitize_line(f['cwe'])}) {_sanitize_line(f['location'])}: {_sanitize_line(f['message'])}"
+  f"- [{_sanitize_line(f['severity'].upper())}] {_sanitize_line(f['rule_id'])} "
+  f"({_sanitize_line(f['cwe'])}) {_sanitize_line(f['location'])}: {_sanitize_line(f['message'])}"
   )
  if len(findings) > max_finding_lines:
   lines.append(f"... (+{len(findings) - max_finding_lines} more findings; use --format json|sarif|ctrf)")
@@ -733,44 +733,44 @@ def format_sarif(report: dict[str, Any]) -> str:
   dual = f.get("dual_oracle")
   if isinstance(dual, dict):
    dual_status = verify_mod.verify_dual_oracle(
-    trigger_passed=bool(dual.get("trigger_passed")),
-    trigger_marker_seen=bool(dual.get("trigger_marker_seen")),
-    control_passed=bool(dual.get("control_passed")),
-    control_marker_seen=bool(dual.get("control_marker_seen")),
+   trigger_passed=bool(dual.get("trigger_passed")),
+   trigger_marker_seen=bool(dual.get("trigger_marker_seen")),
+   control_passed=bool(dual.get("control_passed")),
+   control_marker_seen=bool(dual.get("control_marker_seen")),
    )
   else:
    dual_status = str(f.get("dual_oracle_status") or "unconfirmed")
   props: dict[str, Any] = {
-   "cwe": f["cwe"],
-   "classification": f["classification"],
-   "cweSeverityFloor": floor_sev,
-   "dualOracleStatus": dual_status,
+  "cwe": f["cwe"],
+  "classification": f["classification"],
+  "cweSeverityFloor": floor_sev,
+  "dualOracleStatus": dual_status,
   }
   if isinstance(f.get("council"), dict):
    props["councilVerdict"] = verify_mod.judge_council(**f["council"])
   results.append({
-   "ruleId": f["rule_id"],
-   "level": level_map.get(floor_sev, "warning"),
-   "message": {"text": f["message"]},
-   "locations": [{
-    "physicalLocation": {
-     "artifactLocation": {"uri": f["location"]},
-    }
-   }],
-   "properties": props,
+  "ruleId": f["rule_id"],
+  "level": level_map.get(floor_sev, "warning"),
+  "message": {"text": f["message"]},
+  "locations": [{
+  "physicalLocation": {
+  "artifactLocation": {"uri": f["location"]},
+  }
+  }],
+  "properties": props,
   })
  doc = {
-  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
-  "version": "2.1.0",
-  "runs": [{
-   "tool": {
-    "driver": {
-     "name": TOOL_NAME,
-     "version": TOOL_VERSION,
-    }
-   },
-   "results": results,
-  }],
+ "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+ "version": "2.1.0",
+ "runs": [{
+ "tool": {
+ "driver": {
+ "name": TOOL_NAME,
+ "version": TOOL_VERSION,
+ }
+ },
+ "results": results,
+ }],
  }
  return json.dumps(doc, indent=2) + "\n"
 
@@ -779,46 +779,46 @@ def format_ctrf(report: dict[str, Any]) -> str:
  tests = []
  for mr in report["matrix_results"]:
   tests.append({
-   "name": f"matrix:{mr['id']}:{mr['role']}:{mr['method']} {mr['path']}",
-   "status": "passed" if mr["passed"] else "failed",
-   "duration": 0,
-   "message": (
-    "" if mr["passed"]
-    else f"Observed {mr['observed_status']}; expected {mr['expected_statuses']}"
-   ),
+  "name": f"matrix:{mr['id']}:{mr['role']}:{mr['method']} {mr['path']}",
+  "status": "passed" if mr["passed"] else "failed",
+  "duration": 0,
+  "message": (
+  "" if mr["passed"]
+  else f"Observed {mr['observed_status']}; expected {mr['expected_statuses']}"
+  ),
   })
  for f in report["findings"]:
   if f["rule_id"] == "AUTHZ-MATRIX-MISMATCH":
    continue
   tests.append({
-   "name": f"{f['rule_id']}:{f['location']}",
-   "status": "failed",
-   "duration": 0,
-   "message": f"{f['cwe']}: {f['message']}",
+  "name": f"{f['rule_id']}:{f['location']}",
+  "status": "failed",
+  "duration": 0,
+  "message": f"{f['cwe']}: {f['message']}",
   })
  if not tests and report["verdict"] == "PASS":
   tests.append({
-   "name": "e2e-security-posture",
-   "status": "passed",
-   "duration": 0,
+  "name": "e2e-security-posture",
+  "status": "passed",
+  "duration": 0,
   })
  passed_n = sum(1 for t in tests if t["status"] == "passed")
  failed_n = sum(1 for t in tests if t["status"] == "failed")
  doc = {
-  "results": {
-   "tool": {"name": TOOL_NAME, "version": TOOL_VERSION},
-   "summary": {
-    "tests": len(tests),
-    "passed": passed_n,
-    "failed": failed_n,
-    "pending": 0,
-    "skipped": 0,
-    "other": 0,
-    "start": 0,
-    "stop": 0,
-   },
-   "tests": tests,
-  }
+ "results": {
+ "tool": {"name": TOOL_NAME, "version": TOOL_VERSION},
+ "summary": {
+ "tests": len(tests),
+ "passed": passed_n,
+ "failed": failed_n,
+ "pending": 0,
+ "skipped": 0,
+ "other": 0,
+ "start": 0,
+ "stop": 0,
+ },
+ "tests": tests,
+ }
  }
  return json.dumps(doc, indent=2) + "\n"
 
@@ -868,16 +868,16 @@ def _load_json(path: Path | None, *, base_dir: Path | None = None) -> dict[str, 
 
 def main(argv: list[str] | None = None) -> int:
  parser = argparse.ArgumentParser(
-  description="Passive final-stage E2E security posture verifier (stdlib only)."
+ description="Passive final-stage E2E security posture verifier (stdlib only)."
  )
  parser.add_argument("--har", type=Path, help="Path to HAR 1.2 JSON file.")
  parser.add_argument("--browser-bundle", type=Path, help="Path to Playwright/Selenium BiDi JSON bundle.")
  parser.add_argument("--oracle-matrix", type=Path, help="Path to declarative role/authz status matrix JSON.")
  parser.add_argument(
-  "--format",
-  choices=("text", "json", "sarif", "ctrf"),
-  default="text",
-  help="Output format (default: text).",
+ "--format",
+ choices=("text", "json", "sarif", "ctrf"),
+ default="text",
+ help="Output format (default: text).",
  )
  parser.add_argument("--repo-owned", action="store_true", help="Confirm target repository is owned.")
  parser.add_argument("--second-pass-verified", action="store_true", help="Mark findings as second-pass verified.")
@@ -893,12 +893,12 @@ def main(argv: list[str] | None = None) -> int:
   browser_bundle = _load_json(args.browser_bundle)
   oracle_matrix = _load_json(args.oracle_matrix)
   report = analyze_posture(
-   har_doc=har_doc,
-   browser_bundle=browser_bundle,
-   oracle_matrix=oracle_matrix,
-   repo_owned=args.repo_owned,
-   verifier_is_writer=args.verifier_is_writer,
-   second_pass_verified=args.second_pass_verified,
+  har_doc=har_doc,
+  browser_bundle=browser_bundle,
+  oracle_matrix=oracle_matrix,
+  repo_owned=args.repo_owned,
+  verifier_is_writer=args.verifier_is_writer,
+  second_pass_verified=args.second_pass_verified,
   )
  except (OSError, ValueError, OverflowError, RecursionError, json.JSONDecodeError) as exc:
   print(f"{TOOL_NAME}: {exc}", file=sys.stderr)

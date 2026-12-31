@@ -123,9 +123,9 @@ def ensure_skeleton(root: Path) -> list[str]:
   path.mkdir(parents=True, exist_ok=True)
   created.append(name + "/")
  for rel, template in (
-  ("README.md", README),
-  ("wiki/index.md", WIKI_INDEX_TEMPLATE),
-  ("wiki/log.md", WIKI_LOG_TEMPLATE),
+ ("README.md", README),
+ ("wiki/index.md", WIKI_INDEX_TEMPLATE),
+ ("wiki/log.md", WIKI_LOG_TEMPLATE),
  ):
   target = root / rel
   if not target.exists() and not target.is_symlink():
@@ -177,7 +177,15 @@ def _exclude_path(project: Path) -> Path | None:
   except OSError:
    return None
   if raw.startswith("gitdir:"):
-   git = Path(raw.split(":", 1)[1].strip())
+   raw_gd = raw.split(":", 1)[1].strip()
+   git = (Path(project) / raw_gd).resolve() if not Path(raw_gd).is_absolute() else Path(raw_gd).resolve()
+   cd_file = git / "commondir"
+   if cd_file.is_file():
+    try:
+     rel_cd = cd_file.read_text(encoding="utf-8").strip()
+     git = (git / rel_cd).resolve() if not Path(rel_cd).is_absolute() else Path(rel_cd).resolve()
+    except OSError:
+     pass
  if git.is_dir():
   return git / "info" / "exclude"
  return None
@@ -204,7 +212,11 @@ def _write_block(path: Path, rel: str, *, present: bool) -> None:
  if body == existing:
   return
  path.parent.mkdir(parents=True, exist_ok=True)
- path.write_text(body, encoding="utf-8")
+ try:
+  from runtime.atomic_io import atomic_write_text
+  atomic_write_text(path, body, mode=0o644)
+ except Exception:
+  path.write_text(body, encoding="utf-8")
 def _consumer_covers(rel: str) -> bool:
  name = rel.strip("/").split("/", 1)[0]
  return name.startswith(".chaos-engine-")
@@ -218,10 +230,10 @@ def _host_owns_gitignore(project: Path) -> bool:
  except OSError:
   return False
  return "# CHAOSENGINE-RUNTIME:START" in text
-def apply_ignore(project: Path, *, commit: bool | None = None) -> None:
+def apply_ignore(project: Path, *, commit: bool | None = None, user_scope_only: bool | None = None) -> None:
  """Add the overlay ignore only when ``overlay.commit`` is false.
-    A host-owned ``.gitignore`` stays byte-identical. The exclude file carries
-    the line instead.
+    A host-owned ``.gitignore`` or user-scope repo (no ``.chaos-engine/``) stays byte-identical.
+    The local ``<git-common-dir>/info/exclude`` carries the line instead (#1488 HEAL-05).
     """
  project = Path(project)
  rel = overlay_rel(project)
@@ -230,8 +242,9 @@ def apply_ignore(project: Path, *, commit: bool | None = None) -> None:
  enabled = overlay_commit(project) if commit is None else commit
  exclude = _exclude_path(project)
  owns = _host_owns_gitignore(project)
+ user_only = (not (project / ".chaos-engine").is_dir()) if user_scope_only is None else bool(user_scope_only)
  present = not (enabled or (_consumer(project) and _consumer_covers(rel)))
- if not owns:
+ if not owns and not user_only:
   _write_block(project / ".gitignore", rel, present=present)
  if exclude is not None:
   _write_block(exclude, rel, present=present)
@@ -373,22 +386,22 @@ def entry_lines(project: Path) -> str:
   wiki_dir = overlay / "wiki"
   raw_dir = overlay / "raw"
   wiki_pages = (
-   sum(1 for p in wiki_dir.rglob("*.md") if p.is_file() and not p.is_symlink() and p.name not in {"index.md", "log.md"})
-   if wiki_dir.is_dir()
-   else 0
+  sum(1 for p in wiki_dir.rglob("*.md") if p.is_file() and not p.is_symlink() and p.name not in {"index.md", "log.md"})
+  if wiki_dir.is_dir()
+  else 0
   )
   unprocessed = 0
   if raw_dir.is_dir():
    unprocessed = sum(
-    1
-    for p in raw_dir.rglob("*")
-    if p.is_file() and not p.is_symlink() and "assets" not in p.relative_to(raw_dir).parts and not p.name.startswith(".")
+   1
+   for p in raw_dir.rglob("*")
+   if p.is_file() and not p.is_symlink() and "assets" not in p.relative_to(raw_dir).parts and not p.name.startswith(".")
    )
    if wiki_pages > 0:
     unprocessed = 0
   if wiki_pages or unprocessed:
    lines.append(
-    f"Domain vault: {wiki_pages} wiki pages ({unprocessed} unprocessed in raw/); query via MemPalace kb_domain or wiki/index.md."
+   f"Domain vault: {wiki_pages} wiki pages ({unprocessed} unprocessed in raw/); query via MemPalace kb_domain or wiki/index.md."
    )
  if not lines:
   return ""

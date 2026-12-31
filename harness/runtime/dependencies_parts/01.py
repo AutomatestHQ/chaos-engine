@@ -12,9 +12,9 @@ _REG_APP_CONTROL_PATH = r"SYSTEM\CurrentControlSet\Control\CI\Policy"
 _REG_APP_CONTROL_VALUE = "VerifiedAndReputablePolicyState"
 def _probe_stderr_tail(*values: object) -> str:
  text = "\n".join(
-  rendered
-  for value in values
-  if value is not None and (rendered := _probe_text(value))
+ rendered
+ for value in values
+ if value is not None and (rendered := _probe_text(value))
  )
  return _redact_probe_text(text)[-_PROBE_STDERR_LIMIT:].strip()
 def classify_probe_failure(
@@ -30,11 +30,11 @@ def classify_probe_failure(
  if exit_code in {4551, 1260} or winerror in {4551, 1260}:
   return "code-integrity-blocked"
  chunks = [
-  _probe_text(stderr),
-  _probe_text(getattr(error, "stderr", None)) if error is not None else "",
-  _probe_text(getattr(error, "stdout", None)) if error is not None else "",
-  _probe_text(getattr(error, "output", None)) if error is not None else "",
-  _probe_text(error) if error is not None else "",
+ _probe_text(stderr),
+ _probe_text(getattr(error, "stderr", None)) if error is not None else "",
+ _probe_text(getattr(error, "stdout", None)) if error is not None else "",
+ _probe_text(getattr(error, "output", None)) if error is not None else "",
+ _probe_text(error) if error is not None else "",
  ]
  blob = "\n".join(chunks).casefold()
  if any(marker in blob for marker in _APP_CONTROL_MARKERS):
@@ -65,7 +65,7 @@ def windows_app_control_enforced(*, platform_name: str | None = None, reg_reader
   except TypeError:
    try:
     value = reader(
-     "HKLM", _REG_APP_CONTROL_PATH, _REG_APP_CONTROL_VALUE
+    "HKLM", _REG_APP_CONTROL_PATH, _REG_APP_CONTROL_VALUE
     )
    except TypeError:
     value = reader(_REG_APP_CONTROL_PATH)
@@ -99,45 +99,45 @@ def probe_account_dependency(
  if os.name == "nt" and command and command[0].lower().endswith((".cmd", ".bat")):
   command = ["cmd", "/c", *command]
  environment = {
-  key: value
-  for key, value in os.environ.items()
-  if key.upper() not in {"AUTHORIZATION", "TOKEN", "API_KEY"}
-  and not _SECRET_KEY.search(key)
+ key: value
+ for key, value in os.environ.items()
+ if key.upper() not in {"AUTHORIZATION", "TOKEN", "API_KEY"}
+ and not _SECRET_KEY.search(key)
  }
  environment["PATH"] = _account_search_path()
  timeout_seconds = _probe_timeout_seconds(timeout)
  evidence: dict[str, object] = {
-  "argv": [_redact_probe_text(part) for part in command],
-  "executable": _redact_probe_text(executable_path),
+ "argv": [_redact_probe_text(part) for part in command],
+ "executable": _redact_probe_text(executable_path),
  }
  def invoke():
   return runner(
-   command,
-   capture_output=True,
-   text=True,
-   check=False,
-   timeout=timeout_seconds,
-   env=environment,
+  command,
+  capture_output=True,
+  text=True,
+  check=False,
+  timeout=timeout_seconds,
+  env=environment,
   )
  def failure(
-  detail: str,
-  *,
-  exit_code: object,
-  stderr_tail: str,
-  error: BaseException | None = None,
-  retried: bool = False,
+ detail: str,
+ *,
+ exit_code: object,
+ stderr_tail: str,
+ error: BaseException | None = None,
+ retried: bool = False,
  ) -> dict[str, object]:
   classification = classify_probe_failure(
-   exit_code, stderr_tail, error=error, sac_state=windows_app_control_enforced()
+  exit_code, stderr_tail, error=error, sac_state=windows_app_control_enforced()
   )
   failed: dict[str, object] = {
-   "healthy": False,
-   "version": None,
-   "detail": detail,
-   "exitCode": exit_code,
-   "stderrTail": stderr_tail,
-   **evidence,
-   "classification": classification,
+  "healthy": False,
+  "version": None,
+  "detail": detail,
+  "exitCode": exit_code,
+  "stderrTail": stderr_tail,
+  **evidence,
+  "classification": classification,
   }
   if retried:
    failed["retriedOnTimeout"] = True
@@ -153,8 +153,8 @@ def probe_account_dependency(
    failed["code"] = "CE-OS-APP-CONTROL-BLOCKED"
    failed["fixNext"] = APP_CONTROL_FIX_NEXT
   return _retry_unsigned_launcher(
-   name, executable_path, contract, failed,
-   runner=runner, timeout=timeout_seconds, command_prefix=command_prefix,
+  name, executable_path, contract, failed,
+  runner=runner, timeout=timeout_seconds, command_prefix=command_prefix,
   )
  retried = False
  try:
@@ -162,42 +162,42 @@ def probe_account_dependency(
  except subprocess.TimeoutExpired as error:
   retried = True
   first_tail = _probe_stderr_tail(
-   getattr(error, "stdout", None), getattr(error, "stderr", None),
-   getattr(error, "output", None),
+  getattr(error, "stdout", None), getattr(error, "stderr", None),
+  getattr(error, "output", None),
   )
   try:
    result = invoke()
   except subprocess.TimeoutExpired as retry_error:
    tail = first_tail or _probe_stderr_tail(
-    getattr(retry_error, "stdout", None),
-    getattr(retry_error, "stderr", None),
-    getattr(retry_error, "output", None),
+   getattr(retry_error, "stdout", None),
+   getattr(retry_error, "stderr", None),
+   getattr(retry_error, "output", None),
    )
    return failure(
-    "timeout",
-    exit_code=None,
-    stderr_tail=tail,
-    error=retry_error,
-    retried=True,
+   "timeout",
+   exit_code=None,
+   stderr_tail=tail,
+   error=retry_error,
+   retried=True,
    )
   except (OSError, subprocess.SubprocessError) as retry_error:
    return failure(
-    _failure_text(retry_error),
-    exit_code=None,
-    stderr_tail=first_tail,
-    error=retry_error,
-    retried=True,
+   _failure_text(retry_error),
+   exit_code=None,
+   stderr_tail=first_tail,
+   error=retry_error,
+   retried=True,
    )
  except (OSError, subprocess.SubprocessError) as error:
   return failure(
-   _failure_text(error),
-   exit_code=None,
-   stderr_tail=_probe_stderr_tail(
-    getattr(error, "stdout", None),
-    getattr(error, "stderr", None),
-    getattr(error, "output", None),
-   ),
-   error=error,
+  _failure_text(error),
+  exit_code=None,
+  stderr_tail=_probe_stderr_tail(
+  getattr(error, "stdout", None),
+  getattr(error, "stderr", None),
+  getattr(error, "output", None),
+  ),
+  error=error,
   )
  output = f"{result.stdout or ''}\n{result.stderr or ''}".strip()
  version = _version_from_output(output)
@@ -214,17 +214,17 @@ def probe_account_dependency(
  if extra_import is False:
   detail = "extra-import-failed"
  probed = {
-  "healthy": result.returncode == 0,
-  "version": version,
-  "detail": detail,
-  "exitCode": result.returncode,
-  **evidence,
-  "classification": classify_probe_failure(
-   result.returncode
-   if result.returncode != 0 else None,
-   output if result.returncode != 0 else "",
-   sac_state=windows_app_control_enforced(),
-  ),
+ "healthy": result.returncode == 0,
+ "version": version,
+ "detail": detail,
+ "exitCode": result.returncode,
+ **evidence,
+ "classification": classify_probe_failure(
+ result.returncode
+ if result.returncode != 0 else None,
+ output if result.returncode != 0 else "",
+ sac_state=windows_app_control_enforced(),
+ ),
  }
  if result.returncode != 0:
   probed["stderrTail"] = _probe_stderr_tail(result.stderr, result.stdout)
@@ -236,8 +236,8 @@ def probe_account_dependency(
  if extra_import is not None:
   probed["extraImport"] = extra_import
  return _retry_unsigned_launcher(
-  name, executable_path, contract, probed,
-  runner=runner, timeout=timeout, command_prefix=command_prefix,
+ name, executable_path, contract, probed,
+ runner=runner, timeout=timeout, command_prefix=command_prefix,
  )
 def _retry_unsigned_launcher(
  name: str,
@@ -257,12 +257,12 @@ def _retry_unsigned_launcher(
  first_failed: dict[str, object] | None = None
  for prefix in _unsigned_launcher_prefixes(name, executable_path):
   retried = probe_account_dependency(
-   name,
-   executable_path,
-   contract,
-   runner=runner,
-   timeout=timeout,
-   command_prefix=prefix,
+  name,
+  executable_path,
+  contract,
+  runner=runner,
+  timeout=timeout,
+  command_prefix=prefix,
   )
   if retried.get("classification") == "code-integrity-blocked":
    continue
@@ -412,18 +412,18 @@ def _unsigned_launcher_prefixes(tool_name: str, executable_path: str) -> list[li
 def _optional_store_fix_next(tool_name: str) -> str:
  flag = tool_name[:1].upper() + tool_name[1:]
  return (
-  f"Windows: rerun with -Without{flag} (PowerShell) or --without-{tool_name} (bash), "
-  "or use signed python.org Python."
+ f"Windows: rerun with -Without{flag} (PowerShell) or --without-{tool_name} (bash), "
+ "or use signed python.org Python."
  )
 def _cpython_version_token(executable: str, runner) -> str | None:
  """``major.minor.micro`` from one interpreter, or None when it cannot run."""
  try:
   result = runner(
-   [executable, "-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"],
-   capture_output=True,
-   text=True,
-   check=False,
-   timeout=30,
+  [executable, "-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"],
+  capture_output=True,
+  text=True,
+  check=False,
+  timeout=30,
   )
  except (OSError, subprocess.SubprocessError):
   return None
@@ -482,20 +482,20 @@ def _repair_account_tool_extra_if_present(
  probed = probe_account_dependency(tool_name, executable, contract, runner=runner)
  if probed.get("classification") == "code-integrity-blocked":
   raise DependencyVerificationError(
-   f"dependency verification failed: {tool_name}: broken "
-   "(App Control block) at " + _redact_probe_text(executable),
-   unhealthy=(tool_name,),
-   components={
-    tool_name: {
-     key: probed.get(key)
-     for key in (
-      "status", "detail", "exitCode", "executable",
-      "classification", "stderrTail", "argv",
-     )
-    }
-   },
-   code="CE-OS-APP-CONTROL-BLOCKED",
-   fix_next=APP_CONTROL_FIX_NEXT,
+  f"dependency verification failed: {tool_name}: broken "
+  "(App Control block) at " + _redact_probe_text(executable),
+  unhealthy=(tool_name,),
+  components={
+  tool_name: {
+  key: probed.get(key)
+  for key in (
+  "status", "detail", "exitCode", "executable",
+  "classification", "stderrTail", "argv",
+  )
+  }
+  },
+  code="CE-OS-APP-CONTROL-BLOCKED",
+  fix_next=APP_CONTROL_FIX_NEXT,
   )
  if probed.get("healthy") is not True:
   return "absent"
@@ -505,9 +505,9 @@ def _repair_account_tool_extra_if_present(
  if not isinstance(uv, str) or not uv:
   raise RuntimeError(f"dependency verification failed: {tool_name}")
  python = (
-  _graphify_tool_python(executable)
-  if tool_name == "graphify"
-  else _mempalace_tool_python(executable)
+ _graphify_tool_python(executable)
+ if tool_name == "graphify"
+ else _mempalace_tool_python(executable)
  )
  python_version = _cpython_version_token(python, runner) if python else None
  if not python_version:
@@ -516,16 +516,16 @@ def _repair_account_tool_extra_if_present(
   raise RuntimeError(f"dependency verification failed: {tool_name}")
  npm = _locate_repair_command(project, "npm", which, search_path) or "npm"
  python_executable, _python_status, python_preference = _resolve_account_python(
-  specification
+ specification
  )
  plan = account_tool_plan(
-  project,
-  specification,
-  actions={tool_name: "repaired"},
-  executables={"uv": uv, "npm": npm},
-  resolved_versions={"python": python_version, tool_name: None},
-  python_executable=python_executable,
-  python_preference=python_preference,
+ project,
+ specification,
+ actions={tool_name: "repaired"},
+ executables={"uv": uv, "npm": npm},
+ resolved_versions={"python": python_version, tool_name: None},
+ python_executable=python_executable,
+ python_preference=python_preference,
  )
  for command in plan.get(tool_name, []):
   if is_uv_tool_install_command(command):
@@ -545,7 +545,7 @@ def repair_graphify_extra_if_present(
 ) -> str:
  """Reinstall graphify extras when the tool is present and anyio does not import."""
  return _repair_account_tool_extra_if_present(
-  "graphify", project, specification, runner=runner, which=which
+ "graphify", project, specification, runner=runner, which=which
  )
 def repair_mempalace_extra_if_present(
  project: Path,
@@ -556,7 +556,7 @@ def repair_mempalace_extra_if_present(
 ) -> str:
  """Reinstall mempalace extras when the tool is present and tokenizers lacks enable_truncation."""
  return _repair_account_tool_extra_if_present(
-  "mempalace", project, specification, runner=runner, which=which
+ "mempalace", project, specification, runner=runner, which=which
  )
 def _mempalace_tool_python(executable_path: str) -> str | None:
  """Interpreter from a mempalace uv tool shim, if a local Python binary is identifiable."""
@@ -596,18 +596,18 @@ def _probe_mempalace_extra_import(
   return None
  try:
   result = runner(
-   [
-    python,
-    "-c",
-    "import importlib.util, sys; "
-    "sys.exit(1 if importlib.util.find_spec('tokenizers') is not None "
-    "and not hasattr(__import__('tokenizers').Tokenizer, 'enable_truncation') else 0)",
-   ],
-   capture_output=True,
-   text=True,
-   check=False,
-   timeout=30,
-   env=environment,
+  [
+  python,
+  "-c",
+  "import importlib.util, sys; "
+  "sys.exit(1 if importlib.util.find_spec('tokenizers') is not None "
+  "and not hasattr(__import__('tokenizers').Tokenizer, 'enable_truncation') else 0)",
+  ],
+  capture_output=True,
+  text=True,
+  check=False,
+  timeout=30,
+  env=environment,
   )
  except (OSError, subprocess.SubprocessError):
   return None
@@ -620,12 +620,12 @@ def _probe_graphify_extra_import(
   return False
  try:
   result = runner(
-   [python, "-c", "import anyio"],
-   capture_output=True,
-   text=True,
-   check=False,
-   timeout=30,
-   env=environment,
+  [python, "-c", "import anyio"],
+  capture_output=True,
+  text=True,
+  check=False,
+  timeout=30,
+  env=environment,
   )
  except (OSError, subprocess.SubprocessError):
   return False
@@ -633,20 +633,20 @@ def _probe_graphify_extra_import(
 def _account_search_path() -> str:
  home = _user_home()
  node_bins = sorted(
-  (
-   root if os.name == "nt" else root / "bin"
-   for base in account_runtime_roots("node")
-   if base.is_dir()
-   for root in base.glob("*")
-   if root.is_dir()
-  ),
-  key=lambda path: tuple(
-   int(part)
-   for part in re.findall(
-    r"\d+", path.name if os.name == "nt" else path.parent.name
-   )
-  ),
-  reverse=True,
+ (
+ root if os.name == "nt" else root / "bin"
+ for base in account_runtime_roots("node")
+ if base.is_dir()
+ for root in base.glob("*")
+ if root.is_dir()
+ ),
+ key=lambda path: tuple(
+ int(part)
+ for part in re.findall(
+ r"\d+", path.name if os.name == "nt" else path.parent.name
+ )
+ ),
+ reverse=True,
  )
  uv_tool_bin = Path(os.environ.get("UV_TOOL_BIN_DIR") or home / ".local/bin")
  npm_prefix = Path(os.environ.get("NPM_CONFIG_PREFIX") or home / ".local")
@@ -674,20 +674,20 @@ def _account_search_path() -> str:
    env_home = Path(os.path.expandvars(os.path.expanduser(raw_home)))
    extra_uv_bins.extend((env_home / ".local/bin", env_home / ".cargo/bin"))
  candidates = [
-  *greenlit_bins,
-  *java_bins,
-  *node_bins,
-  uv_tool_bin,
-  *((npm_prefix,) if os.name == "nt" else ()),
-  npm_bin,
-  home / ".local/bin",
-  home / ".cargo/bin",
-  *extra_uv_bins,
+ *greenlit_bins,
+ *java_bins,
+ *node_bins,
+ uv_tool_bin,
+ *((npm_prefix,) if os.name == "nt" else ()),
+ npm_bin,
+ home / ".local/bin",
+ home / ".cargo/bin",
+ *extra_uv_bins,
  ]
  if sys.platform == "darwin":
   brew_bins = [
-   path for path in (Path("/opt/homebrew/bin"), Path("/usr/local/bin"))
-   if path.is_dir()
+  path for path in (Path("/opt/homebrew/bin"), Path("/usr/local/bin"))
+  if path.is_dir()
   ]
   candidates = [*brew_bins, *candidates]
  current = os.environ.get("PATH", "")
@@ -779,10 +779,10 @@ def _published_command_versions(
 def _resolve_command_path(command: str | Path, *, preserve_venv_symlink: bool = False) -> str:
  path = Path(command)
  if (
-  preserve_venv_symlink
-  and path.suffix.casefold() not in {".cmd", ".bat"}
-  and path.is_symlink()
-  and any((p / "pyvenv.cfg").is_file() for p in (path.parent, path.parent.parent))
+ preserve_venv_symlink
+ and path.suffix.casefold() not in {".cmd", ".bat"}
+ and path.is_symlink()
+ and any((p / "pyvenv.cfg").is_file() for p in (path.parent, path.parent.parent))
  ):
   return str(path.parent.resolve() / path.name)
  return str(path.resolve())
@@ -811,14 +811,14 @@ def discover_account_commands(
    if not isinstance(preferred, str) or not preferred:
     preferred = recorded.get(command)
    selected = _remember_unusable(
-    unusable, command, preferred if isinstance(preferred, str) else None
+   unusable, command, preferred if isinstance(preferred, str) else None
    )
    if not selected or not Path(selected).is_file():
     found = _which_account_command(
-     command, which=which, search_path=search_path, runner=runner
+    command, which=which, search_path=search_path, runner=runner
     )
     selected = _remember_unusable(
-     unusable, command, found if isinstance(found, str) else None
+    unusable, command, found if isinstance(found, str) else None
     )
    if selected:
     resolved = Path(selected).resolve()
@@ -833,25 +833,25 @@ def discover_account_commands(
   if len(sibling_paths) != len(names):
    if name in OPTIONAL_ACCOUNT_DEPENDENCIES:
     components[name] = {
-     "status": "absent",
-     "healthy": False,
-     "version": None,
-     "taskImpact": "optional",
-     "detail": "optional-absent",
-     "siblings": sibling_paths,
+    "status": "absent",
+    "healthy": False,
+    "version": None,
+    "taskImpact": "optional",
+    "detail": "optional-absent",
+    "siblings": sibling_paths,
     }
     continue
    missing = {
-    "status": "missing",
-    "healthy": False,
-    "version": None,
-    "siblings": sibling_paths,
+   "status": "missing",
+   "healthy": False,
+   "version": None,
+   "siblings": sibling_paths,
    }
    _stamp_unusable_probe(missing, unusable)
    components[name] = missing
    continue
   probed = probe_account_dependency(
-   name, sibling_paths[primary], value, runner=runner
+  name, sibling_paths[primary], value, runner=runner
   )
   fallback = probed.get("launcherFallback")
   chosen = sibling_paths[primary]
@@ -859,13 +859,13 @@ def discover_account_commands(
    alt = fallback[0] if len(fallback) == 1 else (write_optional_store_cmd_shim(chosen, fallback[0], overwrite=True) if len(fallback) >= 3 and fallback[1] == "-m" else None)
    if alt:
     chosen = commands[primary] = sibling_paths[primary] = _resolve_command_path(
-     alt, preserve_venv_symlink=(len(fallback) == 1)
+    alt, preserve_venv_symlink=(len(fallback) == 1)
     )
   components[name] = {
-   "status": "healthy" if probed["healthy"] else "broken",
-   **probed,
-   "executable": chosen,
-   "siblings": sibling_paths,
+  "status": "healthy" if probed["healthy"] else "broken",
+  **probed,
+  "executable": chosen,
+  "siblings": sibling_paths,
   }
   if probed.get("status") == "degraded":
    components[name]["status"] = "degraded"
@@ -921,7 +921,7 @@ def resolve_account_actions(
  validate_runtime_specification(specification)
  contracts = specification["dependencies"]
  pinned_mempalace_version = _pinned_package_identity(
-  specification["tools"]["mempalace"]["package"]
+ specification["tools"]["mempalace"]["package"]
  )[1]
  resolved: dict[str, dict[str, object]] = {}
  for name, contract in contracts.items():  # type: ignore[union-attr]
@@ -934,29 +934,29 @@ def resolve_account_actions(
    if not pinned:
     raise ValueError("GitHub CLI version pin is missing")
    resolved[name] = {
-    **record,
-    "provider": contract.get("provider"),
-    "source": contract.get("stableChannel"),
-    "installedVersion": record.get("version") if present else None,
-    "resolvedVersion": pinned,
-    "latestVersionVerified": True,
-    "action": "reused" if present else "installed",
-    "probe": record.get("detail", "passed" if present else "not-run"),
+   **record,
+   "provider": contract.get("provider"),
+   "source": contract.get("stableChannel"),
+   "installedVersion": record.get("version") if present else None,
+   "resolvedVersion": pinned,
+   "latestVersionVerified": True,
+   "action": "reused" if present else "installed",
+   "probe": record.get("detail", "passed" if present else "not-run"),
    }
    continue
   if name in OPTIONAL_ACCOUNT_DEPENDENCIES:
    present = record.get("healthy") is True and record.get("status") != "absent"
    resolved[name] = {
-    **record,
-    "provider": contract.get("provider"),
-    "source": contract.get("stableChannel"),
-    "installedVersion": record.get("version") if present else None,
-    "resolvedVersion": record.get("version") if present else None,
-    "latestVersionVerified": bool(present),
-    "action": "reused" if present else "skipped",
-    "status": "healthy" if present else "absent",
-    "taskImpact": "optional",
-    "probe": record.get("detail", "optional-absent"),
+   **record,
+   "provider": contract.get("provider"),
+   "source": contract.get("stableChannel"),
+   "installedVersion": record.get("version") if present else None,
+   "resolvedVersion": record.get("version") if present else None,
+   "latestVersionVerified": bool(present),
+   "action": "reused" if present else "skipped",
+   "status": "healthy" if present else "absent",
+   "taskImpact": "optional",
+   "probe": record.get("detail", "optional-absent"),
    }
    continue
   latest = None
@@ -967,7 +967,7 @@ def resolve_account_actions(
    verified = True
   else:
    latest, lookup_error = _resolve_stable_version_or_error(
-    name, contract, opener=opener
+   name, contract, opener=opener
    )
    verified = lookup_error is None
   installed = record.get("version") if isinstance(record.get("version"), str) else None
@@ -979,33 +979,33 @@ def resolve_account_actions(
     verified = True
     lookup_error = None
   action = dependency_action(
-   installed_version=installed,
-   resolved_version=latest,
-   healthy=healthy,
-   latest_version_verified=verified,
+  installed_version=installed,
+  resolved_version=latest,
+  healthy=healthy,
+  latest_version_verified=verified,
   )
   extra_import = record.get("extraImport")
   extra_import_ok = extra_import if isinstance(extra_import, bool) else None
   if name in {"graphify", "mempalace"}:
    action = graphify_import_action(
-    action,
-    installed_version=installed,
-    resolved_version=latest if isinstance(latest, str) else None,
-    extra_import_ok=extra_import_ok,
+   action,
+   installed_version=installed,
+   resolved_version=latest if isinstance(latest, str) else None,
+   extra_import_ok=extra_import_ok,
    )
   probe = record.get("detail", "not-run")
   if name in {"graphify", "mempalace"} and extra_import_ok is False:
    probe = "extra-import-failed"
   resolved[name] = {
-   **record,
-   "provider": contract.get("provider"),
-   "source": contract.get("stableChannel"),
-   "installedVersion": installed,
-   "resolvedVersion": latest,
-   "latestVersionVerified": verified,
-   "action": action,
-   "probe": probe,
-   **({"lookupError": lookup_error} if lookup_error else {}),
+  **record,
+  "provider": contract.get("provider"),
+  "source": contract.get("stableChannel"),
+  "installedVersion": installed,
+  "resolvedVersion": latest,
+  "latestVersionVerified": verified,
+  "action": action,
+  "probe": probe,
+  **({"lookupError": lookup_error} if lookup_error else {}),
   }
  return resolved
 def read_account_receipt(project: Path, *, path: Path | None = None) -> dict[str, object]:
@@ -1018,15 +1018,15 @@ def read_account_receipt(project: Path, *, path: Path | None = None) -> dict[str
   raise ValueError("account dependency receipt schema is unsupported")
  if receipt.get("schemaVersion") == 1:
   receipt = {
-   **receipt,
-   "schemaVersion": ACCOUNT_RECEIPT_SCHEMA,
-   "scope": "user",
-   "migration": "migrated-v1",
+  **receipt,
+  "schemaVersion": ACCOUNT_RECEIPT_SCHEMA,
+  "scope": "user",
+  "migration": "migrated-v1",
   }
  if (
-  receipt.get("schemaVersion") != ACCOUNT_RECEIPT_SCHEMA
-  or not isinstance(receipt.get("components"), dict)
-  or not isinstance(receipt.get("commands"), dict)
+ receipt.get("schemaVersion") != ACCOUNT_RECEIPT_SCHEMA
+ or not isinstance(receipt.get("components"), dict)
+ or not isinstance(receipt.get("commands"), dict)
  ):
   raise ValueError("account dependency receipt schema is unsupported")
  return receipt
@@ -1054,22 +1054,22 @@ def select_account_receipt_components(
   observed = local.get(name, {})
   if name in OPTIONAL_ACCOUNT_DEPENDENCIES:
    installed_healthy = (
-    observed.get("healthy") is True and observed.get("status") == "healthy"
+   observed.get("healthy") is True and observed.get("status") == "healthy"
    )
    if not optional_account_dependency_enabled(project, name) or not installed_healthy:
     continue
   probe = observed.get("detail", "passed")
   if observed.get("extraImport") is False or (
-   record.get("extraImport") is False and observed.get("extraImport") is not True
+  record.get("extraImport") is False and observed.get("extraImport") is not True
   ):
    probe = "extra-import-failed"
   selected[name] = {
-   **record,
-   **observed,
-   "installedVersion": observed.get("version"),
-   "scope": "user",
-   "action": record["action"],
-   "probe": probe,
+  **record,
+  **observed,
+  "installedVersion": observed.get("version"),
+  "scope": "user",
+  "action": record["action"],
+  "probe": probe,
   }
  return selected
 def account_receipt_commands(
@@ -1092,11 +1092,11 @@ def write_account_receipt(
 ) -> dict[str, object]:
  """Publish a secret-free account receipt without claiming global package ownership."""
  receipt_document: dict[str, object] = {
-  "schemaVersion": ACCOUNT_RECEIPT_SCHEMA,
-  "checkedAt": (now or datetime.now(timezone.utc)).isoformat(),
-  "scope": "user",
-  "components": components,
-  "commands": commands,
+ "schemaVersion": ACCOUNT_RECEIPT_SCHEMA,
+ "checkedAt": (now or datetime.now(timezone.utc)).isoformat(),
+ "scope": "user",
+ "components": components,
+ "commands": commands,
  }
  if python_executable:
   receipt_document["pythonExecutable"] = python_executable
@@ -1106,7 +1106,7 @@ def write_account_receipt(
  if not isinstance(receipt, dict):
   raise ValueError("account dependency receipt is invalid")
  receipt["commands"] = {
-  name: _resolve_command_path(command, preserve_venv_symlink=True) for name, command in commands.items()
+ name: _resolve_command_path(command, preserve_venv_symlink=True) for name, command in commands.items()
  }
  path = project.resolve() / ACCOUNT_RECEIPT_NAME
  from runtime import atomic_io
@@ -1165,18 +1165,18 @@ def preflight_mempalace_palace_path(project: Path) -> Path:
  project_abs = Path(os.path.abspath(project))
  if os.path.lexists(project_abs) and not project_abs.is_dir():
   raise RuntimeError(
-   f"MemPalace palace ancestor is not a directory: "
-   f"{_display_managed_path(project_abs, project)} "
-   f"(expected project directory)"
+  f"MemPalace palace ancestor is not a directory: "
+  f"{_display_managed_path(project_abs, project)} "
+  f"(expected project directory)"
   )
  for ancestor in reversed(project_abs.parents):
   if ancestor == ancestor.parent:
    continue
   if os.path.lexists(ancestor) and not ancestor.is_dir():
    raise RuntimeError(
-    f"MemPalace palace ancestor is not a directory: "
-    f"{_display_managed_path(ancestor, project)} "
-    f"(expected directory)"
+   f"MemPalace palace ancestor is not a directory: "
+   f"{_display_managed_path(ancestor, project)} "
+   f"(expected directory)"
    )
  palace = mempalace_project_palace(project)
  palace_abs = Path(os.path.abspath(palace))
@@ -1186,9 +1186,9 @@ def preflight_mempalace_palace_path(project: Path) -> Path:
    continue
   if os.path.lexists(ancestor) and not ancestor.is_dir():
    raise RuntimeError(
-    f"MemPalace palace ancestor is not a directory: "
-    f"{_display_managed_path(ancestor, project)} "
-    f"(cannot prepare {_display_managed_path(palace_abs, project)})"
+   f"MemPalace palace ancestor is not a directory: "
+   f"{_display_managed_path(ancestor, project)} "
+   f"(cannot prepare {_display_managed_path(palace_abs, project)})"
    )
  rel = palace_abs.relative_to(managed_root)
  walk = [managed_root]
@@ -1205,9 +1205,9 @@ def preflight_mempalace_palace_path(project: Path) -> Path:
    comp.parent.mkdir(parents=True, exist_ok=True)
    comp.replace(backup)
    _stderr_note(
-    f"chaos-engine: moved colliding MemPalace path "
-    f"{_display_managed_path(comp, project)} aside to "
-    f"{_display_managed_path(backup, project)}"
+   f"chaos-engine: moved colliding MemPalace path "
+   f"{_display_managed_path(comp, project)} aside to "
+   f"{_display_managed_path(backup, project)}"
    )
    break
  return palace
@@ -1279,14 +1279,14 @@ def git_head_is_unborn(project: Path) -> bool:
   return False
  try:
   inside = subprocess.run(  # nosec B603 - fixed git argv, no shell.
-   [git, "rev-parse", "--git-dir"],
-   cwd=project, capture_output=True, text=True, check=False, timeout=30,
+  [git, "rev-parse", "--git-dir"],
+  cwd=project, capture_output=True, text=True, check=False, timeout=30,
   )
   if inside.returncode != 0:
    return False
   head = subprocess.run(  # nosec B603 - fixed git argv, no shell.
-   [git, "rev-parse", "--verify", "--quiet", "HEAD"],
-   cwd=project, capture_output=True, text=True, check=False, timeout=30,
+  [git, "rev-parse", "--verify", "--quiet", "HEAD"],
+  cwd=project, capture_output=True, text=True, check=False, timeout=30,
   )
  except (OSError, subprocess.SubprocessError):
   return False
@@ -1329,9 +1329,9 @@ def mempalace_project_setup_environment(
   return {}
  palace = str(mempalace_project_palace(project))
  return {
-  "MEMPALACE_PALACE_PATH": palace,
-  "MEMPALACE_BACKEND": "sqlite_exact",
-  "MEMPALACE_BACKEND_EXPLICIT": "sqlite_exact",
+ "MEMPALACE_PALACE_PATH": palace,
+ "MEMPALACE_BACKEND": "sqlite_exact",
+ "MEMPALACE_BACKEND_EXPLICIT": "sqlite_exact",
  }
 def _close_sqlite(connection) -> None:
  """Checkpoint the WAL, then close. A checkpoint error must not skip close."""
@@ -1354,7 +1354,7 @@ def ensure_mempalace_exact_target(project: Path) -> Path:
    continue
   if os.path.lexists(ancestor) and not ancestor.is_dir():
    raise RuntimeError(
-    f"MemPalace init did not create the exact target: ancestor is a symlink or non-directory ({ancestor})"
+   f"MemPalace init did not create the exact target: ancestor is a symlink or non-directory ({ancestor})"
    )
  database = palace / "sqlite_exact.sqlite3"
  if database.is_file() and not is_link_or_reparse(database):
@@ -1362,35 +1362,35 @@ def ensure_mempalace_exact_target(project: Path) -> Path:
  if palace.exists() or is_link_or_reparse(palace):
   if is_link_or_reparse(palace) or not palace.is_dir():
    raise RuntimeError(
-    "MemPalace init did not create the exact target: palace path is a symlink or non-directory"
+   "MemPalace init did not create the exact target: palace path is a symlink or non-directory"
    )
   if not _project_palace_accepts_home_adopt(palace):
    allowed, kg_companions = {".mined", ".mempalace", ".quick-check-stamp.json", ".chaos-engine-quarantine"}, _load_common().KG_COMPANION_FILES
    unexpected = sorted(
-    child.name
-    for child in palace.iterdir()
-    if child.name not in allowed
-    and not (child.name in kg_companions and child.is_file() and not is_link_or_reparse(child))
+   child.name
+   for child in palace.iterdir()
+   if child.name not in allowed
+   and not (child.name in kg_companions and child.is_file() and not is_link_or_reparse(child))
    )
    sample = ", ".join(unexpected[:5]) if unexpected else "non-empty palace"
    if len(unexpected) > 5:
     sample += f", +{len(unexpected) - 5} more"
    raise RuntimeError(
-    f"MemPalace init did not create the exact target: unexpected leftover entries in palace ({sample})"
+   f"MemPalace init did not create the exact target: unexpected leftover entries in palace ({sample})"
    )
  palace.mkdir(parents=True, exist_ok=True)
  if is_link_or_reparse(palace) or not palace.is_dir():
   raise RuntimeError(
-   "MemPalace init did not create the exact target: palace path invalid after mkdir"
+  "MemPalace init did not create the exact target: palace path invalid after mkdir"
   )
  if database.exists() or is_link_or_reparse(database):
   raise RuntimeError(
-   "MemPalace init did not create the exact target: sqlite_exact.sqlite3 target exists as non-file or symlink"
+  "MemPalace init did not create the exact target: sqlite_exact.sqlite3 target exists as non-file or symlink"
   )
  connection = sqlite3.connect(database)
  try:
   connection.executescript(
-   """
+  """
             PRAGMA journal_mode=WAL;
             CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE collections (
@@ -1421,7 +1421,7 @@ def ensure_mempalace_exact_target(project: Path) -> Path:
   _close_sqlite(connection)
  if not database.is_file():
   raise RuntimeError(
-   "MemPalace init did not create the exact target: sqlite_exact.sqlite3 missing after schema creation"
+  "MemPalace init did not create the exact target: sqlite_exact.sqlite3 missing after schema creation"
   )
  return database
 def default_mempalace_palace() -> Path:
@@ -1434,8 +1434,8 @@ def _project_palace_accepts_home_adopt(palace: Path) -> bool:
   return False
  allowed, kg_companions = {".mined", ".mempalace", ".quick-check-stamp.json", ".chaos-engine-quarantine"}, _load_common().KG_COMPANION_FILES
  return all(
-  child.name in allowed or (child.name in kg_companions and child.is_file() and not is_link_or_reparse(child))
-  for child in palace.iterdir()
+ child.name in allowed or (child.name in kg_companions and child.is_file() and not is_link_or_reparse(child))
+ for child in palace.iterdir()
  )
 def adopt_mempalace_default_palace(project: Path) -> None:
  """Copy sqlite_exact files from ~/.mempalace/palace when the project target is vacant."""
@@ -1450,9 +1450,9 @@ def adopt_mempalace_default_palace(project: Path) -> None:
   return
  palace.mkdir(parents=True, exist_ok=True)
  for name in (
-  "sqlite_exact.sqlite3",
-  "sqlite_exact.sqlite3-wal",
-  "sqlite_exact.sqlite3-shm",
+ "sqlite_exact.sqlite3",
+ "sqlite_exact.sqlite3-wal",
+ "sqlite_exact.sqlite3-shm",
  ):
   candidate = source / name
   if candidate.is_file() and not is_link_or_reparse(candidate):
@@ -1466,7 +1466,7 @@ def prepare_mempalace_project_target(project: Path) -> Path:
   ensure_mempalace_exact_target(project)
  if not (palace / "sqlite_exact.sqlite3").is_file():
   raise RuntimeError(
-   "MemPalace init did not create the exact target: sqlite_exact.sqlite3 missing after target preparation"
+  "MemPalace init did not create the exact target: sqlite_exact.sqlite3 missing after target preparation"
   )
  return palace
 def apply_owned_mempalace_excludes(project: Path) -> bool:
@@ -1486,7 +1486,7 @@ def apply_owned_mempalace_excludes(project: Path) -> bool:
  addition = "".join(f"  - '{pattern}'\n" for pattern in missing)
  if not re.search(r"(?m)^exclude_patterns\s*:", text):
   block = "exclude_patterns:\n" + "".join(
-   f"  - '{pattern}'\n" for pattern in MEMPALACE_OWNED_EXCLUDES
+  f"  - '{pattern}'\n" for pattern in MEMPALACE_OWNED_EXCLUDES
   )
   separator = "" if not text or text.endswith("\n") else "\n"
   configuration.write_text(text + separator + block, encoding="utf-8")
@@ -1517,8 +1517,8 @@ def missing_owned_mempalace_excludes(project: Path) -> list[str]:
  except (OSError, UnicodeDecodeError):
   return []
  return [
-  pattern for pattern in MEMPALACE_OWNED_EXCLUDES
-  if not re.search(rf"(?m)^\s*-\s*['\"]?{re.escape(pattern)}['\"]?\s*$", text)
+ pattern for pattern in MEMPALACE_OWNED_EXCLUDES
+ if not re.search(rf"(?m)^\s*-\s*['\"]?{re.escape(pattern)}['\"]?\s*$", text)
  ]
 def _stores_namespace(run_name: str = "_chaos_engine_stores_index") -> dict:
  import runpy
@@ -1569,7 +1569,7 @@ def adopt_relocated_mempalace_palace(project: Path) -> Path | None:
   if meta.is_file() and not is_link_or_reparse(meta):
    shutil.copy2(meta, target.parent / MEMPALACE_INDEX_META_NAME)
   _stderr_note(
-   f"chaos-engine: MemPalace index reused from {candidate} (state location moved)"
+  f"chaos-engine: MemPalace index reused from {candidate} (state location moved)"
   )
   return candidate
  return None
@@ -1616,7 +1616,7 @@ def set_aside_mempalace_index(project: Path) -> Path | None:
    continue
   if is_link_or_reparse(child):
    raise RuntimeError(
-    f"MemPalace init did not create the exact target: symlink or reparse entry in palace ({child.name})"
+   f"MemPalace init did not create the exact target: symlink or reparse entry in palace ({child.name})"
    )
   present.append(child)
  if not present:
@@ -1666,9 +1666,9 @@ def apply_nested_repository_excludes(project: Path) -> list[str]:
  if missing_owned_mempalace_excludes(project):
   if nested:
    _stderr_note(
-    "chaos-engine: mempalace.yaml still lacks owned exclude_patterns after merge; "
-    "add exclude_patterns for nested repositories to keep them out of the index: "
-    + ", ".join(f"{path}/**" for path in nested)
+   "chaos-engine: mempalace.yaml still lacks owned exclude_patterns after merge; "
+   "add exclude_patterns for nested repositories to keep them out of the index: "
+   + ", ".join(f"{path}/**" for path in nested)
    )
   return nested
  lines = text.splitlines()
@@ -1684,8 +1684,8 @@ def apply_nested_repository_excludes(project: Path) -> list[str]:
   block = [MEMPALACE_NESTED_MARKER, *(f"  - '{path}/**'" for path in nested)]
   if start is None:
    last = max(i for i, line in enumerate(lines)
-                       if line.startswith("  - ") and any(
-                           line.strip("- '\"") == pattern for pattern in MEMPALACE_OWNED_EXCLUDES))
+   if line.startswith("  - ") and any(
+   line.strip("- '\"") == pattern for pattern in MEMPALACE_OWNED_EXCLUDES))
    start = last + 1
    while start < len(lines) and lines[start].startswith("  - "):
     start += 1
@@ -1767,7 +1767,7 @@ def prune_mempalace_drawers(project: Path) -> tuple[int, int]:
  with closing(sqlite3.connect(database, timeout=30)) as connection:
   try:
    rows = connection.execute(
-    "SELECT DISTINCT json_extract(metadata_json, '$.source_file') FROM documents"
+   "SELECT DISTINCT json_extract(metadata_json, '$.source_file') FROM documents"
    ).fetchall()
    doomed = [row[0] for row in rows if row[0] and _prunable_source(project, row[0], patterns)]
    if not doomed:
@@ -1776,21 +1776,21 @@ def prune_mempalace_drawers(project: Path) -> tuple[int, int]:
     connection.execute("CREATE TEMP TABLE IF NOT EXISTS ce_prune_sources(source TEXT PRIMARY KEY)")
     connection.execute("DELETE FROM ce_prune_sources")
     connection.executemany(
-     "INSERT OR IGNORE INTO ce_prune_sources VALUES (?)",
-     [(item,) for item in doomed],
+    "INSERT OR IGNORE INTO ce_prune_sources VALUES (?)",
+    [(item,) for item in doomed],
     )
     connection.execute(
-     "CREATE TEMP TABLE ce_prune_ids AS SELECT d.collection_id AS cid, d.id AS id "
-     "FROM documents d JOIN ce_prune_sources s "
-     "ON json_extract(d.metadata_json, '$.source_file') = s.source"
+    "CREATE TEMP TABLE ce_prune_ids AS SELECT d.collection_id AS cid, d.id AS id "
+    "FROM documents d JOIN ce_prune_sources s "
+    "ON json_extract(d.metadata_json, '$.source_file') = s.source"
     )
     connection.execute("CREATE INDEX temp.ce_prune_ids_key ON ce_prune_ids(id, cid)")
     connection.execute(
-     "DELETE FROM docs_fts WHERE rowid IN (SELECT f.rowid FROM docs_fts f "
-     "JOIN ce_prune_ids g ON f.doc_id = g.id AND f.collection_id = g.cid)"
+    "DELETE FROM docs_fts WHERE rowid IN (SELECT f.rowid FROM docs_fts f "
+    "JOIN ce_prune_ids g ON f.doc_id = g.id AND f.collection_id = g.cid)"
     )
     removed = connection.execute(
-     "DELETE FROM documents WHERE (collection_id, id) IN (SELECT cid, id FROM ce_prune_ids)"
+    "DELETE FROM documents WHERE (collection_id, id) IN (SELECT cid, id FROM ce_prune_ids)"
     ).rowcount
     connection.execute("DROP TABLE ce_prune_ids")
    return len(doomed), removed
@@ -1805,7 +1805,7 @@ def _prune_before_incremental_mine(project: Path) -> None:
   return
  if drawers:
   _stderr_note(f"chaos-engine: MemPalace pruned {drawers} drawers from {sources} "
-                     "deleted or excluded sources")
+  "deleted or excluded sources")
 def prune_after_install(project: Path) -> None:
  """#7316: prune on a reuse install too, once an index exists (never mid full mine)."""
  if mempalace_mine_decision(project)[0] == "incremental":
@@ -1825,7 +1825,7 @@ def prepare_mempalace_mine(project: Path, command: list[str]) -> tuple[str, str]
  _stderr_note(f"chaos-engine: MemPalace index mode={mode} reason={reason}")
  if nested:
   _stderr_note(f"chaos-engine: MemPalace skips {len(nested)} nested repositories: "
-                     + ", ".join(nested))
+  + ", ".join(nested))
  return mode, reason
 def mark_mempalace_project_setup(project: Path, embedder: str | None = None) -> None:
  """Mark only a successful sqlite_exact project setup as mined."""
@@ -1835,7 +1835,7 @@ def mark_mempalace_project_setup(project: Path, embedder: str | None = None) -> 
   embedder = _LAST_MINE_EMBEDDER.get(str(project.resolve()), "")
  meta = {"schema": MEMPALACE_INDEX_SCHEMA, "embedder": embedder}
  (palace.parent / MEMPALACE_INDEX_META_NAME).write_text(json.dumps(meta, sort_keys=True) + "\n",
-             encoding="utf-8")
+ encoding="utf-8")
 def mempalace_index_paths(project: Path) -> tuple[Path, Path]:
  """Return the background index status and log beside (never inside) the palace."""
  parent = mempalace_project_palace(project).parent

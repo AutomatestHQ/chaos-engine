@@ -893,6 +893,8 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
     wg_line = "\n".join(x for x in (_lifecycle.work_github_directive(prompt), _lifecycle.orchestrator_mode_directive(prompt)) if x) if isinstance(prompt, str) else ""
     proj = _architect_project(event)
     if isinstance(prompt, str):
+        with contextlib.suppress(Exception):
+            from runtime import auto_heal as _ah; _ah.heal_prompt_targets(prompt, cwd=proj)
         proj_root = _plan_repo_root(proj)
         pre_existing_receipt = False
         if session_id:
@@ -2095,6 +2097,8 @@ def _guarded_event(event: dict, host: str) -> int:
         tool_input = event.get("tool_input") if "tool_input" in event else event.get("toolInput", {})
         tool_name = str(event.get("tool_name") or event.get("toolName") or "")
         cwd = Path(str(event.get("cwd") or Path.cwd()))
+        with contextlib.suppress(Exception):
+            from runtime import auto_heal as _ah; _ah.heal_tool_targets(tool_name, tool_input, cwd=cwd)
         raw_commands = _event_commands(tool_name, tool_input)
         commands = tuple(
             command

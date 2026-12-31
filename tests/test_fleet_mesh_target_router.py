@@ -25,55 +25,55 @@ _SPEC.loader.exec_module(router)
 class FleetMeshTargetRouterTests(unittest.TestCase):
  def setUp(self) -> None:
   self.roster = [
-   router.FleetTargetNode("dev-linux-86504fba99cd", "workstation", "desktop", "linux"),
-   router.FleetTargetNode("dev-android-ff4948c641f8", "phone", "mobile", "android"),
-   router.FleetTargetNode("dev-macos-112233445566", "macbook", "desktop", "macos"),
-   router.FleetTargetNode("dev-android-abcdef012345", "oneplus", "mobile", "android"),
+  router.FleetTargetNode("dev-linux-86504fba99cd", "workstation", "desktop", "linux"),
+  router.FleetTargetNode("dev-android-ff4948c641f8", "phone", "mobile", "android"),
+  router.FleetTargetNode("dev-macos-112233445566", "macbook", "desktop", "macos"),
+  router.FleetTargetNode("dev-android-abcdef012345", "oneplus", "mobile", "android"),
   ]
 
  def test_routes_explicit_peers_and_legacy_slots_under_single_approval_law(self) -> None:
   plan = router.route_multi_device_campaign(
-   self.roster,
-   [
-    {"target": "desktop", "cmd": "desktop.observe"},
-    {"target": "macbook", "cmd": "browser.live_attach"},
-    {"target": "mobile", "cmd": "ui.observe_state"},
-    {"target": "oneplus", "cmd": "mirror.virtual_display_app"},
-    {"target": "dev-android-ff4948c641f8", "cmd": "ui.tree"},
-    {"target": " Workstation ", "cmd": "shaft.run"},
-   ],
-   upfront_approvals_granted=1,
+  self.roster,
+  [
+  {"target": "desktop", "cmd": "desktop.observe"},
+  {"target": "macbook", "cmd": "browser.live_attach"},
+  {"target": "mobile", "cmd": "ui.observe_state"},
+  {"target": "oneplus", "cmd": "mirror.virtual_display_app"},
+  {"target": "dev-android-ff4948c641f8", "cmd": "ui.tree"},
+  {"target": " Workstation ", "cmd": "shaft.run"},
+  ],
+  upfront_approvals_granted=1,
   )
   self.assertEqual(
-   [p["target_nickname"] for p in plan],
-   ["workstation", "macbook", "phone", "oneplus", "phone", "workstation"],
+  [p["target_nickname"] for p in plan],
+  ["workstation", "macbook", "phone", "oneplus", "phone", "workstation"],
   )
   self.assertEqual(
-   plan[0],
-   {
-    "target_device_id": "dev-linux-86504fba99cd",
-    "target_nickname": "workstation",
-    "legacy_slot": "desktop",
-    "cmd": "desktop.observe",
-    "queue_subpath": "queue/dev-linux-86504fba99cd",
-   },
+  plan[0],
+  {
+  "target_device_id": "dev-linux-86504fba99cd",
+  "target_nickname": "workstation",
+  "legacy_slot": "desktop",
+  "cmd": "desktop.observe",
+  "queue_subpath": "queue/dev-linux-86504fba99cd",
+  },
   )
   self.assertEqual(plan[2]["legacy_slot"], "mobile")
   self.assertEqual(plan[2]["queue_subpath"], "queue/dev-android-ff4948c641f8")
 
   # Order-independent legacy slot default precedence + mobile cannot shadow 'desktop'
   reordered = [
-   self.roster[2],
-   router.FleetTargetNode("dev-android-999999999999", "desktop", "tablet", "android"),
-   self.roster[0],
-   self.roster[1],
+  self.roster[2],
+  router.FleetTargetNode("dev-android-999999999999", "desktop", "tablet", "android"),
+  self.roster[0],
+  self.roster[1],
   ]
   reordered_plan = router.route_multi_device_campaign(
-   reordered,
-   [
-    {"target": "desktop", "cmd": "desktop.observe"},
-    {"target": "mobile", "cmd": "ui.observe_state"},
-   ],
+  reordered,
+  [
+  {"target": "desktop", "cmd": "desktop.observe"},
+  {"target": "mobile", "cmd": "ui.observe_state"},
+  ],
   )
   self.assertEqual([p["target_nickname"] for p in reordered_plan], ["workstation", "phone"])
 
@@ -84,19 +84,19 @@ class FleetMeshTargetRouterTests(unittest.TestCase):
    self.assertEqual(legacy_err.exception.code, "ERR_FORBIDDEN_LEGACY_ALIAS")
 
   for legacy_roster in (
-   [router.FleetTargetNode("dev-android-000000000001", " legacy-phone ", "mobile", "android")],
-   [router.FleetTargetNode("legacy-phone", "phone", "mobile", "android")],
+  [router.FleetTargetNode("dev-android-000000000001", " legacy-phone ", "mobile", "android")],
+  [router.FleetTargetNode("legacy-phone", "phone", "mobile", "android")],
   ):
    with self.assertRaises(router.FleetRouterError) as legacy_node:
     router.route_multi_device_campaign(legacy_roster, [{"target": "mobile", "cmd": "ui.tree"}])
    self.assertEqual(legacy_node.exception.code, "ERR_FORBIDDEN_LEGACY_ALIAS")
 
   for bad_cmd_str in (
-   "browser.live_attach",
-   "desktop.observe",
-   "cli.exec_scoped",
-   "CLI.EXEC_SCOPED",
-   " shaft.run ",
+  "browser.live_attach",
+  "desktop.observe",
+  "cli.exec_scoped",
+  "CLI.EXEC_SCOPED",
+  " shaft.run ",
   ):
    with self.assertRaises(router.FleetRouterError) as bad_cmd:
     router.route_multi_device_campaign(self.roster, [{"target": "phone", "cmd": bad_cmd_str}])
@@ -104,8 +104,8 @@ class FleetMeshTargetRouterTests(unittest.TestCase):
 
   with self.assertRaises(router.FleetRouterError) as tablet_cmd:
    router.route_multi_device_campaign(
-    [router.FleetTargetNode("dev-android-111111111111", "pad", "tablet", "android")],
-    [{"target": "pad", "cmd": "desktop.observe"}],
+   [router.FleetTargetNode("dev-android-111111111111", "pad", "tablet", "android")],
+   [{"target": "pad", "cmd": "desktop.observe"}],
    )
   self.assertEqual(tablet_cmd.exception.code, "ERR_DESKTOP_CMD_ON_MOBILE")
 
@@ -126,76 +126,76 @@ class FleetMeshTargetRouterTests(unittest.TestCase):
   for bad_approvals in (2, 0, -1, 1.0, "1", True):
    with self.assertRaises(router.FleetRouterError) as bad_app:
     router.route_multi_device_campaign(
-     self.roster,
-     [{"target": "workstation", "cmd": "ui.tree"}],
-     upfront_approvals_granted=bad_approvals,  # type: ignore[arg-type]
+    self.roster,
+    [{"target": "workstation", "cmd": "ui.tree"}],
+    upfront_approvals_granted=bad_approvals,  # type: ignore[arg-type]
     )
    self.assertEqual(bad_app.exception.code, "ERR_SINGLE_APPROVAL_LAW")
 
   for bad_id in ("../escape", "a/b", "a\\b", ".hidden", "dev-1.", "", "a" * 65, "a..b"):
    with self.assertRaises(router.FleetRouterError) as inv_id:
     router.route_multi_device_campaign(
-     [router.FleetTargetNode(bad_id, "workstation", "desktop", "linux")],
-     [{"target": "workstation", "cmd": "ui.tree"}],
+    [router.FleetTargetNode(bad_id, "workstation", "desktop", "linux")],
+    [{"target": "workstation", "cmd": "ui.tree"}],
     )
    self.assertEqual(inv_id.exception.code, "ERR_INVALID_DEVICE_ID")
 
   for pair in (
-   ("dev-android-000000000001", "dev-android-000000000001"),
-   ("dev-1", "DEV-1"),
+  ("dev-android-000000000001", "dev-android-000000000001"),
+  ("dev-1", "DEV-1"),
   ):
    with self.assertRaises(router.FleetRouterError) as dup_id:
     router.route_multi_device_campaign(
-     [
-      router.FleetTargetNode(pair[0], "a", "mobile", "android"),
-      router.FleetTargetNode(pair[1], "b", "mobile", "android"),
-     ],
-     [{"target": "a", "cmd": "ui.tree"}],
+    [
+    router.FleetTargetNode(pair[0], "a", "mobile", "android"),
+    router.FleetTargetNode(pair[1], "b", "mobile", "android"),
+    ],
+    [{"target": "a", "cmd": "ui.tree"}],
     )
    self.assertEqual(dup_id.exception.code, "ERR_DUPLICATE_DEVICE_ID")
 
   with self.assertRaises(router.FleetRouterError) as dup_nick:
    router.route_multi_device_campaign(
-    [
-     router.FleetTargetNode("dev-android-000000000001", "dup", "mobile", "android"),
-     router.FleetTargetNode("dev-android-000000000002", "dup", "mobile", "android"),
-    ],
-    [{"target": "dup", "cmd": "ui.tree"}],
+   [
+   router.FleetTargetNode("dev-android-000000000001", "dup", "mobile", "android"),
+   router.FleetTargetNode("dev-android-000000000002", "dup", "mobile", "android"),
+   ],
+   [{"target": "dup", "cmd": "ui.tree"}],
    )
   self.assertEqual(dup_nick.exception.code, "ERR_AMBIGUOUS_TARGET")
 
   with self.assertRaises(router.FleetRouterError) as dup_ws:
    router.route_multi_device_campaign(
-    [
-     router.FleetTargetNode("dev-linux-000000000001", "workstation", "desktop", "linux"),
-     router.FleetTargetNode("dev-linux-000000000002", " Workstation ", "desktop", "linux"),
-    ],
-    [{"target": "desktop", "cmd": "ui.tree"}],
+   [
+   router.FleetTargetNode("dev-linux-000000000001", "workstation", "desktop", "linux"),
+   router.FleetTargetNode("dev-linux-000000000002", " Workstation ", "desktop", "linux"),
+   ],
+   [{"target": "desktop", "cmd": "ui.tree"}],
    )
   self.assertEqual(dup_ws.exception.code, "ERR_AMBIGUOUS_TARGET")
 
   with self.assertRaises(router.FleetRouterError) as dup_phone:
    router.route_multi_device_campaign(
-    [
-     router.FleetTargetNode("dev-android-000000000001", "phone", "mobile", "android"),
-     router.FleetTargetNode("dev-android-000000000002", " Phone ", "tablet", "android"),
-    ],
-    [{"target": "mobile", "cmd": "ui.tree"}],
+   [
+   router.FleetTargetNode("dev-android-000000000001", "phone", "mobile", "android"),
+   router.FleetTargetNode("dev-android-000000000002", " Phone ", "tablet", "android"),
+   ],
+   [{"target": "mobile", "cmd": "ui.tree"}],
    )
   self.assertEqual(dup_phone.exception.code, "ERR_AMBIGUOUS_TARGET")
 
   with self.assertRaises(router.FleetRouterError) as bad_ff:
    router.route_multi_device_campaign(
-    [router.FleetTargetNode("dev-linux-000000000001", "workstation", "toaster", "linux")],
-    [{"target": "workstation", "cmd": "ui.tree"}],
+   [router.FleetTargetNode("dev-linux-000000000001", "workstation", "toaster", "linux")],
+   [{"target": "workstation", "cmd": "ui.tree"}],
    )
   self.assertEqual(bad_ff.exception.code, "ERR_INVALID_FORM_FACTOR")
 
   for off_val in (False, "false", 1, "true"):
    with self.assertRaises(router.FleetRouterError) as off:
     router.route_multi_device_campaign(
-     [router.FleetTargetNode("dev-linux-000000000001", "workstation", "desktop", "linux", online=off_val)],  # type: ignore[arg-type]
-     [{"target": "workstation", "cmd": "ui.tree"}],
+    [router.FleetTargetNode("dev-linux-000000000001", "workstation", "desktop", "linux", online=off_val)],  # type: ignore[arg-type]
+    [{"target": "workstation", "cmd": "ui.tree"}],
     )
    self.assertEqual(off.exception.code, "ERR_TARGET_UNAVAILABLE")
 

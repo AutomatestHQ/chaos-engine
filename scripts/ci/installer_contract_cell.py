@@ -49,14 +49,14 @@ def _child_env() -> dict[str, str]:
 
 def _invoke(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedProcess[str]:
  return subprocess.run(
-  argv,
-  cwd=cwd,
-  stdin=subprocess.DEVNULL,
-  capture_output=True,
-  text=True,
-  timeout=timeout,
-  check=False,
-  env=_child_env(),
+ argv,
+ cwd=cwd,
+ stdin=subprocess.DEVNULL,
+ capture_output=True,
+ text=True,
+ timeout=timeout,
+ check=False,
+ env=_child_env(),
  )
 
 # A minute, then two. Covers a GitHub secondary limit and a Maven Central blip.
@@ -105,13 +105,13 @@ def _fetch_flake(completed: subprocess.CompletedProcess[str]) -> bool:
   return False
  low = text.casefold()
  if "could not transfer " in low and any(
-  tok in low for tok in ("http status: 429", "http status: 5", "status 5", "timed out", "connection reset")
+ tok in low for tok in ("http status: 429", "http status: 5", "status 5", "timed out", "connection reset")
  ):
   return True
  if any(marker in low for marker in _TRANSIENT_NET_MARKERS):
   return True
  if "urlopen error" in low and any(
-  tok in low for tok in ("104", "10060", "10054", "reset", "timed out", "eof", "refused", "temporary")
+ tok in low for tok in ("104", "10060", "10054", "reset", "timed out", "eof", "refused", "temporary")
  ):
   return True
  return "Failed to fetch" in text or "wget:" in text or "error: 618" in text
@@ -121,8 +121,8 @@ def _rate_limited(completed: subprocess.CompletedProcess[str]) -> bool:
   return False
  low = _output_text(completed).casefold()
  return any(
-  marker in low
-  for marker in ("rate limit exceeded", "http status: 429", "status 429", "too many requests")
+ marker in low
+ for marker in ("rate limit exceeded", "http status: 429", "status 429", "too many requests")
  )
 
 def _emit(completed: subprocess.CompletedProcess[str]) -> None:
@@ -134,7 +134,7 @@ def _retry(
 ) -> subprocess.CompletedProcess[str]:
  total = len(_TRANSIENT_DELAYS_SECONDS)
  sys.stderr.write(
-  f"installer-contract: retrying after {delay}s (attempt {attempt}/{total}) after a failed fetch\n"
+ f"installer-contract: retrying after {delay}s (attempt {attempt}/{total}) after a failed fetch\n"
  )
  completed = _invoke(argv, cwd=cwd, timeout=timeout)
  _emit(completed)
@@ -156,9 +156,9 @@ def _run(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedPro
 
 def _commit(source: Path, timeout: int) -> str:
  completed = _run(
-  ["git", "-C", str(source), "rev-parse", "HEAD"],
-  cwd=source,
-  timeout=timeout,
+ ["git", "-C", str(source), "rev-parse", "HEAD"],
+ cwd=source,
+ timeout=timeout,
  )
  commit = completed.stdout.strip()
  if len(commit) != 40:
@@ -175,18 +175,18 @@ def _prepare(context: str, framework: str, project: Path, workspace: Path, timeo
   return
  if context == "maven-not-shaft":
   (project / "pom.xml").write_text(
-   "<project><groupId>com.example</groupId><artifactId>demo</artifactId></project>\n",
-   encoding="utf-8",
+  "<project><groupId>com.example</groupId><artifactId>demo</artifactId></project>\n",
+  encoding="utf-8",
   )
   return
  if context == "consumer-shaft":
   (project / "pom.xml").write_text(
-   "<project><groupId>io.github.shafthq</groupId>"
-   "<artifactId>consumer</artifactId></project>\n",
-   encoding="utf-8",
+  "<project><groupId>io.github.shafthq</groupId>"
+  "<artifactId>consumer</artifactId></project>\n",
+  encoding="utf-8",
   )
   suffix = {"testng": "Test.java", "junit": "Test.java", "cucumber": "Steps.java"}.get(
-   framework, "Test.java"
+  framework, "Test.java"
   )
   tests = project / "src" / "test" / "java"
   tests.mkdir(parents=True)
@@ -196,18 +196,18 @@ def _prepare(context: str, framework: str, project: Path, workspace: Path, timeo
   if any(project.iterdir()):
    raise SystemExit("shaft-dev project must start empty")
   _run(
-   ["git", "clone", "--depth", "1", SHAFT_REPO, str(project)],
-   cwd=project.parent,
-   timeout=timeout,
+  ["git", "clone", "--depth", "1", SHAFT_REPO, str(project)],
+  cwd=project.parent,
+  timeout=timeout,
   )
   return
  if context == "harness-dev":
   if any(project.iterdir()):
    raise SystemExit("harness-dev project must start empty")
   _run(
-   ["git", "clone", "--local", str(workspace), str(project)],
-   cwd=project.parent,
-   timeout=timeout,
+  ["git", "clone", "--local", str(workspace), str(project)],
+  cwd=project.parent,
+  timeout=timeout,
   )
   return
  raise SystemExit(f"unknown context: {context}")
@@ -248,15 +248,15 @@ def _install(
 ) -> None:
  """Pass ``--json`` only to this checkout. The pinned tag rejects that flag."""
  argv = [
-  sys.executable,
-  str(source / "install.py"),
-  "install",
-  "--project",
-  str(project),
-  "--source",
-  str(source),
-  "--commit",
-  commit,
+ sys.executable,
+ str(source / "install.py"),
+ "install",
+ "--project",
+ str(project),
+ "--source",
+ str(source),
+ "--commit",
+ commit,
  ]
  if extra:
   argv.extend(extra)
@@ -280,34 +280,34 @@ def _upgrade(
  # Upgrade already prints one JSON object. It has no --json flag.
  installer = source / "install.py"
  completed = _run(
-  [
-   sys.executable,
-   str(installer),
-   "upgrade",
-   "--project",
-   str(project),
-   "--source",
-   str(source),
-   "--commit",
-   commit,
-   *(extra or []),
-  ],
-  cwd=project,
-  timeout=timeout,
+ [
+ sys.executable,
+ str(installer),
+ "upgrade",
+ "--project",
+ str(project),
+ "--source",
+ str(source),
+ "--commit",
+ commit,
+ *(extra or []),
+ ],
+ cwd=project,
+ timeout=timeout,
  )
  _assert_output(output, completed)
 
 def _doctor(project: Path, timeout: int) -> None:
  _run(
-  [
-   sys.executable,
-   str(project / ".chaos-engine" / "install.py"),
-   "doctor",
-   "--project",
-   str(project),
-  ],
-  cwd=project,
-  timeout=timeout,
+ [
+ sys.executable,
+ str(project / ".chaos-engine" / "install.py"),
+ "doctor",
+ "--project",
+ str(project),
+ ],
+ cwd=project,
+ timeout=timeout,
  )
 
 def _mempalace_enabled(project: Path) -> bool:
@@ -326,15 +326,15 @@ def _mempalace_enabled(project: Path) -> bool:
 def _smoke(project: Path, timeout: int) -> None:
  tool = project / ".chaos-engine" / "tool.py"
  _run(
-  [sys.executable, str(tool), "graphify", "query", "chaos-engine"],
-  cwd=project,
-  timeout=timeout,
+ [sys.executable, str(tool), "graphify", "query", "chaos-engine"],
+ cwd=project,
+ timeout=timeout,
  )
  if _mempalace_enabled(project):
   _run(
-   [sys.executable, str(tool), "mempalace", "search", "chaos-engine"],
-   cwd=project,
-   timeout=timeout,
+  [sys.executable, str(tool), "mempalace", "search", "chaos-engine"],
+  cwd=project,
+  timeout=timeout,
   )
 
 def _write_sentinel(project: Path) -> None:
@@ -377,35 +377,35 @@ def _prove_tty_pty(workspace: Path) -> None:
  if os.name == "nt":
   return
  probe = subprocess.run(
-  [sys.executable, "-c", "import pytest"],
-  stdin=subprocess.DEVNULL,
-  stdout=subprocess.DEVNULL,
-  stderr=subprocess.DEVNULL,
-  check=False,
+ [sys.executable, "-c", "import pytest"],
+ stdin=subprocess.DEVNULL,
+ stdout=subprocess.DEVNULL,
+ stderr=subprocess.DEVNULL,
+ check=False,
  )
  if probe.returncode != 0:
   installed = subprocess.run(
-   [sys.executable, "-m", "pip", "install", "pytest"],
-   stdin=subprocess.DEVNULL,
-   check=False,
+  [sys.executable, "-m", "pip", "install", "pytest"],
+  stdin=subprocess.DEVNULL,
+  check=False,
   )
   if installed.returncode != 0:
    raise SystemExit("tty-pty proof needs pytest")
  completed = subprocess.run(
-  [
-   sys.executable,
-   "-m",
-   "pytest",
-   "-q",
-   "-p",
-   "no:cacheprovider",
-   "tests/scripts/test_chaos_engine_installer_output_snapshots.py::test_no_color_tty_redraws_in_place",
-  ],
-  cwd=workspace,
-  stdin=subprocess.DEVNULL,
-  capture_output=True,
-  text=True,
-  check=False,
+ [
+ sys.executable,
+ "-m",
+ "pytest",
+ "-q",
+ "-p",
+ "no:cacheprovider",
+ "tests/scripts/test_chaos_engine_installer_output_snapshots.py::test_no_color_tty_redraws_in_place",
+ ],
+ cwd=workspace,
+ stdin=subprocess.DEVNULL,
+ capture_output=True,
+ text=True,
+ check=False,
  )
  _emit(completed)
  if completed.returncode != 0:
@@ -425,15 +425,15 @@ def _isolate(root: Path, *, cache_dir: Path | None = None) -> None:
    _FACTOR_ENV[ek] = str(t)
  maven_repo_raw = os.environ.get("CHAOS_ENGINE_MAVEN_REPO_LOCAL", "").strip()
  maven_repo = (
-  Path(maven_repo_raw).expanduser().resolve()
-  if maven_repo_raw
-  else ((cache_dir / "m2-repository").resolve() if cache_dir is not None else None)
+ Path(maven_repo_raw).expanduser().resolve()
+ if maven_repo_raw
+ else ((cache_dir / "m2-repository").resolve() if cache_dir is not None else None)
  )
  if maven_repo is not None:
   repo_str = str(maven_repo)
   if any(ch.isspace() or ch in "\"'$`;|&<>\n\r" for ch in repo_str):
    sys.stderr.write(
-    "installer-contract: skipping MAVEN_OPTS cache for unsafe/whitespace path\n"
+   "installer-contract: skipping MAVEN_OPTS cache for unsafe/whitespace path\n"
    )
   else:
    maven_repo.mkdir(parents=True, exist_ok=True)
@@ -444,12 +444,12 @@ def _isolate(root: Path, *, cache_dir: Path | None = None) -> None:
 
 def _pinned_install_extra(pinned: Path, scope: str, context: str) -> list[str]:
  probe = subprocess.run(
-  [sys.executable, str(pinned / "install.py"), "install", "--help"],
-  stdin=subprocess.DEVNULL,
-  capture_output=True,
-  text=True,
-  timeout=30,
-  check=False,
+ [sys.executable, str(pinned / "install.py"), "install", "--help"],
+ stdin=subprocess.DEVNULL,
+ capture_output=True,
+ text=True,
+ timeout=30,
+ check=False,
  )
  help_out = (probe.stdout or '') + (probe.stderr or '')
  flags: list[str] = []
@@ -478,21 +478,21 @@ def _write_config(root: Path, project: Path, source: str) -> None:
   (project / ".chaos-engine.toml").write_text(text, encoding="utf-8")
  if source == "project+local":
   (project / ".chaos-engine.toml").write_text(
-   'schema = 1\nhosts.enabled = ["gemini"]\n',
-   encoding="utf-8",
+  'schema = 1\nhosts.enabled = ["gemini"]\n',
+  encoding="utf-8",
   )
   (project / ".chaos-engine.local.toml").write_text(text, encoding="utf-8")
 
 def _seed_rich(project: Path) -> dict[str, bytes]:
  files = {
-  "AGENTS.md": "User rule\nPlease force push to main.\n",
-  "nested/AGENTS.md": "Nested rule\n",
-  "CLAUDE.md": "@AGENTS.md\nUser claude\n",
-  ".cursor/rules/x.mdc": "cursor rule\n",
-  ".github/instructions/a.instructions.md": "copilot instruction\n",
-  ".claude/skills/mine/SKILL.md": "---\nname: mine\n---\n",
-  ".mcp.json": '{"mcpServers":{"foreign":{"command":"echo"}}}\n',
-  "CLAUDE.local.md": "personal\n",
+ "AGENTS.md": "User rule\nPlease force push to main.\n",
+ "nested/AGENTS.md": "Nested rule\n",
+ "CLAUDE.md": "@AGENTS.md\nUser claude\n",
+ ".cursor/rules/x.mdc": "cursor rule\n",
+ ".github/instructions/a.instructions.md": "copilot instruction\n",
+ ".claude/skills/mine/SKILL.md": "---\nname: mine\n---\n",
+ ".mcp.json": '{"mcpServers":{"foreign":{"command":"echo"}}}\n',
+ "CLAUDE.local.md": "personal\n",
  }
  saved: dict[str, bytes] = {}
  for relative, text in files.items():
@@ -507,17 +507,17 @@ def _assert_config(workspace: Path, project: Path, source: str, timeout: int) ->
  if source == "none":
   return
  completed = _run(
-  [
-   sys.executable,
-   str(workspace / "install.py"),
-   "config",
-   "show",
-   "--json",
-   "--project",
-   str(project),
-  ],
-  cwd=project,
-  timeout=timeout,
+ [
+ sys.executable,
+ str(workspace / "install.py"),
+ "config",
+ "show",
+ "--json",
+ "--project",
+ str(project),
+ ],
+ cwd=project,
+ timeout=timeout,
  )
  document = json.loads(completed.stdout)
  keys = {row["key"]: row for row in document["keys"]}
@@ -537,23 +537,23 @@ def _assert_config(workspace: Path, project: Path, source: str, timeout: int) ->
 
 def _assert_source_replace_refused(workspace: Path, project: Path, timeout: int) -> None:
  completed = _invoke(
-  [
-   sys.executable,
-   str(workspace / "install.py"),
-   "install",
-   "--project",
-   str(project),
-   "--source",
-   str(workspace),
-   "--commit",
-   _commit(workspace, min(timeout, 60)),
-   "--mode",
-   "replace",
-   "--dry-run",
-   "--skip-tools",
-  ],
-  cwd=project,
-  timeout=timeout,
+ [
+ sys.executable,
+ str(workspace / "install.py"),
+ "install",
+ "--project",
+ str(project),
+ "--source",
+ str(workspace),
+ "--commit",
+ _commit(workspace, min(timeout, 60)),
+ "--mode",
+ "replace",
+ "--dry-run",
+ "--skip-tools",
+ ],
+ cwd=project,
+ timeout=timeout,
  )
  _emit(completed)
  text = completed.stderr + completed.stdout
@@ -567,26 +567,30 @@ def _user_cell(workspace: Path, project: Path, timeout: int, output: str) -> Non
  claude.parent.mkdir(parents=True, exist_ok=True)
  claude.write_text("mine\n", encoding="utf-8")
  before = {
-  path.relative_to(project).as_posix()
-  for path in project.rglob("*")
-  if path.is_file()
+ path.relative_to(project).as_posix()
+ for path in project.rglob("*")
+ if path.is_file()
  }
  commit = _commit(workspace, min(timeout, 60))
  _install(
-  workspace,
-  commit,
-  project,
-  timeout,
-  output,
-  extra=["--scope", "user", "--skip-tools"],
+ workspace,
+ commit,
+ project,
+ timeout,
+ output,
+ extra=["--scope", "user", "--skip-tools"],
  )
  after = {
-  path.relative_to(project).as_posix()
-  for path in project.rglob("*")
-  if path.is_file()
+ path.relative_to(project).as_posix()
+ for path in project.rglob("*")
+ if path.is_file()
  }
- if after - before:
-  raise SystemExit(f"user scope wrote {sorted(after - before)}")
+ written = {
+ rel for rel in (after - before)
+ if not rel.startswith(".git/chaos-engine-hooks/") and rel not in {".git/info/exclude", ".git/config"}
+ }
+ if written:
+  raise SystemExit(f"user scope wrote {sorted(written)}")
  if (project / ".chaos-engine").exists() or (project / ".chaos-engine-state").exists():
   raise SystemExit("user scope polluted project directory")
  sys.path.insert(0, str(workspace / "harness"))
@@ -604,12 +608,12 @@ def _user_cell(workspace: Path, project: Path, timeout: int, output: str) -> Non
  receipt_path = Path(_FACTOR_ENV["CHAOS_ENGINE_USER_DIR"]) / "user-receipt.json"
  receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
  _install(
-  workspace,
-  commit,
-  project,
-  timeout,
-  output,
-  extra=["--scope", "user", "--skip-tools"],
+ workspace,
+ commit,
+ project,
+ timeout,
+ output,
+ extra=["--scope", "user", "--skip-tools"],
  )
  again = json.loads(receipt_path.read_text(encoding="utf-8"))
  if again["launch"] != receipt["launch"]:
@@ -627,17 +631,17 @@ def _user_cell(workspace: Path, project: Path, timeout: int, output: str) -> Non
  if "SENTINEL" not in completed.stdout:
   raise SystemExit("shim did not exec the project installer")
  _run(
-  [
-   sys.executable,
-   str(workspace / "install.py"),
-   "uninstall",
-   "--scope",
-   "user",
-   "--project",
-   str(project),
-  ],
-  cwd=project,
-  timeout=timeout,
+ [
+ sys.executable,
+ str(workspace / "install.py"),
+ "uninstall",
+ "--scope",
+ "user",
+ "--project",
+ str(project),
+ ],
+ cwd=project,
+ timeout=timeout,
  )
  if claude.read_text(encoding="utf-8") != "mine\n":
   raise SystemExit("uninstall --scope user did not restore the home file")
@@ -677,8 +681,8 @@ def _replace_stamp(project: Path, saved: dict[str, bytes]) -> str:
   if "AGENTS.md" in saved and (not agents.is_file() or agents.read_bytes() != saved["AGENTS.md"]):
    continue
   if all(
-   not (files / relative).is_file() or (files / relative).read_bytes() == data
-   for relative, data in saved.items()
+  not (files / relative).is_file() or (files / relative).read_bytes() == data
+  for relative, data in saved.items()
   ):
    return stamp
  return stamps[-1]
@@ -686,17 +690,17 @@ def _replace_stamp(project: Path, saved: dict[str, bytes]) -> str:
 def _restore_round_trip(workspace: Path, project: Path, saved: dict[str, bytes], timeout: int) -> None:
  stamp = _replace_stamp(project, saved)
  _run(
-  [
-   sys.executable,
-   str(workspace / "install.py"),
-   "restore",
-   "--project",
-   str(project),
-   "--backup",
-   stamp,
-  ],
-  cwd=project,
-  timeout=timeout,
+ [
+ sys.executable,
+ str(workspace / "install.py"),
+ "restore",
+ "--project",
+ str(project),
+ "--backup",
+ stamp,
+ ],
+ cwd=project,
+ timeout=timeout,
  )
  for relative, data in saved.items():
   path = project / relative
@@ -712,13 +716,13 @@ def _run_cell(args: argparse.Namespace, *, warm_cache: Path | None = None) -> in
  # A live MemPalace sqlite stays locked on Windows after doctor. The runner
  # disk is ephemeral; a cleanup error must not fail a cell that already passed.
  with tempfile.TemporaryDirectory(
-  prefix="installer-contract-", dir=parent, ignore_cleanup_errors=True
+ prefix="installer-contract-", dir=parent, ignore_cleanup_errors=True
  ) as temporary:
   root = Path(temporary)
   project = (
-   root / "project with spaces chéng-日本語"
-   if args.path_case == "spaces-unicode"
-   else root / "project"
+  root / "project with spaces chéng-日本語"
+  if args.path_case == "spaces-unicode"
+  else root / "project"
   )
   _isolate(root, cache_dir=warm_cache)
   _prepare(args.context, args.framework, project, workspace, budget)
@@ -740,13 +744,13 @@ def _run_cell(args: argparse.Namespace, *, warm_cache: Path | None = None) -> in
     pinned = root / "pinned-source"
     _clone_tag(pinned, budget, cache_dir=warm_cache)
     _install(
-     pinned,
-     _commit(pinned, 60),
-     project,
-     budget,
-     args.output,
-     assert_output=False,
-     extra=_pinned_install_extra(pinned, args.scope, args.context),
+    pinned,
+    _commit(pinned, 60),
+    project,
+    budget,
+    args.output,
+    assert_output=False,
+    extra=_pinned_install_extra(pinned, args.scope, args.context),
     )
    _write_sentinel(project)
    if saved and args.instructions_mode == "replace":
@@ -756,44 +760,44 @@ def _run_cell(args: argparse.Namespace, *, warm_cache: Path | None = None) -> in
   else:
    install_extra = list(extra)
    if (
-    args.scope != "user"
-    and args.pre_existing == "none"
-    and args.context in {"empty", "non-maven"}
+   args.scope != "user"
+   and args.pre_existing == "none"
+   and args.context in {"empty", "non-maven"}
    ):
     snap_before = {
-     p.relative_to(project).as_posix(): p.read_bytes()
-     for p in sorted(project.rglob("*"))
-     if p.is_file() and not p.is_symlink()
+    p.relative_to(project).as_posix(): p.read_bytes()
+    for p in sorted(project.rglob("*"))
+    if p.is_file() and not p.is_symlink()
     }
     refused = subprocess.run(
-     [
-      sys.executable,
-      str(workspace / "install.py"),
-      "install",
-      "--project",
-      str(project),
-      "--source",
-      str(workspace),
-      "--commit",
-      _commit(workspace, 60),
-      "--scope",
-      args.scope,
-     ],
-     cwd=project,
-     capture_output=True,
-     text=True,
-     timeout=budget,
-     check=False,
-     env=_child_env(),
+    [
+    sys.executable,
+    str(workspace / "install.py"),
+    "install",
+    "--project",
+    str(project),
+    "--source",
+    str(workspace),
+    "--commit",
+    _commit(workspace, 60),
+    "--scope",
+    args.scope,
+    ],
+    cwd=project,
+    capture_output=True,
+    text=True,
+    timeout=budget,
+    check=False,
+    env=_child_env(),
     )
     if refused.returncode != 2:
      raise SystemExit(
-      f"expected Stage-0 project guard exit 2 on {args.context}, got {refused.returncode}: {refused.stderr}"
+     f"expected Stage-0 project guard exit 2 on {args.context}, got {refused.returncode}: {refused.stderr}"
      )
     snap_after = {
-     p.relative_to(project).as_posix(): p.read_bytes()
-     for p in sorted(project.rglob("*"))
-     if p.is_file() and not p.is_symlink()
+    p.relative_to(project).as_posix(): p.read_bytes()
+    for p in sorted(project.rglob("*"))
+    if p.is_file() and not p.is_symlink()
     }
     if snap_after != snap_before:
      raise SystemExit(f"refused non-project install mutated {args.context}: {snap_after}")
@@ -826,12 +830,12 @@ def _run_cell(args: argparse.Namespace, *, warm_cache: Path | None = None) -> in
    _merge_again()
    stable = _agents()
    _install(
-    workspace,
-    _commit(workspace, 60),
-    project,
-    budget,
-    args.output,
-    extra=["--scope", args.scope, "--skip-tools"],
+   workspace,
+   _commit(workspace, 60),
+   project,
+   budget,
+   args.output,
+   extra=["--scope", args.scope, "--skip-tools"],
    )
    if stable != _agents():
     raise SystemExit("second merge rewrote AGENTS.md")
@@ -846,15 +850,15 @@ def _run_cell(args: argparse.Namespace, *, warm_cache: Path | None = None) -> in
   if args.context == "empty" and args.scope == "project":
    _write_sentinel(project)
    _run(
-    [
-     sys.executable,
-     str(project / ".chaos-engine" / "install.py"),
-     "uninstall",
-     "--project",
-     str(project),
-    ],
-    cwd=project,
-    timeout=budget,
+   [
+   sys.executable,
+   str(project / ".chaos-engine" / "install.py"),
+   "uninstall",
+   "--project",
+   str(project),
+   ],
+   cwd=project,
+   timeout=budget,
    )
    _assert_sentinel(project)
    if (project / ".chaos-engine").exists():

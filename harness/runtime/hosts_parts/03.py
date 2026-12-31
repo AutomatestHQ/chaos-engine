@@ -5,9 +5,9 @@ def _upgrade_manifest_mod():
   return mod
  except ImportError:
   return _ce_load_module(
-   "runtime.upgrade_manifest",
-   Path(__file__).resolve().parent / "upgrade_manifest.py",
-   cache=True,
+  "runtime.upgrade_manifest",
+  Path(__file__).resolve().parent / "upgrade_manifest.py",
+  cache=True,
   )
 _healed_merges: list[str] = []
 def consume_healed_merges() -> list[str]:
@@ -41,13 +41,13 @@ def merge_instruction(
  if start_count > 1 and start_count == end_count:
   um = _upgrade_manifest_mod()
   res = um.merge_marker_block_idempotent(
-   original,
-   instruction,
-   start_marker=START,
-   end_marker=END,
-   recorded_fragment=recorded_fragment,
-   placement=where,
-   keep_edits=keep_edits,
+  original,
+  instruction,
+  start_marker=START,
+  end_marker=END,
+  recorded_fragment=recorded_fragment,
+  placement=where,
+  keep_edits=keep_edits,
   )
   if res.status == "healed":
    _healed_merges.append(f"{relative} (removed {res.healed_duplicates} duplicate block(s))")
@@ -57,17 +57,17 @@ def merge_instruction(
   return res.content
  if start_count != 1 or end_count != 1:
   _note_merge_handoff(
-   relative,
-   "marker count is not a single matching start and end",
-   instruction,
+  relative,
+  "marker count is not a single matching start and end",
+  instruction,
   )
   return original
  bounds = _owned_span_end(existing, instruction)
  if bounds is None:
   _note_merge_handoff(
-   relative,
-   "markers exist but the interior is not the current owned block",
-   instruction,
+  relative,
+  "markers exist but the interior is not the current owned block",
+  instruction,
   )
   return original
  begin, span_end = bounds
@@ -113,7 +113,7 @@ def import_pointer_instruction(before: bytes | None, *, relative: str) -> bytes:
   begin = existing.index(START)
   finish = existing.index(END, begin) + len(END)
   if finish < begin or not _is_current_or_recognized_legacy_owned_span(
-   existing[begin:finish], START, END, instruction_block()
+  existing[begin:finish], START, END, instruction_block()
   ):
    _note_merge_handoff(relative, "markers exist but the interior is not the current owned block", AGENTS_IMPORT)
    return before
@@ -128,9 +128,9 @@ def user_owned_agents_text(text: str) -> str:
   finish = text.index(END, begin) + len(END)
   text = text[:begin] + text[finish:]
  lines = [
-  line
-  for line in text.replace("\r\n", "\n").split("\n")
-  if not _agents_include_line(line)
+ line
+ for line in text.replace("\r\n", "\n").split("\n")
+ if not _agents_include_line(line)
  ]
  return "\n".join(lines).strip()
 def load_project_agents(root: Path, edited: Path | None = None) -> str:
@@ -187,26 +187,26 @@ def write_merge_handoff(project: Path, doctor_command: str) -> Path | None:
    target.unlink()
   return None
  lines = [
-  "# Merge handoff",
-  "",
-  "The portable core is installed. These files were left byte-identical",
-  "because deterministic merge was impossible.",
-  "",
+ "# Merge handoff",
+ "",
+ "The portable core is installed. These files were left byte-identical",
+ "because deterministic merge was impossible.",
+ "",
  ]
  for item in items:
   lines.extend(
-   [
-    f"## {item['path']}",
-    "",
-    f"Reason: {item['reason']}",
-    "",
-    "Desired owned block:",
-    "",
-    "```",
-    item["desired"].rstrip("\n"),
-    "```",
-    "",
-   ]
+  [
+  f"## {item['path']}",
+  "",
+  f"Reason: {item['reason']}",
+  "",
+  "Desired owned block:",
+  "",
+  "```",
+  item["desired"].rstrip("\n"),
+  "```",
+  "",
+  ]
   )
  lines.extend(["Doctor:", "", f"`{doctor_command}`", ""])
  target.parent.mkdir(parents=True, exist_ok=True)
@@ -215,25 +215,25 @@ def write_merge_handoff(project: Path, doctor_command: str) -> Path | None:
  return target
 def merge_handoff_prompt(doctor_command: str) -> str:
  return (
-  "Merge ChaosEngine host configuration using "
-  ".chaos-engine-state/merge-handoff.md. Follow "
-  "chaos-engine/references/installer-program.md deterministic merge. "
-  "Preserve every foreign handler and MCP server. Apply only the listed "
-  f"owned blocks. Then run {doctor_command} and follow each fix-next."
+ "Merge ChaosEngine host configuration using "
+ ".chaos-engine-state/merge-handoff.md. Follow "
+ "chaos-engine/references/installer-program.md deterministic merge. "
+ "Preserve every foreign handler and MCP server. Apply only the listed "
+ f"owned blocks. Then run {doctor_command} and follow each fix-next."
  )
 def legacy_owned_python_server(name: str, platform_name: str) -> dict[str, object]:
  command, prefix = interpreter(platform_name)
  args = {
-  "chaosengine-memory": [*prefix, ".chaos-engine/tool.py", "memory-mcp"],
-  "chaosengine-mempalace": [
-   *prefix,
-   ".chaos-engine/tool.py",
-   "mempalace-mcp",
-   "--palace",
-   ".chaos-engine-state/mempalace",
-   "--backend",
-   "sqlite_exact",
-  ],
+ "chaosengine-memory": [*prefix, ".chaos-engine/tool.py", "memory-mcp"],
+ "chaosengine-mempalace": [
+ *prefix,
+ ".chaos-engine/tool.py",
+ "mempalace-mcp",
+ "--palace",
+ ".chaos-engine-state/mempalace",
+ "--backend",
+ "sqlite_exact",
+ ],
  }[name]
  server: dict[str, object] = {"command": command, "args": args, "cwd": "."}
  if name == "chaosengine-mempalace":
@@ -252,8 +252,8 @@ def replaceable_owned_server(name: str, existing: object, desired: dict[str, obj
   return True
  if name == "context7":
   return existing in (
-   {"command": "npx", "args": ["-y", "@upstash/context7-mcp"]},
-   {"command": "npx", "args": ["-y", "@upstash/context7-mcp@latest"]},
+  {"command": "npx", "args": ["-y", "@upstash/context7-mcp"]},
+  {"command": "npx", "args": ["-y", "@upstash/context7-mcp@latest"]},
   )
  if name == "chrome-devtools-mcp":
   return _replaceable_chrome_devtools_mcp(existing)
@@ -261,7 +261,7 @@ def replaceable_owned_server(name: str, existing: object, desired: dict[str, obj
   if exact_legacy_native_maven_server(existing):
    return True
   portable = portable_python_server(
-   [".chaos-engine/tool.py", "maven-tools-mcp"]
+  [".chaos-engine/tool.py", "maven-tools-mcp"]
   )
   if existing == portable or existing == desired:
    return True
@@ -269,7 +269,7 @@ def replaceable_owned_server(name: str, existing: object, desired: dict[str, obj
    command = str(existing.get("command") or "")
    args = existing.get("args")
    if isinstance(args, list) and any(
-    isinstance(item, str) and item.casefold().endswith(".jar") for item in args
+   isinstance(item, str) and item.casefold().endswith(".jar") for item in args
    ):
     return True
    if Path(command).name.casefold() in {"java", "java.exe"}:
@@ -281,15 +281,15 @@ def replaceable_owned_server(name: str, existing: object, desired: dict[str, obj
   argument_sets = [[".chaos-engine/tool.py", "memory-mcp"]]
  else:
   argument_sets = [
-   [".chaos-engine/tool.py", "mempalace-mcp"],
-   [
-    ".chaos-engine/tool.py",
-    "mempalace-mcp",
-    "--palace",
-    ".chaos-engine-state/mempalace",
-    "--backend",
-    "sqlite_exact",
-   ],
+  [".chaos-engine/tool.py", "mempalace-mcp"],
+  [
+  ".chaos-engine/tool.py",
+  "mempalace-mcp",
+  "--palace",
+  ".chaos-engine-state/mempalace",
+  "--backend",
+  "sqlite_exact",
+  ],
   ]
  owned = []
  for arguments in argument_sets:
@@ -299,9 +299,9 @@ def replaceable_owned_server(name: str, existing: object, desired: dict[str, obj
     portable["env"] = dict(MEMPALACE_MCP_ENV)
    owned.append(portable)
  return existing in (
-  *owned,
-  legacy_owned_python_server(name, "nt"),
-  legacy_owned_python_server(name, "posix"),
+ *owned,
+ legacy_owned_python_server(name, "nt"),
+ legacy_owned_python_server(name, "posix"),
  )
 def exact_legacy_alias(name: str, server: object) -> bool:
  """Recognize only complete historical alias dictionaries.
@@ -311,52 +311,52 @@ def exact_legacy_alias(name: str, server: object) -> bool:
     """
  if name == "sha" + "ft-memory":
   direct = tuple(
-   {"command": command, "args": []}
-   for command in ("memory-mcp", "memory-mcp.exe")
+  {"command": command, "args": []}
+  for command in ("memory-mcp", "memory-mcp.exe")
   )
   npx = tuple(
-   {
-    "command": command,
-    "args": ["--yes", "--package", f"@aictx/memory@{version}", "--", "memory-mcp"],
-    "cwd": ".",
-   }
-   for command in ("npx", "npx.cmd", "npx.exe")
-   for version in ("0.1.55", "0.2.1")
+  {
+  "command": command,
+  "args": ["--yes", "--package", f"@aictx/memory@{version}", "--", "memory-mcp"],
+  "cwd": ".",
+  }
+  for command in ("npx", "npx.cmd", "npx.exe")
+  for version in ("0.1.55", "0.2.1")
   )
   return server in (*direct, *npx)
  if name == "mempalace":
   direct_arguments = (
-   [],
-   ["--palace", ".chaos-engine-state/mempalace"],
-   ["--palace", ".chaos-engine-state/mempalace", "--backend", "sqlite_exact"],
+  [],
+  ["--palace", ".chaos-engine-state/mempalace"],
+  ["--palace", ".chaos-engine-state/mempalace", "--backend", "sqlite_exact"],
   )
   direct = tuple(
-   {"command": command, "args": arguments, "cwd": "."}
-   for command in ("mempalace-mcp", "mempalace-mcp.exe")
-   for arguments in direct_arguments
+  {"command": command, "args": arguments, "cwd": "."}
+  for command in ("mempalace-mcp", "mempalace-mcp.exe")
+  for arguments in direct_arguments
   )
   wrapped = tuple(
-   {
-    "command": command,
-    "args": [".chaos-engine/tool.py", "mempalace-mcp", *arguments],
-    "cwd": ".",
-   }
-   for command in ("python", "python3", "python.exe", "py", "py.exe")
-   for arguments in direct_arguments
+  {
+  "command": command,
+  "args": [".chaos-engine/tool.py", "mempalace-mcp", *arguments],
+  "cwd": ".",
+  }
+  for command in ("python", "python3", "python.exe", "py", "py.exe")
+  for arguments in direct_arguments
   )
   frozen_portable = {
-   "command": "python3",
-   "args": [
-    ".chaos-engine/tool.py", "mempalace-mcp", "--palace",
-    ".chaos-engine-state/mempalace", "--backend", "sqlite_exact",
-   ],
-   "commandWindows": "py",
-   "argsWindows": [
-    "-3", ".chaos-engine/tool.py", "mempalace-mcp", "--palace",
-    ".chaos-engine-state/mempalace", "--backend", "sqlite_exact",
-   ],
-   "cwd": ".",
-   "env": dict(MEMPALACE_MCP_ENV),
+  "command": "python3",
+  "args": [
+  ".chaos-engine/tool.py", "mempalace-mcp", "--palace",
+  ".chaos-engine-state/mempalace", "--backend", "sqlite_exact",
+  ],
+  "commandWindows": "py",
+  "argsWindows": [
+  "-3", ".chaos-engine/tool.py", "mempalace-mcp", "--palace",
+  ".chaos-engine-state/mempalace", "--backend", "sqlite_exact",
+  ],
+  "cwd": ".",
+  "env": dict(MEMPALACE_MCP_ENV),
   }
   return server in (*direct, *wrapped, frozen_portable)
  return False
@@ -364,50 +364,50 @@ def legacy_codex_python_block(platform_name: str) -> str:
  command, prefix = interpreter(platform_name)
  prefix_text = '"-3", ' if prefix else ""
  return (
-  "# CHAOSENGINE:START\n"
-  f'[mcp_servers."chaosengine-memory"]\ncommand = "{command}"\n'
-  f'args = [{prefix_text}".chaos-engine/tool.py", "memory-mcp"]\ncwd = ".."\n\n'
-  f'[mcp_servers."chaosengine-mempalace"]\ncommand = "{command}"\n'
-  f'args = [{prefix_text}".chaos-engine/tool.py", "mempalace-mcp", "--palace", '
-  '".chaos-engine-state/mempalace", "--backend", "sqlite_exact"]\ncwd = ".."\n'
-  f"{MEMPALACE_MCP_ENV_TOML}# CHAOSENGINE:END\n"
+ "# CHAOSENGINE:START\n"
+ f'[mcp_servers."chaosengine-memory"]\ncommand = "{command}"\n'
+ f'args = [{prefix_text}".chaos-engine/tool.py", "memory-mcp"]\ncwd = ".."\n\n'
+ f'[mcp_servers."chaosengine-mempalace"]\ncommand = "{command}"\n'
+ f'args = [{prefix_text}".chaos-engine/tool.py", "mempalace-mcp", "--palace", '
+ '".chaos-engine-state/mempalace", "--backend", "sqlite_exact"]\ncwd = ".."\n'
+ f"{MEMPALACE_MCP_ENV_TOML}# CHAOSENGINE:END\n"
  )
 def legacy_portable_codex_block() -> str:
  """Return the exact historical cross-platform owned wrapper block."""
  memory_args = '".chaos-engine/tool.py", "memory-mcp"'
  mempalace_args = (
-  '".chaos-engine/tool.py", "mempalace-mcp", "--palace", '
-  '".chaos-engine-state/mempalace", "--backend", "sqlite_exact"'
+ '".chaos-engine/tool.py", "mempalace-mcp", "--palace", '
+ '".chaos-engine-state/mempalace", "--backend", "sqlite_exact"'
  )
  return (
-  "# CHAOSENGINE:START\n"
-  '[mcp_servers."chaosengine-memory"]\ncommand = "python3"\n'
-  f"args = [{memory_args}]\ncommandWindows = \"py\"\n"
-  f'argsWindows = ["-3", {memory_args}]\ncwd = "."\n\n'
-  '[mcp_servers."chaosengine-mempalace"]\ncommand = "python3"\n'
-  f"args = [{mempalace_args}]\ncommandWindows = \"py\"\n"
-  f'argsWindows = ["-3", {mempalace_args}]\ncwd = "."\n'
-  f"{MEMPALACE_MCP_ENV_TOML}# CHAOSENGINE:END\n"
+ "# CHAOSENGINE:START\n"
+ '[mcp_servers."chaosengine-memory"]\ncommand = "python3"\n'
+ f"args = [{memory_args}]\ncommandWindows = \"py\"\n"
+ f'argsWindows = ["-3", {memory_args}]\ncwd = "."\n\n'
+ '[mcp_servers."chaosengine-mempalace"]\ncommand = "python3"\n'
+ f"args = [{mempalace_args}]\ncommandWindows = \"py\"\n"
+ f'argsWindows = ["-3", {mempalace_args}]\ncwd = "."\n'
+ f"{MEMPALACE_MCP_ENV_TOML}# CHAOSENGINE:END\n"
  )
 def remove_exact_legacy_codex_mempalace(existing: str) -> str:
  """Remove only the prior owned wrapper alias, preserving foreign TOML."""
  arguments = (
-  '[".chaos-engine/tool.py", "mempalace-mcp", "--palace", '
-  '".chaos-engine-state/mempalace", "--backend", "sqlite_exact"]'
+ '[".chaos-engine/tool.py", "mempalace-mcp", "--palace", '
+ '".chaos-engine-state/mempalace", "--backend", "sqlite_exact"]'
  )
  windows_arguments = (
-  '["-3", ".chaos-engine/tool.py", "mempalace-mcp", "--palace", '
-  '".chaos-engine-state/mempalace", "--backend", "sqlite_exact"]'
+ '["-3", ".chaos-engine/tool.py", "mempalace-mcp", "--palace", '
+ '".chaos-engine-state/mempalace", "--backend", "sqlite_exact"]'
  )
  for header in ('[mcp_servers.mempalace]', '[mcp_servers."mempalace"]'):
   for environment in (
-   'env = { MEMPALACE_EMBEDDING_MODEL = "minilm", MEMPALACE_BACKEND = "sqlite_exact" }\n',
-   'env = { MEMPALACE_BACKEND = "sqlite_exact", MEMPALACE_EMBEDDING_MODEL = "minilm" }\n',
+  'env = { MEMPALACE_EMBEDDING_MODEL = "minilm", MEMPALACE_BACKEND = "sqlite_exact" }\n',
+  'env = { MEMPALACE_BACKEND = "sqlite_exact", MEMPALACE_EMBEDDING_MODEL = "minilm" }\n',
   ):
    block = (
-    f'{header}\ncommand = "python3"\nargs = {arguments}\n'
-    f'commandWindows = "py"\nargsWindows = {windows_arguments}\n'
-    f'cwd = "."\n{environment}required = false\n'
+   f'{header}\ncommand = "python3"\nargs = {arguments}\n'
+   f'commandWindows = "py"\nargsWindows = {windows_arguments}\n'
+   f'cwd = "."\n{environment}required = false\n'
    )
    for candidate in (block, block.replace("\n", "\r\n")):
     existing = existing.replace(candidate, "")
@@ -423,12 +423,12 @@ def remove_exact_legacy_codex_store_aliases(existing: str) -> str:
     existing = existing.replace(candidate, "")
   for cwd in (".", ".."):
    configured_block = (
-    f'{header}\ncommand = "npx"\n'
-    'args = ["--yes", "--package", "@aictx/memory@0.2.1", "--", "memory-mcp"]\n'
-    f'cwd = "{cwd}"\nenabled_tools = ["load_memory", "search_memory", "inspect_memory", "remember_memory"]\n'
-    'default_tools_approval_mode = "auto"\nstartup_timeout_sec = 30\ntool_timeout_sec = 60\n'
-    'required = false\n\n'
-    f'[{header[1:-1]}.tools.remember_memory]\napproval_mode = "prompt"\n'
+   f'{header}\ncommand = "npx"\n'
+   'args = ["--yes", "--package", "@aictx/memory@0.2.1", "--", "memory-mcp"]\n'
+   f'cwd = "{cwd}"\nenabled_tools = ["load_memory", "search_memory", "inspect_memory", "remember_memory"]\n'
+   'default_tools_approval_mode = "auto"\nstartup_timeout_sec = 30\ntool_timeout_sec = 60\n'
+   'required = false\n\n'
+   f'[{header[1:-1]}.tools.remember_memory]\napproval_mode = "prompt"\n'
    )
    for candidate in (configured_block, configured_block.replace("\n", "\r\n")):
     existing = existing.replace(candidate, "")
@@ -503,33 +503,33 @@ def strip_known_codex_ownership(
  except UnicodeDecodeError as error:
   raise ValueError("invalid Codex configuration") from error
  existing = remove_known_codex_orphans(
-  remove_exact_legacy_codex_store_aliases(existing)
+ remove_exact_legacy_codex_store_aliases(existing)
  )
  block = managed_codex_block(existing)
  if block is None:
   return existing.encode()
  before_block = managed_codex_block(
-  before.decode("utf-8") if before is not None else ""
+ before.decode("utf-8") if before is not None else ""
  )
  recorded_block = managed_codex_block(recorded)
  legacy = (
-  *(legacy_codex_python_block(platform) for platform in ("nt", "posix")),
-  legacy_portable_codex_block(),
+ *(legacy_codex_python_block(platform) for platform in ("nt", "posix")),
+ legacy_portable_codex_block(),
  )
  known_absolutes = frozenset().union(
-  *(
-   _codex_absolute_command_paths(item)
-   for item in (before_block, recorded_block)
-   if item is not None
-  )
+ *(
+ _codex_absolute_command_paths(item)
+ for item in (before_block, recorded_block)
+ if item is not None
+ )
  )
  normalized = normalize_codex_interpreter_spelling(
-  block, known_absolutes=known_absolutes
+ block, known_absolutes=known_absolutes
  )
  accepted = {
-  normalize_codex_interpreter_spelling(item, known_absolutes=known_absolutes)
-  for item in (*legacy, before_block, recorded_block)
-  if item is not None
+ normalize_codex_interpreter_spelling(item, known_absolutes=known_absolutes)
+ for item in (*legacy, before_block, recorded_block)
+ if item is not None
  }
  if normalized not in accepted:
   raise ValueError("ChaosEngine Codex configuration collision")
@@ -554,28 +554,28 @@ def json_content(
   maven_runtime = None
   maven_docker = None
  desired = owned_servers(
-  maven_runtime=maven_runtime, managed_python=managed_python,
-  account_commands=account_commands,
-  maven_docker=maven_docker,
-  with_mcp=with_mcp,
-  project=project,
+ maven_runtime=maven_runtime, managed_python=managed_python,
+ account_commands=account_commands,
+ maven_docker=maven_docker,
+ with_mcp=with_mcp,
+ project=project,
  )
  _ce_forbidden_mcp = {
-  "github",
-  "github-gh",
-  "github_gh",
-  "sha" + "ft-mcp",
-  "sha" + "ft_mcp",
+ "github",
+ "github-gh",
+ "github_gh",
+ "sha" + "ft-mcp",
+ "sha" + "ft_mcp",
  }
  desired = {
-  name: server
-  for name, server in desired.items()
-  if str(name).strip().casefold() not in _ce_forbidden_mcp
+ name: server
+ for name, server in desired.items()
+ if str(name).strip().casefold() not in _ce_forbidden_mcp
  }
  if relative == ".gemini/settings.json":
   desired = {
-   name: _gemini_mcp_server(server) if isinstance(server, dict) else server
-   for name, server in desired.items()
+  name: _gemini_mcp_server(server) if isinstance(server, dict) else server
+  for name, server in desired.items()
   }
  snippet = json.dumps({"mcpServers": desired}, indent=2, sort_keys=True) + "\n"
  try:
@@ -594,7 +594,7 @@ def json_content(
   del servers["maven-tools-mcp"]
  for legacy_name in ("sha" + "ft-memory", "mempalace"):
   if legacy_name in servers and exact_legacy_alias(
-   legacy_name, servers[legacy_name]
+  legacy_name, servers[legacy_name]
   ):
    del servers[legacy_name]
  if not with_mcp:
@@ -604,9 +604,9 @@ def json_content(
    continue
   if name in servers and not replaceable_owned_server(name, servers[name], server):
    _note_merge_handoff(
-    relative,
-    "same-name MCP server exists with unknown ownership",
-    snippet,
+   relative,
+   "same-name MCP server exists with unknown ownership",
+   snippet,
    )
    return original
   servers[name] = server
@@ -681,12 +681,12 @@ def _codex_non_owned_interior(managed_block: str) -> str:
  """Return foreign mcp_servers tables that were wrapped inside CE markers."""
  body = managed_block
  for marker in (
-  "# CHAOSENGINE:START\r\n",
-  "# CHAOSENGINE:START\n",
-  "# CHAOSENGINE:END\r\n",
-  "# CHAOSENGINE:END\n",
-  "# CHAOSENGINE:START",
-  "# CHAOSENGINE:END",
+ "# CHAOSENGINE:START\r\n",
+ "# CHAOSENGINE:START\n",
+ "# CHAOSENGINE:END\r\n",
+ "# CHAOSENGINE:END\n",
+ "# CHAOSENGINE:START",
+ "# CHAOSENGINE:END",
  ):
   body = body.replace(marker, "")
  preserved = strip_owned_codex_server_sections(body)
@@ -716,12 +716,12 @@ def heal_replace_codex_managed_block(existing: str, block: str) -> str:
 def remove_known_codex_orphans(existing: str) -> str:
  """Remove exact residue emitted by the historical context7 migration."""
  for orphan in (
-  "\n\nrequired = false\n# CHAOSENGINE:START",
-  "\r\n\r\nrequired = false\r\n# CHAOSENGINE:START",
+ "\n\nrequired = false\n# CHAOSENGINE:START",
+ "\r\n\r\nrequired = false\r\n# CHAOSENGINE:START",
  ):
   existing = existing.replace(
-   orphan,
-   orphan.rsplit("required = false", 1)[0] + "# CHAOSENGINE:START",
+  orphan,
+  orphan.rsplit("required = false", 1)[0] + "# CHAOSENGINE:START",
   )
  return existing
 def _path_handed_off(relative: str) -> bool:
@@ -764,31 +764,31 @@ def _merge_or_preserve(relative: str, original: bytes | None, builder):
 def _append_optional_codex_mcp_servers(block: str) -> str:
  """Insert Context7 + Chrome DevTools MCP tables before the CE end marker."""
  optional = (
-  '\n[mcp_servers.context7]\nurl = "https://mcp.context7.com/mcp"\n'
-  '\n[mcp_servers."chrome-devtools-mcp"]\n'
-  'command = "npx"\n'
-  'args = ["-y", "chrome-devtools-mcp@1.12.0", '
-  '"--no-usage-statistics", "--no-performance-crux"]\n'
-  "# CHAOSENGINE:END\n"
+ '\n[mcp_servers.context7]\nurl = "https://mcp.context7.com/mcp"\n'
+ '\n[mcp_servers."chrome-devtools-mcp"]\n'
+ 'command = "npx"\n'
+ 'args = ["-y", "chrome-devtools-mcp@1.12.0", '
+ '"--no-usage-statistics", "--no-performance-crux"]\n'
+ "# CHAOSENGINE:END\n"
  )
  return block.replace("# CHAOSENGINE:END\n", optional, 1)
 def _strip_legacy_codex_mcp_blocks(existing: str) -> str:
  """Drop known legacy Context7 / package-index Codex tables before re-emitting CE."""
  legacy_blocks = (
-  '[mcp_servers.maven-tools-mcp]\ncommand = "docker"\n'
-  'args = ["run", "-i", "--rm", "arvindand/maven-tools-mcp:3.2.0"]\n'
-  "required = false\n",
-  '[mcp_servers."maven-tools-mcp"]\ncommand = "docker"\n'
-  'args = ["run", "-i", "--rm", "arvindand/maven-tools-mcp:3.2.0"]\n'
-  "required = false\n",
-  '[mcp_servers.context7]\ncommand = "npx"\n'
-  'args = ["-y", "@upstash/context7-mcp"]\nrequired = false\n',
-  '[mcp_servers.context7]\ncommand = "npx"\n'
-  'args = ["-y", "@upstash/context7-mcp"]\n',
-  '[mcp_servers."context7"]\ncommand = "npx"\n'
-  'args = ["-y", "@upstash/context7-mcp"]\nrequired = false\n',
-  '[mcp_servers."context7"]\ncommand = "npx"\n'
-  'args = ["-y", "@upstash/context7-mcp"]\n',
+ '[mcp_servers.maven-tools-mcp]\ncommand = "docker"\n'
+ 'args = ["run", "-i", "--rm", "arvindand/maven-tools-mcp:3.2.0"]\n'
+ "required = false\n",
+ '[mcp_servers."maven-tools-mcp"]\ncommand = "docker"\n'
+ 'args = ["run", "-i", "--rm", "arvindand/maven-tools-mcp:3.2.0"]\n'
+ "required = false\n",
+ '[mcp_servers.context7]\ncommand = "npx"\n'
+ 'args = ["-y", "@upstash/context7-mcp"]\nrequired = false\n',
+ '[mcp_servers.context7]\ncommand = "npx"\n'
+ 'args = ["-y", "@upstash/context7-mcp"]\n',
+ '[mcp_servers."context7"]\ncommand = "npx"\n'
+ 'args = ["-y", "@upstash/context7-mcp"]\nrequired = false\n',
+ '[mcp_servers."context7"]\ncommand = "npx"\n'
+ 'args = ["-y", "@upstash/context7-mcp"]\n',
  )
  for legacy in legacy_blocks:
   for newline_variant in (legacy, legacy.replace("\n", "\r\n")):
@@ -808,24 +808,24 @@ def _append_codex_maven_mcp(
  if maven_runtime is not None:
   maven_args = '".chaos-engine/tool.py", "maven-tools-mcp"'
   return block.replace(
-   "# CHAOSENGINE:END\n",
-   "\n"
-   '[mcp_servers."maven-tools-mcp"]\n'
-   f'command = "{posix_command}"\n'
-   f"args = [{maven_args}]\n"
-   f'commandWindows = "{windows_command}"\n'
-   f'argsWindows = [{windows_prefix}{maven_args}]\n'
-   'cwd = "."\n'
-   "# CHAOSENGINE:END\n",
+  "# CHAOSENGINE:END\n",
+  "\n"
+  '[mcp_servers."maven-tools-mcp"]\n'
+  f'command = "{posix_command}"\n'
+  f"args = [{maven_args}]\n"
+  f'commandWindows = "{windows_command}"\n'
+  f'argsWindows = [{windows_prefix}{maven_args}]\n'
+  'cwd = "."\n'
+  "# CHAOSENGINE:END\n",
   )
  if maven_docker is not None:
   _docker, image = maven_docker
   return block.replace(
-   "# CHAOSENGINE:END\n",
-   "\n[mcp_servers.\"maven-tools-mcp\"]\n"
-   'command = "docker"\n'
-   f'args = ["run", "-i", "--rm", {json.dumps(image)}]\n'
-   "# CHAOSENGINE:END\n",
+  "# CHAOSENGINE:END\n",
+  "\n[mcp_servers.\"maven-tools-mcp\"]\n"
+  'command = "docker"\n'
+  f'args = ["run", "-i", "--rm", {json.dumps(image)}]\n'
+  "# CHAOSENGINE:END\n",
   )
  return block
 def _merge_codex_managed_block(
@@ -852,9 +852,9 @@ def _merge_codex_managed_block(
   if "collision" not in str(error):
    raise
   _note_merge_handoff(
-   ".codex/config.toml",
-   "marker count is not a single matching start and end",
-   block,
+  ".codex/config.toml",
+  "marker count is not a single matching start and end",
+  block,
   )
   return original
 def codex_content(
@@ -874,9 +874,9 @@ def codex_content(
   existing = original.decode("utf-8") if before is not None else ""
  except UnicodeDecodeError:
   _note_merge_handoff(
-   ".codex/config.toml",
-   "file is not valid UTF-8 or does not parse",
-   "",
+  ".codex/config.toml",
+  "file is not valid UTF-8 or does not parse",
+  "",
   )
   return original
  existing = remove_known_codex_orphans(existing)
@@ -894,36 +894,36 @@ def codex_content(
   if not memory or (mempalace_enabled and not mempalace):
    raise ValueError("account MCP executable receipt is incomplete")
  block = (
-  "# CHAOSENGINE:START\n"
-  f'[mcp_servers."chaosengine-memory"]\ncommand = "{posix_command}"\n'
-  f"args = [{memory_args}]\n"
-  f'commandWindows = "{windows_command}"\n'
-  f'argsWindows = [{windows_prefix}{memory_args}]\n'
-  'cwd = "."\n\n'
+ "# CHAOSENGINE:START\n"
+ f'[mcp_servers."chaosengine-memory"]\ncommand = "{posix_command}"\n'
+ f"args = [{memory_args}]\n"
+ f'commandWindows = "{windows_command}"\n'
+ f'argsWindows = [{windows_prefix}{memory_args}]\n'
+ 'cwd = "."\n\n'
  )
  if mempalace_enabled:
   codex_posix = "python3" if account_commands is not None else posix_command
   codex_win = "py" if account_commands is not None else windows_command
   codex_win_prefix = '"-3", ' if account_commands is not None else windows_prefix
   block += (
-   f'[mcp_servers."chaosengine-mempalace"]\ncommand = "{codex_posix}"\n'
-   f"args = [{mempalace_args}]\n"
-   f'commandWindows = "{codex_win}"\n'
-   f'argsWindows = [{codex_win_prefix}{mempalace_args}]\n'
-   'cwd = "."\n'
-   f"{MEMPALACE_MCP_ENV_TOML}"
+  f'[mcp_servers."chaosengine-mempalace"]\ncommand = "{codex_posix}"\n'
+  f"args = [{mempalace_args}]\n"
+  f'commandWindows = "{codex_win}"\n'
+  f'argsWindows = [{codex_win_prefix}{mempalace_args}]\n'
+  'cwd = "."\n'
+  f"{MEMPALACE_MCP_ENV_TOML}"
   )
  block += "# CHAOSENGINE:END\n"
  block = _append_optional_codex_mcp_servers(block)
  if not with_mcp:
   block = "# CHAOSENGINE:START\n# CHAOSENGINE:END\n"
  block = _append_codex_maven_mcp(
-  block,
-  posix_command=posix_command,
-  windows_command=windows_command,
-  windows_prefix=windows_prefix,
-  maven_runtime=maven_runtime,
-  maven_docker=maven_docker,
+ block,
+ posix_command=posix_command,
+ windows_command=windows_command,
+ windows_prefix=windows_prefix,
+ maven_runtime=maven_runtime,
+ maven_docker=maven_docker,
  )
  merged = _merge_codex_managed_block(existing, block, original)
  if merged is not None:
@@ -1033,7 +1033,7 @@ def lifecycle_event_names(host: str) -> tuple[str, ...]:
  return REQUIRED_HOOK_EVENTS
 def _tool_matchers() -> tuple[str, str]:
  policy = json.loads(
-  (Path(__file__).resolve().parents[1] / "hooks/matchers.json").read_text(encoding="utf-8")
+ (Path(__file__).resolve().parents[1] / "hooks/matchers.json").read_text(encoding="utf-8")
  )
  preventive = tuple(policy["preventive"])
  observational = tuple(policy["observational"])
@@ -1092,9 +1092,9 @@ def doctor_digest(report: dict[str, object]) -> str:
  if isinstance(components, dict):
   items.extend((str(name), item) for name, item in components.items() if isinstance(item, dict))
  failing = [
-  (name, item) for name, item in items
-  if str(item.get("status") or "unknown") not in DIGEST_OK_STATUSES
-  and not (item.get("status") == "absent" and item.get("taskImpact") in {"optional", "advisory", "required-when-indexed"})
+ (name, item) for name, item in items
+ if str(item.get("status") or "unknown") not in DIGEST_OK_STATUSES
+ and not (item.get("status") == "absent" and item.get("taskImpact") in {"optional", "advisory", "required-when-indexed"})
  ]
  status = str(report.get("status") or ("healthy" if not failing else "recovery-required"))
  hint = ""
@@ -1140,146 +1140,146 @@ def _locator_script(host: str, event: str | None = None) -> str:
  if "'" in pointer or '"' in pointer:
   raise ValueError("hook pointer must be quote-free")
  for message in (
-  LAUNCH_CWD_UNAVAILABLE,
-  LAUNCH_GUARD_UNAVAILABLE,
-  LAUNCH_GUARD_TEMPORARILY_UNAVAILABLE,
+ LAUNCH_CWD_UNAVAILABLE,
+ LAUNCH_GUARD_UNAVAILABLE,
+ LAUNCH_GUARD_TEMPORARILY_UNAVAILABLE,
  ):
   if "'" in message or '"' in message:
    raise ValueError("hook locator message must be quote-free")
  read_first = (
-  "if data is None:\n"
-  "    try:\n"
-  '        data=sys.stdin.buffer.read().decode("utf-8","replace").lstrip(chr(65279))\n'
-  "    except OSError:\n"
-  '        data=""\n'
+ "if data is None:\n"
+ "    try:\n"
+ '        data=sys.stdin.buffer.read().decode("utf-8","replace").lstrip(chr(65279))\n'
+ "    except OSError:\n"
+ '        data=""\n'
  ) if event else ""
  event_filter = (
-  "try:\n"
-  '    ev=json.loads(data or "{}")\n'
-  "except ValueError:\n"
-  "    ev=None\n"
-  "if isinstance(ev,dict):\n"
-  '    if not ev.get("hook_event_name") and not ev.get("hookEventName"):\n'
-  f'        ev["hook_event_name"]="{event}"\n'
-  "        data=json.dumps(ev)\n"
-  '    name=str(ev.get("hook_event_name") or ev.get("hookEventName") or "")\n'
-  '    tool=str(ev.get("tool_name") or ev.get("toolName") or "")\n'
-  '    key="preventive" if name in ("PreToolUse","preToolUse","BeforeTool") else "observational" if name in ("PostToolUse","postToolUse","PostToolUseFailure","postToolUseFailure","AfterTool") else ""\n'
-  "    try:\n"
-  '        pol=json.loads((path.parent/"matchers.json").read_text(encoding="utf-8")) if key else None\n'
-  "    except (OSError,ValueError):\n"
-  "        pol=None\n"
-  '    if pol and not re.fullmatch("(?:"+"|".join(pol[key])+")",tool,re.I):\n'
-  '        print("{}")\n'
-  "        raise SystemExit(0)\n"
+ "try:\n"
+ '    ev=json.loads(data or "{}")\n'
+ "except ValueError:\n"
+ "    ev=None\n"
+ "if isinstance(ev,dict):\n"
+ '    if not ev.get("hook_event_name") and not ev.get("hookEventName"):\n'
+ f'        ev["hook_event_name"]="{event}"\n'
+ "        data=json.dumps(ev)\n"
+ '    name=str(ev.get("hook_event_name") or ev.get("hookEventName") or "")\n'
+ '    tool=str(ev.get("tool_name") or ev.get("toolName") or "")\n'
+ '    key="preventive" if name in ("PreToolUse","preToolUse","BeforeTool") else "observational" if name in ("PostToolUse","postToolUse","PostToolUseFailure","postToolUseFailure","AfterTool") else ""\n'
+ "    try:\n"
+ '        pol=json.loads((path.parent/"matchers.json").read_text(encoding="utf-8")) if key else None\n'
+ "    except (OSError,ValueError):\n"
+ "        pol=None\n"
+ '    if pol and not re.fullmatch("(?:"+"|".join(pol[key])+")",tool,re.I):\n'
+ '        print("{}")\n'
+ "        raise SystemExit(0)\n"
  ) if event else ""
  return (
-  "import errno,io,json,os,pathlib,re,runpy,sys,tempfile,time\n"
-  f'os.environ["CHAOS_ENGINE_HOST"]="{host}"\n'
-  f'CWD="{LAUNCH_CWD_UNAVAILABLE}"\n'
-  f'GUARD="{LAUNCH_GUARD_UNAVAILABLE}"\n'
-  f'GUARD_TEMP="{LAUNCH_GUARD_TEMPORARILY_UNAVAILABLE}"\n'
-  'E={errno.ENOENT,getattr(errno,"ESTALE",116),getattr(errno,"ENOTCONN",107)}\n'
-  "def deny(message):\n"
-  '    print(json.dumps({"decision":"block","reason":message}))\n'
-  "    raise SystemExit(2)\n"
-  'cands=(".chaos-engine/hooks/guard.py","plugins/chaos-engine/hooks/guard.py","chaos-engine/hooks/guard.py")\n'
-  "def locate(start):\n"
-  "    return next(((root,root/rel) for root in (start,*start.parents) for rel in cands if (root/rel).is_file()),None)\n"
-  "def usable_cwd():\n"
-  "    try:\n"
-  "        start=pathlib.Path.cwd()\n"
-  "    except OSError as error:\n"
-  "        deny(CWD) if error.errno in E else (_ for _ in ()).throw(error)\n"
-  "    try:\n"
-  "        missing=not start.exists()\n"
-  "    except OSError as error:\n"
-  "        deny(CWD) if error.errno in E else (_ for _ in ()).throw(error)\n"
-  "    if missing:\n"
-  "        deny(CWD)\n"
-  "    return start\n"
-  "data=None\n"
-  f'src=os.environ.pop("{HOOK_PAYLOAD_ENV}","")\n'
-  "if src:\n"
-  "    try:\n"
-  '        data=pathlib.Path(src).read_bytes().decode("utf-8","replace").lstrip(chr(65279))\n'
-  "    except OSError:\n"
-  "        data=None\n"
-  f"{read_first}"
-  "try:\n"
-  "    found=locate(usable_cwd())\n"
-  "except OSError as error:\n"
-  "    deny(CWD) if error.errno in E else (_ for _ in ()).throw(error)\n"
-  "if found is None:\n"
-  '    hints=[os.environ.get("CLAUDE_PROJECT_DIR","")]\n'
-  "    try:\n"
-  "        if data is None:\n"
-  '            data=sys.stdin.buffer.read().decode("utf-8","replace").lstrip(chr(65279))\n'
-  '        hints.append(str(json.loads(data or "{}").get("cwd") or ""))\n'
-  "    except (OSError,ValueError,AttributeError):\n"
-  "        pass\n"
-  "    for hint in filter(None,hints):\n"
-  "        try:\n"
-  "            found=locate(pathlib.Path(hint))\n"
-  "        except OSError:\n"
-  "            found=None\n"
-  "        if found is not None:\n"
-  "            break\n"
-  "def installing(start):\n"
-  "    for root in (start,*start.parents):\n"
-  "        try:\n"
-  '            if (root/".chaos-engine.transaction.json").is_file(): return True\n'
-  '            if (root/".chaos-engine.backup.next").exists(): return True\n'
-  '            if next(root.glob(".chaos-engine-stage-*"),None) is not None: return True\n'
-  "        except OSError:\n"
-  "            pass\n"
-  "    return False\n"
-  "def wait_budget_s():\n"
-  '    raw=os.environ.get("CHAOS_ENGINE_GUARD_WAIT_MS","60000")\n'
-  "    try:\n"
-  "        value=float(raw)\n"
-  "    except (TypeError,ValueError):\n"
-  "        value=60000.0\n"
-  "    if value!=value:\n"
-  "        value=60000.0\n"
-  "    return max(0.0,min(value,600000.0))/1000.0\n"
-  "if found is None:\n"
-  "    start=usable_cwd()\n"
-  "    if installing(start):\n"
-  "        deadline=time.monotonic()+wait_budget_s()\n"
-  "        while found is None and time.monotonic()<deadline:\n"
-  "            time.sleep(0.2)\n"
-  "            try:\n"
-  "                found=locate(usable_cwd())\n"
-  "            except OSError as error:\n"
-  "                deny(CWD) if error.errno in E else (_ for _ in ()).throw(error)\n"
-  "            if found is None:\n"
-  '                for hint in filter(None,[os.environ.get(\"CLAUDE_PROJECT_DIR\",\"\"),os.environ.get(\"GEMINI_PROJECT_DIR\",\"\")]):\n'
-  "                    try:\n"
-  "                        found=locate(pathlib.Path(hint))\n"
-  "                    except OSError:\n"
-  "                        found=None\n"
-  "                    if found is not None: break\n"
-  "    if found is None:\n"
-  "        deny(GUARD_TEMP if installing(start) else GUARD)\n"
-  "base,path=found\n"
-  f"{event_filter}"
-  f'ptr=base/"{pointer}"\n'
-  'py=ptr.read_text(encoding="utf-8").strip() if os.name!="nt" and ptr.is_file() else ""\n'
-  "if py and os.path.isfile(py) and os.path.realpath(py)!=os.path.realpath(sys.executable):\n"
-  "    if data is not None:\n"
-  "        tmp=tempfile.TemporaryFile()\n"
-  '        tmp.write(data.encode("utf-8"))\n'
-  "        tmp.flush()\n"
-  "        tmp.seek(0)\n"
-  "        os.dup2(tmp.fileno(),0)\n"
-  "    os.execv(py,[py,str(path)])\n"
-  "if data is not None:\n"
-  "    sys.stdin=io.StringIO(data)\n"
-  "try:\n"
-  '    runpy.run_path(str(path),run_name="__main__")\n'
-  "except OSError as error:\n"
-  "    deny(CWD) if error.errno in E else (_ for _ in ()).throw(error)\n"
+ "import errno,io,json,os,pathlib,re,runpy,sys,tempfile,time\n"
+ f'os.environ["CHAOS_ENGINE_HOST"]="{host}"\n'
+ f'CWD="{LAUNCH_CWD_UNAVAILABLE}"\n'
+ f'GUARD="{LAUNCH_GUARD_UNAVAILABLE}"\n'
+ f'GUARD_TEMP="{LAUNCH_GUARD_TEMPORARILY_UNAVAILABLE}"\n'
+ 'E={errno.ENOENT,getattr(errno,"ESTALE",116),getattr(errno,"ENOTCONN",107)}\n'
+ "def deny(message):\n"
+ '    print(json.dumps({"decision":"block","reason":message}))\n'
+ "    raise SystemExit(2)\n"
+ 'cands=(".chaos-engine/hooks/guard.py","plugins/chaos-engine/hooks/guard.py","chaos-engine/hooks/guard.py")\n'
+ "def locate(start):\n"
+ "    return next(((root,root/rel) for root in (start,*start.parents) for rel in cands if (root/rel).is_file()),None)\n"
+ "def usable_cwd():\n"
+ "    try:\n"
+ "        start=pathlib.Path.cwd()\n"
+ "    except OSError as error:\n"
+ "        deny(CWD) if error.errno in E else (_ for _ in ()).throw(error)\n"
+ "    try:\n"
+ "        missing=not start.exists()\n"
+ "    except OSError as error:\n"
+ "        deny(CWD) if error.errno in E else (_ for _ in ()).throw(error)\n"
+ "    if missing:\n"
+ "        deny(CWD)\n"
+ "    return start\n"
+ "data=None\n"
+ f'src=os.environ.pop("{HOOK_PAYLOAD_ENV}","")\n'
+ "if src:\n"
+ "    try:\n"
+ '        data=pathlib.Path(src).read_bytes().decode("utf-8","replace").lstrip(chr(65279))\n'
+ "    except OSError:\n"
+ "        data=None\n"
+ f"{read_first}"
+ "try:\n"
+ "    found=locate(usable_cwd())\n"
+ "except OSError as error:\n"
+ "    deny(CWD) if error.errno in E else (_ for _ in ()).throw(error)\n"
+ "if found is None:\n"
+ '    hints=[os.environ.get("CLAUDE_PROJECT_DIR","")]\n'
+ "    try:\n"
+ "        if data is None:\n"
+ '            data=sys.stdin.buffer.read().decode("utf-8","replace").lstrip(chr(65279))\n'
+ '        hints.append(str(json.loads(data or "{}").get("cwd") or ""))\n'
+ "    except (OSError,ValueError,AttributeError):\n"
+ "        pass\n"
+ "    for hint in filter(None,hints):\n"
+ "        try:\n"
+ "            found=locate(pathlib.Path(hint))\n"
+ "        except OSError:\n"
+ "            found=None\n"
+ "        if found is not None:\n"
+ "            break\n"
+ "def installing(start):\n"
+ "    for root in (start,*start.parents):\n"
+ "        try:\n"
+ '            if (root/".chaos-engine.transaction.json").is_file(): return True\n'
+ '            if (root/".chaos-engine.backup.next").exists(): return True\n'
+ '            if next(root.glob(".chaos-engine-stage-*"),None) is not None: return True\n'
+ "        except OSError:\n"
+ "            pass\n"
+ "    return False\n"
+ "def wait_budget_s():\n"
+ '    raw=os.environ.get("CHAOS_ENGINE_GUARD_WAIT_MS","60000")\n'
+ "    try:\n"
+ "        value=float(raw)\n"
+ "    except (TypeError,ValueError):\n"
+ "        value=60000.0\n"
+ "    if value!=value:\n"
+ "        value=60000.0\n"
+ "    return max(0.0,min(value,600000.0))/1000.0\n"
+ "if found is None:\n"
+ "    start=usable_cwd()\n"
+ "    if installing(start):\n"
+ "        deadline=time.monotonic()+wait_budget_s()\n"
+ "        while found is None and time.monotonic()<deadline:\n"
+ "            time.sleep(0.2)\n"
+ "            try:\n"
+ "                found=locate(usable_cwd())\n"
+ "            except OSError as error:\n"
+ "                deny(CWD) if error.errno in E else (_ for _ in ()).throw(error)\n"
+ "            if found is None:\n"
+ '                for hint in filter(None,[os.environ.get(\"CLAUDE_PROJECT_DIR\",\"\"),os.environ.get(\"GEMINI_PROJECT_DIR\",\"\")]):\n'
+ "                    try:\n"
+ "                        found=locate(pathlib.Path(hint))\n"
+ "                    except OSError:\n"
+ "                        found=None\n"
+ "                    if found is not None: break\n"
+ "    if found is None:\n"
+ "        deny(GUARD_TEMP if installing(start) else GUARD)\n"
+ "base,path=found\n"
+ f"{event_filter}"
+ f'ptr=base/"{pointer}"\n'
+ 'py=ptr.read_text(encoding="utf-8").strip() if os.name!="nt" and ptr.is_file() else ""\n'
+ "if py and os.path.isfile(py) and os.path.realpath(py)!=os.path.realpath(sys.executable):\n"
+ "    if data is not None:\n"
+ "        tmp=tempfile.TemporaryFile()\n"
+ '        tmp.write(data.encode("utf-8"))\n'
+ "        tmp.flush()\n"
+ "        tmp.seek(0)\n"
+ "        os.dup2(tmp.fileno(),0)\n"
+ "    os.execv(py,[py,str(path)])\n"
+ "if data is not None:\n"
+ "    sys.stdin=io.StringIO(data)\n"
+ "try:\n"
+ '    runpy.run_path(str(path),run_name="__main__")\n'
+ "except OSError as error:\n"
+ "    deny(CWD) if error.errno in E else (_ for _ in ()).throw(error)\n"
  )
 def _quote_free_exec(script: str) -> str:
  """`exec(bytes((...)))`: digits, commas, and parentheses only.
@@ -1340,9 +1340,9 @@ def _grok_powershell_tail(body: str) -> str:
     """
  encoded = base64.b64encode(body.encode("utf-16le")).decode("ascii")
  return (
-  "Invoke-Expression ([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('"
-  + encoded
-  + "')))\n"
+ "Invoke-Expression ([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('"
+ + encoded
+ + "')))\n"
  )
 def _decoded_powershell_branch(lines: list[str]) -> list[str] | None:
  if len(lines) != 1:
@@ -1354,8 +1354,8 @@ def _decoded_powershell_branch(lines: list[str]) -> list[str] | None:
 def _antigravity_fail_json(event: str | None, reason: str) -> str:
  if event == "PreInvocation":
   payload: dict[str, object] = {
-   "injectSteps": [{"errorMessage": {"userMessage": reason}}],
-   "terminationBehavior": "terminate",
+  "injectSteps": [{"errorMessage": {"userMessage": reason}}],
+  "terminationBehavior": "terminate",
   }
  elif event == "Stop":
   payload = {"decision": "continue", "reason": reason}

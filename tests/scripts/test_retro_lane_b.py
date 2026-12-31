@@ -101,15 +101,15 @@ class RetroLaneBTest(unittest.TestCase):
    env = {**os.environ, "CHAOS_ENGINE_STATE_DIR": str(base / "user-state")}
    with mock.patch.dict(os.environ, env, clear=True):
     note = (
-          "What happened: flaky test suite.\n"
-          "Why: missing cleanup gate.\n"
-          "Keep: always keep local fixtures clean and deterministic across all runs.\n"
-          "Stop: NEVER force-push main branch without explicit human owner signoff.\n"
-          "Start: run targeted smoke tests before pushing any multi-file refactor.\n"
-          "Next action: done.\n"
-          "## Enhancements\n"
-          "- awaiting approval: enforce main branch force-push guard\n"
-        )
+    "What happened: flaky test suite.\n"
+    "Why: missing cleanup gate.\n"
+    "Keep: always keep local fixtures clean and deterministic across all runs.\n"
+    "Stop: NEVER force-push main branch without explicit human owner signoff.\n"
+    "Start: run targeted smoke tests before pushing any multi-file refactor.\n"
+    "Next action: done.\n"
+    "## Enhancements\n"
+    "- awaiting approval: enforce main branch force-push guard\n"
+    )
     self.ledger.ingest_retrospective(proj, note, session_id="s-digest", stage_only=False)
     digest = self.ledger.wake_up_digest(proj, max_bytes=160)
     self.assertLessEqual(len(digest.encode("utf-8")), 160)
@@ -142,11 +142,11 @@ class RetroLaneBTest(unittest.TestCase):
     res = self.ledger.update_pending_status(proj_a, a_item["id"], "reject", reason="out of scope for v1")
     self.assertEqual("out of scope for v1", res["reject_reason"])
     rej_doc = json.loads(
-          (self.ledger._workspace_retro_dir(proj_a) / "meta-archive" / "rejected.json").read_text(encoding="utf-8")
-        )
+    (self.ledger._workspace_retro_dir(proj_a) / "meta-archive" / "rejected.json").read_text(encoding="utf-8")
+    )
     self.assertTrue(
-          any(r.get("reason") == "out of scope for v1" and r.get("title") == "projA unique approval" for r in rej_doc["reasons"])
-        )
+    any(r.get("reason") == "out of scope for v1" and r.get("title") == "projA unique approval" for r in rej_doc["reasons"])
+    )
     umems = json.loads((state / "retro" / "behavioral-memories.json").read_text(encoding="utf-8"))["items"]
     b_mem_id = next(m["id"] for m in umems if m["id"].startswith("projB:RET-"))
     fb = self.ledger.record_memory_feedback(proj_a, b_mem_id, outcome="helpful", note="helped in projA")
@@ -163,9 +163,9 @@ class RetroLaneBTest(unittest.TestCase):
     day_tag = datetime.now(UTC).strftime("%Y%m%d")
     seed_eps = [{"id": f"EP-{day_tag}-{i:02d}", "session_id": f"s{i}", "content_hash": f"h{i}"} for i in range(1, 201)]
     self.ledger._atomic_write_json(
-          rdir / "retro-ledger.json",
-          {"schema_version": 2, "episodes": seed_eps, "day_seq": {day_tag: 200}, "ingested_keys": []},
-        )
+    rdir / "retro-ledger.json",
+    {"schema_version": 2, "episodes": seed_eps, "day_seq": {day_tag: 200}, "ingested_keys": []},
+    )
     r201 = self.ledger.ingest_retrospective(proj, SAMPLE_RETRO, session_id="s-201")
     r202 = self.ledger.ingest_retrospective(proj, SAMPLE_RETRO, session_id="s-202")
     self.assertEqual(f"EP-{day_tag}-201", r201["episode"]["id"])
@@ -228,10 +228,10 @@ class RetroLaneBTest(unittest.TestCase):
    proj = base / "repo"
    (proj / ".chaos-engine").mkdir(parents=True)
    env = {
-        **os.environ,
-        "CHAOS_ENGINE_STATE_DIR": str(base / "user-state"),
-        "CHAOSENGINE_UI_MODE": "quiet",
-      }
+   **os.environ,
+   "CHAOS_ENGINE_STATE_DIR": str(base / "user-state"),
+   "CHAOSENGINE_UI_MODE": "quiet",
+   }
    with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(self.cli, "_project_root", return_value=proj):
     self.ledger.ingest_retrospective(proj, SAMPLE_RETRO, session_id="s-quiet")
     buf = io.StringIO()
@@ -267,18 +267,18 @@ class RetroLaneBTest(unittest.TestCase):
     token = self.reflection._ensure_session_token(sid)
     self.assertTrue(token)
     receipt = {
-          "schemaVersion": self.reflection.SCHEMA_VERSION,
-          "taskId": "task-bridge",
-          "trigger": "repeated-fingerprint",
-          "failureFingerprints": ["fp-bridge-1"],
-          "failedAssumption": "assumed cache was invalidated on edit",
-          "approachesCompared": ["retry blind", "invalidate cache by mtime"],
-          "chosenExperiment": "pytest -q tests/scripts/test_retro_lane_b.py",
-          "changedApproach": "invalidate cache using file mtime before read",
-          "proofCommandOrCheck": "pytest -q",
-          "proofOutcome": "all 10 tests passed",
-          "durableDisposition": "nothing-durable",
-        }
+    "schemaVersion": self.reflection.SCHEMA_VERSION,
+    "taskId": "task-bridge",
+    "trigger": "repeated-fingerprint",
+    "failureFingerprints": ["fp-bridge-1"],
+    "failedAssumption": "assumed cache was invalidated on edit",
+    "approachesCompared": ["retry blind", "invalidate cache by mtime"],
+    "chosenExperiment": "pytest -q tests/scripts/test_retro_lane_b.py",
+    "changedApproach": "invalidate cache using file mtime before read",
+    "proofCommandOrCheck": "pytest -q",
+    "proofOutcome": "all 10 tests passed",
+    "durableDisposition": "nothing-durable",
+    }
     recorded = self.reflection.record_receipt(sid, receipt, token, project=proj)
     self.assertEqual("reflection-receipt", recorded["kind"])
     ep = self.ledger.show_episode(proj)["episode"]
@@ -325,25 +325,25 @@ class RetroLaneBTest(unittest.TestCase):
      triage.apply_triage_decisions(proj, approve_ids=[applied["offline_queued"][0]["id"]], offline=True)
      self.assertEqual(mems[0]["weight"], self.ledger.list_memories(proj, scope="workspace")[0]["weight"])
 if __name__ == "__main__":
-  unittest.main()
+ unittest.main()
 class AdversarialRetroLockTests(unittest.TestCase):
-  def test_adv_reentrant_lock_and_duplicate_ingest_no_deadlock(self):
-    import tempfile
-    from pathlib import Path
-    import importlib.util as _ilu
-    def _load_mod(name, path):
-      mod = load_mod(name, str(Path(path).resolve()), register=False)
-      return mod
-    aio = _load_mod("ce_adv_aio", Path("harness/runtime/atomic_io.py"))
-    rl = _load_mod("ce_adv_rl", Path("harness/runtime/retro_ledger.py"))
-    with _TD() as td:
-      p = Path(td) / "state.json"
-      with aio.file_lock(p, timeout=2.0):
-        with aio.file_lock(p, timeout=2.0):
-          p.write_text("ok", encoding="utf-8")
-      self.assertEqual("ok", p.read_text(encoding="utf-8"))
-      msg = SAMPLE_RETRO
-      r1 = rl.ingest_retrospective(Path(td), msg, session_id="s-dup")
-      r2 = rl.ingest_retrospective(Path(td), msg, session_id="s-dup")
-      self.assertFalse(r1.get("duplicate", False))
-      self.assertTrue(r2.get("duplicate", False))
+ def test_adv_reentrant_lock_and_duplicate_ingest_no_deadlock(self):
+  import tempfile
+  from pathlib import Path
+  import importlib.util as _ilu
+  def _load_mod(name, path):
+   mod = load_mod(name, str(Path(path).resolve()), register=False)
+   return mod
+  aio = _load_mod("ce_adv_aio", Path("harness/runtime/atomic_io.py"))
+  rl = _load_mod("ce_adv_rl", Path("harness/runtime/retro_ledger.py"))
+  with _TD() as td:
+   p = Path(td) / "state.json"
+   with aio.file_lock(p, timeout=2.0):
+    with aio.file_lock(p, timeout=2.0):
+     p.write_text("ok", encoding="utf-8")
+   self.assertEqual("ok", p.read_text(encoding="utf-8"))
+   msg = SAMPLE_RETRO
+   r1 = rl.ingest_retrospective(Path(td), msg, session_id="s-dup")
+   r2 = rl.ingest_retrospective(Path(td), msg, session_id="s-dup")
+   self.assertFalse(r1.get("duplicate", False))
+   self.assertTrue(r2.get("duplicate", False))

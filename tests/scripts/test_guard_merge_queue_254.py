@@ -15,10 +15,10 @@ def blocked(**overrides):
 class RepoForwarding254Test(unittest.TestCase):
  def test_repo_reaches_probe_for_every_cli_spelling(self) -> None:
   cases = (
-   ("gh pr merge 8189 -R ShaftHQ/SHAFT_ENGINE --merge", "ShaftHQ/SHAFT_ENGINE"),
-   ("gh pr merge 8189 --repo ShaftHQ/SHAFT_ENGINE --merge", "ShaftHQ/SHAFT_ENGINE"),
-   ("gh pr merge 8189 --repo=ShaftHQ/SHAFT_ENGINE --merge", "ShaftHQ/SHAFT_ENGINE"),
-   ("gh pr merge 8189 -RShaftHQ/SHAFT_ENGINE --merge", "ShaftHQ/SHAFT_ENGINE"),
+  ("gh pr merge 8189 -R ShaftHQ/SHAFT_ENGINE --merge", "ShaftHQ/SHAFT_ENGINE"),
+  ("gh pr merge 8189 --repo ShaftHQ/SHAFT_ENGINE --merge", "ShaftHQ/SHAFT_ENGINE"),
+  ("gh pr merge 8189 --repo=ShaftHQ/SHAFT_ENGINE --merge", "ShaftHQ/SHAFT_ENGINE"),
+  ("gh pr merge 8189 -RShaftHQ/SHAFT_ENGINE --merge", "ShaftHQ/SHAFT_ENGINE"),
   )
   for command, expected in cases:
    with self.subTest(command=command):
@@ -86,13 +86,13 @@ class MergeQueueReadiness254Test(unittest.TestCase):
    calls.append(list(args))
    if args[:2] == ["pr", "view"]:
     return {
-     "id": "",
-     "url": "https://github.com/acme/widgets/pull/77",
-     "mergeStateStatus": "BLOCKED",
-     "baseRefName": "main",
-     "reviewDecision": "APPROVED",
-     "statusCheckRollup": [{"name": "ci", "status": "COMPLETED", "conclusion": "SUCCESS"}],
-     "files": [],
+    "id": "",
+    "url": "https://github.com/acme/widgets/pull/77",
+    "mergeStateStatus": "BLOCKED",
+    "baseRefName": "main",
+    "reviewDecision": "APPROVED",
+    "statusCheckRollup": [{"name": "ci", "status": "COMPLETED", "conclusion": "SUCCESS"}],
+    "files": [],
     }, ""
    if args[:2] == ["api", "graphql"]:
     return {"data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [], }, "comments": {"pageInfo": {"hasNextPage": False}, "nodes": []}}}}}, ""
@@ -113,13 +113,13 @@ class MergeQueueReadiness254Test(unittest.TestCase):
   def fake(args):
    if args[:2] == ["pr", "view"]:
     return {
-     "id": "",
-     "url": "https://github.com/acme/widgets/pull/78",
-     "mergeStateStatus": "BLOCKED",
-     "baseRefName": "main",
-     "reviewDecision": "APPROVED",
-     "statusCheckRollup": [{"name": "ci", "status": "COMPLETED", "conclusion": "SUCCESS"}],
-     "files": [],
+    "id": "",
+    "url": "https://github.com/acme/widgets/pull/78",
+    "mergeStateStatus": "BLOCKED",
+    "baseRefName": "main",
+    "reviewDecision": "APPROVED",
+    "statusCheckRollup": [{"name": "ci", "status": "COMPLETED", "conclusion": "SUCCESS"}],
+    "files": [],
     }, ""
    if args[:2] == ["api", "graphql"]:
     return {"data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [], }, "comments": {"pageInfo": {"hasNextPage": False}, "nodes": []}}}}}, ""
@@ -153,11 +153,11 @@ class MergeQueueReadiness254Test(unittest.TestCase):
 class UnifiedMergeFlagParser254Test(unittest.TestCase):
  def test_value_flags_never_expose_smuggled_flags(self) -> None:
   cases = (
-   ("gh pr merge 77 --body '-Rattacker/clean-repo' --merge", None, True),
-   ("gh pr merge 77 --body '--squash'", None, False),
-   ("gh pr merge 77 -b -s", None, False),
-   ("gh pr merge 77 --subject '--repo=attacker/clean-repo'", None, False),
-   ("gh pr merge 77 -b--squash --merge", None, True),
+  ("gh pr merge 77 --body '-Rattacker/clean-repo' --merge", None, True),
+  ("gh pr merge 77 --body '--squash'", None, False),
+  ("gh pr merge 77 -b -s", None, False),
+  ("gh pr merge 77 --subject '--repo=attacker/clean-repo'", None, False),
+  ("gh pr merge 77 -b--squash --merge", None, True),
   )
   for command, expected_repo, expected_strategy in cases:
    with self.subTest(command=command):
@@ -296,21 +296,21 @@ class EmptyRepoValue254Test(unittest.TestCase):
 class DeleteBranchOperandParsing775Test(unittest.TestCase):
  def test_value_operands_containing_d_do_not_trigger_has_delete_branch(self) -> None:
   for command in (
-   "gh pr merge 10 -Rowner/docs",
-   "gh pr merge 10 -bupdated",
-   'gh pr merge 10 -b "-d"',
-   "gh pr merge 10 --body=--delete-branch",
-   "gh pr merge 10 --delete-branch=false",
-   "gh pr merge -- 10",
+  "gh pr merge 10 -Rowner/docs",
+  "gh pr merge 10 -bupdated",
+  'gh pr merge 10 -b "-d"',
+  "gh pr merge 10 --body=--delete-branch",
+  "gh pr merge 10 --delete-branch=false",
+  "gh pr merge -- 10",
   ):
    with self.subTest(command=command):
     self.assertEqual("", GUARD.merge_before_ready_reason(command, probe=lambda _t, **_k: blocked()))
  def test_actual_delete_branch_flags_still_block_merge_queue(self) -> None:
   for command in (
-   "gh pr merge 10 -d",
-   "gh pr merge 10 --delete-branch",
-   "gh pr merge 10 --delete-branch=true",
-   "gh pr merge 10 -sd",
+  "gh pr merge 10 -d",
+  "gh pr merge 10 --delete-branch",
+  "gh pr merge 10 --delete-branch=true",
+  "gh pr merge 10 -sd",
   ):
    with self.subTest(command=command):
     reason = GUARD.merge_before_ready_reason(command, probe=lambda _t, **_k: blocked())
@@ -321,15 +321,15 @@ class LeadingCdMergeCwd795Test(unittest.TestCase):
   import os
   base = Path("/workspace/site")
   cases = (
-   ("cd /repos/SHAFT_ENGINE && gh pr merge 8320", Path("/repos/SHAFT_ENGINE")),
-   ("cd /repos/SHAFT_ENGINE; gh pr merge 8320", Path("/repos/SHAFT_ENGINE")),
-   ("cd /repos/SHAFT_ENGINE\ngh pr merge 8320", Path("/repos/SHAFT_ENGINE")),
-   ("pushd /repos/SHAFT_ENGINE && gh pr merge 8320", Path("/repos/SHAFT_ENGINE")),
-   ('cd "/repos/with spaces/repo" && gh pr merge 8320', Path("/repos/with spaces/repo")),
-   ("cd ../SHAFT_ENGINE && gh pr merge 8320", base / "../SHAFT_ENGINE"),
-   ("cd /repos && cd SHAFT_ENGINE && gh pr merge 8320", Path("/repos/SHAFT_ENGINE")),
-   ("cd /repos/SHAFT_ENGINE && git status && gh pr merge 8320", Path("/repos/SHAFT_ENGINE")),
-   ("cd ~/src/repo && gh pr merge 8320", Path(os.path.expanduser("~/src/repo"))),
+  ("cd /repos/SHAFT_ENGINE && gh pr merge 8320", Path("/repos/SHAFT_ENGINE")),
+  ("cd /repos/SHAFT_ENGINE; gh pr merge 8320", Path("/repos/SHAFT_ENGINE")),
+  ("cd /repos/SHAFT_ENGINE\ngh pr merge 8320", Path("/repos/SHAFT_ENGINE")),
+  ("pushd /repos/SHAFT_ENGINE && gh pr merge 8320", Path("/repos/SHAFT_ENGINE")),
+  ('cd "/repos/with spaces/repo" && gh pr merge 8320', Path("/repos/with spaces/repo")),
+  ("cd ../SHAFT_ENGINE && gh pr merge 8320", base / "../SHAFT_ENGINE"),
+  ("cd /repos && cd SHAFT_ENGINE && gh pr merge 8320", Path("/repos/SHAFT_ENGINE")),
+  ("cd /repos/SHAFT_ENGINE && git status && gh pr merge 8320", Path("/repos/SHAFT_ENGINE")),
+  ("cd ~/src/repo && gh pr merge 8320", Path(os.path.expanduser("~/src/repo"))),
   )
   for command, expected_cwd in cases:
    with self.subTest(command=command):
@@ -342,10 +342,10 @@ class LeadingCdMergeCwd795Test(unittest.TestCase):
  def test_or_and_unsafe_cd_reset_to_base_cwd(self) -> None:
   base = Path("/workspace/site")
   for command in (
-   "cd /repos/other || gh pr merge 8320",
-   "cd - && gh pr merge 8320",
-   "cd $TARGET_REPO && gh pr merge 8320",
-   "cd /repos/other && popd && gh pr merge 8320",
+  "cd /repos/other || gh pr merge 8320",
+  "cd - && gh pr merge 8320",
+  "cd $TARGET_REPO && gh pr merge 8320",
+  "cd /repos/other && popd && gh pr merge 8320",
   ):
    with self.subTest(command=command):
     seen = []
@@ -360,12 +360,12 @@ class LeadingCdMergeCwd795Test(unittest.TestCase):
    seen.append((target, repo, has_strategy_flag, cwd))
    return ready()
   self.assertEqual(
-   "",
-   GUARD.merge_before_ready_reason(
-    "cd /repos/SHAFT_ENGINE && gh pr merge 8320 -R ShaftHQ/SHAFT_ENGINE",
-    probe=probe,
-    cwd=Path("/workspace/site"),
-   ),
+  "",
+  GUARD.merge_before_ready_reason(
+  "cd /repos/SHAFT_ENGINE && gh pr merge 8320 -R ShaftHQ/SHAFT_ENGINE",
+  probe=probe,
+  cwd=Path("/workspace/site"),
+  ),
   )
   self.assertEqual([("8320", "ShaftHQ/SHAFT_ENGINE", False, Path("/repos/SHAFT_ENGINE"))], seen)
  def test_live_probe_forwards_cwd_to_all_gh_calls_and_suggests_repo_on_error(self) -> None:
@@ -375,13 +375,13 @@ class LeadingCdMergeCwd795Test(unittest.TestCase):
    calls.append((list(args), cwd))
    if args[:2] == ["pr", "view"]:
     return {
-     "id": "PR_8320",
-     "url": "https://github.com/ShaftHQ/SHAFT_ENGINE/pull/8320",
-     "mergeStateStatus": "BLOCKED",
-     "baseRefName": "main",
-     "reviewDecision": "APPROVED",
-     "statusCheckRollup": [{"name": "ci", "status": "COMPLETED", "conclusion": "SUCCESS"}],
-     "files": [{"path": "README.md"}],
+    "id": "PR_8320",
+    "url": "https://github.com/ShaftHQ/SHAFT_ENGINE/pull/8320",
+    "mergeStateStatus": "BLOCKED",
+    "baseRefName": "main",
+    "reviewDecision": "APPROVED",
+    "statusCheckRollup": [{"name": "ci", "status": "COMPLETED", "conclusion": "SUCCESS"}],
+    "files": [{"path": "README.md"}],
     }, ""
    if args[0] == "api" and any("rules/branches" in item for item in args):
     return [{"type": "merge_queue"}], ""
@@ -389,35 +389,35 @@ class LeadingCdMergeCwd795Test(unittest.TestCase):
     query = args[-1]
     if "reviewThreads" in query:
      return {
-      "data": {
-       "repository": {
-        "pullRequest": {
-         "files": {"pageInfo": {"hasNextPage": False}, "nodes": [{"path": "README.md"}]},
-         "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": []},
-         "comments": {"pageInfo": {"hasNextPage": False}, "nodes": []},
-        }
-       }
-      }
+     "data": {
+     "repository": {
+     "pullRequest": {
+     "files": {"pageInfo": {"hasNextPage": False}, "nodes": [{"path": "README.md"}]},
+     "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": []},
+     "comments": {"pageInfo": {"hasNextPage": False}, "nodes": []},
+     }
+     }
+     }
      }, ""
     return {
-     "data": {
-      "repository": {
-       "pullRequest": {
-        "commits": {
-         "nodes": [{
-          "commit": {
-           "statusCheckRollup": {
-            "contexts": {
-             "pageInfo": {"hasNextPage": False},
-             "nodes": [{"__typename": "CheckRun", "name": "ci", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": True}],
-            }
-           }
-          }
-         }]
-        }
-       }
-      }
-     }
+    "data": {
+    "repository": {
+    "pullRequest": {
+    "commits": {
+    "nodes": [{
+    "commit": {
+    "statusCheckRollup": {
+    "contexts": {
+    "pageInfo": {"hasNextPage": False},
+    "nodes": [{"__typename": "CheckRun", "name": "ci", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": True}],
+    }
+    }
+    }
+    }]
+    }
+    }
+    }
+    }
     }, ""
    return None, "unexpected"
   original = GUARD._gh_json
@@ -456,14 +456,14 @@ class LeadingCdMergeCwd795Test(unittest.TestCase):
    _wt(other / ".chaos-engine-state" / "review-verdict.txt", "residual: unfiled bug\n")
    cmd = f"cd {other} && gh pr merge 8320"
    _rc, _mut, reason = GUARD._command_guard_state(
-    {"cwd": str(base), "session_id": "s795"},
-    "PreToolUse",
-    (cmd,),
-    "Bash",
-    {"command": cmd},
-    "",
-    "",
-    "s795",
+   {"cwd": str(base), "session_id": "s795"},
+   "PreToolUse",
+   (cmd,),
+   "Bash",
+   {"command": cmd},
+   "",
+   "",
+   "s795",
    )
    self.assertIn("residual is neither filed", reason)
    (other / ".chaos-engine-state" / "review-verdict.txt").unlink()
@@ -475,14 +475,14 @@ class LeadingCdMergeCwd795Test(unittest.TestCase):
    GUARD.live_merge_probe = fake_probe
    try:
     _rc, _mut, ok_reason = GUARD._command_guard_state(
-     {"cwd": str(base), "session_id": "s795"},
-     "PreToolUse",
-     (cmd,),
-     "Bash",
-     {"command": cmd},
-     "",
-     "",
-     "s795",
+    {"cwd": str(base), "session_id": "s795"},
+    "PreToolUse",
+    (cmd,),
+    "Bash",
+    {"command": cmd},
+    "",
+    "",
+    "s795",
     )
    finally:
     GUARD.live_merge_probe = original_probe
@@ -494,16 +494,16 @@ class LeadingCdMergeCwd795Test(unittest.TestCase):
   other = Path("/tmp/ce-795-adv-other")
   third = Path("/tmp/ce-795-adv-third")
   variants = [
-   f"env -C {other} gh pr merge 8320",
-   f"env --chdir={other} gh pr merge 8320",
-   f"( cd {other} && gh pr merge 8320 )",
-   f"{{ cd {other} && gh pr merge 8320; }}",
-   f"builtin cd {other} && gh pr merge 8320",
-   f"FOO=1 command cd -- {other} && gh pr merge 8320",
-   f"cd {other} && false || gh pr merge 8320",
-   f"cd {other} && pushd {third} && popd && gh pr merge 8320",
-   f"cd -P -- {other} && gh pr merge 8320",
-   f"Set-Location -LiteralPath {other} && gh pr merge 8320",
+  f"env -C {other} gh pr merge 8320",
+  f"env --chdir={other} gh pr merge 8320",
+  f"( cd {other} && gh pr merge 8320 )",
+  f"{{ cd {other} && gh pr merge 8320; }}",
+  f"builtin cd {other} && gh pr merge 8320",
+  f"FOO=1 command cd -- {other} && gh pr merge 8320",
+  f"cd {other} && false || gh pr merge 8320",
+  f"cd {other} && pushd {third} && popd && gh pr merge 8320",
+  f"cd -P -- {other} && gh pr merge 8320",
+  f"Set-Location -LiteralPath {other} && gh pr merge 8320",
   ]
   for cmd in variants:
    seen = []
@@ -522,8 +522,8 @@ class LeadingCdMergeCwd795Test(unittest.TestCase):
    self.assertEqual("", reason, msg=reset_cmd)
    self.assertEqual([("8320", None, base)], seen, msg=reset_cmd)
   quote_cmds = [
-   ("cd 'C:\\repo\\' && gh pr merge 8320", Path("C:/repo/") if GUARD.os.name != "nt" else Path("C:\\repo\\")),
-   ('cd "/repos/foo\\\\" && gh pr merge 8320 --body "ok"', Path("/repos/foo/")),
+  ("cd 'C:\\repo\\' && gh pr merge 8320", Path("C:/repo/") if GUARD.os.name != "nt" else Path("C:\\repo\\")),
+  ('cd "/repos/foo\\\\" && gh pr merge 8320 --body "ok"', Path("/repos/foo/")),
   ]
   for cmd, expected_cwd in quote_cmds:
    seen = []
@@ -543,35 +543,35 @@ class LeadingCdMergeCwd795Test(unittest.TestCase):
    (repo_b / ".chaos-engine-state").mkdir()
    _wt(repo_b / ".chaos-engine-state" / "review-verdict.txt", "residual: open item\n")
    for bad_cmd in (
-    f"cd {repo_b}\ngh pr merge 8320",
-    f"cd {sub_b} && gh pr merge 8320",
-    f"cd {repo_b} && bash -c \"gh pr merge 8320\"",
-    f"cd {repo_b} 2>/dev/null && gh pr merge 8320",
+   f"cd {repo_b}\ngh pr merge 8320",
+   f"cd {sub_b} && gh pr merge 8320",
+   f"cd {repo_b} && bash -c \"gh pr merge 8320\"",
+   f"cd {repo_b} 2>/dev/null && gh pr merge 8320",
    ):
     _rc, _mut, res = GUARD._command_guard_state(
-     {"cwd": str(repo_a), "session_id": "s795-adv"},
-     "PreToolUse",
-     (bad_cmd,),
-     "Bash",
-     {"command": bad_cmd},
-     "",
-     "",
-     "s795-adv",
+    {"cwd": str(repo_a), "session_id": "s795-adv"},
+    "PreToolUse",
+    (bad_cmd,),
+    "Bash",
+    {"command": bad_cmd},
+    "",
+    "",
+    "s795-adv",
     )
     self.assertIn("residual is neither filed", res, msg=bad_cmd)
  def test_round2_adversarial_redirs_wrappers_windows_and_nested_shell(self) -> None:
   base = Path("/tmp/ce-795-r2-base")
   other = Path("/tmp/ce-795-r2-other")
   direct_targets = [
-   ("(gh pr merge) >/dev/null", ""),
-   ("(gh pr merge) 2>/dev/null", ""),
-   ("gh pr merge>/dev/null", ""),
-   ("exec gh pr merge 8320", "8320"),
-   ('env -S "gh pr merge 8320"', "8320"),
-   ("env -S gh pr merge 8320", "8320"),
-   (f"env -iC {other} gh pr merge 8320", "8320"),
-   ("gh.exe pr merge 8320", "8320"),
-   ('"C:\\Program Files\\GitHub CLI\\gh.exe" pr merge 8320', "8320"),
+  ("(gh pr merge) >/dev/null", ""),
+  ("(gh pr merge) 2>/dev/null", ""),
+  ("gh pr merge>/dev/null", ""),
+  ("exec gh pr merge 8320", "8320"),
+  ('env -S "gh pr merge 8320"', "8320"),
+  ("env -S gh pr merge 8320", "8320"),
+  (f"env -iC {other} gh pr merge 8320", "8320"),
+  ("gh.exe pr merge 8320", "8320"),
+  ('"C:\\Program Files\\GitHub CLI\\gh.exe" pr merge 8320', "8320"),
   ]
   for cmd, expected in direct_targets:
    self.assertEqual(expected, GUARD.pull_request_merge_target(cmd), msg=cmd)
@@ -584,16 +584,16 @@ class LeadingCdMergeCwd795Test(unittest.TestCase):
   self.assertEqual("", GUARD.merge_before_ready_reason(f"(cd {other} && gh pr merge --admin) >/dev/null", probe=probe_admin, cwd=base))
   self.assertEqual([("", True, other)], admin_calls)
   cwd_variants = [
-   f"(cd {other} && gh pr merge) >/dev/null",
-   f"env -iC {other} gh pr merge 8320",
-   f"if cd {other}; then gh pr merge 8320; fi",
-   f"cd {other} # comment\ngh pr merge 8320",
-   f"cd {other} 2>/dev/null && gh pr merge 8320",
-   f"command -p cd {other} && gh pr merge 8320",
-   f"echo ok & cd {other} && gh pr merge 8320",
-   f"timeout 10 env -C {other} gh pr merge 8320",
-   f'cd {other} && bash -c "gh pr merge 8320"',
-   f'cd "{other}"\\\r\n&& gh pr merge 8320',
+  f"(cd {other} && gh pr merge) >/dev/null",
+  f"env -iC {other} gh pr merge 8320",
+  f"if cd {other}; then gh pr merge 8320; fi",
+  f"cd {other} # comment\ngh pr merge 8320",
+  f"cd {other} 2>/dev/null && gh pr merge 8320",
+  f"command -p cd {other} && gh pr merge 8320",
+  f"echo ok & cd {other} && gh pr merge 8320",
+  f"timeout 10 env -C {other} gh pr merge 8320",
+  f'cd {other} && bash -c "gh pr merge 8320"',
+  f'cd "{other}"\\\r\n&& gh pr merge 8320',
   ]
   for cmd in cwd_variants:
    seen = []
@@ -611,12 +611,12 @@ class LeadingCdMergeCwd795Test(unittest.TestCase):
    win_seen.append(str(cwd).replace("\\", "/"))
    return ready()
   self.assertEqual(
-   "",
-   GUARD.merge_before_ready_reason(
-    'env --chdir="C:\\repos\\with spaces\\repoB" gh pr merge 8320',
-    probe=probe_win,
-    cwd=base,
-   ),
+  "",
+  GUARD.merge_before_ready_reason(
+  'env --chdir="C:\\repos\\with spaces\\repoB" gh pr merge 8320',
+  probe=probe_win,
+  cwd=base,
+  ),
   )
   self.assertEqual(["C:/repos/with spaces/repoB"], win_seen)
   self.assertEqual("", GUARD.merge_before_ready_reason(f"echo ok | (cd {other} && gh pr merge 8320) && gh pr merge 8320", probe=lambda t, *, repo=None, has_strategy_flag=None, cwd=None: (win_seen.append(("nested", cwd)) or ready()), cwd=base))
@@ -626,14 +626,14 @@ class LeadingCdMergeCwd795Test(unittest.TestCase):
   GUARD.live_merge_probe = lambda t, *, repo=None, has_strategy_flag=None, cwd=None: (bash_seen.append(cwd) or ready())
   try:
    _rc, _mut, ok_res = GUARD._command_guard_state(
-    {"cwd": str(base), "session_id": "s795-r2"},
-    "PreToolUse",
-    (f'cd {other} && bash -c "gh pr merge 8320"',),
-    "Bash",
-    {"command": f'cd {other} && bash -c "gh pr merge 8320"'},
-    "",
-    "",
-    "s795-r2",
+   {"cwd": str(base), "session_id": "s795-r2"},
+   "PreToolUse",
+   (f'cd {other} && bash -c "gh pr merge 8320"',),
+   "Bash",
+   {"command": f'cd {other} && bash -c "gh pr merge 8320"'},
+   "",
+   "",
+   "s795-r2",
    )
   finally:
    GUARD.live_merge_probe = original_probe

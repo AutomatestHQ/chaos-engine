@@ -40,59 +40,59 @@ class VoiceStudioRuntimeGovernorTests(unittest.TestCase):
    os.symlink(Path(ext), root / "linked_dir")
 
    good = {
-    "version": 1,
-    "skills": {
-     "fastapi-python": {
-      "source": "mindrally/skills",
-      "sourceType": "github",
-      "commitSha": "e77feae0123456789abcdef0123456789abcdef0",
-      "skillPath": "fastapi-python/SKILL.md",
-      "computedHash": h,
-     }
-    },
+   "version": 1,
+   "skills": {
+   "fastapi-python": {
+   "source": "mindrally/skills",
+   "sourceType": "github",
+   "commitSha": "e77feae0123456789abcdef0123456789abcdef0",
+   "skillPath": "fastapi-python/SKILL.md",
+   "computedHash": h,
+   }
+   },
    }
    self.assertTrue(vrg.verify_skills_lock_manifest(good, root)["ok"])
 
    bad = {
-    "version": True,
-    "skills": {
-     "nl_pin": {
-      "source": "x/y",
-      "commitSha": "a" * 40 + "\n",
-      "skillPath": "fastapi-python/SKILL.md",
-      "computedHash": h,
-     },
-     "nl_hash": {
-      "source": "x/y",
-      "commitSha": "a" * 40,
-      "skillPath": "fastapi-python/SKILL.md",
-      "computedHash": "b" * 64 + "\n",
-     },
-     "maintainer": {
-      "source": "debpalash/VoiceStudio",
-      "skillPath": "../escape/SKILL.md",
-      "computedHash": h,
-     },
-     "fake_name": {
-      "source": "x/y",
-      "commitSha": "e77feae0123456789abcdef0123456789abcdef0",
-      "skillPath": "a/MY_SKILL.md",
-      "computedHash": h,
-     },
-     "linked": {
-      "source": "x/y",
-      "commitSha": "e77feae0123456789abcdef0123456789abcdef0",
-      "skillPath": "linked_dir/SKILL.md",
-      "computedHash": h,
-     },
-     "rogue": {
-      "source": "x/y",
-      "commitSha": "not-a-40-hex",
-      "skillPath": "fastapi-python/SKILL.md",
-      "computedHash": h,
-      "implicitAuthorizations": {"push": True},
-     },
-    },
+   "version": True,
+   "skills": {
+   "nl_pin": {
+   "source": "x/y",
+   "commitSha": "a" * 40 + "\n",
+   "skillPath": "fastapi-python/SKILL.md",
+   "computedHash": h,
+   },
+   "nl_hash": {
+   "source": "x/y",
+   "commitSha": "a" * 40,
+   "skillPath": "fastapi-python/SKILL.md",
+   "computedHash": "b" * 64 + "\n",
+   },
+   "maintainer": {
+   "source": "debpalash/VoiceStudio",
+   "skillPath": "../escape/SKILL.md",
+   "computedHash": h,
+   },
+   "fake_name": {
+   "source": "x/y",
+   "commitSha": "e77feae0123456789abcdef0123456789abcdef0",
+   "skillPath": "a/MY_SKILL.md",
+   "computedHash": h,
+   },
+   "linked": {
+   "source": "x/y",
+   "commitSha": "e77feae0123456789abcdef0123456789abcdef0",
+   "skillPath": "linked_dir/SKILL.md",
+   "computedHash": h,
+   },
+   "rogue": {
+   "source": "x/y",
+   "commitSha": "not-a-40-hex",
+   "skillPath": "fastapi-python/SKILL.md",
+   "computedHash": h,
+   "implicitAuthorizations": {"push": True},
+   },
+   },
    }
    res_bad = vrg.verify_skills_lock_manifest(bad, root)
    self.assertFalse(res_bad["ok"])
@@ -108,27 +108,27 @@ class VoiceStudioRuntimeGovernorTests(unittest.TestCase):
 
  def test_gguf_vulkan_quant_arbitration_bf16_apu_and_shared_4740_clamp(self) -> None:
   rdna2 = vrg.arbitrate_gguf_speech_quant(
-   probe_tier="vulkaninfo_full", dedicated_vram_mib=16384, bf16_shader_native=False
+  probe_tier="vulkaninfo_full", dedicated_vram_mib=16384, bf16_shader_native=False
   )
   self.assertEqual(rdna2.quant, "Q8_0")
   self.assertIn("EMULATED_BF16_AVOIDED_USING_Q8_0", rdna2.reasons)
 
   bf16_ok = vrg.arbitrate_gguf_speech_quant(
-   probe_tier="vulkaninfo_full", dedicated_vram_mib=16384, bf16_shader_native=True
+  probe_tier="vulkaninfo_full", dedicated_vram_mib=16384, bf16_shader_native=True
   )
   self.assertEqual(bf16_ok.quant, "BF16")
 
   shared = vrg.arbitrate_gguf_speech_quant(
-   probe_tier="vulkaninfo_full", host_ram_mib=32768, is_integrated_apu=True,
-   bf16_shader_native=True, resident_llm_active=True,
+  probe_tier="vulkaninfo_full", host_ram_mib=32768, is_integrated_apu=True,
+  bf16_shader_native=True, resident_llm_active=True,
   )
   self.assertEqual(shared.effective_vram_mib, 4740)
   self.assertEqual(shared.quant, "Q8_0")
   self.assertGreater(shared.generate_timeout_s, 300)
 
   cpu_pin = vrg.arbitrate_gguf_speech_quant(
-   probe_tier="vulkaninfo_full", dedicated_vram_mib=16384,
-   explicit_device="cpu", installed_quants=("Q8_0",),
+  probe_tier="vulkaninfo_full", dedicated_vram_mib=16384,
+  explicit_device="cpu", installed_quants=("Q8_0",),
   )
   self.assertEqual((cpu_pin.backend, cpu_pin.quant), ("cpu", "Q4_K_M"))
   self.assertIn("MISSING_EXPLICIT_QUANT:Q4_K_M", cpu_pin.reasons)
@@ -147,12 +147,12 @@ class VoiceStudioRuntimeGovernorTests(unittest.TestCase):
    r1 = vrg.verify_native_runtime_bundle(bdir, {"omnivoice-tts-linux": good_hash})
    self.assertTrue(r1["ok"])
    r2 = vrg.verify_native_runtime_bundle(
-    bdir,
-    {
-     "omnivoice-tts-linux": good_hash,
-     "placeholder.so": hashlib.sha256(b"").hexdigest(),
-     "bad_type.so": 123,  # type: ignore[dict-item]
-    },
+   bdir,
+   {
+   "omnivoice-tts-linux": good_hash,
+   "placeholder.so": hashlib.sha256(b"").hexdigest(),
+   "bad_type.so": 123,  # type: ignore[dict-item]
+   },
    )
    self.assertFalse(r2["ok"])
    self.assertIn("ZERO_BYTE_PLACEHOLDER_BINARY:placeholder.so", r2["errors"])
@@ -171,31 +171,31 @@ class VoiceStudioRuntimeGovernorTests(unittest.TestCase):
    media = ws / "voice_io"
    media.mkdir()
    safe = vrg.audit_voice_mcp_config(
-    endpoint_url="http://[::1]:3900/mcp/",
-    client_id="chaos-engine",
-    output_mode="files",
-    base_path=media,
-    workspace_root=ws,
+   endpoint_url="http://[::1]:3900/mcp/",
+   client_id="chaos-engine",
+   output_mode="files",
+   base_path=media,
+   workspace_root=ws,
    )
    self.assertTrue(safe["ok"], safe)
 
    sym_bypass = vrg.audit_voice_mcp_config(
-    endpoint_url="http://127.0.0.1:3900/mcp/",
-    client_id="chaos-engine",
-    output_mode="files",
-    base_path=ws / "sym_dir" / "sub",
-    workspace_root=ws,
+   endpoint_url="http://127.0.0.1:3900/mcp/",
+   client_id="chaos-engine",
+   output_mode="files",
+   base_path=ws / "sym_dir" / "sub",
+   workspace_root=ws,
    )
    self.assertFalse(sym_bypass["ok"])
    self.assertIn("MCP_BASE_PATH_SYMLINK_FORBIDDEN", sym_bypass["errors"])
 
    empty_ui = vrg.audit_voice_mcp_config(
-    endpoint_url="http://@127.0.0.1:3900/mcp/",
-    client_id="chaos-engine\n",
-    output_mode="files",
-    base_path=media,
-    workspace_root=ws,
-    resident_tts_server_cors="https://ok.example, *",
+   endpoint_url="http://@127.0.0.1:3900/mcp/",
+   client_id="chaos-engine\n",
+   output_mode="files",
+   base_path=media,
+   workspace_root=ws,
+   resident_tts_server_cors="https://ok.example, *",
    )
    self.assertFalse(empty_ui["ok"])
    self.assertIn("MCP_ENDPOINT_USERINFO_FORBIDDEN", empty_ui["errors"])
@@ -203,13 +203,13 @@ class VoiceStudioRuntimeGovernorTests(unittest.TestCase):
    self.assertIn("WILDCARD_CORS_VOICE_CLONE_EXPOSURE_FORBIDDEN", empty_ui["errors"])
 
    spoof = vrg.audit_voice_mcp_config(
-    endpoint_url="http://127.0.0.1@evil.example:3900/mcp/",
-    client_id="chaos-engine",
-    output_mode="files",
-    base_path=media,
-    workspace_root=ws,
-    lan_pin_enabled=True,
-    transport_scheme="ws",
+   endpoint_url="http://127.0.0.1@evil.example:3900/mcp/",
+   client_id="chaos-engine",
+   output_mode="files",
+   base_path=media,
+   workspace_root=ws,
+   lan_pin_enabled=True,
+   transport_scheme="ws",
    )
    self.assertFalse(spoof["ok"])
    self.assertIn("MCP_ENDPOINT_USERINFO_FORBIDDEN", spoof["errors"])
@@ -217,11 +217,11 @@ class VoiceStudioRuntimeGovernorTests(unittest.TestCase):
    self.assertIn("CLEARTEXT_LAN_PIN_FORBIDDEN", spoof["errors"])
 
    bad_port = vrg.audit_voice_mcp_config(
-    endpoint_url="http://127.0.0.1:notaport/mcp/",
-    client_id="chaos-engine",
-    output_mode="files",
-    base_path=media,
-    workspace_root=ws,
+   endpoint_url="http://127.0.0.1:notaport/mcp/",
+   client_id="chaos-engine",
+   output_mode="files",
+   base_path=media,
+   workspace_root=ws,
    )
    self.assertFalse(bad_port["ok"])
    self.assertIn("INVALID_MCP_ENDPOINT_URL", bad_port["errors"])

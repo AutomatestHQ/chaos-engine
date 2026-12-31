@@ -214,11 +214,11 @@ def record_prospective_belief(
  if conf not in {"low", "medium", "high"}:
   conf = "medium"
  payload = {
-     "schema_version": 1,
-     "confidence": conf,
-     "risk_surface": str(risk_surface or "general")[:80],
-     "session_id": str(session_id or "")[:80],
-     "recorded_at": _now_iso(),
+ "schema_version": 1,
+ "confidence": conf,
+ "risk_surface": str(risk_surface or "general")[:80],
+ "session_id": str(session_id or "")[:80],
+ "recorded_at": _now_iso(),
  }
  _atomic_write_json(path, payload)
  return path
@@ -274,22 +274,22 @@ def export_git_tracked_retro(project: Path | None) -> dict[str, Path]:
   if item.get("status") in {"quarantined", "superseded", "abandoned"}:
    continue
   active_rules.append(
-      {
-          "id": item.get("id"),
-          "polarity": item.get("polarity"),
-          "status": item.get("status"),
-          "loop_depth": item.get("loop_depth", "single-loop"),
-          "scope": item.get("scope", "workspace-local"),
-          "text": item.get("text", ""),
-          "surfaces": list(item.get("surfaces") or ["workflow"]),
-          "weight": int(item.get("weight") or 1),
-          "helpful_count": int(item.get("helpful_count") or 0),
-          "harmful_count": int(item.get("harmful_count") or 0),
-          "surprise_quadrant": item.get("surprise_quadrant", "CS"),
-          "promotion_target": item.get("promotion_target"),
-          "created_at": item.get("created_at", ""),
-          "last_verified_at": item.get("last_verified_at", ""),
-      }
+  {
+  "id": item.get("id"),
+  "polarity": item.get("polarity"),
+  "status": item.get("status"),
+  "loop_depth": item.get("loop_depth", "single-loop"),
+  "scope": item.get("scope", "workspace-local"),
+  "text": item.get("text", ""),
+  "surfaces": list(item.get("surfaces") or ["workflow"]),
+  "weight": int(item.get("weight") or 1),
+  "helpful_count": int(item.get("helpful_count") or 0),
+  "harmful_count": int(item.get("harmful_count") or 0),
+  "surprise_quadrant": item.get("surprise_quadrant", "CS"),
+  "promotion_target": item.get("promotion_target"),
+  "created_at": item.get("created_at", ""),
+  "last_verified_at": item.get("last_verified_at", ""),
+  }
   )
  active_rules.sort(key=lambda r: str(r.get("id") or ""))
  _atomic_write_json(rules_path, {"schema_version": 1, "rules": active_rules})
@@ -319,13 +319,13 @@ def export_git_tracked_retro(project: Path | None) -> dict[str, Path]:
    continue
   seen_ep_ids.add(eid)
   compact = {
-      "id": eid,
-      "session_id": str(ep.get("session_id") or ""),
-      "content_hash": str(ep.get("content_hash") or ""),
-      "loop_depth": str(ep.get("loop_depth") or "single-loop"),
-      "surprise_quadrant": str(ep.get("surprise_quadrant") or "CS"),
-      "compilation_summary": str(ep.get("compilation_summary") or ""),
-      "created_at": str(ep.get("created_at") or ""),
+  "id": eid,
+  "session_id": str(ep.get("session_id") or ""),
+  "content_hash": str(ep.get("content_hash") or ""),
+  "loop_depth": str(ep.get("loop_depth") or "single-loop"),
+  "surprise_quadrant": str(ep.get("surprise_quadrant") or "CS"),
+  "compilation_summary": str(ep.get("compilation_summary") or ""),
+  "created_at": str(ep.get("created_at") or ""),
   }
   existing_lines.append(json.dumps(compact, sort_keys=True))
  jsonl_text = ("\n".join(existing_lines) + "\n") if existing_lines else ""
@@ -356,25 +356,25 @@ def import_git_tracked_retro(project: Path | None) -> dict[str, int]:
      if (rid and rid in existing_ids) or (rtxt and rtxt in existing_texts):
       continue
      hydrated = {
-         "id": rid or _next_id(items, "RET"),
-         "polarity": rule.get("polarity", "KEEP"),
-         "status": rule.get("status", "active"),
-         "loop_depth": rule.get("loop_depth", "single-loop"),
-         "scope": rule.get("scope", "workspace-local"),
-         "text": rule.get("text", ""),
-         "surfaces": list(rule.get("surfaces") or ["workflow"]),
-         "weight": int(rule.get("weight") or 1),
-         "surprise_quadrant": rule.get("surprise_quadrant", "CS"),
-         "helpful_count": int(rule.get("helpful_count") or 0),
-         "harmful_count": int(rule.get("harmful_count") or 0),
-         "ignored_count": 0,
-         "sessions_seen": 1,
-         "evidence_links": {"episode_id": "", "compilation_summary": "", "raw_anchors": ["git-tracked"]},
-         "supersedes": [],
-         "superseded_by": None,
-         "promotion_target": rule.get("promotion_target"),
-         "created_at": rule.get("created_at") or _now_iso(),
-         "last_verified_at": rule.get("last_verified_at") or _now_iso(),
+     "id": rid or _next_id(items, "RET"),
+     "polarity": rule.get("polarity", "KEEP"),
+     "status": rule.get("status", "active"),
+     "loop_depth": rule.get("loop_depth", "single-loop"),
+     "scope": rule.get("scope", "workspace-local"),
+     "text": rule.get("text", ""),
+     "surfaces": list(rule.get("surfaces") or ["workflow"]),
+     "weight": int(rule.get("weight") or 1),
+     "surprise_quadrant": rule.get("surprise_quadrant", "CS"),
+     "helpful_count": int(rule.get("helpful_count") or 0),
+     "harmful_count": int(rule.get("harmful_count") or 0),
+     "ignored_count": 0,
+     "sessions_seen": 1,
+     "evidence_links": {"episode_id": "", "compilation_summary": "", "raw_anchors": ["git-tracked"]},
+     "supersedes": [],
+     "superseded_by": None,
+     "promotion_target": rule.get("promotion_target"),
+     "created_at": rule.get("created_at") or _now_iso(),
+     "last_verified_at": rule.get("last_verified_at") or _now_iso(),
      }
      items.append(hydrated)
      existing_ids.add(hydrated["id"])
@@ -484,28 +484,28 @@ def enqueue_pending_approval(
   pend_items: list[dict[str, Any]] = list(pend_doc.get("items") or [])
   rejected_sigs = _load_rejected_sigs(rdir)
   existing_titles = {
-      str(p.get("title") or "").casefold()
-      for p in pend_items
-      if isinstance(p, dict) and p.get("status") in {"pending", "deferred"}
+  str(p.get("title") or "").casefold()
+  for p in pend_items
+  if isinstance(p, dict) and p.get("status") in {"pending", "deferred"}
   }
   if clean_title.casefold() in existing_titles or _rule_sig(clean_title) in rejected_sigs:
    return None
   apr_id = _next_id(pend_items, "APR")
   row = {
-      "id": apr_id,
-      "origin_section": origin,
-      "source_memory_id": source_id,
-      "candidate_kind": kind,
-      "portability_class": portability,
-      "loop_depth": loop_depth,
-      "title": clean_title[:160],
-      "rationale": str(rationale or "")[:200],
-      "target_surface": ", ".join(surfaces or ["harness"]),
-      "proof_anchor": proof_anchor,
-      "status": "pending",
-      "tracked_url": None,
-      "created_at": now,
-      "updated_at": now,
+  "id": apr_id,
+  "origin_section": origin,
+  "source_memory_id": source_id,
+  "candidate_kind": kind,
+  "portability_class": portability,
+  "loop_depth": loop_depth,
+  "title": clean_title[:160],
+  "rationale": str(rationale or "")[:200],
+  "target_surface": ", ".join(surfaces or ["harness"]),
+  "proof_anchor": proof_anchor,
+  "status": "pending",
+  "tracked_url": None,
+  "created_at": now,
+  "updated_at": now,
   }
   pend_items.append(row)
   pend_doc["items"] = pend_items
@@ -546,13 +546,13 @@ def _reconcile_rules(items: list[dict[str, Any]], rules: list[dict[str, Any]], *
    active_experiments += 1
   anchors = [a for a in (f"episode:{ep_id}" if ep_id else "", f"commit:{commit_sha}" if commit_sha else "") if a]
   new_item = {
-      "id": new_id, "polarity": pol, "status": status, "loop_depth": loop_depth, "scope": scope, "text": canon,
-      "surfaces": surfaces, "weight": 2 if surprise in {"OF", "US"} else 1, "surprise_quadrant": surprise,
-      "helpful_count": 0, "harmful_count": 0, "ignored_count": 0, "sessions_seen": 1,
-      "evidence_links": {"episode_id": ep_id, "compilation_summary": compilation, "raw_anchors": anchors},
-      "supersedes": supersedes, "superseded_by": None,
-      "promotion_target": "executable-check" if loop_depth == "double-loop" else None,
-      "created_at": now, "last_verified_at": now,
+  "id": new_id, "polarity": pol, "status": status, "loop_depth": loop_depth, "scope": scope, "text": canon,
+  "surfaces": surfaces, "weight": 2 if surprise in {"OF", "US"} else 1, "surprise_quadrant": surprise,
+  "helpful_count": 0, "harmful_count": 0, "ignored_count": 0, "sessions_seen": 1,
+  "evidence_links": {"episode_id": ep_id, "compilation_summary": compilation, "raw_anchors": anchors},
+  "supersedes": supersedes, "superseded_by": None,
+  "promotion_target": "executable-check" if loop_depth == "double-loop" else None,
+  "created_at": now, "last_verified_at": now,
   }
   items.append(new_item)
   persisted_now.append(new_item)
@@ -619,11 +619,11 @@ def ingest_retrospective(
    ep_id = _next_episode_id(ledger, episodes, day_tag)
    compilation = " ".join(parsed["sections"]["what_happened"][:2] + parsed["sections"]["why_it_happened"][:2])[:280]
    episode = {
-       "id": ep_id, "session_id": sid, "content_hash": msg_hash, "loop_depth": parsed["loop_depth"],
-       "surprise_quadrant": surprise, "what_happened": parsed["sections"]["what_happened"],
-       "why_it_happened": parsed["sections"]["why_it_happened"], "next_action": parsed["sections"]["next_action"],
-       "compilation_summary": compilation, "created_at": now,
-       "raw_anchors": {"commit_sha": commit_sha or "", "changed_surfaces": list(changed_surfaces or []), "session_id": sid},
+   "id": ep_id, "session_id": sid, "content_hash": msg_hash, "loop_depth": parsed["loop_depth"],
+   "surprise_quadrant": surprise, "what_happened": parsed["sections"]["what_happened"],
+   "why_it_happened": parsed["sections"]["why_it_happened"], "next_action": parsed["sections"]["next_action"],
+   "compilation_summary": compilation, "created_at": now,
+   "raw_anchors": {"commit_sha": commit_sha or "", "changed_surfaces": list(changed_surfaces or []), "session_id": sid},
    }
    episodes.append(episode)
    ledger["episodes"], ingested_keys = episodes[-200:], [*ingested_keys, dedupe_key][-MAX_INGESTED_KEYS:]
@@ -652,10 +652,10 @@ def ingest_retrospective(
     if not clean_title or clean_title.casefold() in existing_titles or _rule_sig(clean_title) in rejected_sigs:
      return
     row = {
-        "id": _next_id(pend_items, "APR"), "origin_section": origin, "source_memory_id": source_id,
-        "candidate_kind": kind, "portability_class": portability, "loop_depth": loop_depth,
-        "title": clean_title[:160], "rationale": compilation[:200], "target_surface": ", ".join(surfaces),
-        "proof_anchor": ep_id, "status": "pending", "tracked_url": None, "created_at": now, "updated_at": now,
+    "id": _next_id(pend_items, "APR"), "origin_section": origin, "source_memory_id": source_id,
+    "candidate_kind": kind, "portability_class": portability, "loop_depth": loop_depth,
+    "title": clean_title[:160], "rationale": compilation[:200], "target_surface": ", ".join(surfaces),
+    "proof_anchor": ep_id, "status": "pending", "tracked_url": None, "created_at": now, "updated_at": now,
     }
     pend_items.append(row)
     existing_titles.add(clean_title.casefold())
@@ -694,10 +694,10 @@ def ingest_retrospective(
   _bridge_heuristics(project, parsed["rules"], sid)
  digest = wake_up_digest(project, max_bytes=MAX_WAKE_DIGEST_BYTES)
  return {
-     "state": ui_state, "duplicate": False, "stage_only": stage_only, "episode": episode,
-     "memories": persisted_now, "staged_memories": staged_memories, "superseded": superseded_now,
-     "pending": pending_now, "triage": triage_doc, "active_experiments": active_experiments,
-     "digest": digest, "digest_bytes": len(digest.encode("utf-8")),
+ "state": ui_state, "duplicate": False, "stage_only": stage_only, "episode": episode,
+ "memories": persisted_now, "staged_memories": staged_memories, "superseded": superseded_now,
+ "pending": pending_now, "triage": triage_doc, "active_experiments": active_experiments,
+ "digest": digest, "digest_bytes": len(digest.encode("utf-8")),
  }
 def list_memories(
     project: Path | None,
@@ -753,9 +753,9 @@ def match_memories_for_surfaces(
  if not wanted:
   return []
  mems = [
-     m
-     for m in list_memories(project, scope=scope)
-     if m.get("status") not in {"quarantined", "superseded", "abandoned"}
+ m
+ for m in list_memories(project, scope=scope)
+ if m.get("status") not in {"quarantined", "superseded", "abandoned"}
  ]
  scored: list[tuple[int, int, float, dict[str, Any]]] = []
  for item in mems:
@@ -848,13 +848,13 @@ def _apply_pending_action(
   rej["signatures"] = sigs[-200:]
   reasons = list(rej.get("reasons") or [])
   reasons.append(
-      {
-          "id": str(found.get("id") or ""),
-          "signature": sig,
-          "title": str(found.get("title") or "")[:160],
-          "reason": str(reason or ""),
-          "rejected_at": now,
-      }
+  {
+  "id": str(found.get("id") or ""),
+  "signature": sig,
+  "title": str(found.get("title") or "")[:160],
+  "reason": str(reason or ""),
+  "rejected_at": now,
+  }
   )
   rej["reasons"] = reasons[-200:]
   _atomic_write_json(rej_path, rej)
@@ -885,14 +885,14 @@ def update_pending_status(
     break
   if found is not None:
    _apply_pending_action(
-       found,
-       action,
-       target=target,
-       track_url=track_url,
-       reason=reason,
-       sessions=sessions,
-       archive_dir=rdir,
-       now=now,
+   found,
+   action,
+   target=target,
+   track_url=track_url,
+   reason=reason,
+   sessions=sessions,
+   archive_dir=rdir,
+   now=now,
    )
    _atomic_write_json(rdir / "pending-approvals.json", doc)
  if found is not None:
@@ -910,14 +910,14 @@ def update_pending_status(
   if ufound is None:
    raise KeyError(f"unknown approval id: {apr_id}")
   _apply_pending_action(
-      ufound,
-      action,
-      target=target,
-      track_url=track_url,
-      reason=reason,
-      sessions=sessions,
-      archive_dir=udir,
-      now=now,
+  ufound,
+  action,
+  target=target,
+  track_url=track_url,
+  reason=reason,
+  sessions=sessions,
+  archive_dir=udir,
+  now=now,
   )
   _atomic_write_json(udir / "pending-approvals.json", udoc)
   return ufound
@@ -1018,14 +1018,14 @@ def promote_rule(project: Path | None, ret_id: str, *, to: str = "check") -> dic
  _maybe_export_git_tracked(project)
  slug = re.sub(r"[^a-z0-9]+", "_", str(item.get("id") or "rule").casefold()).strip("_")
  return {
-     "id": ret_id,
-     "promotion_target": item["promotion_target"],
-     "l1_bytes_delta": 0,
-     "artifact": (
-         f"def check_{slug}(obs):\n    '''Zero-token check: {item.get('text')}'''\n    return []\n"
-         if target == "check"
-         else f"## {ret_id} ({item.get('polarity')})\n\n{item.get('text')}\n"
-     ),
+ "id": ret_id,
+ "promotion_target": item["promotion_target"],
+ "l1_bytes_delta": 0,
+ "artifact": (
+ f"def check_{slug}(obs):\n    '''Zero-token check: {item.get('text')}'''\n    return []\n"
+ if target == "check"
+ else f"## {ret_id} ({item.get('polarity')})\n\n{item.get('text')}\n"
+ ),
  }
 def compute_meta_kpis(project: Path | None) -> dict[str, Any]:
  """Compute Darwin-Gödel Meta-RSI KPIs (#787 P9)."""
@@ -1043,11 +1043,11 @@ def compute_meta_kpis(project: Path | None) -> dict[str, Any]:
  resolved = sum(1 for p in pends if p.get("status") != "pending")
  promoted = sum(1 for m in mems if m.get("promotion_target") == "executable-check")
  return {
-     "repeat_failure_suppression_rate": round(suppressed / max(1, len(stops)), 3),
-     "gain_regression_ratio": round(total_gain / max(1, total_reg), 3),
-     "approval_resolution_rate": round(resolved / max(1, len(pends)), 3),
-     "executable_promotion_ratio": round(promoted / max(1, len(mems)), 3),
-     "archive_versions": len(archive.get("versions") or []),
+ "repeat_failure_suppression_rate": round(suppressed / max(1, len(stops)), 3),
+ "gain_regression_ratio": round(total_gain / max(1, total_reg), 3),
+ "approval_resolution_rate": round(resolved / max(1, len(pends)), 3),
+ "executable_promotion_ratio": round(promoted / max(1, len(mems)), 3),
+ "archive_versions": len(archive.get("versions") or []),
  }
 def rollback_meta(project: Path | None, version_id: str) -> dict[str, Any]:
  rdir = _workspace_retro_dir(project)
@@ -1089,9 +1089,9 @@ def wake_up_digest(
   mems = match_memories_for_surfaces(project, surfaces, scope="all", limit=16)
  else:
   mems = [
-      m
-      for m in list_memories(project, scope="all")
-      if m.get("status") not in {"quarantined", "superseded", "abandoned"}
+  m
+  for m in list_memories(project, scope="all")
+  if m.get("status") not in {"quarantined", "superseded", "abandoned"}
   ]
  stops = [m for m in mems if m.get("polarity") == "STOP"][:2]
  starts = [m for m in mems if m.get("polarity") == "START"][:1]

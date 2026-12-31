@@ -248,7 +248,7 @@ def test_watch_scroll_and_live_pty_and_tmux_dock(tmp_path, monkeypatch, capsys):
     assert plan_cli.main(["pane", "resize", "+3"]) == 0 and plan_cli.main(["pane", "move", "right", "--size", "36"]) == 0
     wait_mv = time.time() + 2.0
     while time.time() < wait_mv and not (
-      plan_pane.read_mux_ctl(tmp_path).get("main_cols") == 63 and b"ChaosEngine Plan (RIGHT)" in cap
+    plan_pane.read_mux_ctl(tmp_path).get("main_cols") == 63 and b"ChaosEngine Plan (RIGHT)" in cap
     ):
      if select.select([hm], [], [], 0.02)[0]:
       cap.extend(os.read(hm, 16384))
@@ -327,9 +327,9 @@ def test_watch_double_box_transition_resize_clear_and_cmd_watch_sigwinch(tmp_pat
  monkeypatch.delenv("NO_COLOR", raising=False)
  monkeypatch.delenv("CI", raising=False)
  monkeypatch.setattr(
-   plan_render.ce_ui.shutil,
-   "get_terminal_size",
-   lambda fallback=(80, 24): os.terminal_size((cols_seq[min(loop_idx["n"], len(cols_seq) - 1)], 20)),
+ plan_render.ce_ui.shutil,
+ "get_terminal_size",
+ lambda fallback=(80, 24): os.terminal_size((cols_seq[min(loop_idx["n"], len(cols_seq) - 1)], 20)),
  )
  chunks: list[str] = []
  buf = _LiveResizableBuf()
@@ -341,16 +341,16 @@ def test_watch_double_box_transition_resize_clear_and_cmd_watch_sigwinch(tmp_pat
   if loop_idx["n"] == 1:
    plan_model.begin_session("sid-2", root=tmp_path, terminal_key="tty:/dev/pts/77")
  rc = plan_cli.watch_task(
-   "",
-   latest=True,
-   sentinel_key="tty:/dev/pts/77",
-   is_tty=True,
-   caps=None,
-   out=buf,
-   sleep=lambda _d: None,
-   on_wait=on_wait,
-   max_loops=2,
-   project=tmp_path,
+ "",
+ latest=True,
+ sentinel_key="tty:/dev/pts/77",
+ is_tty=True,
+ caps=None,
+ out=buf,
+ sleep=lambda _d: None,
+ on_wait=on_wait,
+ max_loops=2,
+ project=tmp_path,
  )
  chunks.append(buf.getvalue())
  assert rc == 0
@@ -405,21 +405,21 @@ def test_live_dual_pty_docks_and_multitab_multiserver_tmux(tmp_path, monkeypatch
  monkeypatch.delenv("CHAOS_ENGINE_PLAN_MUX", raising=False)
  child_script = tmp_path / "dock_child.py"
  _write(
-   child_script,
-   (
-   "import os, sys\n"
-   f"sys.path.insert(0, {str(runtime_root(ROOT))!r})\n"
-   "import plan_model, plan_pane\n"
-   "mode, sid, task_name, root = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]\n"
-   "plan_model.begin_session(sid)\n"
-   "steps = [plan_model.blank_step('s1', f'{task_name}-step-1', 'done'), plan_model.blank_step('s2', f'{task_name}-step-2', 'in_progress')]\n"
-   "plan_model.save(plan_model.fresh_plan(task_name, steps, goal=task_name))\n"
-   "plan_model.bind_active_task(task_name, session_id=sid)\n"
-   "if mode == 'right':\n"
-   "    plan_pane.move_watch_pane(root, 'right', size=48)\n"
-   "print(f'READY:{sid}:{os.environ.get(\"CHAOS_ENGINE_PLAN_MUX\")}', flush=True)\n"
-   "sys.stdin.readline()\n"
-   ),
+ child_script,
+ (
+ "import os, sys\n"
+ f"sys.path.insert(0, {str(runtime_root(ROOT))!r})\n"
+ "import plan_model, plan_pane\n"
+ "mode, sid, task_name, root = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]\n"
+ "plan_model.begin_session(sid)\n"
+ "steps = [plan_model.blank_step('s1', f'{task_name}-step-1', 'done'), plan_model.blank_step('s2', f'{task_name}-step-2', 'in_progress')]\n"
+ "plan_model.save(plan_model.fresh_plan(task_name, steps, goal=task_name))\n"
+ "plan_model.bind_active_task(task_name, session_id=sid)\n"
+ "if mode == 'right':\n"
+ "    plan_pane.move_watch_pane(root, 'right', size=48)\n"
+ "print(f'READY:{sid}:{os.environ.get(\"CHAOS_ENGINE_PLAN_MUX\")}', flush=True)\n"
+ "sys.stdin.readline()\n"
+ ),
  )
  m1, s1 = pty.openpty()
  m2, s2 = pty.openpty()
@@ -427,30 +427,30 @@ def test_live_dual_pty_docks_and_multitab_multiserver_tmux(tmp_path, monkeypatch
  fcntl.ioctl(s2, termios.TIOCSWINSZ, struct.pack("HHHH", 26, 104, 0, 0))
  cap1, cap2, rc1, rc2 = bytearray(), bytearray(), [], []
  t1 = threading.Thread(
-   target=lambda: rc1.append(
-   plan_pane.run_frozen_pane_dock(
-   tmp_path,
-   [sys.executable, str(child_script), "right", "dock-sid-1", "dock-one-plan", str(tmp_path)],
-   position="bottom",
-   size=8,
-   tty_in_fd=s1,
-   tty_out_fd=s1,
-   )
-   ),
-   daemon=True,
+ target=lambda: rc1.append(
+ plan_pane.run_frozen_pane_dock(
+ tmp_path,
+ [sys.executable, str(child_script), "right", "dock-sid-1", "dock-one-plan", str(tmp_path)],
+ position="bottom",
+ size=8,
+ tty_in_fd=s1,
+ tty_out_fd=s1,
+ )
+ ),
+ daemon=True,
  )
  t2 = threading.Thread(
-   target=lambda: rc2.append(
-   plan_pane.run_frozen_pane_dock(
-   tmp_path,
-   [sys.executable, str(child_script), "bottom", "dock-sid-2", "dock-two-plan", str(tmp_path)],
-   position="bottom",
-   size=8,
-   tty_in_fd=s2,
-   tty_out_fd=s2,
-   )
-   ),
-   daemon=True,
+ target=lambda: rc2.append(
+ plan_pane.run_frozen_pane_dock(
+ tmp_path,
+ [sys.executable, str(child_script), "bottom", "dock-sid-2", "dock-two-plan", str(tmp_path)],
+ position="bottom",
+ size=8,
+ tty_in_fd=s2,
+ tty_out_fd=s2,
+ )
+ ),
+ daemon=True,
  )
  t1.start()
  t2.start()
@@ -608,12 +608,12 @@ def test_adversarial_2d_vt_physics_transitions_conpty_autowrap_cp1252_and_tmux_p
   def lines(self) -> list[str]:
    return ["".join(c for c in r if c != "").rstrip() for r in self.grid]
  steps6 = [
-   plan_model.blank_step("s1", "Create isolated worktree", "done"),
-   plan_model.blank_step("s2", "Run 5 deterministic generators", "in_progress"),
-   plan_model.blank_step("s3", "Audit concurrency & atomic I/O", "pending"),
-   plan_model.blank_step("s4", "Verify 2D VT screen-buffer physics", "pending"),
-   plan_model.blank_step("s5", "Audit cross-OS terminal spawning", "pending"),
-   plan_model.blank_step("s6", "Run all 6 CI test shards", "pending"),
+ plan_model.blank_step("s1", "Create isolated worktree", "done"),
+ plan_model.blank_step("s2", "Run 5 deterministic generators", "in_progress"),
+ plan_model.blank_step("s3", "Audit concurrency & atomic I/O", "pending"),
+ plan_model.blank_step("s4", "Verify 2D VT screen-buffer physics", "pending"),
+ plan_model.blank_step("s5", "Audit cross-OS terminal spawning", "pending"),
+ plan_model.blank_step("s6", "Run all 6 CI test shards", "pending"),
  ]
  steps6[1]["activeText"] = "Validating bootstrap and reference sync"
  active_plan = {"task": "adv-6", "explanation": "Adversarial 6-step matrix", "steps": steps6}
@@ -621,12 +621,12 @@ def test_adversarial_2d_vt_physics_transitions_conpty_autowrap_cp1252_and_tmux_p
   sim = _StrictVtSim(14, 160, xenl=xenl)
   vt = plan_pane._VtScreen(14, 160)
   transitions = [
-    (160, 14, False, active_plan),
-    (160, 14, False, None),
-    (120, 14, True, None),
-    (80, 14, True, active_plan),
-    (45, 14, True, active_plan),
-    (160, 14, True, active_plan),
+  (160, 14, False, active_plan),
+  (160, 14, False, None),
+  (120, 14, True, None),
+  (80, 14, True, active_plan),
+  (45, 14, True, active_plan),
+  (160, 14, True, active_plan),
   ]
   for cols, rows, resized, pl in transitions:
    if resized:
@@ -635,9 +635,9 @@ def test_adversarial_2d_vt_physics_transitions_conpty_autowrap_cp1252_and_tmux_p
    caps = plan_render.fixed_caps(unicode=True, width=cols, tty=True, color="truecolor")
    max_r = rows - 1
    raw_f = (
-     plan_render.render_empty_tui(caps, session_id="ccade3f3-ac1", elapsed_seconds=12)
-     if pl is None
-     else plan_render.render_tui(pl, caps, elapsed_seconds=12, max_rows=max_r)
+   plan_render.render_empty_tui(caps, session_id="ccade3f3-ac1", elapsed_seconds=12)
+   if pl is None
+   else plan_render.render_tui(pl, caps, elapsed_seconds=12, max_rows=max_r)
    )
    expected_rows = len(raw_f.rstrip("\n").splitlines()[:max_r])
    tty_f = plan_cli._format_tty_frame(raw_f, full_clear=resized, max_lines=max_r, term_rows=rows)
@@ -672,9 +672,9 @@ def test_adversarial_2d_vt_physics_transitions_conpty_autowrap_cp1252_and_tmux_p
  tdir.mkdir(parents=True)
  monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tdir))
  uni_plan = plan_model.fresh_plan(
-   "cp1252-job",
-   [plan_model.blank_step("s1", "Deploy 🚀 日本語 👨‍💻 box ✓", "in_progress")],
-   goal="Unicode 🚀 goal",
+ "cp1252-job",
+ [plan_model.blank_step("s1", "Deploy 🚀 日本語 👨‍💻 box ✓", "in_progress")],
+ goal="Unicode 🚀 goal",
  )
  plan_model.save(uni_plan)
  cp_sink = _StrictCp1252Tty()
@@ -774,15 +774,15 @@ def test_838_watch_signature_tracks_goal_revision_and_step_title(tmp_path: Path,
  sink = io.StringIO()
  caps = plan_render.fixed_caps(unicode=False, width=80, tty=False)
  rc = plan_cli.watch_task(
-   "sig-task",
-   poll_s=0.01,
-   max_loops=2,
-   caps=caps,
-   out=sink,
-   project=ws,
-   on_wait=mutate_on_wait,
-   sentinel_key="tmux:%31",
-   session_id="sig-watch-1",
+ "sig-task",
+ poll_s=0.01,
+ max_loops=2,
+ caps=caps,
+ out=sink,
+ project=ws,
+ on_wait=mutate_on_wait,
+ sentinel_key="tmux:%31",
+ session_id="sig-watch-1",
  )
  assert rc == 0
  lines = [ln for ln in sink.getvalue().splitlines() if ln.strip()]
