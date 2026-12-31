@@ -792,6 +792,18 @@ def _escalation_block_reason(
    return ""
   return denial
  return ""
+def scope_event_session(event: Mapping[str, object], session_id: str, parent_session_id: str = "") -> tuple[str, bool]:
+ agent = str(event.get("agent_id") or event.get("agentId") or event.get("subagent_id") or event.get("subagentId") or "").strip() if isinstance(event, Mapping) else ""
+ sid = str(session_id or "").strip()
+ if sid and ":agent:" not in sid:
+  if agent:
+   import hashlib as _hl
+   return f"{sid}:agent:{_hl.sha256(agent.encode('utf-8')).hexdigest()[:24]}", True
+  parent = str(parent_session_id or "").strip()
+  if parent and parent != sid:
+   import hashlib as _hl
+   return f"{parent}:agent:{_hl.sha256(sid.encode('utf-8')).hexdigest()[:24]}", False
+ return sid, bool(agent)
 def write_block(
  tool_name: str,
  project: Path,

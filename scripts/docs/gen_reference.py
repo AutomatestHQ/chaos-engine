@@ -4,33 +4,27 @@
 Stdlib only. ``--check`` compares the committed pages and exits 1 with one
 line when they drift. The agent page has no Mermaid and no images.
 """
-
 from __future__ import annotations
-
 import ast
 import json
 import os
 import re
 import sys
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
  sys.path.insert(0, str(_HARNESS))
 if str(ROOT) not in sys.path:
  sys.path.insert(0, str(ROOT))
-
 from runtime.harness_index import HOSTS, ROLES, ROUTES  # noqa: E402
 from runtime.repo_layout import references_root, runtime_root  # noqa: E402
 from runtime.install_options import CATALOG  # noqa: E402
-
 SETTINGS_MD = "docs/reference/settings.md"
 KEYWORDS_MD = "docs/reference/keywords.md"
 AGENT_MD = "docs/agents/reference.md"
 LLMS = "llms.txt"
 AGENT_LIMIT = 32 * 1024  # Keep docs/agents/reference.md < 32768 B (#1328 item 1)
-
 _GROUPS = (
  ("Phrases you can say", {"owner-phrase"}),
  ("Roles and workflows", {"role", "workflow"}),
@@ -39,31 +33,25 @@ _GROUPS = (
  ("Status words", {"status-token"}),
  ("Principles and rituals", {"principle", "ritual"}),
 )
-
 def _cell(value: object) -> str:
  return " ".join(str(value).replace("|", "\\|").replace("\n", " ").split())
-
 def _default(value: object) -> str:
  if isinstance(value, bool):
   return "true" if value else "false"
  if value in ((), [], ""):
   return "[]" if value != "" else ""
  return str(value)
-
 def _optin(kind: str, default: object) -> str:
  if kind == "bool":
   return "opt-out" if default else "opt-in"
  return "value"
-
 def _flags(row: object) -> str:
  flags = tuple(getattr(row, "flags", ())) + tuple(getattr(row, "enable_flags", ()))
  return ", ".join(flags)
-
 def _load_json(path: Path) -> dict:
  if not path.is_file():
   return {}
  return json.loads(path.read_text(encoding="utf-8"))
-
 def load_env_entries(root: Path) -> list[dict]:
  rt = runtime_root(root)
  document = _load_json(rt / "env_registry.json")
@@ -87,7 +75,6 @@ def load_env_entries(root: Path) -> list[dict]:
     if isinstance(row, dict) and row.get("name"):
      by_name[str(row["name"])] = row
  return [by_name[name] for name in sorted(by_name)]
-
 def load_keywords(root: Path) -> list[dict]:
  refs = references_root(root)
  document = _load_json(refs / "keywords.json")
@@ -100,19 +87,16 @@ def load_keywords(root: Path) -> list[dict]:
    for row in rows:
     by_id[str(row["id"])] = row
  return [by_id[key] for key in sorted(by_id)]
-
 def load_status_codes(root: Path) -> list[dict]:
  document = _load_json(runtime_root(root) / "status_codes.json")
  rows = list(document.get("codes", []))
  return sorted(rows, key=lambda row: str(row.get("code", "")))
-
 def _install_options_rel(root: Path) -> str:
  path = runtime_root(root) / "install_options.py"
  try:
   return path.relative_to(root).as_posix()
  except ValueError:
   return "runtime/install_options.py"
-
 def _catalog_lines(root: Path) -> dict[str, int]:
  path = runtime_root(root) / "install_options.py"
  lines: dict[str, int] = {}
@@ -129,7 +113,6 @@ def _catalog_lines(root: Path) -> dict[str, int]:
   if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
    lines[node.value.value] = node.lineno
  return lines
-
 def _resolve_site_path(target: str, root: Path | None = None) -> str:
  """Map a catalog site string onto the current repo layout."""
  base = root if root is not None else ROOT
@@ -146,10 +129,8 @@ def _resolve_site_path(target: str, root: Path | None = None) -> str:
   if (base / evals).exists():
    return evals.as_posix()
  return target
-
 _SPLIT_LINE_CACHE: dict[tuple[Path, int, int], list[str]] = {}
 _MD_LINE_LINK_RE = re.compile(r"\]\(([^)#\s]+)#L(\d+)(?:-L?(\d+))?\)")
-
 def _file_lines(path: Path) -> list[str]:
  resolved = path.resolve()
  st = resolved.stat()
@@ -159,10 +140,8 @@ def _file_lines(path: Path) -> list[str]:
   cached = resolved.read_text(encoding="utf-8", errors="replace").splitlines()
   _SPLIT_LINE_CACHE[key] = cached
  return cached
-
 def _is_comment_line(text: str) -> bool:
  return text.lstrip().startswith(("#", "//"))
-
 def _find_symbol_line(lines: list[str], pattern: re.Pattern[str]) -> int | None:
  comment_hit: int | None = None
  for idx, text in enumerate(lines, 1):
@@ -172,7 +151,6 @@ def _find_symbol_line(lines: list[str], pattern: re.Pattern[str]) -> int | None:
    if comment_hit is None:
     comment_hit = idx
  return comment_hit
-
 def _resolve_split_site(target: str, line: int | None, symbol: str = "", root: Path | None = None) -> tuple[str, int]:
  """Resolve wrapper-shim or out-of-range sites onto live *_parts/*.py owners."""
  base = root if root is not None else ROOT
@@ -227,7 +205,6 @@ def _resolve_split_site(target: str, line: int | None, symbol: str = "", root: P
  if in_range:
   return resolved, line
  return resolved, line if line is not None else 1
-
 def _link(from_rel: str, target: str, anchor: str = "", root: Path | None = None) -> str:
  target = _resolve_site_path(target, root)
  rel = Path(os.path.relpath(target, Path(from_rel).parent)).as_posix()
@@ -236,7 +213,6 @@ def _link(from_rel: str, target: str, anchor: str = "", root: Path | None = None
    anchor = "#" + anchor
   return f"{rel}{anchor}"
  return rel
-
 def _site_link(from_rel: str, site: str, symbol: str = "", root: Path | None = None) -> str:
  if ":" in site and not site.startswith("http"):
   target, _, line = site.rpartition(":")
@@ -245,7 +221,6 @@ def _site_link(from_rel: str, site: str, symbol: str = "", root: Path | None = N
    return _link(from_rel, res_target, f"L{res_line}", root=root)
  res_target, res_line = _resolve_split_site(site, None, symbol=symbol, root=root)
  return _link(from_rel, res_target, f"L{res_line}", root=root)
-
 def _md_link(from_rel: str, target: str, symbol: str = "", root: Path | None = None) -> str:
  if "#" in target:
   path, _, anchor = target.partition("#")
@@ -253,22 +228,18 @@ def _md_link(from_rel: str, target: str, symbol: str = "", root: Path | None = N
  if ":" in Path(target).name:
   return _site_link(from_rel, target, symbol=symbol, root=root)
  return _site_link(from_rel, target, symbol=symbol, root=root)
-
 def _own(from_rel: str, targets: list[str], symbol: str = "", root: Path | None = None) -> str:
  if not targets:
   return ""
  href = _md_link(from_rel, targets[0], symbol=symbol, root=root)
  return f"[owner]({href})"
-
 def _version(root: Path) -> str:
  return (root / "VERSION").read_text(encoding="utf-8").strip()
-
 def _clip(text: str, limit: int = 48) -> str:
  text = " ".join(str(text).split())
  if len(text) <= limit:
   return text
  return text[: limit - 1].rstrip() + "…"
-
 def render_settings(root: Path) -> str:
  lines_by_key = _catalog_lines(root)
  env_rows = load_env_entries(root)
@@ -335,7 +306,6 @@ def render_settings(root: Path) -> str:
   "",
  ])
  from runtime.install_options import ADDON_IDS
-
  for addon in ADDON_IDS:
   out.append(f"- `--with-{addon}` / `--without-{addon}`")
  out.extend([
@@ -383,10 +353,8 @@ def render_settings(root: Path) -> str:
   )
  out.append("")
  return "\n".join(out)
-
 def _keyword_sources(row: dict) -> list[str]:
  return list(row.get("code_refs") or []) + list(row.get("prose_refs") or [])
-
 def render_keywords(root: Path) -> str:
  rows = load_keywords(root)
  code = sum(1 for row in rows if row.get("enforced_by") == "code")
@@ -440,11 +408,9 @@ def render_keywords(root: Path) -> str:
  out.append(f"Role ids: {roles}.")
  out.append("")
  return "\n".join(out)
-
 def _commands(root: Path) -> list[tuple[str, str, int]]:
  found: list[tuple[str, str, int]] = []
  from runtime.repo_layout import installer_root
-
  origin = installer_root(root)
  candidates: list[Path] = []
  for rel in ("install.py", "bootstrap.py"):
@@ -459,7 +425,6 @@ def _commands(root: Path) -> list[tuple[str, str, int]]:
   rel = path.relative_to(root).as_posix()
   tree = ast.parse(path.read_text(encoding="utf-8"))
   seen_calls: set[int] = set()
-
   def _iter_non_nested_calls(node: ast.AST):
    stack = [node]
    while stack:
@@ -469,12 +434,10 @@ def _commands(root: Path) -> list[tuple[str, str, int]]:
     if isinstance(cur, ast.Call):
      yield cur
     stack.extend(reversed(list(ast.iter_child_nodes(cur))))
-
   def _scan_scope(stmts: list[ast.stmt], parser_prefix: dict[str, str], subparser_prefix: dict[str, str]) -> None:
    def _qualify(sub_var: str, name: str) -> str:
     parent = subparser_prefix.get(sub_var, "")
     return f"{parent} {name}" if parent else name
-
    for stmt in stmts:
     if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
      _scan_scope(stmt.body, {}, {})
@@ -531,10 +494,8 @@ def _commands(root: Path) -> list[tuple[str, str, int]]:
        seen_calls.add(id(node))
        sub_var = func.value.id if isinstance(func.value, ast.Name) else ""
        found.append((rel, _qualify(sub_var, arg.value), arg.lineno))
-
   _scan_scope(tree.body, {}, {})
  return found
-
 def render_agent(root: Path) -> str:
  version = _version(root)
  lines_by_key = _catalog_lines(root)
@@ -623,7 +584,6 @@ def render_agent(root: Path) -> str:
  if len(text.encode("utf-8")) >= AGENT_LIMIT:
   raise SystemExit(f"docs/agents/reference.md is {len(text.encode('utf-8'))} bytes; limit is < {AGENT_LIMIT}")
  return text
-
 def render_llms(root: Path) -> str:
  version = _version(root)
  lines = [
@@ -689,7 +649,6 @@ def render_llms(root: Path) -> str:
  if len(text.encode("utf-8")) > 4096:
   raise SystemExit("llms.txt is %s bytes; limit is 4096" % len(text.encode("utf-8")))
  return text
-
 def rendered(root: Path) -> dict[str, str]:
  return {
   SETTINGS_MD: render_settings(root),
@@ -697,7 +656,6 @@ def rendered(root: Path) -> dict[str, str]:
   AGENT_MD: render_agent(root),
   LLMS: render_llms(root),
  }
-
 _LLMS_HOST_TOKENS = {
  "claude": "claude code",
  "codex": "codex",
@@ -710,7 +668,6 @@ _LLMS_HOST_TOKENS = {
  "grok-bot": "grok bot",
  "openbot": "openbot",
 }
-
 def validate_llms_txt(root: Path) -> list[str]:
  """Verify llms.txt version, 10-host roster, and documented installer flags."""
  path = root / LLMS
@@ -747,7 +704,6 @@ def validate_llms_txt(root: Path) -> list[str]:
   elif flag not in text:
    errors.append(f"{LLMS}: missing documented flag {flag}")
  return errors
-
 def _line_ref_failures(root: Path, rel: str, text: str) -> list[str]:
  """Fail when any #L<n> reference in generated Markdown is missing or out of range."""
  failures: list[str] = []
@@ -766,7 +722,6 @@ def _line_ref_failures(root: Path, rel: str, text: str) -> list[str]:
    if start_ln < 1 or end_ln > total or start_ln > end_ln:
     failures.append(f"{rel}:{lineno}: out-of-range {target_rel}#L{start_s} (lines=1..{total})")
  return failures
-
 def check(root: Path) -> list[str]:
  """Return one line per drifted output or out-of-range #L<n>. Empty means clean."""
  drifted: list[str] = validate_llms_txt(root)
@@ -778,13 +733,11 @@ def check(root: Path) -> list[str]:
   if rel in {SETTINGS_MD, KEYWORDS_MD, AGENT_MD}:
    drifted.extend(_line_ref_failures(root, rel, current))
  return drifted
-
 def write(root: Path) -> None:
  for rel, text in rendered(root).items():
   path = root / rel
   path.parent.mkdir(parents=True, exist_ok=True)
   path.write_text(text, encoding="utf-8")
-
 def main(argv: list[str] | None = None) -> int:
  args = list(sys.argv[1:] if argv is None else argv)
  root = ROOT
@@ -796,6 +749,5 @@ def main(argv: list[str] | None = None) -> int:
   return 1 if drifted else 0
  write(root)
  return 0
-
 if __name__ == "__main__":
  raise SystemExit(main())

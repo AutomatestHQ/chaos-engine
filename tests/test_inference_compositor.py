@@ -111,12 +111,12 @@ class TestInferenceCompositor(unittest.TestCase):
   self.assertEqual(_MOD.validate_xkv_stream(good + b"\x00"), (False, "TRAILING_BYTES"))
   self.assertEqual(
    _MOD.evaluate_xkv_admission(
-    t_prefill_src_s=1.0,
-    t_transfer_s=0.5,
-    t_install_s=0.5,
-    t_decode_dst_s=2.0,
-    t_standalone_dst_s=6.0,
-    prefix_mib=20 * 1024,
+ t_prefill_src_s=1.0,
+ t_transfer_s=0.5,
+ t_install_s=0.5,
+ t_decode_dst_s=2.0,
+ t_standalone_dst_s=6.0,
+ prefix_mib=20 * 1024,
    ),
    (False, "HOST_PREFIX_CAP_EXCEEDED"),
   )
@@ -134,10 +134,10 @@ class TestInferenceCompositor(unittest.TestCase):
  def test_benchmark_receipt_auditor(self) -> None:
   ok, _ = _MOD.audit_benchmark_receipt(
    {
-    "order": "ABBA",
-    "expected_output_sha256": "abc",
-    "output_token_ids_sha256": "abc",
-    "output_token_ids": [1, 2, 3, 4, 5, 6, 7, 8],
+ "order": "ABBA",
+ "expected_output_sha256": "abc",
+ "output_token_ids_sha256": "abc",
+ "output_token_ids": [1, 2, 3, 4, 5, 6, 7, 8],
    }
   )
   self.assertTrue(ok)

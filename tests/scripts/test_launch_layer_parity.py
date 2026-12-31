@@ -72,9 +72,9 @@ class LaunchLayerParityTests(unittest.TestCase):
   with _TD() as temporary:
    project = self._project(Path(temporary), "antigravity")
    completed = _run_python(
-    ["antigravity", "PreToolUse", "--layer", "user"],
-    cwd=project,
-    payload={"hook_event_name": "PreToolUse", "tool_name": "run_command", "tool_call": {"id": "toolu_parity", "name": "run_command", "args": {"CommandLine": "rm -rf /"}, }, },
+ ["antigravity", "PreToolUse", "--layer", "user"],
+ cwd=project,
+ payload={"hook_event_name": "PreToolUse", "tool_name": "run_command", "tool_call": {"id": "toolu_parity", "name": "run_command", "args": {"CommandLine": "rm -rf /"}, }, },
    )
    self.assertEqual(0, completed.returncode, completed.stderr)
    self.assertEqual({"decision": "allow"}, json.loads(completed.stdout))
@@ -105,9 +105,9 @@ class LaunchLayerParityTests(unittest.TestCase):
    self.assertEqual(0, owned_sub.returncode, owned_sub.stderr)
    self.assertEqual({}, json.loads(owned_sub.stdout))
    outside_allowed = _run_node(
-    ["antigravity", "PreToolUse", "--layer", "user"],
-    cwd=outside,
-    payload={"hook_event_name": "PreToolUse", "tool_name": "run_command", "tool_call": {"id": "toolu_parity-js", "name": "run_command", "args": {"CommandLine": "rm -rf /"}, }, },
+ ["antigravity", "PreToolUse", "--layer", "user"],
+ cwd=outside,
+ payload={"hook_event_name": "PreToolUse", "tool_name": "run_command", "tool_call": {"id": "toolu_parity-js", "name": "run_command", "args": {"CommandLine": "rm -rf /"}, }, },
    )
    self.assertEqual(0, outside_allowed.returncode, outside_allowed.stderr)
    self.assertEqual({"decision": "allow"}, json.loads(outside_allowed.stdout))
@@ -124,26 +124,26 @@ class LaunchLayerParityTests(unittest.TestCase):
    self.assertEqual(py_owned.returncode, js_owned.returncode)
    self.assertEqual(json.loads(py_owned.stdout), json.loads(js_owned.stdout))
    py_agy_owned = _run_python(
-    ["antigravity", "PreToolUse", "--layer", "user"],
-    cwd=agy_project,
-    payload={"hook_event_name": "PreToolUse", "tool_name": "run_command", "tool_call": {"id": "toolu_parity-p2", "name": "run_command", "args": {"CommandLine": "rm -rf /"}}, },
+ ["antigravity", "PreToolUse", "--layer", "user"],
+ cwd=agy_project,
+ payload={"hook_event_name": "PreToolUse", "tool_name": "run_command", "tool_call": {"id": "toolu_parity-p2", "name": "run_command", "args": {"CommandLine": "rm -rf /"}}, },
    )
    js_agy_owned = _run_node(
-    ["antigravity", "PreToolUse", "--layer", "user"],
-    cwd=agy_project,
-    payload={"hook_event_name": "PreToolUse", "tool_name": "run_command", "tool_call": {"id": "toolu_parity-p2", "name": "run_command", "args": {"CommandLine": "rm -rf /"}}, },
+ ["antigravity", "PreToolUse", "--layer", "user"],
+ cwd=agy_project,
+ payload={"hook_event_name": "PreToolUse", "tool_name": "run_command", "tool_call": {"id": "toolu_parity-p2", "name": "run_command", "args": {"CommandLine": "rm -rf /"}}, },
    )
    self.assertEqual(py_agy_owned.returncode, js_agy_owned.returncode)
    self.assertEqual(json.loads(py_agy_owned.stdout), json.loads(js_agy_owned.stdout))
    py_outside = _run_python(
-    ["antigravity", "PreToolUse", "--layer", "user"],
-    cwd=root / "outside",
-    payload={"hook_event_name": "PreToolUse", "tool_name": "run_command", "tool_call": {"id": "toolu_parity-p3", "name": "run_command", "args": {"CommandLine": "rm -rf /"}}, },
+ ["antigravity", "PreToolUse", "--layer", "user"],
+ cwd=root / "outside",
+ payload={"hook_event_name": "PreToolUse", "tool_name": "run_command", "tool_call": {"id": "toolu_parity-p3", "name": "run_command", "args": {"CommandLine": "rm -rf /"}}, },
    )
    js_outside = _run_node(
-    ["antigravity", "PreToolUse", "--layer", "user"],
-    cwd=root / "outside",
-    payload={"hook_event_name": "PreToolUse", "tool_name": "run_command", "tool_call": {"id": "toolu_parity-p3", "name": "run_command", "args": {"CommandLine": "rm -rf /"}}, },
+ ["antigravity", "PreToolUse", "--layer", "user"],
+ cwd=root / "outside",
+ payload={"hook_event_name": "PreToolUse", "tool_name": "run_command", "tool_call": {"id": "toolu_parity-p3", "name": "run_command", "args": {"CommandLine": "rm -rf /"}}, },
    )
    self.assertEqual(py_outside.returncode, js_outside.returncode)
    self.assertEqual(json.loads(py_outside.stdout), json.loads(js_outside.stdout))

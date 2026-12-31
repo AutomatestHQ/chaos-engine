@@ -1468,32 +1468,8 @@ def _safety_pretool_reason(
     if not skip_session_gates:
         intake = _architect_intake()
         if intake is not None:
-            agent = str(
-                event.get("agent_id")
-                or event.get("agentId")
-                or event.get("subagent_id")
-                or event.get("subagentId")
-                or ""
-            ).strip()
-            raw_sid = _event_session_id(event)
-            scoped_sid = raw_sid
-            if raw_sid and ":agent:" not in raw_sid:
-                if agent:
-                    import hashlib as _hl
-                    scoped_sid = f"{raw_sid}:agent:{_hl.sha256(agent.encode('utf-8')).hexdigest()[:24]}"
-                else:
-                    parent_sid = _event_parent_session_id(event)
-                    if parent_sid and parent_sid != raw_sid:
-                        import hashlib as _hl
-                        scoped_sid = f"{parent_sid}:agent:{_hl.sha256(raw_sid.encode('utf-8')).hexdigest()[:24]}"
-            planned = intake.write_block(
-                tool_name,
-                cwd,
-                scoped_sid,
-                is_subagent=bool(agent),
-                tool_input=tool_input,
-                commands=commands,
-            )
+            scoped_sid, is_sub = intake.scope_event_session(event, _event_session_id(event), _event_parent_session_id(event))
+            planned = intake.write_block(tool_name, cwd, scoped_sid, is_subagent=is_sub, tool_input=tool_input, commands=commands)
             if planned:
                 return planned
         approved = _plan_approval_reason()
