@@ -582,11 +582,11 @@ def _has_conflicting_write_flags(tool_input: dict) -> bool:
 def _hard_readonly_boundary(tool_input: object) -> bool:
     if not isinstance(tool_input, dict) or _has_conflicting_write_flags(tool_input):
         return False
-    return any(tool_input.get(k) is False for k in _WRITE_DISABLE_KEYS) or any(tool_input.get(k) is True for k in _READONLY_BOOL_KEYS)
+    return any(tool_input.get(k) is False for k in _WRITE_DISABLE_KEYS)
 def _explicit_readonly_flag(tool_input: object) -> bool:
     if not isinstance(tool_input, dict) or _has_conflicting_write_flags(tool_input):
         return False
-    if _hard_readonly_boundary(tool_input):
+    if _hard_readonly_boundary(tool_input) or any(tool_input.get(k) is True for k in _READONLY_BOOL_KEYS):
         return True
     return any(str(tool_input.get(mk) or "").strip().casefold() in _READONLY_MODES for mk in ("mode", "sandbox_mode"))
 def _unquoted(text: str) -> str:
