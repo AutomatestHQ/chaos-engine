@@ -24,12 +24,12 @@ def obligations(text: str) -> list[dict[str, str]]:
   body = match.group("body").strip()
   evidence = _EVIDENCE.search(body)
   found.append(
-  {
-  "id": match.group("id"),
-  "body": body,
-  "source": match.group(0).strip(),
-  "evidence": evidence.group("path") if evidence else "",
-  }
+   {
+    "id": match.group("id"),
+    "body": body,
+    "source": match.group(0).strip(),
+    "evidence": evidence.group("path") if evidence else "",
+   }
   )
  return found
 def _phrase_conflicts(items: list[dict[str, str]]) -> list[tuple[str, str, str]]:
@@ -62,25 +62,25 @@ def _contained(base: Path, evidence: str) -> Path | None:
   return None
  return candidate
 def _finding(
-item_id: str,
-kind: str,
-source: str,
-evidence: str,
-summary: str,
-*,
-severity: str,
-category: str = "",
+ item_id: str,
+ kind: str,
+ source: str,
+ evidence: str,
+ summary: str,
+ *,
+ severity: str,
+ category: str = "",
 ) -> dict[str, str]:
  return {
- "id": item_id,
- "kind": kind,
- "category": category or kind,
- "severity": severity,
- "source": source,
- "evidence": evidence,
- "locations": source,
- "summary": summary,
- "recommendation": "File the leftover work. Do not rewrite the original acceptance text.",
+  "id": item_id,
+  "kind": kind,
+  "category": category or kind,
+  "severity": severity,
+  "source": source,
+  "evidence": evidence,
+  "locations": source,
+  "summary": summary,
+  "recommendation": "File the leftover work. Do not rewrite the original acceptance text.",
  }
 def converge(root: Path, work_item: str) -> dict[str, object]:
  """Compare obligations with files in ``root``. Leave ``work_item`` unchanged."""
@@ -104,25 +104,25 @@ def converge(root: Path, work_item: str) -> dict[str, object]:
    continue
   kind = "partial" if path is not None and path.is_file() else "missing"
   findings.append(
-  _finding(
-  item["id"],
-  kind,
-  item["source"],
-  evidence,
-  f"{item['id']} is not satisfied in the current tree",
-  severity="HIGH",
-  )
+   _finding(
+    item["id"],
+    kind,
+    item["source"],
+    evidence,
+    f"{item['id']} is not satisfied in the current tree",
+    severity="HIGH",
+   )
   )
  for left, right, phrase in _phrase_conflicts(items):
   findings.append(
-  _finding(
-  f"{left}/{right}",
-  "contradicts",
-  phrase,
-  "",
-  f"{left} and {right} disagree on {phrase}",
-  severity="HIGH",
-  )
+   _finding(
+    f"{left}/{right}",
+    "contradicts",
+    phrase,
+    "",
+    f"{left} and {right} disagree on {phrase}",
+    severity="HIGH",
+   )
   )
  if base.is_dir():
   for child in sorted(path for path in base.rglob("*") if path.is_file()):
@@ -130,14 +130,14 @@ def converge(root: Path, work_item: str) -> dict[str, object]:
    if rel in named:
     continue
    findings.append(
-   _finding(
-   rel,
-   "unrequested",
-   rel,
-   rel,
-   f"{rel} is not named by an obligation",
-   severity="LOW",
-   )
+    _finding(
+     rel,
+     "unrequested",
+     rel,
+     rel,
+     f"{rel} is not named by an obligation",
+     severity="LOW",
+    )
    )
  actionable = [item for item in findings if item["kind"] in {"missing", "partial", "contradicts"}]
  status = "Converged" if not actionable else "findings"
@@ -154,35 +154,35 @@ def analyze(work_item: str, tasks: str) -> dict[str, object]:
    covered += 1
    continue
   findings.append(
-  _finding(
-  item["id"],
-  "coverage",
-  item["source"],
-  "",
-  f"{item['id']} has no task",
-  severity="HIGH",
-  category="coverage",
-  )
+   _finding(
+    item["id"],
+    "coverage",
+    item["source"],
+    "",
+    f"{item['id']} has no task",
+    severity="HIGH",
+    category="coverage",
+   )
   )
  for left, right, phrase in _phrase_conflicts(items):
   findings.append(
-  _finding(
-  f"{left}/{right}",
-  "inconsistency",
-  phrase,
-  "",
-  f"{left} and {right} disagree on {phrase}",
-  severity="HIGH",
-  category="inconsistency",
-  )
+   _finding(
+    f"{left}/{right}",
+    "inconsistency",
+    phrase,
+    "",
+    f"{left} and {right} disagree on {phrase}",
+    severity="HIGH",
+    category="inconsistency",
+   )
   )
  return {
- "findings": findings[:50],
- "coverage": {
- "obligations": len(items),
- "tasks": len(task_lines),
- "covered": covered,
- },
+  "findings": findings[:50],
+  "coverage": {
+   "obligations": len(items),
+   "tasks": len(task_lines),
+   "covered": covered,
+  },
  }
 def apply_clarification(work_item: str, answers: list[str]) -> str:
  """Write at most five answers back into the work item. Zero answers leaves it unchanged."""

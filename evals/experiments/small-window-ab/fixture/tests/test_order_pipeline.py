@@ -62,7 +62,7 @@ class OrderPipelineTest(unittest.TestCase):
   self.assertEqual(9000, priced["taxable_net_cents"])
 
  def test_tax_bounds_and_half_up_rounding(self) -> None:
-  # 9000 * 825 / 10000 = 742.5 -> 743 (HALF_UP)
+        # 9000 * 825 / 10000 = 742.5 -> 743 (HALF_UP)
   self.assertEqual(743, compute_tax_cents(9000, 825))
   with self.assertRaises(ValueError):
    compute_tax_cents(1000, -1)

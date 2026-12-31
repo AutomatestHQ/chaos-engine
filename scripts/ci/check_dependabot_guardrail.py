@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Lint .github/dependabot.yml grouping/PR-limit & workflow concurrency for single-runner repos (#1479)."""
 from __future__ import annotations
-import argparse, json, sys
+import argparse, json, re, sys
 from pathlib import Path
 
 DEFAULT_MAX_OPEN_PRS = 3
+_EMPTY_GROUP_VALS = frozenset({"{}", "[]", "null", "~", "false"})
+_DISABLED_CIP_VALS = frozenset({"", "false", "0", "null", "~"})
+_YAML_KEY_RE = re.compile(r"^[A-Za-z0-9_-]+\s*:")
+_INLINE_CIP_RE = re.compile(r"(?i)cancel-in-progress\s*:\s*([^,}\s]+)")
 
 def _strip_yaml_comment(raw: str) -> str:
  q = ""
@@ -35,7 +39,7 @@ def _parse_updates_fallback(text: str) -> list[dict[str, object]]:
   if in_groups_indent is not None:
    if indent > in_groups_indent and cur is not None: cur["groups"] = True
    else: in_groups_indent = None
-  if st.startswith("- ") and (item_indent is None or indent == item_indent):
+  if st.startswith("- ") and (item_indent is None or indent == item_indent) and _YAML_KEY_RE.match(st[2:].strip()):
    item_indent = indent
    in_groups_indent = None
    if cur is not None: entries.append(cur)
@@ -48,7 +52,7 @@ def _parse_updates_fallback(text: str) -> list[dict[str, object]]:
    cur["open-pull-requests-limit"] = int(val) if val.isdigit() else val
   elif st.startswith("groups:"):
    rest = st.split(":", 1)[1].strip()
-   if rest and rest != "{}": cur["groups"] = True
+   if rest and rest.casefold() not in _EMPTY_GROUP_VALS: cur["groups"] = True
    elif not rest: in_groups_indent = indent
  if cur is not None: entries.append(cur)
  return entries
@@ -90,7 +94,7 @@ def lint_workflow_concurrency(text: str, *, name: str = "workflow.yml") -> list[
   if not isinstance(doc, dict) or not isinstance(doc.get("concurrency"), dict):
    return [f"{name}: missing top-level `concurrency:` mapping (superseded Dependabot runs can starve single runner)"]
   cip = doc["concurrency"].get("cancel-in-progress")
-  if cip is None or cip is False or (isinstance(cip, str) and cip.strip().casefold() == "false"):
+  if cip in (None, False, 0) or (isinstance(cip, str) and cip.strip().casefold() in _DISABLED_CIP_VALS):
    return [f"{name}: top-level concurrency missing enabled `cancel-in-progress`"]
   return []
  in_conc = saw_conc = False
@@ -101,11 +105,17 @@ def lint_workflow_concurrency(text: str, *, name: str = "workflow.yml") -> list[
   st = s.strip()
   if indent == 0:
    in_conc = st.startswith("concurrency:")
-   if in_conc: saw_conc = True
+   if in_conc:
+    saw_conc = True
+    rest = st.split(":", 1)[1].strip()
+    if rest.startswith("{"):
+     m = _INLINE_CIP_RE.search(rest)
+     if m and m.group(1).strip("'\"").casefold() not in _DISABLED_CIP_VALS: return []
+     return [f"{name}: top-level concurrency missing enabled `cancel-in-progress`"]
    continue
   if in_conc and st.startswith("cancel-in-progress:"):
    val = st.split(":", 1)[1].strip().strip("'\"").casefold()
-   if val and val != "false": return []
+   if val not in _DISABLED_CIP_VALS: return []
    return [f"{name}: top-level concurrency `cancel-in-progress` is disabled"]
  if not saw_conc:
   return [f"{name}: missing top-level `concurrency:` block (superseded Dependabot runs can starve single runner)"]

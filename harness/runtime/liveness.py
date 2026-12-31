@@ -517,11 +517,9 @@ def _retire_expired_liveness(root: Path, sid: str, *, expected_last_at: float | 
     if expected_last_at is not None:
      rec = _read_json(p, root)
      cur_at = _finite_float(rec.get("last_event_at")) if rec else None
-     if cur_at is not None and cur_at != expected_last_at:
+     if cur_at is None or cur_at != expected_last_at:
       return
     p.unlink(missing_ok=True)
-  if not _has_link_in_chain(lp, root) and not lp.is_symlink() and lp.is_file():
-   lp.unlink(missing_ok=True)
  except OSError:
   return
 

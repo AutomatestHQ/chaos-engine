@@ -9,152 +9,152 @@ _NESTED_PACK = re.compile(r"(?i)^evidence[ \t]+pack\b")
 _BULLET = re.compile(r"^(?:[-*+]|\d+[.)])\s+(.*\S)\s*$")
 _DISPOSITION_KINDS = r"shipped|tracked|rejected|awaiting approval|awaiting confirmation"
 _MARK = re.compile(
-    rf"^(?:"
-    rf"`(?P<q1>{_DISPOSITION_KINDS})\s*:`|"
-    rf"`(?P<q2>{_DISPOSITION_KINDS})`\s*:|"
-    rf"\*\*(?P<b1>{_DISPOSITION_KINDS})\s*:\*\*|"
-    rf"\*\*(?P<b2>{_DISPOSITION_KINDS})\*\*\s*:|"
-    rf"(?P<p>{_DISPOSITION_KINDS})\s*:"
-    rf")\s*(?P<rest>.*?)\s*$",
-    re.IGNORECASE,
+ rf"^(?:"
+ rf"`(?P<q1>{_DISPOSITION_KINDS})\s*:`|"
+ rf"`(?P<q2>{_DISPOSITION_KINDS})`\s*:|"
+ rf"\*\*(?P<b1>{_DISPOSITION_KINDS})\s*:\*\*|"
+ rf"\*\*(?P<b2>{_DISPOSITION_KINDS})\*\*\s*:|"
+ rf"(?P<p>{_DISPOSITION_KINDS})\s*:"
+ rf")\s*(?P<rest>.*?)\s*$",
+ re.IGNORECASE,
 )
 _URL = re.compile(
-    r"https://github\.com/[^\s)]+/(?:pull|issues|commit)/[^\s)]+",
-    re.IGNORECASE,
+ r"https://github\.com/[^\s)]+/(?:pull|issues|commit)/[^\s)]+",
+ re.IGNORECASE,
 )
 _BANNED_EXACT = frozenset({"later"})
 _BANNED_PARTS = ("out of scope", "separate decision")
 def _block(note: str) -> str | None:
-    match = _HEADING.search(note or "")
-    if match is None:
-        return None
-    level = len(match.group(1))
-    rest = (note or "")[match.end() :]
-    for heading in _ANY_HEADING.finditer(rest):
-        if len(heading.group(1)) <= level and not _NESTED_PACK.match(heading.group(2)):
-            return rest[: heading.start()]
-    return rest
+ match = _HEADING.search(note or "")
+ if match is None:
+  return None
+ level = len(match.group(1))
+ rest = (note or "")[match.end() :]
+ for heading in _ANY_HEADING.finditer(rest):
+  if len(heading.group(1)) <= level and not _NESTED_PACK.match(heading.group(2)):
+   return rest[: heading.start()]
+ return rest
 def _normalize(reason: str) -> str:
-    text = reason.casefold().replace("-", " ")
-    text = re.sub(r"[^a-z0-9 ]+", " ", text)
-    return " ".join(text.split())
+ text = reason.casefold().replace("-", " ")
+ text = re.sub(r"[^a-z0-9 ]+", " ", text)
+ return " ".join(text.split())
 def _rows(block: str) -> tuple[list[str], list[tuple[str | None, str]]]:
-    errors: list[str] = []
-    rows: list[tuple[str | None, str]] = []
-    for raw in block.splitlines():
-        bullet = _BULLET.match(raw.strip())
-        if bullet is None:
-            continue
-        body = bullet.group(1).strip()
-        mark = _MARK.match(body)
-        if mark is None:
-            errors.append(f"unmarked enhancement: {body}")
-            rows.append((None, body))
-            continue
-        kind = next(
-            (
-                group
-                for group in (mark.group("q1"), mark.group("q2"), mark.group("b1"), mark.group("b2"), mark.group("p"))
-                if group is not None
-            ),
-            "",
-        ).lower()
-        rest = mark.group("rest").strip()
-        if kind in {"shipped", "tracked"}:
-            if _URL.search(rest) is None:
-                errors.append(f"{kind} enhancement lacks a GitHub URL: {body}")
-            rows.append((kind, rest))
-            continue
-        if kind in {"awaiting approval", "awaiting confirmation"}:
-            if not rest:
-                errors.append(f"{kind} enhancement lacks a draft")
-            rows.append((kind, rest))
-            continue
-        reason = _normalize(rest)
-        if not reason:
-            errors.append("rejected enhancement lacks a reason")
-        elif reason in _BANNED_EXACT or any(part in reason for part in _BANNED_PARTS):
-            errors.append(f"rejected enhancement reason is not a disposition: {rest}")
-        rows.append(("rejected", rest))
-    return errors, rows
+ errors: list[str] = []
+ rows: list[tuple[str | None, str]] = []
+ for raw in block.splitlines():
+  bullet = _BULLET.match(raw.strip())
+  if bullet is None:
+   continue
+  body = bullet.group(1).strip()
+  mark = _MARK.match(body)
+  if mark is None:
+   errors.append(f"unmarked enhancement: {body}")
+   rows.append((None, body))
+   continue
+  kind = next(
+   (
+    group
+    for group in (mark.group("q1"), mark.group("q2"), mark.group("b1"), mark.group("b2"), mark.group("p"))
+    if group is not None
+   ),
+   "",
+  ).lower()
+  rest = mark.group("rest").strip()
+  if kind in {"shipped", "tracked"}:
+   if _URL.search(rest) is None:
+    errors.append(f"{kind} enhancement lacks a GitHub URL: {body}")
+   rows.append((kind, rest))
+   continue
+  if kind in {"awaiting approval", "awaiting confirmation"}:
+   if not rest:
+    errors.append(f"{kind} enhancement lacks a draft")
+   rows.append((kind, rest))
+   continue
+  reason = _normalize(rest)
+  if not reason:
+   errors.append("rejected enhancement lacks a reason")
+  elif reason in _BANNED_EXACT or any(part in reason for part in _BANNED_PARTS):
+   errors.append(f"rejected enhancement reason is not a disposition: {rest}")
+  rows.append(("rejected", rest))
+ return errors, rows
 def enhancement_errors(note: str) -> list[str]:
-    block = _block(note)
-    if block is None:
-        return ["missing ## Enhancements block"]
-    errors, rows = _rows(block)
-    _BULLET_RE = re.compile(r"^\s*[-*+]\s*(.*)")
-    nothing = any(_BULLET_RE.sub(r"\1", line).casefold() == "nothing actionable" for line in block.splitlines())
-    tracked = any(kind == "tracked" for kind, _rest in rows)
-    awaiting = any(kind in {"awaiting approval", "awaiting confirmation"} for kind, _rest in rows)
-    unmarked = any(kind is None for kind, _rest in rows)
-    if nothing and (tracked or awaiting or unmarked):
-        errors.append(
-            "nothing actionable is invalid while a tracked or unmarked enhancement remains"
-        )
-    return errors
+ block = _block(note)
+ if block is None:
+  return ["missing ## Enhancements block"]
+ errors, rows = _rows(block)
+ _BULLET_RE = re.compile(r"^\s*[-*+]\s*(.*)")
+ nothing = any(_BULLET_RE.sub(r"\1", line).casefold() == "nothing actionable" for line in block.splitlines())
+ tracked = any(kind == "tracked" for kind, _rest in rows)
+ awaiting = any(kind in {"awaiting approval", "awaiting confirmation"} for kind, _rest in rows)
+ unmarked = any(kind is None for kind, _rest in rows)
+ if nothing and (tracked or awaiting or unmarked):
+  errors.append(
+   "nothing actionable is invalid while a tracked or unmarked enhancement remains"
+  )
+ return errors
 _SURFACES = frozenset({"rule", "gate", "playbook", "memory", "memory module"})
 _INLINE_ITEM = re.compile(
-    r"(?i)^(?:[-*+]\s*)?(enhancement|prevention)\s*:\s*(.+?)\s*\|\s*proof\s*:\s*(.+?)\s*\|\s*surface\s*:\s*"
-    r"(rule|gate|playbook|memory(?:[ \t]+module)?)\s*$"
+ r"(?i)^(?:[-*+]\s*)?(enhancement|prevention)\s*:\s*(.+?)\s*\|\s*proof\s*:\s*(.+?)\s*\|\s*surface\s*:\s*"
+ r"(rule|gate|playbook|memory(?:[ \t]+module)?)\s*$"
 )
 _KIND_ITEM = re.compile(r"(?i)^(?:[-*+]\s*)?(enhancement|prevention)\s*:\s*(.+?)\s*$")
 _PROOF_ITEM = re.compile(r"(?i)^(?:[-*+]\s*)?proof\s*:\s*(.+?)\s*$")
 _SURFACE_ITEM = re.compile(
-    r"(?i)^(?:[-*+]\s*)?surface\s*:\s*(rule|gate|playbook|memory(?:[ \t]+module)?)\s*$"
+ r"(?i)^(?:[-*+]\s*)?surface\s*:\s*(rule|gate|playbook|memory(?:[ \t]+module)?)\s*$"
 )
 def abstractable_harness_items(note: str) -> list[dict[str, str]]:
-    """Enhancement or prevention rows that name external proof and a harness surface."""
-    items: list[dict[str, str]] = []
-    current: dict[str, str] | None = None
-    def finish() -> None:
-        nonlocal current
-        if current is None:
-            return
-        surface = current.get("surface", "")
-        if current.get("text") and current.get("proof") and surface in _SURFACES:
-            items.append({
-                "kind": current.get("kind", "enhancement"),
-                "text": current["text"],
-                "proof": current["proof"],
-                "surface": surface,
-            })
-        current = None
-    for raw in (note or "").splitlines():
-        line = raw.strip()
-        inline = _INLINE_ITEM.match(line)
-        if inline:
-            finish()
-            items.append({
-                "kind": inline.group(1).lower(),
-                "text": inline.group(2).strip(),
-                "proof": inline.group(3).strip(),
-                "surface": re.sub(r"\s+", " ", inline.group(4).lower()),
-            })
-            continue
-        kind = _KIND_ITEM.match(line)
-        if kind:
-            finish()
-            current = {"kind": kind.group(1).lower(), "text": kind.group(2).strip()}
-            continue
-        if current is None:
-            continue
-        proof = _PROOF_ITEM.match(line)
-        if proof:
-            current["proof"] = proof.group(1).strip()
-            continue
-        surface = _SURFACE_ITEM.match(line)
-        if surface:
-            current["surface"] = re.sub(r"\s+", " ", surface.group(1).lower())
-    finish()
-    return items
+ """Enhancement or prevention rows that name external proof and a harness surface."""
+ items: list[dict[str, str]] = []
+ current: dict[str, str] | None = None
+ def finish() -> None:
+  nonlocal current
+  if current is None:
+   return
+  surface = current.get("surface", "")
+  if current.get("text") and current.get("proof") and surface in _SURFACES:
+   items.append({
+    "kind": current.get("kind", "enhancement"),
+    "text": current["text"],
+    "proof": current["proof"],
+    "surface": surface,
+   })
+  current = None
+ for raw in (note or "").splitlines():
+  line = raw.strip()
+  inline = _INLINE_ITEM.match(line)
+  if inline:
+   finish()
+   items.append({
+    "kind": inline.group(1).lower(),
+    "text": inline.group(2).strip(),
+    "proof": inline.group(3).strip(),
+    "surface": re.sub(r"\s+", " ", inline.group(4).lower()),
+   })
+   continue
+  kind = _KIND_ITEM.match(line)
+  if kind:
+   finish()
+   current = {"kind": kind.group(1).lower(), "text": kind.group(2).strip()}
+   continue
+  if current is None:
+   continue
+  proof = _PROOF_ITEM.match(line)
+  if proof:
+   current["proof"] = proof.group(1).strip()
+   continue
+  surface = _SURFACE_ITEM.match(line)
+  if surface:
+   current["surface"] = re.sub(r"\s+", " ", surface.group(1).lower())
+ finish()
+ return items
 def tracked_urls(note: str) -> list[str]:
-    block = _block(note)
-    if block is None:
-        return []
-    _errors, rows = _rows(block)
-    urls: list[str] = []
-    for kind, rest in rows:
-        if kind != "tracked":
-            continue
-        urls.extend(_URL.findall(rest))
-    return list(dict.fromkeys(urls))
+ block = _block(note)
+ if block is None:
+  return []
+ _errors, rows = _rows(block)
+ urls: list[str] = []
+ for kind, rest in rows:
+  if kind != "tracked":
+   continue
+  urls.extend(_URL.findall(rest))
+ return list(dict.fromkeys(urls))

@@ -56,13 +56,13 @@ def _save_atomic(plan: dict, *, root: Path | None = None) -> dict:
  plan_model.write_active_checklist_projection(canonical, root=root)
  return canonical
 def _bind_if_needed(
-task: str,
-*,
-root: Path | None = None,
-session_id: str = "",
-terminal_key: str = "",
-force: bool = False,
-now: float | None = None,
+    task: str,
+    *,
+    root: Path | None = None,
+    session_id: str = "",
+    terminal_key: str = "",
+    force: bool = False,
+    now: float | None = None,
 ) -> None:
  root_sid = plan_model.unwrap_session_id(session_id)
  try:
@@ -71,23 +71,23 @@ now: float | None = None,
    if active is not None and str(active.get("task") or "").strip() == task:
     return
   plan_model.bind_active_task(
-  task,
-  session_id=root_sid,
-  terminal_key=terminal_key,
-  root=root,
-  now=now,
+      task,
+      session_id=root_sid,
+      terminal_key=terminal_key,
+      root=root,
+      now=now,
   )
  except (OSError, plan_model.PlanError):
   pass
 def ensure_session_plan(
-task: str,
-*,
-goal: str = "Active session checklist",
-steps: list[dict] | None = None,
-session_id: str = "",
-terminal_key: str = "",
-root: Path | None = None,
-now: float | None = None,
+    task: str,
+    *,
+    goal: str = "Active session checklist",
+    steps: list[dict] | None = None,
+    session_id: str = "",
+    terminal_key: str = "",
+    root: Path | None = None,
+    now: float | None = None,
 ) -> dict:
  """Create plan if missing. Return normalized plan. Atomic."""
  name = _task(task)
@@ -142,8 +142,8 @@ def _session_or_watcher_active(root: Path, root_sid: str, *, terminal_key: str =
   if panes_dir.is_dir() and any(panes_dir.glob("*.json")):
    return True
   if state.is_dir() and any(
-  entry.name.startswith(("plan-watch-", "plan-pane-")) and entry.name.endswith(".json")
-  for entry in os.scandir(state)
+      entry.name.startswith(("plan-watch-", "plan-pane-")) and entry.name.endswith(".json")
+      for entry in os.scandir(state)
   ):
    return True
  except OSError:
@@ -157,13 +157,13 @@ def _maybe_launch_watch_pane_for_plan(root: Path, *, session_id: str = "") -> No
  except Exception:
   return
 def seed_prompt_plan(
-project: Path | None,
-*,
-session_id: str,
-prompt: str,
-terminal_key: str = "",
-force: bool = False,
-now: float | None = None,
+    project: Path | None,
+    *,
+    session_id: str,
+    prompt: str,
+    terminal_key: str = "",
+    force: bool = False,
+    now: float | None = None,
 ) -> dict | None:
  """Seed or refresh a live session checklist on UserPromptSubmit when a session or ce-plan watcher is active."""
  raw_sid = str(session_id or "").strip()
@@ -190,7 +190,7 @@ now: float | None = None,
   if existing is not None:
    steps = [s for s in (existing.get("steps") or []) if isinstance(s, dict)]
    explicit_open = [
-   s for s in steps if not _is_delegation(s) and not is_autoseeded_step(s) and s.get("status") not in TERMINAL
+       s for s in steps if not _is_delegation(s) and not is_autoseeded_step(s) and s.get("status") not in TERMINAL
    ]
    live_dlg = [s for s in steps if _is_delegation(s) and s.get("status") not in TERMINAL]
    if explicit_open or live_dlg:
@@ -243,12 +243,12 @@ now: float | None = None,
   _maybe_launch_watch_pane_for_plan(root, session_id=root_sid)
   return saved
 def has_inflight_delegation(
-root: Path,
-*,
-max_age_s: float = 1800.0,
-now: float | None = None,
-session_id: str = "",
-terminal_key: str = "",
+    root: Path,
+    *,
+    max_age_s: float = 1800.0,
+    now: float | None = None,
+    session_id: str = "",
+    terminal_key: str = "",
 ) -> bool:
  """True while an active parent subagent/writer dispatch step is open for this owner/workspace."""
  cur = _now(now)
@@ -282,14 +282,14 @@ terminal_key: str = "",
    continue
  return False
 def record_delegation_start(
-task: str,
-step_id: str,
-title: str,
-*,
-note: str = "",
-root: Path | None = None,
-session_id: str = "",
-now: float | None = None,
+    task: str,
+    step_id: str,
+    title: str,
+    *,
+    note: str = "",
+    root: Path | None = None,
+    session_id: str = "",
+    now: float | None = None,
 ) -> dict:
  """Mark/create delegation step as in_progress. Atomic."""
  name = _task(task)
@@ -314,14 +314,14 @@ now: float | None = None,
   raw_after = plan_model.read_raw(name)
   return plan_model.normalize(plan_model.project_status(name, raw_after if raw_after is not None else plan))
 def record_delegation_end(
-task: str,
-step_id: str,
-*,
-status: str = "done",
-note: str = "",
-evidence: list[str] | None = None,
-root: Path | None = None,
-now: float | None = None,
+    task: str,
+    step_id: str,
+    *,
+    status: str = "done",
+    note: str = "",
+    evidence: list[str] | None = None,
+    root: Path | None = None,
+    now: float | None = None,
 ) -> dict:
  """Mark delegation step done/failed. Atomic."""
  if status not in DELEGATION_STATUSES:
@@ -341,9 +341,9 @@ now: float | None = None,
    built = [plan_model.build_evidence(spec) for spec in evidence]
    prior = step.get("evidence") or []
    seen = {
-   (str(e.get("kind")), str(e.get("ref")), str(e.get("sha256") or ""))
-   for e in prior
-   if isinstance(e, dict)
+       (str(e.get("kind")), str(e.get("ref")), str(e.get("sha256") or ""))
+       for e in prior
+       if isinstance(e, dict)
    }
    merged = list(prior)
    for item in built:
@@ -358,12 +358,12 @@ now: float | None = None,
   raw_after = plan_model.read_raw(name)
   return plan_model.normalize(plan_model.project_status(name, raw_after if raw_after is not None else plan))
 def sync_subagent_start(
-root: Path,
-*,
-session_id: str,
-role: str,
-target: str,
-now: float | None = None,
+    root: Path,
+    *,
+    session_id: str,
+    role: str,
+    target: str,
+    now: float | None = None,
 ) -> dict | None:
  """Ensure a live plan step reflects SubagentStart even when no PreToolUse receipt or TodoWrite ran."""
  import hashlib
@@ -373,22 +373,22 @@ now: float | None = None,
  existing = plan_model.load(task)
  if existing is not None:
   real_open = [
-  s
-  for s in (existing.get("steps") or [])
-  if isinstance(s, dict)
-  and not _is_delegation(s)
-  and not is_autoseeded_step(s)
-  and s.get("status") in {"pending", "in_progress"}
+      s
+      for s in (existing.get("steps") or [])
+      if isinstance(s, dict)
+      and not _is_delegation(s)
+      and not is_autoseeded_step(s)
+      and s.get("status") in {"pending", "in_progress"}
   ]
   if real_open:
    return advance_matching_step(
-   task,
-   f"{role} {target}",
-   to_status="in_progress",
-   active_text=active_label,
-   allow_sequential=True,
-   root=root,
-   now=now,
+       task,
+       f"{role} {target}",
+       to_status="in_progress",
+       active_text=active_label,
+       allow_sequential=True,
+       root=root,
+       now=now,
    )
   for s in existing.get("steps") or []:
    if isinstance(s, dict) and _is_delegation(s) and s.get("status") == "in_progress":
@@ -398,13 +398,13 @@ now: float | None = None,
  digest = hashlib.sha256(f"{role}\n{target}".encode("utf-8")).hexdigest()[:10]
  step_id = f"{DELEGATION_PREFIX}{slug}-{digest}"
  return record_delegation_start(
- task,
- step_id,
- active_label,
- note=active_label,
- root=root,
- session_id=root_sid,
- now=now,
+     task,
+     step_id,
+     active_label,
+     note=active_label,
+     root=root,
+     session_id=root_sid,
+     now=now,
  )
 def _map_ledger_status(raw: str, *, is_done_step: bool = False) -> str:
  if is_done_step:
@@ -441,16 +441,16 @@ def _apply_step_status_in_memory(plan: dict, step: dict, status: str, *, has_pla
  if has_plan_rows:
   plan_model._status_row(plan["task"], step, now=now)
 def sync_checkpoint_plan(
-task: str,
-*,
-step: str = "",
-item_id: str = "",
-status: str = "",
-goal: str = "",
-next_action: str = "",
-workdir: str = "",
-session_id: str = "",
-now: float | None = None,
+    task: str,
+    *,
+    step: str = "",
+    item_id: str = "",
+    status: str = "",
+    goal: str = "",
+    next_action: str = "",
+    workdir: str = "",
+    session_id: str = "",
+    now: float | None = None,
 ) -> dict | None:
  """Bridge `tool.py checkpoint` steps and `--item` rows into a live bound `ce-plan` without polluting ledger[-1]."""
  clean_task = str(task or "").strip()
@@ -530,13 +530,13 @@ now: float | None = None,
  _bind_if_needed(clean_task, root=root, session_id=root_sid, force=True, now=moment)
  return saved
 def record_milestone_evidence(
-task: str,
-step_id: str,
-evidence: list[str] | str,
-*,
-note: str = "",
-root: Path | None = None,
-now: float | None = None,
+    task: str,
+    step_id: str,
+    evidence: list[str] | str,
+    *,
+    note: str = "",
+    root: Path | None = None,
+    now: float | None = None,
 ) -> dict:
  """Attach milestone evidence to a step without wiping status. Atomic."""
  name = _task(task)
@@ -597,18 +597,18 @@ def merge_todo_steps(existing: list[dict], folded: list[dict]) -> list[dict]:
    merged.append(step)
  return merged
 _QUERY_STOPWORDS = frozenset({
-"the", "and", "for", "with", "from", "into", "this", "that", "step", "task",
-"run", "running", "check", "update", "work", "execute", "implement",
+    "the", "and", "for", "with", "from", "into", "this", "that", "step", "task",
+    "run", "running", "check", "update", "work", "execute", "implement",
 })
 def _session_plan_name_from_id(session_id: str, *, terminal_key: str = "", root: Path | None = None) -> str:
  return plan_model._sticky_mod().session_plan_slug(session_id, terminal_key=terminal_key, root=root)
 def _latest_open_plan_in(
-root: Path,
-*,
-exclude: set[str] | None = None,
-session_id: str = "",
-terminal_key: str = "",
-project_root: Path | None = None,
+    root: Path,
+    *,
+    exclude: set[str] | None = None,
+    session_id: str = "",
+    terminal_key: str = "",
+    project_root: Path | None = None,
 ) -> str | None:
  """Return newest non-foreign plan under root that still has an open step."""
  if not root.is_dir():
@@ -632,16 +632,16 @@ project_root: Path | None = None,
   except (OSError, plan_model.PlanError):
    continue
   if loaded and any(
-  isinstance(step, dict) and step.get("status") not in TERMINAL
-  for step in loaded.get("steps") or []
+      isinstance(step, dict) and step.get("status") not in TERMINAL
+      for step in loaded.get("steps") or []
   ):
    return task
  return None
 def resolve_active_plan(
-project: Path | None = None,
-*,
-session_id: str = "",
-terminal_key: str = "",
+    project: Path | None = None,
+    *,
+    session_id: str = "",
+    terminal_key: str = "",
 ) -> str:
  """Resolve the active plan task scoped to *session_id* / *terminal_key* without hijacking other tabs."""
  explicit = os.environ.get("CHAOS_ENGINE_PLAN_TASK", "").strip()
@@ -675,9 +675,9 @@ terminal_key: str = "",
  return _session_plan_name_from_id(sid, terminal_key=tkey, root=project)
 def _meaningful_words(text: str) -> set[str]:
  return {
- w
- for w in re.findall(r"[a-z0-9]+", text.casefold())
- if len(w) >= 2 and w not in _QUERY_STOPWORDS
+     w
+     for w in re.findall(r"[a-z0-9]+", text.casefold())
+     if len(w) >= 2 and w not in _QUERY_STOPWORDS
  }
 def _marker_score(query: str, title: str, step_id: str) -> int:
  q = query.casefold()
@@ -692,7 +692,7 @@ def _marker_score(query: str, title: str, step_id: str) -> int:
  if "review" in q and "review" in t:
   score += 3
  if ("gh pr" in q or "pull request" in q or re.search(r"\bpr\b", q)) and (
- "pull request" in t or re.search(r"\bpr\b", t) or "draft pr" in t
+     "pull request" in t or re.search(r"\bpr\b", t) or "draft pr" in t
  ):
   score += 3
  if "git commit" in q or re.search(r"\bcommit\b", q):
@@ -706,17 +706,17 @@ def _marker_score(query: str, title: str, step_id: str) -> int:
    score += 2
  return score
 def match_step(
-plan: dict,
-query: str,
-*,
-statuses: frozenset[str] | None = None,
-allow_sequential: bool = False,
+    plan: dict,
+    query: str,
+    *,
+    statuses: frozenset[str] | None = None,
+    allow_sequential: bool = False,
 ) -> dict | None:
  """Deterministically match a plan step by id, markers, or >=2 word overlap."""
  steps = [
- step
- for step in (plan.get("steps") or [])
- if isinstance(step, dict) and (statuses is None or step.get("status") in statuses)
+     step
+     for step in (plan.get("steps") or [])
+     if isinstance(step, dict) and (statuses is None or step.get("status") in statuses)
  ]
  if not steps:
   return None
@@ -755,16 +755,16 @@ allow_sequential: bool = False,
   return steps[0]
  return None
 def advance_matching_step(
-task: str,
-query: str,
-*,
-to_status: str,
-active_text: str = "",
-evidence: list[str] | None = None,
-note: str = "",
-allow_sequential: bool = False,
-root: Path | None = None,
-now: float | None = None,
+    task: str,
+    query: str,
+    *,
+    to_status: str,
+    active_text: str = "",
+    evidence: list[str] | None = None,
+    note: str = "",
+    allow_sequential: bool = False,
+    root: Path | None = None,
+    now: float | None = None,
 ) -> dict | None:
  """Match an open step in an existing plan and transition it atomically."""
  if to_status not in DELEGATION_STATUSES:
@@ -791,9 +791,9 @@ now: float | None = None,
    built = [plan_model.build_evidence(spec) for spec in evidence if str(spec).strip()]
    prior = target.get("evidence") or []
    seen = {
-   (str(e.get("kind")), str(e.get("ref")), str(e.get("sha256") or ""))
-   for e in prior
-   if isinstance(e, dict)
+       (str(e.get("kind")), str(e.get("ref")), str(e.get("sha256") or ""))
+       for e in prior
+       if isinstance(e, dict)
    }
    merged = list(prior)
    for item in built:
@@ -931,11 +931,11 @@ def reconcile_session_and_pane(root: Path, session_id: str, *, session_ended: bo
   pass
  return reconciled
 def reconcile_plan_milestones(
-task: str,
-*,
-cwd: Path | None = None,
-evidence: list[str] | None = None,
-now: float | None = None,
+    task: str,
+    *,
+    cwd: Path | None = None,
+    evidence: list[str] | None = None,
+    now: float | None = None,
 ) -> tuple[dict | None, str]:
  """Advance any supplied milestone evidence and report a 1-line sync reminder if open steps remain."""
  if not task_ledger.NAME_RE.match(task):
@@ -949,12 +949,12 @@ now: float | None = None,
   for spec in evidence:
    if str(spec).strip():
     updated = advance_matching_step(
-    task,
-    str(spec),
-    to_status="done",
-    evidence=[str(spec)],
-    root=cwd,
-    now=now,
+        task,
+        str(spec),
+        to_status="done",
+        evidence=[str(spec)],
+        root=cwd,
+        now=now,
     )
     if updated is not None:
      plan = updated

@@ -53,20 +53,32 @@ class TestPdca1HygieneBugs(unittest.TestCase):
     porcelain = subprocess.run(["git", "-C", str(wt), "status", "--porcelain"], capture_output=True, text=True, check=True).stdout.strip()
     self.assertEqual(porcelain, "")
     self.assertEqual(AE._state_dir(nested), AI._intake_state_dir(nested))
-    # Unrelated agent without verified parent lineage MUST NOT clear c56c8dc6-parent (fail closed exit 2)
-    self.assertEqual(AE.main(["replan", "--rca", "Unrelated", "--project", str(nested)]), 2)
-    self.assertIsNotNone(AI.escalation_state(nested, "c56c8dc6-parent"))
-    # #1477: subagent with verified parent lineage running from clean worktree WITHOUT --project clears parent escalation
+    # Unrelated agent without verified parent lineage MUST NOT clear c56c8dc6-parent or write spurious streak in primary (R2 P1 #1)
     old_cwd = Path.cwd()
     try:
      os.chdir(nested)
+     self.assertEqual(AE.main(["replan", "--rca", "Unrelated"], installed_root=repo / "harness"), 2)
+    finally:
+     os.chdir(old_cwd)
+    self.assertIsNotNone(AI.escalation_state(nested, "c56c8dc6-parent"))
+    self.assertFalse((repo / ".chaos-engine-state").exists())
+    # Sibling isolation (R2 P1 #2): child1 replan clears parent+child1 but keeps sibling child2 escalated
+    AE.note_edit(nested, "c56c8dc6-parent:agent:child2", "e2e/spec.txt")
+    AE.note_verification_failure(nested, "c56c8dc6-parent:agent:child2", tool="Bash", command="pytest", target="e2e", fingerprint="s1")
+    AE.note_edit(nested, "c56c8dc6-parent:agent:child2", "e2e/spec.txt")
+    AE.note_verification_failure(nested, "c56c8dc6-parent:agent:child2", tool="Bash", command="pytest", target="e2e", fingerprint="s2")
+    self.assertIsNotNone(AI.escalation_state(nested, "c56c8dc6-parent:agent:child2"))
+    try:
+     os.chdir(nested)
      with mock.patch.dict(os.environ, {"CHAOS_ENGINE_PARENT_SESSION_ID": "c56c8dc6-parent"}, clear=False):
-      rc = AE.main(["replan", "--rca", "Root cause fixed"])
+      rc = AE.main(["replan", "--rca", "Root cause fixed"], installed_root=repo / "harness")
     finally:
      os.chdir(old_cwd)
     self.assertEqual(rc, 0)
     self.assertIsNone(AI.escalation_state(nested, "c56c8dc6-parent"))
     self.assertFalse(AE.load_streak(nested, "c56c8dc6-parent")["escalated"])
+    self.assertIsNotNone(AI.escalation_state(nested, "c56c8dc6-parent:agent:child2"))
+    self.assertFalse(AE._matches_lineage("other-parent:agent:be5a8aaa-child", "be5a8aaa-child", ""))
 
  def test_1478_ranged_media_and_document_reads_allowed(self) -> None:
   with _TD() as td:
@@ -96,8 +108,12 @@ class TestPdca1HygieneBugs(unittest.TestCase):
   self.assertEqual(DEP.lint_dependabot_config(ok_dep), [])
   self.assertEqual(len(DEP._parse_updates_fallback(ok_dep)), 1)
   self.assertTrue(DEP._parse_updates_fallback(ok_dep)[0]["groups"])
+  for empty_g in ("null", "[]", "false", "~"):
+   self.assertFalse(DEP._parse_updates_fallback(f"version: 2\nupdates:\n  - package-ecosystem: npm\n    groups: {empty_g}\n")[0]["groups"])
   self.assertTrue(DEP.lint_workflow_concurrency("name: CI\non: [pull_request]\njobs:\n  b:\n    concurrency:\n      group: g\n      cancel-in-progress: true\n"))
   self.assertTrue(DEP.lint_workflow_concurrency("name: CI\nconcurrency:\n  group: ci\n  cancel-in-progress: false\n"))
+  self.assertTrue(DEP.lint_workflow_concurrency("name: CI\nconcurrency:\n  group: ci\n  cancel-in-progress: 0\n"))
+  self.assertEqual(DEP.lint_workflow_concurrency("name: CI\nconcurrency: { group: ci, cancel-in-progress: true }\n"), [])
   self.assertEqual(DEP.lint_workflow_concurrency("name: CI\nconcurrency:\n  group: ci\n  cancel-in-progress: true\n"), [])
 
  def test_1482_expired_and_dead_subagent_stall_alert_auto_pruned(self) -> None:
@@ -111,7 +127,12 @@ class TestPdca1HygieneBugs(unittest.TestCase):
    self.assertEqual(LV.stall_alerts(root, stale_seconds=60.0, orphan_ttl_s=100.0, viewer_session="p1", now=14060.0), [])
    self.assertEqual(LV.stall_alerts(root, stale_seconds=60.0, orphan_ttl_s=100.0, viewer_session="p2", now=14120.0), [])
    self.assertFalse(LV.liveness_path(root, "p1:agent:dead1").exists())
-   self.assertFalse((LV.sessions_dir(root) / ".p1_agent_dead1.liveness.lock").exists())
+   # R2 P1 #3: unreadable/missing-timestamp record fails closed (not unlinked)
+   corrupt = LV.liveness_path(root, "p1:agent:corrupt1")
+   corrupt.parent.mkdir(parents=True, exist_ok=True)
+   _wt(corrupt, "{not-json")
+   LV._retire_expired_liveness(root, "p1:agent:corrupt1", expected_last_at=10.0)
+   self.assertTrue(corrupt.exists())
    self.assertFalse(LV._row_has_dead_pid({"pid": 0}))
    self.assertFalse(LV._row_has_dead_pid({"pid": True}))
    self.assertFalse(LV._row_has_dead_pid({"pid": 999999999, "pgid": os.getpid()}))
@@ -168,6 +189,9 @@ class TestPdca1HygieneBugs(unittest.TestCase):
     self.assertIn("chaos-vr", by_id)
     self.assertIn("chaos-cut", by_id)
     self.assertEqual(by_id["shaft-engine"]["calverParity"], "release-cadence")
+    # R2 P2 #6: active systemd unit must NOT mask an HTTP-unhealthy local Chaos Hub backend
+    with mock.patch.object(ED, "which", return_value=None), mock.patch.object(ED, "_probe_user_systemd_unit", return_value={"id": "chaos-hub", "state": "ready", "source": "systemd-user", "evidence": "systemd=chaos-hub-tunnel.service active"}), mock.patch.object(ED, "_probe_http_daemon", return_value={"id": "chaos-hub", "state": "unready", "source": "loopback-http", "evidence": "http=503 via https://127.0.0.1:8443/api/v1/health"}):
+     self.assertEqual(ED._probe_chaos_hub("", 1.0)["state"], "unready")
 
 
 if __name__ == "__main__": unittest.main()

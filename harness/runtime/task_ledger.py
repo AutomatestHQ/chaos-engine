@@ -58,32 +58,32 @@ DEFAULT_BUDGET_MINUTES = 35
 BUDGET_WARN_MINUTES = 5
 HOST_CAP_MINUTES = 50
 KIND_BUDGET_MINUTES = {
-"test-run": 90.0,
-"testrun": 90.0,
-"test_run": 90.0,
+    "test-run": 90.0,
+    "testrun": 90.0,
+    "test_run": 90.0,
 }
 TEST_RUN_LEAD_RE = re.compile(
-r"(?i)^(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)|(?:cd\s+\S+\s*(?:&&|;)\s*))*"
+    r"(?i)^(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)|(?:cd\s+\S+\s*(?:&&|;)\s*))*"
 )
 TEST_RUN_REJECT_RE = re.compile(
-r"(?i)^(?:echo|printf|true|false|cat|:|#)"
+    r"(?i)^(?:echo|printf|true|false|cat|:|#)"
 )
 TEST_RUN_CMD_RE = re.compile(
-r"(?i)^(?:"
-r"(?:\./)?gradlew?\s+(?:\S+\s+)*test\b|"
-r"mvnw?(?:\s+\S+)*\s+test\b|"
-r"pytest\b|"
-r"python(?:3)?\s+-m\s+(?:pytest|unittest)\b|"
-r"npm(?:\s+run)?\s+test\b|"
-r"cargo\s+test\b|"
-r"go\s+test\b"
-r")"
+    r"(?i)^(?:"
+    r"(?:\./)?gradlew?\s+(?:\S+\s+)*test\b|"
+    r"mvnw?(?:\s+\S+)*\s+test\b|"
+    r"pytest\b|"
+    r"python(?:3)?\s+-m\s+(?:pytest|unittest)\b|"
+    r"npm(?:\s+run)?\s+test\b|"
+    r"cargo\s+test\b|"
+    r"go\s+test\b"
+    r")"
 )
 TEST_RUN_ABUSE_CLASSES = frozenset({
-"cleanup", "pr", "design", "docs", "review", "chore", "release",
+    "cleanup", "pr", "design", "docs", "review", "chore", "release",
 })
 _SUREFIRE_SUMMARY_RE = re.compile(
-r"Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+)"
+    r"Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+)"
 )
 _SKIP_ID_RE = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]+[0-9]+(?![A-Za-z0-9])")
 _SKIP_LINE_RE = re.compile(r"(?i)skipped|\bBLOCKED\b")
@@ -91,7 +91,7 @@ _TEST_RUN_NEXT_LABELS = ("methods:", "hypothesis:", "command:")
 MISSING_NEXT = "(missing: rerun checkpoint with --next \"<exact next step>\")"
 STOP_NOW = "stop: push WIP, checkpoint --next, end turn"
 OWNER_FINISH_CONTINUE = (
-"owner finish-delivery goal active; checkpoint budget warning only (#7424)"
+    "owner finish-delivery goal active; checkpoint budget warning only (#7424)"
 )
 OWNER_FINISH_ENV = "CHAOS_ENGINE_OWNER_FINISH_GOAL"
 OWNER_FINISH_STATE = "owner-finish-goal.json"
@@ -291,10 +291,10 @@ def _resolve_env_session_id(explicit: str = "") -> str:
   except (OSError, ImportError, AttributeError, RuntimeError, ValueError, TypeError): pass
  return next((v for k in ("CHAOS_ENGINE_SESSION_ID", "CODEX_THREAD_ID", "OPENCODE_SESSION_ID", "ANTIGRAVITY_CONVERSATION_ID") if (v := os.environ.get(k, "").strip())), "")
 def record(name: str, step: str, *, branch: str = "", pr: str = "", next_action: str = "",
-start: bool = False, now: float | None = None, spec: str = "", kind: str = "",
-workdir: str = "", head: str = "", prereqs: list[str] | None = None,
-triage: str = "", full_check: dict | None = None, session_id: str = "", ticket: str = "",
-budget: dict | None = None) -> dict:
+           start: bool = False, now: float | None = None, spec: str = "", kind: str = "",
+           workdir: str = "", head: str = "", prereqs: list[str] | None = None,
+           triage: str = "", full_check: dict | None = None, session_id: str = "", ticket: str = "",
+           budget: dict | None = None) -> dict:
  sid = _resolve_env_session_id(session_id)
  row: dict = {"t": round(now if now is not None else time.time()), "step": step}
  for key, value in (("branch", branch), ("pr", pr), ("next", next_action), ("spec", spec), ("kind", kind), ("workdir", workdir), ("head", head), ("triage", triage), ("session_id", sid)):
@@ -309,11 +309,11 @@ budget: dict | None = None) -> dict:
  _sync_scratchpad(name); return row
 ITEM_STATUSES = ("todo", "in-progress", "pr", "merged", "blocked", "skipped", "done", "dropped")
 def record_item(
-name: str, item: str, *, group: str = "", status: str = "todo", note: str = "",
-now: float | None = None, files: list[str] | None = None, goal: str = "",
-check: str = "", touched: list[str] | None = None, owner_note: str = "",
-split_from: str = "", check_result: dict | None = None, workdir: str = "",
-session_id: str = "", ticket: str = "",
+    name: str, item: str, *, group: str = "", status: str = "todo", note: str = "",
+    now: float | None = None, files: list[str] | None = None, goal: str = "",
+    check: str = "", touched: list[str] | None = None, owner_note: str = "",
+    split_from: str = "", check_result: dict | None = None, workdir: str = "",
+    session_id: str = "", ticket: str = "",
 ) -> dict:
  head = status.split(" ", 1)[0].split(":", 1)[0].casefold()
  if head not in ITEM_STATUSES:
@@ -371,7 +371,7 @@ session_id: str = "", ticket: str = "",
    current_fp = cg.working_tree_fingerprint(wd, effective_files)
    if effective_check.get("fingerprint") != current_fp:
     raise ValueError(
-    f"{name}: item {item} Check fingerprint is stale for current working tree; re-run Check"
+        f"{name}: item {item} Check fingerprint is stale for current working tree; re-run Check"
     )
  effective_touched = list(touched) if touched is not None else list(prev.get("files_touched") or [])
  scope_violations: list[str] = []
@@ -475,9 +475,9 @@ def flow_times(item: object) -> dict:
  finished = _seconds(row.get("finishedAt", row.get("finished_at")))
  blocked = _seconds(row.get("blockedTimeSeconds", row.get("blocked_seconds")))
  return {
- "leadTimeSeconds": _span(finished, created),
- "blockedTimeSeconds": blocked if blocked is not None else "unmeasured",
- "queueTimeSeconds": _span(started, created),
+     "leadTimeSeconds": _span(finished, created),
+     "blockedTimeSeconds": blocked if blocked is not None else "unmeasured",
+     "queueTimeSeconds": _span(started, created),
  }
 def defect_ratchet(document: object) -> dict:
  """A repeated defect type blocks the next item until a preventive check id exists."""
@@ -502,9 +502,9 @@ def defect_ratchet(document: object) -> dict:
      checks[str(kind)] = str(check).strip()
  blocked = [kind for kind, count in sorted(counts.items()) if count >= 2 and kind not in checks]
  return {
- "ok": not blocked,
- "blocked": blocked,
- "reasons": [f"repeated-defect:{kind}" for kind in blocked],
+     "ok": not blocked,
+     "blocked": blocked,
+     "reasons": [f"repeated-defect:{kind}" for kind in blocked],
  }
 def items_table(name: str) -> str:
  rows = items(name)
@@ -541,8 +541,8 @@ def test_run_cmd_matches(cmd: str | None) -> bool:
   return False
  return TEST_RUN_CMD_RE.match(rest) is not None
 def test_run_proof_ok(
-*, task_cmd: str | None = None, command: str | None = None, cmd: str | None = None,
-ledger_has_test_cmd: bool = False, test_run_proof: bool = False, suite_id: str | None = None,
+    *, task_cmd: str | None = None, command: str | None = None, cmd: str | None = None,
+    ledger_has_test_cmd: bool = False, test_run_proof: bool = False, suite_id: str | None = None,
 ) -> bool:
  """L80: 90-minute test-run budget requires a recorded test-runner command."""
  del ledger_has_test_cmd, test_run_proof, suite_id
@@ -556,10 +556,10 @@ def evaluate_test_run_kind(obs: dict | None) -> dict:
   hits.append("test-run-missing-proof")
  return {"ok": not hits, "hits": hits, "error": None if not hits else "L80 test-run budget gate failed"}
 def resolve_budget_minutes(
-*, kind: str | None = None, minutes: float | None = None, explicit: bool = False,
-task_cmd: str | None = None, command: str | None = None, cmd: str | None = None,
-ledger_has_test_cmd: bool = False, test_run_proof: bool = False, suite_id: str | None = None,
-task_class: str | None = None,
+    *, kind: str | None = None, minutes: float | None = None, explicit: bool = False,
+    task_cmd: str | None = None, command: str | None = None, cmd: str | None = None,
+    ledger_has_test_cmd: bool = False, test_run_proof: bool = False, suite_id: str | None = None,
+    task_class: str | None = None,
 ) -> float:
  """Pick session budget: explicit minutes win; else kind override (with proof); else 35."""
  if explicit and minutes is not None: return float(minutes)
@@ -651,12 +651,12 @@ def collapse_planned_stops(rows: list[dict]) -> list[dict]:
  out: list[dict] = []
  for row in rows:
   if (
-  PLANNED_STOP in row
-  and "step" not in row
-  and out
-  and PLANNED_STOP in out[-1]
-  and "step" not in out[-1]
-  and out[-1].get(PLANNED_STOP) == row.get(PLANNED_STOP)
+      PLANNED_STOP in row
+      and "step" not in row
+      and out
+      and PLANNED_STOP in out[-1]
+      and "step" not in out[-1]
+      and out[-1].get(PLANNED_STOP) == row.get(PLANNED_STOP)
   ):
    continue
   out.append(row)
@@ -704,12 +704,12 @@ def _pdca_item_diagnostics(name: str) -> list[str]:
    same_hash = int(row.get("same_fail_hash_count") or 0)
    if cg is not None:
     diagnostics.append(
-    cg.next_action_after_failures(
-    item_id,
-    failed_checks=failed,
-    split_depth=depth,
-    same_fail_hash_count=same_hash,
-    )
+        cg.next_action_after_failures(
+            item_id,
+            failed_checks=failed,
+            split_depth=depth,
+            same_fail_hash_count=same_hash,
+        )
     )
    else:
     diagnostics.append(f"split {item_id}")
@@ -805,7 +805,7 @@ def git_head(workdir: str) -> str:
   return ""
  try:
   out = subprocess.run(  # nosec B603 B607 - fixed argv.
-  ["git", "-C", workdir, "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10,
+      ["git", "-C", workdir, "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10,
   )
  except (OSError, subprocess.SubprocessError):
   return ""
@@ -814,7 +814,7 @@ def git_pushed_head(workdir: str) -> str:
  """The upstream commit of *workdir*'s branch (what was pushed), else ''."""
  try:
   out = subprocess.run(  # nosec B603 B607 - fixed argv.
-  ["git", "-C", workdir, "rev-parse", "@{u}"], capture_output=True, text=True, timeout=10,
+      ["git", "-C", workdir, "rev-parse", "@{u}"], capture_output=True, text=True, timeout=10,
   )
  except (OSError, subprocess.SubprocessError):
   return ""
@@ -910,11 +910,11 @@ def unfinished(project: str | os.PathLike | None = None, now: float | None = Non
     continue
   last_t = timed[-1]["t"]
   out.append({
-  "task": name,
-  "t": last_t,
-  "stale": current - last_t > stale_days() * 86400,
-  "next": last_field(rows, "next") or MISSING_NEXT,
-  "workdir": workdir,
+      "task": name,
+      "t": last_t,
+      "stale": current - last_t > stale_days() * 86400,
+      "next": last_field(rows, "next") or MISSING_NEXT,
+      "workdir": workdir,
   })
  out.sort(key=lambda row: row["t"], reverse=True)
  return out
@@ -933,11 +933,11 @@ def checkpoint_from_delivery(project: str | os.PathLike, step: str) -> dict | No
  if not nxt or nxt == MISSING_NEXT:
   nxt = "open or update the pull request" if step == "push" else "wait for review or merge"
  return record(
- current["task"],
- step,
- workdir=current.get("workdir") or str(project),
- head=git_head(current.get("workdir") or str(project)),
- next_action=nxt,
+     current["task"],
+     step,
+     workdir=current.get("workdir") or str(project),
+     head=git_head(current.get("workdir") or str(project)),
+     next_action=nxt,
  )
 def unfinished_listing(project: str | os.PathLike | None = None, now: float | None = None) -> str:
  """The SessionStart / `tool.py entry` block: one line per unfinished task, newest first."""
@@ -963,11 +963,11 @@ def unchecked_push(name: str, workdir: str = "") -> str:
  if any(pushed.startswith(head) for head in heads if len(head) >= 7):
   return ""
  return (f"{name}: pushed {pushed[:12]} has no checkpoint; run "
- f"`tool.py checkpoint {name} STEP --head {pushed[:12]} --next \"...\"`")
+         f"`tool.py checkpoint {name} STEP --head {pushed[:12]} --next \"...\"`")
 SPEC_REFUSAL = (
-"{task}: no spec; write one before coding (problem, evidence/root cause, retrieved prior art, "
-"plan steps, riskiest assumption + the test that proves it, files touched, out of scope) and pass "
-"`--spec PATH` once, or save it as {default}"
+    "{task}: no spec; write one before coding (problem, evidence/root cause, retrieved prior art, "
+    "plan steps, riskiest assumption + the test that proves it, files touched, out of scope) and pass "
+    "`--spec PATH` once, or save it as {default}"
 )
 def spec_dir() -> Path:
  override = os.environ.get("CHAOS_ENGINE_SPEC_DIR")
@@ -1044,11 +1044,11 @@ def _has_dirty_diff(workdir: Path) -> bool:
   return False
  try:
   res = subprocess.run(  # nosec B603 B607 - fixed git argv
-  ["git", "-C", str(workdir), "status", "--porcelain"],
-  capture_output=True,
-  text=True,
-  timeout=10,
-  check=False,
+      ["git", "-C", str(workdir), "status", "--porcelain"],
+      capture_output=True,
+      text=True,
+      timeout=10,
+      check=False,
   )
  except (OSError, subprocess.SubprocessError):
   return False
@@ -1059,9 +1059,9 @@ def check_ledger_command(name: str, workdir: str = "") -> int:
  item_rows = items(name)
  if _has_dirty_diff(wd) and not item_rows:
   print(
-  f"{name}: work root {wd} has a diff with no items; "
-  f'run `tool.py checkpoint {name} --item I1 --files <paths> --goal "..." --check "..."`',
-  file=sys.stderr,
+      f"{name}: work root {wd} has a diff with no items; "
+      f'run `tool.py checkpoint {name} --item I1 --files <paths> --goal "..." --check "..."`',
+      file=sys.stderr,
   )
   return 2
  if not ledger(name).is_file() and not item_rows:
@@ -1078,9 +1078,9 @@ def checkpoint_step(ns: argparse.Namespace) -> int:
  kind = getattr(ns, "kind", "") or ""
  if ns.step != DONE and str(kind).strip().casefold() == "test-run":
   missing = [
-  label
-  for label in _TEST_RUN_NEXT_LABELS
-  if re.search(re.escape(label) + r"\s*\S", ns.next_action or "") is None
+      label
+      for label in _TEST_RUN_NEXT_LABELS
+      if re.search(re.escape(label) + r"\s*\S", ns.next_action or "") is None
   ]
   if missing:
    for label in missing:
@@ -1091,7 +1091,7 @@ def checkpoint_step(ns: argparse.Namespace) -> int:
   reason, refused = volatile_reason(workdir)
   if refused and not getattr(ns, "allow_volatile", False):
    print(f"{ns.task}: refused: {reason}. Keep work under a durable root "
-   "(for example /workspace/<task>/) or pass --allow-volatile.", file=sys.stderr)
+         "(for example /workspace/<task>/) or pass --allow-volatile.", file=sys.stderr)
    return EXIT_VOLATILE
   if reason:
    print(f"{ns.task}: WARNING: {reason}. Move work to a durable root.", file=sys.stderr)
@@ -1107,13 +1107,13 @@ def checkpoint_step(ns: argparse.Namespace) -> int:
   item_rows = items(ns.task)
   if item_rows:
    open_ids = [
-   iid for iid, row in item_rows.items()
-   if _status_head(row) not in {"done", "dropped", "merged", "skipped"}
+       iid for iid, row in item_rows.items()
+       if _status_head(row) not in {"done", "dropped", "merged", "skipped"}
    ]
    if open_ids:
     print(
-    f"{ns.task}: cannot finish while items remain open: {', '.join(open_ids)}",
-    file=sys.stderr,
+        f"{ns.task}: cannot finish while items remain open: {', '.join(open_ids)}",
+        file=sys.stderr,
     )
     return 2
    all_files = _all_item_files(ns.task)
@@ -1124,16 +1124,16 @@ def checkpoint_step(ns: argparse.Namespace) -> int:
     full_check_result = last_field(entries(ns.task), "full_check")
    if not isinstance(full_check_result, dict) or int(full_check_result.get("returncode", 1)) != 0:
     print(
-    f"{ns.task}: full-scope Check must pass before marking task done (--check CMD --run-check)",
-    file=sys.stderr,
+        f"{ns.task}: full-scope Check must pass before marking task done (--check CMD --run-check)",
+        file=sys.stderr,
     )
     return 2
    if cg is not None:
     fp_now = cg.working_tree_fingerprint(wd_path, all_files)
     if full_check_result.get("fingerprint") != fp_now:
      print(
-     f"{ns.task}: full-scope Check fingerprint is stale for current working tree",
-     file=sys.stderr,
+         f"{ns.task}: full-scope Check fingerprint is stale for current working tree",
+         file=sys.stderr,
      )
      return 2
  explicit = False
@@ -1144,9 +1144,9 @@ def checkpoint_step(ns: argparse.Namespace) -> int:
  elif abs(minutes_arg - float(DEFAULT_BUDGET_MINUTES)) > 1e-9:
   explicit = True
  minutes = resolve_budget_minutes(
- kind=kind or ledger_kind(ns.task),
- minutes=minutes_arg,
- explicit=explicit,
+     kind=kind or ledger_kind(ns.task),
+     minutes=minutes_arg,
+     explicit=explicit,
  )
  started_ts = session_start(entries(ns.task))
  step_budget = None
@@ -1159,9 +1159,9 @@ def checkpoint_step(ns: argparse.Namespace) -> int:
  _sync_plan_checkpoint(task=ns.task, step=ns.step, next_action=ns.next_action, workdir=str(wd_path), session_id=getattr(ns, "session_id", "") or "")
  if ns.step != DONE and not ns.next_action:
   print(
-  f"{ns.task}: no --next; 'Resume at' keeps the last one. "
-  'Pass --next "<exact next step>"',
-  file=sys.stderr,
+      f"{ns.task}: no --next; 'Resume at' keeps the last one. "
+      'Pass --next "<exact next step>"',
+      file=sys.stderr,
   )
  if ns.step == DONE:
   return 0
@@ -1190,10 +1190,10 @@ def planned_stop(name: str, reason: str, now: float | None = None) -> dict:
  print(f"{name}: planned stop ({reason}) at step {step!r}; next {nxt}. Start no new step.", file=sys.stderr)
  return row
 def write_owner_finish_goal(
-project: Path | None = None,
-*,
-active: bool = True,
-source: str = "/goal",
+    project: Path | None = None,
+    *,
+    active: bool = True,
+    source: str = "/goal",
 ) -> Path:
  """Persist ``.chaos-engine-state/owner-finish-goal.json`` for #7424.
     Called when the owner starts a ``/goal`` finish-delivery session so the
@@ -1254,8 +1254,8 @@ def session_gate(name: str, minutes: float, now: float | None = None) -> int:
  if spent:
   if owner_finish_goal_active():
    print(
-   f"{name}: {elapsed:.0f}/{minutes:.0f} min; {OWNER_FINISH_CONTINUE}",
-   file=sys.stderr,
+       f"{name}: {elapsed:.0f}/{minutes:.0f} min; {OWNER_FINISH_CONTINUE}",
+       file=sys.stderr,
    )
    return 0
   print(f"{name}: {elapsed:.0f}/{minutes:.0f} min; {STOP_NOW}", file=sys.stderr)
@@ -1283,26 +1283,26 @@ def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
   if command == "resume":
    if "-h" in args or "--help" in args:
     print(
-    "usage: tool.py resume [TASK]\n"
-    '       tool.py retrieve --store graphify|mempalace "<query>"'
+        "usage: tool.py resume [TASK]\n"
+        '       tool.py retrieve --store graphify|mempalace "<query>"'
     )
     return 0
    _UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
    for token in args:
     if token.startswith("-") or _UUID_RE.match(token):
      hint = (
-     "resume is not a conversation store; use:\n"
-     "  tool.py resume [TASK]\n"
-     '  tool.py retrieve --store graphify|mempalace "<query>"'
+         "resume is not a conversation store; use:\n"
+         "  tool.py resume [TASK]\n"
+         '  tool.py retrieve --store graphify|mempalace "<query>"'
      )
      for stream in (sys.stdout, sys.stderr):
       print(hint, file=stream)
      return 2
    if len(args) > 1:
     print(
-    "usage: tool.py resume [TASK]\n"
-    "resume accepts at most one positional TASK argument",
-    file=sys.stderr,
+        "usage: tool.py resume [TASK]\n"
+        "resume accepts at most one positional TASK argument",
+        file=sys.stderr,
     )
     return 2
    if not args:
@@ -1329,13 +1329,13 @@ def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
    print(text)
    return 0
   if any(
-  tok == "--conversation" or tok.startswith("--conversation=") or tok == "-conversation"
-  for tok in args
+      tok == "--conversation" or tok.startswith("--conversation=") or tok == "-conversation"
+      for tok in args
   ):
    hint = (
-   "checkpoint is not a conversation store; use:\n"
-   "  tool.py checkpoint <TASK> [--verify]\n"
-   '  tool.py retrieve --store graphify|mempalace "<query>"'
+       "checkpoint is not a conversation store; use:\n"
+       "  tool.py checkpoint <TASK> [--verify]\n"
+       '  tool.py retrieve --store graphify|mempalace "<query>"'
    )
    for stream in (sys.stdout, sys.stderr):
     print(hint, file=stream)
@@ -1345,15 +1345,15 @@ def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
     self.print_usage(sys.stderr)
     if "required" in message and "task" in message:
      hint = (
-     "checkpoint: TASK is required; try\n"
-     "  tool.py checkpoint <TASK> --verify\n"
-     '  tool.py checkpoint <TASK> <STEP> --next "..."'
+         "checkpoint: TASK is required; try\n"
+         "  tool.py checkpoint <TASK> --verify\n"
+         '  tool.py checkpoint <TASK> <STEP> --next "..."'
      )
     else:
      hint = (
-     f"checkpoint: {message}; legal forms:\n"
-     "  tool.py checkpoint <TASK> --verify\n"
-     '  tool.py checkpoint <TASK> <STEP> --next "..."'
+         f"checkpoint: {message}; legal forms:\n"
+         "  tool.py checkpoint <TASK> --verify\n"
+         '  tool.py checkpoint <TASK> <STEP> --next "..."'
      )
     for stream in (sys.stdout, sys.stderr):
      print(hint, file=stream)
@@ -1428,12 +1428,12 @@ def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
     tail = [ln for ln in ns.check_tail.splitlines() if ln.strip()][-5:]
     fhash = hashlib.sha256("\n".join(tail).encode("utf-8")).hexdigest()[:12] if ns.check_rc != 0 else ""
     check_res = {
-    "command": eff_cmd,
-    "returncode": ns.check_rc,
-    "tail": tail,
-    "fingerprint": fp,
-    "fail_hash": fhash,
-    "self_reported": True,
+        "command": eff_cmd,
+        "returncode": ns.check_rc,
+        "tail": tail,
+        "fingerprint": fp,
+        "fail_hash": fhash,
+        "self_reported": True,
     }
    eff_status = ns.status or str(prev_item.get("status") or "todo")
    record_item(ns.task, ns.item, group=ns.group, status=eff_status, note=ns.note, files=parsed_files if parsed_files else None, goal=ns.goal, check=ns.check_cmd, touched=parsed_touched if parsed_touched else None, owner_note=ns.owner_note, split_from=ns.split_from, check_result=check_res, workdir=ns.workdir, session_id=ns.session_id, ticket=ns.ticket)
@@ -1448,12 +1448,12 @@ def main(argv: list[str] | None = None, command: str = "checkpoint") -> int:
     explicit = False
    kind = getattr(ns, "kind", "") or ledger_kind(ns.task)
    ns.minutes = resolve_budget_minutes(
-   kind=kind, minutes=float(ns.minutes), explicit=explicit and ns.budget > 0,
+       kind=kind, minutes=float(ns.minutes), explicit=explicit and ns.budget > 0,
    )
    spent, elapsed = over_budget(ns.task, ns.minutes)
    if spent and owner_finish_goal_active():
     print(
-    f"{ns.task}: {elapsed:.0f}/{ns.minutes:.0f} min; {OWNER_FINISH_CONTINUE}"
+        f"{ns.task}: {elapsed:.0f}/{ns.minutes:.0f} min; {OWNER_FINISH_CONTINUE}"
     )
     return 0
    verdict = STOP_NOW if spent else "ok"

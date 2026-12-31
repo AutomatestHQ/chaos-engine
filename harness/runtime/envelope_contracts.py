@@ -11,10 +11,10 @@ except ImportError:
  import atomic_io  # type: ignore[no-redef]
 T = TypeVar("T")
 SENSITIVE_ENVELOPE_KEYS = frozenset({
-"identitytoken", "identity_token", "authorization", "proxy_authorization",
-"cookie", "set_cookie", "api_key", "x_api_key", "x_auth_token",
-"access_token", "refresh_token", "id_token", "session_token",
-"token", "secret", "client_secret", "password", "passwd", "private_key",
+ "identitytoken", "identity_token", "authorization", "proxy_authorization",
+ "cookie", "set_cookie", "api_key", "x_api_key", "x_auth_token",
+ "access_token", "refresh_token", "id_token", "session_token",
+ "token", "secret", "client_secret", "password", "passwd", "private_key",
 })
 _AUTH_HEADER_RE = re.compile(r"(?i)\b(bearer|basic)\s+[^\s,;\"']+")
 _URL_USERINFO_RE = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://)[^/\s@?#]+@")
@@ -138,9 +138,9 @@ def check_causation_budget(envelope: Mapping[str, Any], *, max_hops: int = DEFAU
 def quarantine_event(path: Path | str, envelope: Mapping[str, Any], *, reason: str, attempts: int, max_attempts: int = DEFAULT_MAX_ATTEMPTS) -> dict[str, Any]:
  _valid_cap(max_attempts, "max_attempts")
  rec = {
- "quarantined_at": datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z"),
- "reason": str(reason), "attempts": int(attempts), "max_attempts": max_attempts,
- "envelope": strip_envelope_credentials(dict(envelope)),
+  "quarantined_at": datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z"),
+  "reason": str(reason), "attempts": int(attempts), "max_attempts": max_attempts,
+  "envelope": strip_envelope_credentials(dict(envelope)),
  }
  p = Path(path)
  p.parent.mkdir(parents=True, exist_ok=True)

@@ -1278,7 +1278,7 @@ def _probe_chaos_hub(url: str, timeout: float, **ctx) -> dict[str, str]:
   return _eco_row("chaos-hub", "unready", source="cli", evidence=f"mit-client --version exit={code}", fix_next=fix, **ctx)
  if sd := _probe_user_systemd_unit("chaos-hub", "chaos-hub-tunnel.service", timeout, **ctx):
   hp = _probe_http_daemon("chaos-hub", "https://127.0.0.1:8443/api/v1/health", min(timeout, 0.8), fallback_paths=(), fix_next=fix, **ctx)
-  if hp["state"] == "ready":
+  if hp["state"] == "ready" or (hp["state"] == "unready" and hp["evidence"].startswith("http=")):
    return hp
   return sd
  return _eco_row("chaos-hub", "skipped", source="none", evidence="optional Chaos Hub (mit-client) endpoint not configured", **ctx)

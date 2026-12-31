@@ -53,9 +53,9 @@ VALUES ('mempalace_drawers', CURRENT_TIMESTAMP);
 def _write_empty_exact_sqlite(database: Path) -> None:
  """Create one empty sqlite_exact file. The parent directory must already exist."""
  descriptor = os.open(
- database,
- os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
- 0o600,
+  database,
+  os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
+  0o600,
  )
  os.close(descriptor)
  connection = sqlite3.connect(database)
@@ -144,9 +144,9 @@ def initialize_mempalace_runtime(project: Path) -> None:
   if palace_identity != (named_palace.st_dev, named_palace.st_ino):
    raise ValueError("ChaosEngine MemPalace state path changed before initialization")
   descriptor = os.open(
-  database,
-  os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
-  0o600,
+   database,
+   os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
+   0o600,
   )
   opened = os.fstat(descriptor)
   identity = (opened.st_dev, opened.st_ino)
@@ -164,14 +164,14 @@ def initialize_mempalace_runtime(project: Path) -> None:
    raise ValueError("fresh SQLite-exact MemPalace state failed validation")
  except BaseException:
   _cleanup_failed_mempalace_initialization(
-  connection=connection,
-  descriptor=descriptor,
-  database=database,
-  identity=identity,
-  palace=palace,
-  palace_created=palace_created,
-  state_root=state_root,
-  state_root_created=state_root_created,
+   connection=connection,
+   descriptor=descriptor,
+   database=database,
+   identity=identity,
+   palace=palace,
+   palace_created=palace_created,
+   state_root=state_root,
+   state_root_created=state_root_created,
   )
   raise
 def parse_mcp_stdout_frames(stdout: str) -> list[dict[str, object]]:
@@ -184,8 +184,8 @@ def parse_mcp_stdout_frames(stdout: str) -> list[dict[str, object]]:
   if not isinstance(value, dict) or value.get("jsonrpc") != "2.0":
    raise ValueError("invalid MCP stdout frame")
   if "id" in value and (
-  isinstance(value["id"], bool)
-  or not isinstance(value["id"], (str, int, type(None)))
+   isinstance(value["id"], bool)
+   or not isinstance(value["id"], (str, int, type(None)))
   ):
    raise ValueError("invalid MCP stdout frame")
   if "params" in value and not isinstance(value["params"], (dict, list)):
@@ -193,23 +193,23 @@ def parse_mcp_stdout_frames(stdout: str) -> list[dict[str, object]]:
   if "error" in value:
    error = value["error"]
    if (
-   not isinstance(error, dict)
-   or isinstance(error.get("code"), bool)
-   or not isinstance(error.get("code"), int)
-   or not isinstance(error.get("message"), str)
+    not isinstance(error, dict)
+    or isinstance(error.get("code"), bool)
+    or not isinstance(error.get("code"), int)
+    or not isinstance(error.get("message"), str)
    ):
     raise ValueError("invalid MCP stdout frame")
   if "method" in value:
    if (
-   not isinstance(value["method"], str)
-   or not value["method"]
-   or "result" in value
-   or "error" in value
+    not isinstance(value["method"], str)
+    or not value["method"]
+    or "result" in value
+    or "error" in value
    ):
     raise ValueError("invalid MCP stdout frame")
   elif (
-  "id" not in value
-  or ("result" in value) == ("error" in value)
+   "id" not in value
+   or ("result" in value) == ("error" in value)
   ):
    raise ValueError("invalid MCP stdout frame")
   frames.append(value)
@@ -218,8 +218,8 @@ def _memory_origin_main_desync_output(stderr: str | None, stdout: str | None) ->
  """Fingerprint the Memory default-branch hard-fail without treating other crashes as sync."""
  text = f"{stderr or ''}\n{stdout or ''}"
  return (
- "not synchronized with origin/" in text
- and "fix-next:" in text.casefold()
+  "not synchronized with origin/" in text
+  and "fix-next:" in text.casefold()
  )
 DESYNC_FIX_NEXT_FALLBACK = (
  "git fetch origin main\n"
@@ -280,16 +280,16 @@ def mcp_runtime_status(
  mempalace_enabled = _bundle_component_enabled(project, "mempalace")
  if mempalace_enabled:
   palace = (
-  resolved_central_palace(project)
-  if repository_map_resolver_present(project)
-  else _status_palace(project)
+   resolved_central_palace(project)
+   if repository_map_resolver_present(project)
+   else _status_palace(project)
   )
   palace_status = None if palace is None else mempalace_directory_status(palace).get("status")
   if palace_status == "initialization-required" and not repository_map_resolver_present(project):
    return {
-   "status": "recovery-required",
-   "detail": "mempalace-state",
-   "code": "CE_MEMPALACE_UNINITIALIZED",
+    "status": "recovery-required",
+    "detail": "mempalace-state",
+    "code": "CE_MEMPALACE_UNINITIALIZED",
    }
   if palace_status != "healthy":
    return {"status": "recovery-required", "detail": "mempalace-state"}
@@ -299,32 +299,32 @@ def mcp_runtime_status(
  if account_commands is not None and not required_commands <= set(account_commands):
   return {"status": "recovery-required", "detail": "account-commands"}
  initialize = json.dumps(
- {
- "jsonrpc": "2.0",
- "id": 1,
- "method": "initialize",
- "params": {
- "protocolVersion": "2025-11-25",
- "capabilities": {},
- "clientInfo": {"name": "chaos-engine-doctor", "version": "1"},
- },
- }
+  {
+   "jsonrpc": "2.0",
+   "id": 1,
+   "method": "initialize",
+   "params": {
+    "protocolVersion": "2025-11-25",
+    "capabilities": {},
+    "clientInfo": {"name": "chaos-engine-doctor", "version": "1"},
+   },
+  }
  ) + "\n"
  protocol_probe = (
- initialize
- + json.dumps(
- {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}}
- )
- + "\n"
- + json.dumps(
- {
- "jsonrpc": "2.0",
- "id": 2,
- "method": "tools/list",
- "params": {},
- }
- )
- + "\n"
+  initialize
+  + json.dumps(
+   {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}}
+  )
+  + "\n"
+  + json.dumps(
+   {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "tools/list",
+    "params": {},
+   }
+  )
+  + "\n"
  )
  tool = project / ".chaos-engine/tool.py"
  environment = account_command_environment(account_commands)
@@ -332,23 +332,23 @@ def mcp_runtime_status(
  environment.update(MEMPALACE_MCP_ENV)
  python = str(managed_python) if managed_python is not None else sys.executable
  probes = (
- (("memory-mcp", [python, str(tool), "memory-mcp"]), ("mempalace-mcp", [python, str(tool), "mempalace-mcp"]))
- if mempalace_enabled
- else (("memory-mcp", [python, str(tool), "memory-mcp"]),)
+  (("memory-mcp", [python, str(tool), "memory-mcp"]), ("mempalace-mcp", [python, str(tool), "mempalace-mcp"]))
+  if mempalace_enabled
+  else (("memory-mcp", [python, str(tool), "memory-mcp"]),)
  )
  memory_origin_main_desync = False
  memory_origin_main_desync_fix_next = DESYNC_FIX_NEXT_FALLBACK
  for name, command in probes:
   try:
    result = subprocess.run(  # nosec B603 - fixed owned launcher and arguments.
-   command,
-   cwd=project,
-   input=protocol_probe,
-   capture_output=True,
-   text=True,
-   check=False,
-   env=environment,
-   timeout=30,
+    command,
+    cwd=project,
+    input=protocol_probe,
+    capture_output=True,
+    text=True,
+    check=False,
+    env=environment,
+    timeout=30,
    )
   except subprocess.TimeoutExpired:
    return {"status": "recovery-required", "detail": f"{name}-timeout"}
@@ -356,11 +356,11 @@ def mcp_runtime_status(
    return {"status": "recovery-required", "detail": f"{name}-unavailable"}
   if result.returncode != 0:
    if name == "memory-mcp" and _memory_origin_main_desync_output(
-   result.stderr, result.stdout
+    result.stderr, result.stdout
    ):
     memory_origin_main_desync = True
     memory_origin_main_desync_fix_next = _desync_fix_next(
-    result.stderr, result.stdout, project
+     result.stderr, result.stdout, project
     )
     continue
    return {"status": "recovery-required", "detail": f"{name}-exit"}
@@ -369,28 +369,28 @@ def mcp_runtime_status(
   except (TypeError, ValueError, json.JSONDecodeError):
    return {"status": "recovery-required", "detail": f"{name}-invalid-json"}
   if not any(
-  isinstance(response, dict)
-  and response.get("id") == 1
-  and isinstance(response.get("result"), dict)
-  for response in responses
+   isinstance(response, dict)
+   and response.get("id") == 1
+   and isinstance(response.get("result"), dict)
+   for response in responses
   ):
    return {"status": "recovery-required", "detail": f"{name}-initialize"}
   listed = next(
-  (response for response in responses if isinstance(response, dict)
-  and response.get("id") == 2),
-  None,
+   (response for response in responses if isinstance(response, dict)
+             and response.get("id") == 2),
+   None,
   )
   listed_result = listed.get("result") if isinstance(listed, dict) else None
   if not isinstance(listed_result, dict) or not isinstance(
-  listed_result.get("tools"), list
+   listed_result.get("tools"), list
   ):
    return {"status": "recovery-required", "detail": f"{name}-tools-list"}
  if memory_origin_main_desync:
   return {
-  "status": "compatible-legacy",
-  "detail": "memory-origin-main-desync",
-  "code": "CE_MEMORY_ORIGIN_MAIN_DESYNC",
-  "fixNext": memory_origin_main_desync_fix_next,
+   "status": "compatible-legacy",
+   "detail": "memory-origin-main-desync",
+   "code": "CE_MEMORY_ORIGIN_MAIN_DESYNC",
+   "fixNext": memory_origin_main_desync_fix_next,
   }
  return {"status": "healthy"}
 def mcp_runtime_healthy(
@@ -411,9 +411,9 @@ def hook_runtime_healthy(project: Path, managed_python: Path) -> bool:
    payload.update({"tool_name": "Bash", "tool_input": {"command": "true"}})
   try:
    result = subprocess.run(  # nosec B603 - receipt-owned interpreter and hook.
-   [str(managed_python), str(guard)], cwd=project, input=json.dumps(payload),
-   capture_output=True, text=True, check=False, timeout=30,
-   env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+    [str(managed_python), str(guard)], cwd=project, input=json.dumps(payload),
+    capture_output=True, text=True, check=False, timeout=30,
+    env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
    )
    if result.returncode or not isinstance(json.loads(result.stdout or "{}"), dict):
     return False
@@ -441,15 +441,15 @@ def client_command(
  effective_timeout = client_probe_timeout() if timeout is None else timeout
  extra = {"stdin": subprocess.DEVNULL} if runner is subprocess.run else {}
  result = runner(  # nosec B603 - executable is resolved by shutil.which.
- [executable, *arguments],
- cwd=project,
- capture_output=True,
- text=True,
- encoding="utf-8",
- errors="replace",
- check=False,
- timeout=effective_timeout,
- **extra,
+  [executable, *arguments],
+  cwd=project,
+  capture_output=True,
+  text=True,
+  encoding="utf-8",
+  errors="replace",
+  check=False,
+  timeout=effective_timeout,
+  **extra,
  )
  result.stdout = result.stdout or ""
  result.stderr = result.stderr or ""
@@ -494,13 +494,13 @@ def codex_child_sees_path(path: Path) -> bool:
  """Ask a fresh interpreter whether the marketplace path exists."""
  try:
   result = subprocess.run(  # nosec B603 - local interpreter existence probe.
-  [sys.executable, "-c", _CODEX_CHILD_EXISTS, os.path.abspath(path)],
-  capture_output=True,
-  text=True,
-  encoding="utf-8",
-  errors="replace",
-  check=False,
-  timeout=30,
+   [sys.executable, "-c", _CODEX_CHILD_EXISTS, os.path.abspath(path)],
+   capture_output=True,
+   text=True,
+   encoding="utf-8",
+   errors="replace",
+   check=False,
+   timeout=30,
   )
  except (OSError, subprocess.SubprocessError):
   return False
@@ -517,9 +517,9 @@ def codex_marketplace_visible(root: Path) -> bool:
 def codex_marketplace_resolve_failure(error: BaseException) -> bool:
  text = str(error)
  return (
- "failed to resolve local marketplace source path" in text
- or "os error 2" in text
- or "child cannot resolve" in text
+  "failed to resolve local marketplace source path" in text
+  or "os error 2" in text
+  or "child cannot resolve" in text
  )
 def client_json(
  executable: str,
@@ -534,7 +534,7 @@ def client_json(
  except json.JSONDecodeError as error:
   name = Path(executable).name
   raise RuntimeError(
-  f"client plugin command `{name} {' '.join(arguments)}` returned invalid JSON"
+   f"client plugin command `{name} {' '.join(arguments)}` returned invalid JSON"
   ) from error
 _STALE_MARKETPLACE_HEADER = re.compile(
  r"^(?:client plugin command failed:\s*)?(?:Error:\s*)?"
@@ -599,11 +599,11 @@ def deduplicate_host_skills(
  roots = [project, home]
  for root in roots:
   for relative in (
-  ".claude/skills/chaos-engine",
-  ".agents/skills/chaos-engine",
-  ".codex/skills/chaos-engine",
-  ".grok/skills/chaos-engine",
-  ".cursor/skills/chaos-engine",
+   ".claude/skills/chaos-engine",
+   ".agents/skills/chaos-engine",
+   ".codex/skills/chaos-engine",
+   ".grok/skills/chaos-engine",
+   ".cursor/skills/chaos-engine",
   ):
    if root == project and _receipt_keeps_project_skill(project, relative):
     continue
@@ -622,13 +622,13 @@ def _owned_stale_marketplace_name(name: str, root: Path) -> str | None:
   return None
  parts = tuple(os.path.normcase(part) for part in root.parts)
  durable = parts[-3:] == (
- os.path.normcase("ChaosEngine"),
- os.path.normcase("client-marketplaces"),
- os.path.normcase(name),
+  os.path.normcase("ChaosEngine"),
+  os.path.normcase("client-marketplaces"),
+  os.path.normcase(name),
  )
  legacy = parts[-2:] == (
- os.path.normcase(".chaos-engine-state"),
- os.path.normcase("client-marketplace"),
+  os.path.normcase(".chaos-engine-state"),
+  os.path.normcase("client-marketplace"),
  )
  if legacy:
   try:
@@ -640,8 +640,8 @@ def _owned_stale_marketplace_name(name: str, root: Path) -> str | None:
   return None
  try:
   supported_manifest = any(
-  (root / relative).exists() or is_link_or_reparse(root / relative)
-  for relative in _SUPPORTED_MARKETPLACE_MANIFESTS
+   (root / relative).exists() or is_link_or_reparse(root / relative)
+   for relative in _SUPPORTED_MARKETPLACE_MANIFESTS
   )
  except OSError:
   return None
@@ -692,7 +692,7 @@ def remove_stale_marketplace_before_activation(
     client_command(executable, remove, project, runner=runner)
     removed.add(marketplace_name)
  raise RuntimeError(
- "client plugin command failed: exhausted stale ChaosEngine marketplace prune attempts"
+  "client plugin command failed: exhausted stale ChaosEngine marketplace prune attempts"
  )
 def same_path(left: object, right: Path) -> bool:
  if not isinstance(left, str):
@@ -746,15 +746,15 @@ def activation_plugins(project: Path, marketplace_name: str) -> dict[str, dict[s
    raise ValueError(f"{name} plugin manifest is unavailable") from error
   version = manifest.get("version") if isinstance(manifest, dict) else None
   if (
-  not isinstance(version, str)
-  or re.fullmatch(r"\d+\.\d+\.\d+", version) is None
-  or manifest.get("name") != name
+   not isinstance(version, str)
+   or re.fullmatch(r"\d+\.\d+\.\d+", version) is None
+   or manifest.get("name") != name
   ):
    raise ValueError(f"{name} plugin manifest is invalid")
   plugins[name] = {
-  "id": f"{name}@{marketplace_name}",
-  "version": version,
-  "source": project / f"plugins/{name}",
+   "id": f"{name}@{marketplace_name}",
+   "version": version,
+   "source": project / f"plugins/{name}",
   }
  return plugins
 def activation_plugins_from_root(root: Path, marketplace_name: str) -> dict[str, dict[str, object]]:
@@ -770,15 +770,15 @@ def activation_plugins_from_root(root: Path, marketplace_name: str) -> dict[str,
    raise ValueError(f"{name} plugin manifest is unavailable") from error
   version = manifest.get("version") if isinstance(manifest, dict) else None
   if (
-  not isinstance(version, str)
-  or re.fullmatch(r"\d+\.\d+\.\d+", version) is None
-  or manifest.get("name") != name
+   not isinstance(version, str)
+   or re.fullmatch(r"\d+\.\d+\.\d+", version) is None
+   or manifest.get("name") != name
   ):
    raise ValueError(f"{name} plugin manifest is invalid")
   plugins[name] = {
-  "id": f"{name}@{marketplace_name}",
-  "version": version,
-  "source": root / f"plugins/{name}",
+   "id": f"{name}@{marketplace_name}",
+   "version": version,
+   "source": root / f"plugins/{name}",
   }
  return plugins
 def _index_codex_defaults() -> dict[str, str]:
@@ -790,9 +790,9 @@ def _index_codex_defaults() -> dict[str, str]:
  except (OSError, ValueError, AttributeError):
   entries = []
  defaults = {
- str(entry.get("name")): str(entry.get("codexDefault"))
- for entry in entries
- if isinstance(entry, dict) and entry.get("kind") == "vendor" and entry.get("codexDefault")
+  str(entry.get("name")): str(entry.get("codexDefault"))
+  for entry in entries
+  if isinstance(entry, dict) and entry.get("kind") == "vendor" and entry.get("codexDefault")
  }
  return {ICM_ARCHITECT_PLUGIN_NAME: "AVAILABLE", **defaults}
 def codex_plugin_installation(name: str) -> str:
@@ -838,38 +838,38 @@ def agents_plugin_path(name: str) -> str:
 def marketplace_documents(marketplace_name: str, version: str) -> dict[str, dict]:
  """Codex and Claude marketplace manifests generated from one plugin table."""
  table = (
- (PLUGIN_NAME, "Developer Tools", "Neutral project-local agent harness.", version),
- (CAVEMAN_PLUGIN_NAME, "Productivity", "Ultra-compressed communication mode.", CAVEMAN_PLUGIN_VERSION),
- (PONYTAIL_PLUGIN_NAME, "Productivity", "Laziest solution that actually works.", PONYTAIL_PLUGIN_VERSION),
- (ICM_ARCHITECT_PLUGIN_NAME, "Productivity",
- "ICM workspaces: folder structure as agent architecture.", ICM_ARCHITECT_PLUGIN_VERSION),
+  (PLUGIN_NAME, "Developer Tools", "Neutral project-local agent harness.", version),
+  (CAVEMAN_PLUGIN_NAME, "Productivity", "Ultra-compressed communication mode.", CAVEMAN_PLUGIN_VERSION),
+  (PONYTAIL_PLUGIN_NAME, "Productivity", "Laziest solution that actually works.", PONYTAIL_PLUGIN_VERSION),
+  (ICM_ARCHITECT_PLUGIN_NAME, "Productivity",
+         "ICM workspaces: folder structure as agent architecture.", ICM_ARCHITECT_PLUGIN_VERSION),
  )
  codex = {
- "name": marketplace_name,
- "interface": {"displayName": "ChaosEngine Project"},
- "plugins": [
- {
- "name": name,
- "source": {"source": "local", "path": local_plugin_path(name)},
- "policy": {"installation": codex_plugin_installation(name), "authentication": "ON_INSTALL"},
- "category": category,
- }
- for name, category, _description, _version in table
- ],
+  "name": marketplace_name,
+  "interface": {"displayName": "ChaosEngine Project"},
+  "plugins": [
+   {
+    "name": name,
+    "source": {"source": "local", "path": local_plugin_path(name)},
+    "policy": {"installation": codex_plugin_installation(name), "authentication": "ON_INSTALL"},
+    "category": category,
+   }
+   for name, category, _description, _version in table
+  ],
  }
  claude = {
- "name": marketplace_name,
- "owner": {"name": "ChaosEngine contributors"},
- "description": "Neutral project-local agent harness.",
- "plugins": [
- {"name": name, "source": local_plugin_path(name), "description": description, "version": plugin_version}
- for name, _category, description, plugin_version in table
- ],
+  "name": marketplace_name,
+  "owner": {"name": "ChaosEngine contributors"},
+  "description": "Neutral project-local agent harness.",
+  "plugins": [
+   {"name": name, "source": local_plugin_path(name), "description": description, "version": plugin_version}
+   for name, _category, description, plugin_version in table
+  ],
  }
  return {
- ".agents/plugins/marketplace.json": codex,
- ".codex-plugin/marketplace.json": codex,
- ".claude-plugin/marketplace.json": claude,
+  ".agents/plugins/marketplace.json": codex,
+  ".codex-plugin/marketplace.json": codex,
+  ".claude-plugin/marketplace.json": claude,
  }
 def prepare_activation_bundle(project: Path) -> tuple[Path, str, str, str]:
  """Publish one path-unique generated marketplace without tracked machine paths."""
@@ -879,9 +879,9 @@ def prepare_activation_bundle(project: Path) -> tuple[Path, str, str, str]:
  for name, contract in plugins.items():
   source_plugin = contract["source"]
   if (
-  not isinstance(source_plugin, Path)
-  or not source_plugin.is_dir()
-  or is_link_or_reparse(source_plugin)
+   not isinstance(source_plugin, Path)
+   or not source_plugin.is_dir()
+   or is_link_or_reparse(source_plugin)
   ):
    raise ValueError(f"{name} plugin source is unavailable")
  state_root = root.parent
@@ -933,55 +933,55 @@ def detected_plugin_status(
    continue
   try:
    remove_stale_marketplace_before_activation(
-   client, executable, project, runner=runner
+    client, executable, project, runner=runner
    )
    if client == "codex":
     marketplace_document = client_json(
-    executable, ["plugin", "marketplace", "list", "--json"], project, runner=runner, timeout=timeout
+     executable, ["plugin", "marketplace", "list", "--json"], project, runner=runner, timeout=timeout
     )
     marketplaces = (
-    marketplace_document.get("marketplaces", [])
-    if isinstance(marketplace_document, dict)
-    else []
+     marketplace_document.get("marketplaces", [])
+     if isinstance(marketplace_document, dict)
+     else []
     )
     plugin_document = client_json(
-    executable,
-    ["plugin", "list", "--marketplace", marketplace_name, "--available", "--json"],
-    project,
-    runner=runner,
-    timeout=timeout,
+     executable,
+     ["plugin", "list", "--marketplace", marketplace_name, "--available", "--json"],
+     project,
+     runner=runner,
+     timeout=timeout,
     )
     records = plugin_document.get("installed", []) if isinstance(plugin_document, dict) else []
     marketplace_ok = any(
-    isinstance(item, dict)
-    and item.get("name") == marketplace_name
-    and same_path(item.get("root"), root)
-    for item in marketplaces
+     isinstance(item, dict)
+     and item.get("name") == marketplace_name
+     and same_path(item.get("root"), root)
+     for item in marketplaces
     )
     plugin_states = {}
     for name, contract in plugins.items():
      present = any(
-     isinstance(item, dict)
-     and item.get("pluginId") == contract["id"]
-     and item.get("installed") is True
-     and item.get("enabled") is True
-     and isinstance(item.get("source"), dict)
-     and same_path(item["source"].get("path"), root / f"plugins/{name}")
-     for item in records
+      isinstance(item, dict)
+      and item.get("pluginId") == contract["id"]
+      and item.get("installed") is True
+      and item.get("enabled") is True
+      and isinstance(item.get("source"), dict)
+      and same_path(item["source"].get("path"), root / f"plugins/{name}")
+      for item in records
      )
      healthy = present and any(
-     isinstance(item, dict)
-     and item.get("pluginId") == contract["id"]
-     and item.get("version") == contract["version"]
-     for item in records
+      isinstance(item, dict)
+      and item.get("pluginId") == contract["id"]
+      and item.get("version") == contract["version"]
+      for item in records
      )
      plugin_states[name] = "healthy" if healthy else ("stale" if present else "absent")
    else:
     marketplaces = client_json(
-    executable, ["plugin", "marketplace", "list", "--json"], project, runner=runner, timeout=timeout
+     executable, ["plugin", "marketplace", "list", "--json"], project, runner=runner, timeout=timeout
     )
     plugin_document = client_json(
-    executable, ["plugin", "list", "--json"], project, runner=runner, timeout=timeout
+     executable, ["plugin", "list", "--json"], project, runner=runner, timeout=timeout
     )
     if isinstance(plugin_document, list):
      records = plugin_document
@@ -990,56 +990,56 @@ def detected_plugin_status(
     else:
      records = []
     marketplace_ok = isinstance(marketplaces, list) and any(
-    isinstance(item, dict)
-    and item.get("name") == marketplace_name
-    and same_path(item.get("path"), root)
-    for item in marketplaces
+     isinstance(item, dict)
+     and item.get("name") == marketplace_name
+     and same_path(item.get("path"), root)
+     for item in marketplaces
     )
     plugin_states = {}
     for name, contract in plugins.items():
      present = any(
-     isinstance(item, dict)
-     and item.get("id") == contract["id"]
-     and item.get("enabled") is True
-     and same_path(item.get("projectPath"), project)
-     for item in records
+      isinstance(item, dict)
+      and item.get("id") == contract["id"]
+      and item.get("enabled") is True
+      and same_path(item.get("projectPath"), project)
+      for item in records
      )
      healthy = present and any(
-     isinstance(item, dict)
-     and item.get("id") == contract["id"]
-     and item.get("version") == contract["version"]
-     and same_path(item.get("projectPath"), project)
-     and cached_plugin_matches(item.get("installPath"), root / f"plugins/{name}")
-     for item in records
+      isinstance(item, dict)
+      and item.get("id") == contract["id"]
+      and item.get("version") == contract["version"]
+      and same_path(item.get("projectPath"), project)
+      and cached_plugin_matches(item.get("installPath"), root / f"plugins/{name}")
+      for item in records
      )
      plugin_states[name] = "healthy" if healthy else ("stale" if present else "absent")
    plugin_ok = all(item == "healthy" for item in plugin_states.values())
    plugin_present = any(item != "absent" for item in plugin_states.values())
    status[client] = {
-   "status": "healthy" if marketplace_ok and plugin_ok else "absent",
-   "marketplace": "healthy" if marketplace_ok else "absent",
-   "plugin": "healthy" if plugin_ok else ("stale" if plugin_present else "absent"),
-   "plugins": plugin_states,
+    "status": "healthy" if marketplace_ok and plugin_ok else "absent",
+    "marketplace": "healthy" if marketplace_ok else "absent",
+    "plugin": "healthy" if plugin_ok else ("stale" if plugin_present else "absent"),
+    "plugins": plugin_states,
    }
   except subprocess.TimeoutExpired as exc:
    wait_s = getattr(exc, "timeout", timeout) or timeout
    status[client] = {
-   "status": "unverified",
-   "marketplace": "unverified",
-   "plugin": "unverified",
-   "plugins": {},
-   "reason": f"{client} plugin list timed out after {wait_s}s",
-   "hint": f"Set CHAOS_ENGINE_CLIENT_PROBE_TIMEOUT to a higher value or run `{client} plugin list --json` directly.",
+    "status": "unverified",
+    "marketplace": "unverified",
+    "plugin": "unverified",
+    "plugins": {},
+    "reason": f"{client} plugin list timed out after {wait_s}s",
+    "hint": f"Set CHAOS_ENGINE_CLIENT_PROBE_TIMEOUT to a higher value or run `{client} plugin list --json` directly.",
    }
   except (subprocess.SubprocessError, OSError, RuntimeError, ValueError) as exc:
    detail = str(exc).strip() or f"{client} plugin probe failed"
    status[client] = {
-   "status": "unverified",
-   "marketplace": "unverified",
-   "plugin": "unverified",
-   "plugins": {},
-   "reason": detail,
-   "hint": f"Run `{client} plugin list --json` or `install.py repair --project . --component plugins`.",
+    "status": "unverified",
+    "marketplace": "unverified",
+    "plugin": "unverified",
+    "plugins": {},
+    "reason": detail,
+    "hint": f"Run `{client} plugin list --json` or `install.py repair --project . --component plugins`.",
    }
  return status
 def publish_vendor_plugin(
@@ -1067,11 +1067,11 @@ def publish_vendor_plugin(
  if adapter.is_file():
   after[f"plugins/{name}/skills/{vendor}/SKILL.md"] = adapter.read_bytes()
  after[f"plugins/{name}/UPSTREAM.md"] = (
- f"# {name.capitalize()} provenance\n\n"
- f"Bundled from `{repository}` under the MIT license.\n\n"
- f"- Upstream commit: `{commit}`\n"
- f"- Skill version: `{version}`\n"
- "- Install is project-local. Companion hooks do not deny tools or hold completion.\n"
+  f"# {name.capitalize()} provenance\n\n"
+  f"Bundled from `{repository}` under the MIT license.\n\n"
+  f"- Upstream commit: `{commit}`\n"
+  f"- Skill version: `{version}`\n"
+  "- Install is project-local. Companion hooks do not deny tools or hold completion.\n"
  ).encode()
 def companion_managed_paths() -> tuple[str, ...]:
  paths: list[str] = []
@@ -1082,16 +1082,16 @@ def companion_managed_paths() -> tuple[str, ...]:
  here = Path(__file__).resolve()
  repo = here.parents[2] if here.parents[1].name == "harness" else here.parents[1]
  for name, vendor in (
- (CAVEMAN_PLUGIN_NAME, "caveman"),
- (PONYTAIL_PLUGIN_NAME, "ponytail"),
- (ICM_ARCHITECT_PLUGIN_NAME, "icm-architect"),
+  (CAVEMAN_PLUGIN_NAME, "caveman"),
+  (PONYTAIL_PLUGIN_NAME, "ponytail"),
+  (ICM_ARCHITECT_PLUGIN_NAME, "icm-architect"),
  ):
   paths.extend(
-  (
-  f"plugins/{name}/.codex-plugin/plugin.json",
-  f"plugins/{name}/.claude-plugin/plugin.json",
-  f"plugins/{name}/UPSTREAM.md",
-  )
+   (
+    f"plugins/{name}/.codex-plugin/plugin.json",
+    f"plugins/{name}/.claude-plugin/plugin.json",
+    f"plugins/{name}/UPSTREAM.md",
+   )
   )
   root = _vendor_root(repo) / vendor
   for path in sorted(root.rglob("*")):
@@ -1102,142 +1102,142 @@ def companion_plugin_images() -> dict[str, bytes]:
  """Build project-local Caveman/Ponytail plugin bytes from CE vendor pins."""
  after: dict[str, bytes] = {}
  caveman_manifest = {
- "name": CAVEMAN_PLUGIN_NAME,
- "version": CAVEMAN_PLUGIN_VERSION,
- "description": "Talk like caveman. Cut filler. Keep technical accuracy.",
- "author": {
- "name": "Julius Brussee",
- "url": "https://github.com/JuliusBrussee",
- },
- "homepage": "https://github.com/JuliusBrussee/caveman",
- "repository": "https://github.com/JuliusBrussee/caveman",
- "license": "MIT",
- "skills": "./skills/",
+  "name": CAVEMAN_PLUGIN_NAME,
+  "version": CAVEMAN_PLUGIN_VERSION,
+  "description": "Talk like caveman. Cut filler. Keep technical accuracy.",
+  "author": {
+   "name": "Julius Brussee",
+   "url": "https://github.com/JuliusBrussee",
+  },
+  "homepage": "https://github.com/JuliusBrussee/caveman",
+  "repository": "https://github.com/JuliusBrussee/caveman",
+  "license": "MIT",
+  "skills": "./skills/",
  }
  after["plugins/caveman/.codex-plugin/plugin.json"] = (
- json.dumps(caveman_manifest, indent=2, sort_keys=True) + "\n"
+  json.dumps(caveman_manifest, indent=2, sort_keys=True) + "\n"
  ).encode()
  after["plugins/caveman/.claude-plugin/plugin.json"] = (
- json.dumps(
- {
- "name": CAVEMAN_PLUGIN_NAME,
- "version": CAVEMAN_PLUGIN_VERSION,
- "description": caveman_manifest["description"],
- "author": caveman_manifest["author"],
- "hooks": {},
- },
- indent=2,
- sort_keys=True,
- )
- + "\n"
+  json.dumps(
+   {
+    "name": CAVEMAN_PLUGIN_NAME,
+    "version": CAVEMAN_PLUGIN_VERSION,
+    "description": caveman_manifest["description"],
+    "author": caveman_manifest["author"],
+    "hooks": {},
+   },
+   indent=2,
+   sort_keys=True,
+  )
+  + "\n"
  ).encode()
  publish_vendor_plugin(
- after,
- name=CAVEMAN_PLUGIN_NAME,
- vendor="caveman",
- repository="JuliusBrussee/caveman",
- commit=CAVEMAN_UPSTREAM_COMMIT,
- version=CAVEMAN_PLUGIN_VERSION,
+  after,
+  name=CAVEMAN_PLUGIN_NAME,
+  vendor="caveman",
+  repository="JuliusBrussee/caveman",
+  commit=CAVEMAN_UPSTREAM_COMMIT,
+  version=CAVEMAN_PLUGIN_VERSION,
  )
  ponytail_manifest = {
- "name": PONYTAIL_PLUGIN_NAME,
- "version": PONYTAIL_PLUGIN_VERSION,
- "description": "Forces the laziest solution that actually works.",
- "author": {
- "name": "DietrichGebert",
- "url": "https://github.com/DietrichGebert",
- },
- "homepage": "https://github.com/DietrichGebert/ponytail",
- "repository": "https://github.com/DietrichGebert/ponytail",
- "license": "MIT",
- "skills": "./skills/",
+  "name": PONYTAIL_PLUGIN_NAME,
+  "version": PONYTAIL_PLUGIN_VERSION,
+  "description": "Forces the laziest solution that actually works.",
+  "author": {
+   "name": "DietrichGebert",
+   "url": "https://github.com/DietrichGebert",
+  },
+  "homepage": "https://github.com/DietrichGebert/ponytail",
+  "repository": "https://github.com/DietrichGebert/ponytail",
+  "license": "MIT",
+  "skills": "./skills/",
  }
  after["plugins/ponytail/.codex-plugin/plugin.json"] = (
- json.dumps(ponytail_manifest, indent=2, sort_keys=True) + "\n"
+  json.dumps(ponytail_manifest, indent=2, sort_keys=True) + "\n"
  ).encode()
  after["plugins/ponytail/.claude-plugin/plugin.json"] = (
- json.dumps(
- {
- "name": PONYTAIL_PLUGIN_NAME,
- "version": PONYTAIL_PLUGIN_VERSION,
- "description": ponytail_manifest["description"],
- "author": ponytail_manifest["author"],
- "hooks": {},
- },
- indent=2,
- sort_keys=True,
- )
- + "\n"
+  json.dumps(
+   {
+    "name": PONYTAIL_PLUGIN_NAME,
+    "version": PONYTAIL_PLUGIN_VERSION,
+    "description": ponytail_manifest["description"],
+    "author": ponytail_manifest["author"],
+    "hooks": {},
+   },
+   indent=2,
+   sort_keys=True,
+  )
+  + "\n"
  ).encode()
  publish_vendor_plugin(
- after,
- name=PONYTAIL_PLUGIN_NAME,
- vendor="ponytail",
- repository="DietrichGebert/ponytail",
- commit=PONYTAIL_UPSTREAM_COMMIT,
- version=PONYTAIL_PLUGIN_VERSION,
+  after,
+  name=PONYTAIL_PLUGIN_NAME,
+  vendor="ponytail",
+  repository="DietrichGebert/ponytail",
+  commit=PONYTAIL_UPSTREAM_COMMIT,
+  version=PONYTAIL_PLUGIN_VERSION,
  )
  icm_manifest = {
- "name": ICM_ARCHITECT_PLUGIN_NAME,
- "version": ICM_ARCHITECT_PLUGIN_VERSION,
- "description": (
- "Design or restructure processes, ideas, and folders into ICM "
- "workspaces (folder structure as agent architecture)."
- ),
- "author": {
- "name": "Jake Van Clief",
- "url": "https://github.com/RinDig",
- },
- "homepage": "https://github.com/RinDig/icm-architect",
- "repository": "https://github.com/RinDig/icm-architect",
- "license": "MIT",
- "skills": "./skills/",
+  "name": ICM_ARCHITECT_PLUGIN_NAME,
+  "version": ICM_ARCHITECT_PLUGIN_VERSION,
+  "description": (
+   "Design or restructure processes, ideas, and folders into ICM "
+   "workspaces (folder structure as agent architecture)."
+  ),
+  "author": {
+   "name": "Jake Van Clief",
+   "url": "https://github.com/RinDig",
+  },
+  "homepage": "https://github.com/RinDig/icm-architect",
+  "repository": "https://github.com/RinDig/icm-architect",
+  "license": "MIT",
+  "skills": "./skills/",
  }
  after["plugins/icm-architect/.codex-plugin/plugin.json"] = (
- json.dumps(icm_manifest, indent=2, sort_keys=True) + "\n"
+  json.dumps(icm_manifest, indent=2, sort_keys=True) + "\n"
  ).encode()
  after["plugins/icm-architect/.claude-plugin/plugin.json"] = (
- json.dumps(
- {
- "name": ICM_ARCHITECT_PLUGIN_NAME,
- "version": ICM_ARCHITECT_PLUGIN_VERSION,
- "description": icm_manifest["description"],
- "author": icm_manifest["author"],
- },
- indent=2,
- sort_keys=True,
- )
- + "\n"
+  json.dumps(
+   {
+    "name": ICM_ARCHITECT_PLUGIN_NAME,
+    "version": ICM_ARCHITECT_PLUGIN_VERSION,
+    "description": icm_manifest["description"],
+    "author": icm_manifest["author"],
+   },
+   indent=2,
+   sort_keys=True,
+  )
+  + "\n"
  ).encode()
  publish_vendor_plugin(
- after,
- name=ICM_ARCHITECT_PLUGIN_NAME,
- vendor="icm-architect",
- repository="RinDig/icm-architect",
- commit=ICM_ARCHITECT_UPSTREAM_COMMIT,
- version=ICM_ARCHITECT_PLUGIN_VERSION,
+  after,
+  name=ICM_ARCHITECT_PLUGIN_NAME,
+  vendor="icm-architect",
+  repository="RinDig/icm-architect",
+  commit=ICM_ARCHITECT_UPSTREAM_COMMIT,
+  version=ICM_ARCHITECT_PLUGIN_VERSION,
  )
  return after
 def companion_required_files(name: str) -> tuple[str, ...]:
  if name == CAVEMAN_PLUGIN_NAME:
   return (
-  "skills/caveman/SKILL.md",
-  "LICENSE",
-  "src/hooks/caveman-activate.js",
-  "UPSTREAM.md",
+   "skills/caveman/SKILL.md",
+   "LICENSE",
+   "src/hooks/caveman-activate.js",
+   "UPSTREAM.md",
   )
  if name == PONYTAIL_PLUGIN_NAME:
   return (
-  "skills/ponytail/SKILL.md",
-  "LICENSE",
-  "hooks/ponytail-activate.js",
-  "UPSTREAM.md",
+   "skills/ponytail/SKILL.md",
+   "LICENSE",
+   "hooks/ponytail-activate.js",
+   "UPSTREAM.md",
   )
  if name == ICM_ARCHITECT_PLUGIN_NAME:
   return (
-  "skills/icm-architect/SKILL.md",
-  "LICENSE",
-  "UPSTREAM.md",
+   "skills/icm-architect/SKILL.md",
+   "LICENSE",
+   "UPSTREAM.md",
   )
  raise ValueError(f"unknown companion plugin: {name}")
 def companion_plugin_payload(name: str) -> dict[str, bytes]:
@@ -1245,126 +1245,126 @@ def companion_plugin_payload(name: str) -> dict[str, bytes]:
  after: dict[str, bytes] = {}
  if name == CAVEMAN_PLUGIN_NAME:
   caveman_manifest = {
-  "name": CAVEMAN_PLUGIN_NAME,
-  "version": CAVEMAN_PLUGIN_VERSION,
-  "description": (
-  "Ultra-compressed communication mode. Cut filler. Keep technical accuracy."
-  ),
-  "author": {
-  "name": "Julius Brussee",
-  "url": "https://github.com/JuliusBrussee",
-  },
-  "homepage": "https://github.com/JuliusBrussee/caveman",
-  "repository": "https://github.com/JuliusBrussee/caveman",
-  "license": "MIT",
-  "skills": "./skills/",
+   "name": CAVEMAN_PLUGIN_NAME,
+   "version": CAVEMAN_PLUGIN_VERSION,
+   "description": (
+    "Ultra-compressed communication mode. Cut filler. Keep technical accuracy."
+   ),
+   "author": {
+    "name": "Julius Brussee",
+    "url": "https://github.com/JuliusBrussee",
+   },
+   "homepage": "https://github.com/JuliusBrussee/caveman",
+   "repository": "https://github.com/JuliusBrussee/caveman",
+   "license": "MIT",
+   "skills": "./skills/",
   }
   after["plugins/caveman/.codex-plugin/plugin.json"] = (
-  json.dumps(caveman_manifest, indent=2, sort_keys=True) + "\n"
+   json.dumps(caveman_manifest, indent=2, sort_keys=True) + "\n"
   ).encode()
   after["plugins/caveman/.claude-plugin/plugin.json"] = (
-  json.dumps(
-  {
-  "name": CAVEMAN_PLUGIN_NAME,
-  "version": CAVEMAN_PLUGIN_VERSION,
-  "description": caveman_manifest["description"],
-  "author": caveman_manifest["author"],
-  "hooks": {},
-  },
-  indent=2,
-  sort_keys=True,
-  )
-  + "\n"
+   json.dumps(
+    {
+     "name": CAVEMAN_PLUGIN_NAME,
+     "version": CAVEMAN_PLUGIN_VERSION,
+     "description": caveman_manifest["description"],
+     "author": caveman_manifest["author"],
+     "hooks": {},
+    },
+    indent=2,
+    sort_keys=True,
+   )
+   + "\n"
   ).encode()
   publish_vendor_plugin(
-  after,
-  name=CAVEMAN_PLUGIN_NAME,
-  vendor="caveman",
-  repository="JuliusBrussee/caveman",
-  commit=CAVEMAN_UPSTREAM_COMMIT,
-  version=CAVEMAN_PLUGIN_VERSION,
+   after,
+   name=CAVEMAN_PLUGIN_NAME,
+   vendor="caveman",
+   repository="JuliusBrussee/caveman",
+   commit=CAVEMAN_UPSTREAM_COMMIT,
+   version=CAVEMAN_PLUGIN_VERSION,
   )
   return after
  if name == PONYTAIL_PLUGIN_NAME:
   ponytail_manifest = {
-  "name": PONYTAIL_PLUGIN_NAME,
-  "version": PONYTAIL_PLUGIN_VERSION,
-  "description": "Forces the laziest solution that actually works.",
-  "author": {
-  "name": "DietrichGebert",
-  "url": "https://github.com/DietrichGebert",
-  },
-  "homepage": "https://github.com/DietrichGebert/ponytail",
-  "repository": "https://github.com/DietrichGebert/ponytail",
-  "license": "MIT",
-  "skills": "./skills/",
+   "name": PONYTAIL_PLUGIN_NAME,
+   "version": PONYTAIL_PLUGIN_VERSION,
+   "description": "Forces the laziest solution that actually works.",
+   "author": {
+    "name": "DietrichGebert",
+    "url": "https://github.com/DietrichGebert",
+   },
+   "homepage": "https://github.com/DietrichGebert/ponytail",
+   "repository": "https://github.com/DietrichGebert/ponytail",
+   "license": "MIT",
+   "skills": "./skills/",
   }
   after["plugins/ponytail/.codex-plugin/plugin.json"] = (
-  json.dumps(ponytail_manifest, indent=2, sort_keys=True) + "\n"
+   json.dumps(ponytail_manifest, indent=2, sort_keys=True) + "\n"
   ).encode()
   after["plugins/ponytail/.claude-plugin/plugin.json"] = (
-  json.dumps(
-  {
-  "name": PONYTAIL_PLUGIN_NAME,
-  "version": PONYTAIL_PLUGIN_VERSION,
-  "description": ponytail_manifest["description"],
-  "author": ponytail_manifest["author"],
-  "hooks": {},
-  },
-  indent=2,
-  sort_keys=True,
-  )
-  + "\n"
+   json.dumps(
+    {
+     "name": PONYTAIL_PLUGIN_NAME,
+     "version": PONYTAIL_PLUGIN_VERSION,
+     "description": ponytail_manifest["description"],
+     "author": ponytail_manifest["author"],
+     "hooks": {},
+    },
+    indent=2,
+    sort_keys=True,
+   )
+   + "\n"
   ).encode()
   publish_vendor_plugin(
-  after,
-  name=PONYTAIL_PLUGIN_NAME,
-  vendor="ponytail",
-  repository="DietrichGebert/ponytail",
-  commit=PONYTAIL_UPSTREAM_COMMIT,
-  version=PONYTAIL_PLUGIN_VERSION,
+   after,
+   name=PONYTAIL_PLUGIN_NAME,
+   vendor="ponytail",
+   repository="DietrichGebert/ponytail",
+   commit=PONYTAIL_UPSTREAM_COMMIT,
+   version=PONYTAIL_PLUGIN_VERSION,
   )
   return after
  if name == ICM_ARCHITECT_PLUGIN_NAME:
   icm_manifest = {
-  "name": ICM_ARCHITECT_PLUGIN_NAME,
-  "version": ICM_ARCHITECT_PLUGIN_VERSION,
-  "description": (
-  "Design or restructure processes, ideas, and folders into ICM "
-  "workspaces (folder structure as agent architecture)."
-  ),
-  "author": {
-  "name": "Jake Van Clief",
-  "url": "https://github.com/RinDig",
-  },
-  "homepage": "https://github.com/RinDig/icm-architect",
-  "repository": "https://github.com/RinDig/icm-architect",
-  "license": "MIT",
-  "skills": "./skills/",
+   "name": ICM_ARCHITECT_PLUGIN_NAME,
+   "version": ICM_ARCHITECT_PLUGIN_VERSION,
+   "description": (
+    "Design or restructure processes, ideas, and folders into ICM "
+    "workspaces (folder structure as agent architecture)."
+   ),
+   "author": {
+    "name": "Jake Van Clief",
+    "url": "https://github.com/RinDig",
+   },
+   "homepage": "https://github.com/RinDig/icm-architect",
+   "repository": "https://github.com/RinDig/icm-architect",
+   "license": "MIT",
+   "skills": "./skills/",
   }
   after["plugins/icm-architect/.codex-plugin/plugin.json"] = (
-  json.dumps(icm_manifest, indent=2, sort_keys=True) + "\n"
+   json.dumps(icm_manifest, indent=2, sort_keys=True) + "\n"
   ).encode()
   after["plugins/icm-architect/.claude-plugin/plugin.json"] = (
-  json.dumps(
-  {
-  "name": ICM_ARCHITECT_PLUGIN_NAME,
-  "version": ICM_ARCHITECT_PLUGIN_VERSION,
-  "description": icm_manifest["description"],
-  "author": icm_manifest["author"],
-  },
-  indent=2,
-  sort_keys=True,
-  )
-  + "\n"
+   json.dumps(
+    {
+     "name": ICM_ARCHITECT_PLUGIN_NAME,
+     "version": ICM_ARCHITECT_PLUGIN_VERSION,
+     "description": icm_manifest["description"],
+     "author": icm_manifest["author"],
+    },
+    indent=2,
+    sort_keys=True,
+   )
+   + "\n"
   ).encode()
   publish_vendor_plugin(
-  after,
-  name=ICM_ARCHITECT_PLUGIN_NAME,
-  vendor="icm-architect",
-  repository="RinDig/icm-architect",
-  commit=ICM_ARCHITECT_UPSTREAM_COMMIT,
-  version=ICM_ARCHITECT_PLUGIN_VERSION,
+   after,
+   name=ICM_ARCHITECT_PLUGIN_NAME,
+   vendor="icm-architect",
+   repository="RinDig/icm-architect",
+   commit=ICM_ARCHITECT_UPSTREAM_COMMIT,
+   version=ICM_ARCHITECT_PLUGIN_VERSION,
   )
   return after
  raise ValueError(f"unknown companion plugin: {name}")
@@ -1391,38 +1391,38 @@ def rematerialize_companions(
    path.write_bytes(body)
    written.append(relative)
  present = [
- (project / f"plugins/{name}/skills/{name}/SKILL.md").is_file() for name in selected
+  (project / f"plugins/{name}/skills/{name}/SKILL.md").is_file() for name in selected
  ]
  ok = all(present)
  return {
- "status": "healthy" if ok else "failed",
- "written": written,
- "names": list(selected),
- "officialCommand": (
- "CE vendor rematerialize via hosts.rematerialize_companions "
- "(chaos-engine/vendor/{caveman,ponytail,icm-architect} → plugins/)"
- ),
+  "status": "healthy" if ok else "failed",
+  "written": written,
+  "names": list(selected),
+  "officialCommand": (
+   "CE vendor rematerialize via hosts.rematerialize_companions "
+   "(chaos-engine/vendor/{caveman,ponytail,icm-architect} → plugins/)"
+  ),
  }
 def cached_plugin_matches(installed_path: object, source: Path) -> bool:
  if not isinstance(installed_path, str):
   return False
  installed = Path(installed_path)
  required = (
- (
- "hooks/guard.py",
- "hooks/kernel.py",
- "hooks/launch.js",
- "hooks/launch.py",
- "hooks/lifecycle.py",
- "hooks/entry_gate.py",
- "hooks/hook_dedupe.py",
- "hooks/matchers.json",
- "hooks/reflection.py",
- "hooks/session_scratch.py",
- "skills/chaos-engine/SKILL.md",
- )
- if source.name == PLUGIN_NAME
- else companion_required_files(source.name)
+  (
+   "hooks/guard.py",
+   "hooks/kernel.py",
+   "hooks/launch.js",
+   "hooks/launch.py",
+   "hooks/lifecycle.py",
+   "hooks/entry_gate.py",
+   "hooks/hook_dedupe.py",
+   "hooks/matchers.json",
+   "hooks/reflection.py",
+   "hooks/session_scratch.py",
+   "skills/chaos-engine/SKILL.md",
+  )
+  if source.name == PLUGIN_NAME
+  else companion_required_files(source.name)
  )
  for relative in required:
   cached = installed / relative
@@ -1439,20 +1439,20 @@ def cached_plugin_matches(installed_path: object, source: Path) -> bool:
  return True
 def activation_commands(root: Path, plugin_id: str) -> dict[str, dict[str, list[str]]]:
  return {
- "codex": {
- "marketplace": ["plugin", "marketplace", "add", str(root), "--json"],
- "install": ["plugin", "add", plugin_id, "--json"],
- "remove": ["plugin", "remove", plugin_id, "--json"],
- "removeMarketplace": ["plugin", "marketplace", "remove", plugin_id.split("@", 1)[1]],
- },
- "claude": {
- "marketplace": ["plugin", "marketplace", "add", "--scope", "local", str(root)],
- "install": ["plugin", "install", plugin_id, "--scope", "local"],
- "remove": ["plugin", "uninstall", plugin_id, "--scope", "local"],
- "removeMarketplace": [
- "plugin", "marketplace", "remove", plugin_id.split("@", 1)[1], "--scope", "local"
- ],
- },
+  "codex": {
+   "marketplace": ["plugin", "marketplace", "add", str(root), "--json"],
+   "install": ["plugin", "add", plugin_id, "--json"],
+   "remove": ["plugin", "remove", plugin_id, "--json"],
+   "removeMarketplace": ["plugin", "marketplace", "remove", plugin_id.split("@", 1)[1]],
+  },
+  "claude": {
+   "marketplace": ["plugin", "marketplace", "add", "--scope", "local", str(root)],
+   "install": ["plugin", "install", plugin_id, "--scope", "local"],
+   "remove": ["plugin", "uninstall", plugin_id, "--scope", "local"],
+   "removeMarketplace": [
+    "plugin", "marketplace", "remove", plugin_id.split("@", 1)[1], "--scope", "local"
+   ],
+  },
  }
 def record_client_activation(project: Path, activation: dict[str, object]) -> None:
  receipt_path = project / RECEIPT_NAME
@@ -1462,11 +1462,11 @@ def record_client_activation(project: Path, activation: dict[str, object]) -> No
  if receipt.get("phase") != "installed":
   raise ValueError("ChaosEngine host activation requires an installed receipt")
  receipt["clientActivation"] = {
- "marketplaceName": activation["marketplaceName"],
- "bundleRoot": activation["bundleRoot"],
- "ownedClients": activation["ownedClients"],
- "pluginVersion": activation["pluginVersion"],
- "claudeLocalBefore": activation["claudeLocalBefore"],
+  "marketplaceName": activation["marketplaceName"],
+  "bundleRoot": activation["bundleRoot"],
+  "ownedClients": activation["ownedClients"],
+  "pluginVersion": activation["pluginVersion"],
+  "claudeLocalBefore": activation["claudeLocalBefore"],
  }
  write_receipt(project, receipt, raw)
 def restore_claude_local_before(project: Path, activation: dict[str, object]) -> None:

@@ -168,7 +168,7 @@ def probe_anonymous() -> dict[str, object]:
  samples = [{"length": PROBE_START, "status": control}]
  failures: list[int] = []
  if length_rejected(control, control):
-  # 414 on the first probe is itself the boundary.
+        # 414 on the first probe is itself the boundary.
   if control in {414, 431}:
    failures.append(PROBE_START)
   return {
