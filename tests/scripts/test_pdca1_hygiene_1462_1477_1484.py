@@ -197,10 +197,23 @@ class TestPdca1HygieneBugs(unittest.TestCase):
   import hashlib
   pm = load_path_mod(runtime_root(ROOT) / "plan_model.py", "ce_pm_rsi")
   pp = load_path_mod(runtime_root(ROOT) / "plan_pane.py", "ce_pp_rsi")
+  so = load_path_mod(runtime_root(ROOT) / "setup_optimizer.py", "ce_so_rsi")
   hm = load_path_mod(runtime_root(ROOT) / "harness_mindset.py", "ce_hm_rsi")
   self.assertTrue(pm._safe_session_token("s1").endswith(hashlib.sha256(b"s1").hexdigest()[:12]))
   self.assertEqual(pm._terminal_key_hash("tk1"), hashlib.sha256(b"tk1").hexdigest()[:16])
   self.assertEqual(pp._key_hash("tk1"), hashlib.sha256(b"tk1").hexdigest()[:16])
+  long_ipc = "x" * 40
+  self.assertEqual(pp._window_key({"VSCODE_IPC_HOOK_CLI": long_ipc}), "vscode-ipc:" + hashlib.sha256(long_ipc.encode()).hexdigest()[:12])
+  with _TD() as td:
+   base = Path(td)
+   self.assertEqual(pp._repo_token(base), hashlib.sha256(str(base.resolve()).encode()).hexdigest()[:12])
+   f, d = base / "a.txt", base / "dir"
+   _wt(f, "ok\n"); d.mkdir(); _wt(d / "b.txt", "ok\n")
+   bks: list[str] = []
+   so._backup(base, f, bks, backup_dir=base / "bk")
+   so._backup_dir(base, d, bks, backup_dir=base / "bk")
+   self.assertEqual(Path(bks[0]).name, f"{hashlib.sha256(str(f).encode()).hexdigest()[:8]}-a.txt")
+   self.assertEqual(Path(bks[1]).name, f"{hashlib.sha256(str(d).encode()).hexdigest()[:8]}-dir")
   for name in ("plan_model.py", "plan_pane.py", "setup_optimizer.py"):
    self.assertNotIn("hashlib.sha1(", (runtime_root(ROOT) / name).read_text(encoding="utf-8"))
   q = hm.sibling_tracker_query("nightly-failure:ci")
