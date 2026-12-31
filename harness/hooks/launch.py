@@ -1242,6 +1242,7 @@ def main(argv: list[str]) -> None:
         inferred_event = _payload_event_name(data, parsed_ev=parsed_ev)
         if inferred_event:
             event = inferred_event
+            _HOOK_NOTE["event"] = event
             os.environ["CHAOS_ENGINE_HOOK_EVENT"] = event
     trace_on = bool(os.environ.get("CE_HOOK_TRACE", "").strip())
     resolved_identity = _resolve_and_export_identity(host, data, layer, parsed_ev=parsed_ev) if trace_on else None

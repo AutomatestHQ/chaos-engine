@@ -811,7 +811,7 @@ _NEGATED_SINGLE_MODE_RE = _LazyPattern(
     re.IGNORECASE,
 )
 _ORCHESTRATED_PROMPT_RE = _LazyPattern(
-    r"(?<![/\\\w.=?&#:-])(?:act\s+as\s+(?:an?\s+)?orchestrator|orchestrate-only|orchestrated\s+mode|orchestrator\s+(?:in\s+)?parallel|orchestrator-parallel|parallel[\s-]+implementation\s+mode|orchestrator\s+mode|use\s+subagents|delegate\s+this)(?![-/\\\w]|\.\w)",
+    r"(?<![/\\\w.=?&#:-])(?:(?:act|ask|work)\s+as\s+(?:an?\s+)?orchestrator|orchestrate-only|orchestrated\s+mode|orchestrator\s+(?:in\s+)?parallel|orchestrator-parallel|parallel[\s-]+implementation\s+mode|orchestrator\s+mode|use\s+subagents|delegate\s+this)(?![-/\\\w]|\.\w)",
     re.IGNORECASE,
 )
 _UNPUSHED_PROMPT_RE = _LazyPattern(
@@ -888,7 +888,7 @@ def _prompt_entry(event: dict, event_name: str, session_id: str, host: str) -> i
     if module is not None:
         with contextlib.suppress(Exception):
             module.reset_session(session_id)
-    prompt = event.get("prompt") or event.get("user_prompt") or ""
+    prompt = event.get("prompt") or event.get("user_prompt") or event.get("message") or event.get("input") or ""
     intake = ""
     wg_line = "\n".join(x for x in (_lifecycle.work_github_directive(prompt), _lifecycle.orchestrator_mode_directive(prompt)) if x) if isinstance(prompt, str) else ""
     proj = _architect_project(event)
@@ -1157,12 +1157,10 @@ def _clear_stale_session_plan(cwd_path: Path, session_id: str) -> None:
     if hasattr(autoseed, "has_inflight_delegation") and autoseed.has_inflight_delegation(root, session_id=session_id, terminal_key=tkey):
         return
     try:
-        autoseed.plan_model.begin_session(session_id, root=root)
-        _reset_session_if_present(autoseed, root, session_id)
-        if not os.environ.get("CHAOS_ENGINE_TASKS_DIR"):
-            with _scoped_tasks_dir(cwd_path):
-                _reset_session_if_present(autoseed, root, session_id)
-        autoseed.plan_model.write_empty_checklist_projection(root=root, session_id=session_id)
+        with _scoped_tasks_dir(root):
+            autoseed.plan_model.begin_session(session_id, root=root)
+            _reset_session_if_present(autoseed, root, session_id)
+            autoseed.plan_model.write_empty_checklist_projection(root=root, session_id=session_id)
     except Exception:
         return
     try:
@@ -1650,10 +1648,14 @@ def _session_start_output(event: dict, event_name: str, session_id: str, token) 
     _schedule_store_refresh(cwd_path)
     prev_hook_event = os.environ.get("CHAOS_ENGINE_HOOK_EVENT")
     os.environ["CHAOS_ENGINE_HOOK_EVENT"] = hook_event_name
+    activation = ACTIVATION
+    raw_payload = os.environ.get("CHAOS_ENGINE_USER_PAYLOAD", "").strip()
+    if os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user" and not (_plan_repo_root(cwd_path) / ".chaos-engine").is_dir() and raw_payload and Path(raw_payload).is_dir():
+        activation = f"Follow {(Path(raw_payload) / 'skills' / 'chaos-engine' / 'SKILL.md').as_posix()} before continuing."
     try:
         context = _lifecycle.session_start_context(
             token,
-            ACTIVATION,
+            activation,
             session_id=session_id,
             project=_plan_repo_root(cwd_path),
             hook_event=hook_event_name,

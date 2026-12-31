@@ -319,7 +319,8 @@ def test_838_named_terminal_plan_protection_and_owner_sidecar(tmp_path: Path, mo
  plan_model.save(done_plan)
  plan_model.bind_active_task("named-shipped", session_id="sid-named", terminal_key="tmux:%55", root=ws)
  res = plan_autoseed.seed_prompt_plan(ws, session_id="sid-named", prompt="Next question", terminal_key="tmux:%55")
- assert res is not None and res["task"] == "named-shipped"
+ # assert-justified: #1480 PLAN-05 supersedes terminal named plans with a fresh session plan while keeping named-shipped intact
+ assert res is not None and res["task"] != "named-shipped" and res["task"].startswith("session-sid-named")
  assert plan_model.load("named-shipped")["steps"][0]["title"] == "Shipped feature"
  assert (tasks / ".owners" / "named-shipped.json").is_file()
  assert plan_model.normalize(plan_model.load("named-shipped"))["task"] == "named-shipped"

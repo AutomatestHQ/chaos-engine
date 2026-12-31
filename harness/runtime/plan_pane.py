@@ -1210,7 +1210,7 @@ def step_plan_key(rem: str, off: int, follow: bool, pg: int) -> tuple[int, int, 
   return (0, off, follow, 0, "")
  if m := _SGR_RE.match(rem):
   return (len(m.group(0)), (max(0, off - 2) if int(m.group(1)) == 64 else off + 2), False, 0, "scroll") if int(m.group(1)) in {64, 65} else (len(m.group(0)), off, follow, 0, "")
- for pfx, d in (("\x1b[A", -1), ("k", -1), ("\x1b[B", 1), ("j", 1), ("\x1b[5~", -pg), ("\x1b[6~", pg), ("\x1b[H", -99999), ("\x1b[1~", -99999), ("g", -99999), ("\x1b[F", 99999), ("\x1b[4~", 99999), ("G", 99999)):
+ for pfx, d in (("\x1b[A", -1), ("k", -1), ("u", -1), ("\x1b[B", 1), ("j", 1), ("d", 1), ("\x1b[5~", -pg), ("\x1b[6~", pg), ("\x1b[H", -99999), ("\x1b[1~", -99999), ("g", -99999), ("\x1b[F", 99999), ("\x1b[4~", 99999), ("G", 99999)):
   if rem.startswith(pfx): return len(pfx), max(0, off + d), False, 0, "scroll"
  if rem[0] == "f": return 1, off, True, 0, "follow"
  if rem[0] in {"+", "=", "]", "-", "_", "["}: return 1, off, follow, (+2 if rem[0] in {"+", "=", "]"} else -2), "resize"
@@ -1519,7 +1519,7 @@ def run_frozen_pane_dock(project: _Path, command: list[str] | None = None, *, po
  def draw(*, clear: bool = False) -> None:
   nonlocal pscr
   pl, vrows, prows, rst = lplan(), vt.render_viewport(msb, width=mw), [], "\x1b[0m"
-  dn, tot = plan_model.progress(pl) if pl else (0, 0)
+  dn, tot, skp = plan_model.actionable_progress(pl) if pl else (0, 0, 0)
   if pw > 0 and ph > 0:
    caps, nm = ce_ui.Capabilities(tty=True, cursor=True, color="" if nocol else "truecolor", unicode=True, hyperlinks=False, width=pw), time.monotonic()
    lns = (plan_render.render_empty_tui(caps, session_id=str((plan_model.read_active_session(root=Path(root), terminal_key=tkey) or {}).get("sessionId") or ""), elapsed_seconds=max(0.0, nm - stm)) if pl is None else plan_render.render_tui(pl, caps, elapsed_seconds=plan_cli._plan_elapsed_seconds(pl, pstm, nm), max_rows=ph, scroll_offset=pscr, auto_follow=pfol)).splitlines()
@@ -1529,7 +1529,7 @@ def run_frozen_pane_dock(project: _Path, command: list[str] | None = None, *, po
    prows = lns[:ph] if len(lns) >= ph else ([bl] * ph if not lns else [*lns[:ins], *([bl] * (ph - len(lns))), *lns[ins:]])
   bf, bg = ["\x1b[?2026h\x1b[?7l\x1b[?25l" + ("\x1b[2J" if clear else "")], ("48;5;24" if foc == "plan" else "48;5;236")
   if pos in {"bottom", "top"}:
-   pct, tn = (0 if tot == 0 else round(dn * 100 / tot)), _clip_cols(str((pl or {}).get("task") or ""), 18)
+   pct, tn = (100 if (skp > 0 and tot > 0 and dn == tot) else (0 if tot == 0 else round(dn * 100 / tot))), _clip_cols(str((pl or {}).get("task") or ""), 18)
    ttl, rgt = f" {'[+]' if col else '[−]'} ⇕ ChaosEngine Plan ({pos.upper()}) · {dn}/{tot} done ({pct}%)" + (f" · {tn}" if tn and tc >= 88 else ""), f"[{'FOCUS:PLAN · Esc→CLI' if foc == 'plan' else 'Drag/Alt+↑↓ resize · Alt+M edge · Alt+P fold'}] "
    dl = (ttl + f" {'━' * max(1, av - 2)} " + rgt) if (av := tc - _dw(ttl) - _dw(rgt)) >= 3 else _clip_cols(ttl + " " + rgt, tc)
    dl_pad = dl + ("━" * max(0, tc - _dw(dl)))

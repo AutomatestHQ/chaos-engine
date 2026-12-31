@@ -62,6 +62,7 @@ HOST_STATUS = {
     "claude": _ACP,
     "opencode": _ACP,
     "gemini": _ACP,
+    "grok": _ACP,
 }
 _IN_STATUS = {
     "pending": "pending",
@@ -83,6 +84,7 @@ _IN_STATUS = {
     "skipped": "skipped",
     "cancelled": "skipped",
     "canceled": "skipped",
+    "dropped": "skipped",
     "blocked": "blocked",
 }
 ACTIVE_SESSION_FILE = ".active-session.json"
@@ -105,6 +107,11 @@ def plan_path(task: str) -> Path:
 def progress(plan: dict) -> tuple[int, int]:
  steps = plan.get("steps") or []
  return sum(1 for step in steps if step.get("status") == "done"), len(steps)
+def actionable_progress(plan: dict) -> tuple[int, int, int]:
+ steps = plan.get("steps") or []
+ done = sum(1 for step in steps if step.get("status") == "done")
+ skipped = sum(1 for step in steps if step.get("status") == "skipped")
+ return done, len(steps) - skipped, skipped
 def host_status(status: str, family: str) -> str:
  table = HOST_STATUS.get(family)
  if table is None:
@@ -366,7 +373,7 @@ def fresh_plan(
 ) -> dict:
  required = triage.strip().casefold() == "public-contract" or len(steps) >= 3
  stamp = time.time() if now is None else float(now)
- return normalize(
+ plan = normalize(
      {
          "schema": SCHEMA,
          "task": task,
@@ -380,6 +387,10 @@ def fresh_plan(
          "walkthrough": None,
      }
  )
+ psteps = plan.get("steps") or []
+ if psteps and all(s.get("status") in TERMINAL_STATUSES for s in psteps) and not plan.get("completedAt"):
+  plan["completedAt"] = plan["startedAt"]
+ return plan
 def read_raw(task: str) -> dict | None:
  path = plan_path(task)
  if not path.is_file() and not os.environ.get("CHAOS_ENGINE_TASKS_DIR", "").strip():

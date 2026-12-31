@@ -402,12 +402,15 @@ def _is_non_git_home(project: Path) -> bool:
   return resolved in roots
  except (OSError, RuntimeError, ImportError):
   return False
+_PROJECTED_PLUGIN_DIRS = frozenset({"chaos-engine", "caveman", "ponytail", "icm-architect"})
 def _iter_product_files(project: Path) -> list[Path]:
  if _is_non_git_home(project):
   return []
  found: list[Path] = []
+ proj_res = Path(project).resolve()
  for root, dirs, files in os.walk(project):
-  dirs[:] = sorted(d for d in dirs if d not in _SKIP_SCAN_DIRS and not d.startswith("."))
+  is_plugins_dir = Path(root).resolve() == (proj_res / "plugins")
+  dirs[:] = sorted(d for d in dirs if d not in _SKIP_SCAN_DIRS and not d.startswith(".") and not (is_plugins_dir and d in _PROJECTED_PLUGIN_DIRS))
   for fname in sorted(files):
    p = Path(root) / fname
    if p.suffix.casefold() in {".py", ".java", ".kt", ".ts", ".tsx", ".js", ".jsx", ".go", ".cs", ".sql", ".prisma", ".feature"}:

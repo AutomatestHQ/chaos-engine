@@ -146,8 +146,8 @@ def _resolve_wiki_dir(project: Path) -> Path:
  committed = project / "docs" / "business-kb"
  return committed if committed.is_dir() else overlay_wiki
 def _arm_states(project: Path, wiki_dir: Path) -> dict[str, Any]:
- product_ok = (wiki_dir / "product" / "l0-product-map.md").is_file() or (wiki_dir / "domain" / "glossary.md").is_file()
- business_ok = (wiki_dir / "business" / "l0-domain-landscape.md").is_file() or (wiki_dir / "domain" / "glossary.md").is_file()
+ product_ok = (wiki_dir / "product" / "l0-product-map.md").is_file()
+ business_ok = (wiki_dir / "business" / "l0-domain-landscape.md").is_file()
  dt = _sibling_module("domain_technology")
  if dt is not None and hasattr(dt, "technology_drift_status"):
   drift = dt.technology_drift_status(project)
@@ -645,7 +645,7 @@ def _discover_changed_files(root: Path, limit: int = 50) -> list[str]:
   )
   if proc.returncode != 0:
    return []
-  ignore_prefixes = (".chaos-engine-state/", ".memory/", ".mempalace/", "graphify-out/")
+  ignore_prefixes = (".chaos-engine-state/", ".memory/", ".mempalace/", "graphify-out/", "plugins/chaos-engine/", "plugins/caveman/", "plugins/ponytail/", "plugins/icm-architect/")
   found: list[str] = []
   for raw in proc.stdout.splitlines():
    if len(raw) < 4:

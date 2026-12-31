@@ -52,6 +52,11 @@ def _canonical_root(project: Path) -> Path | None:
     for root in (source, installed):
         if (root / "skills" / "chaos-engine" / "SKILL.md").is_file():
             return root
+    raw_p = os.environ.get("CHAOS_ENGINE_USER_PAYLOAD", "").strip()
+    if os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user" and raw_p:
+        proot = Path(raw_p)
+        if (proot / "skills" / "chaos-engine" / "SKILL.md").is_file():
+            return proot
     return None
 def _split_link_target(raw: str) -> tuple[str, str] | None:
     """Return the path and any title suffix, or None when the target stays."""

@@ -178,7 +178,7 @@ def _is_manifest_file(path: Path, project: Path | None = None) -> bool:
  or (low.endswith(".lock.json") and "model" in low)
  or ("model" in low and low.endswith(".json") and any(p in rparts for p in ("models", "setup", "scripts")))
  )
-_SYNTHETIC_FIXTURE_PREFIXES = ("tests/fixtures", "test/fixtures", "evals/live-tasks", "evals/synthetic", "evals/fixtures")
+_SYNTHETIC_FIXTURE_PREFIXES = ("tests/fixtures", "test/fixtures", "evals/live-tasks", "evals/synthetic", "evals/fixtures", "plugins/chaos-engine", "plugins/caveman", "plugins/ponytail", "plugins/icm-architect")
 def _scan_manifest_paths(project: Path) -> list[Path]:
  found: list[Path] = []
  project = Path(project).resolve()

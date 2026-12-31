@@ -465,8 +465,9 @@ def render_tui(
  uni = bool(chosen.unicode)
  marks = _UNI if uni else _ASCII
  steps = list(plan.get("steps") or [])
- done, total = plan_model.progress(plan)
- pct = 0 if total == 0 else int(round((done / total) * 100))
+ done, act_total, skipped = plan_model.actionable_progress(plan)
+ total = act_total if skipped > 0 else (act_total + skipped)
+ pct = 100 if (skipped > 0 and act_total > 0 and done == act_total) else (0 if total == 0 else int(round((done / total) * 100)))
  n_active = sum(1 for s in steps if s.get("status") == "in_progress")
  n_fail = sum(1 for s in steps if s.get("status") == "failed")
  inner = width - 2
@@ -512,7 +513,8 @@ def render_tui(
       + _paint(empty_ch * (bar_w - filled_w), "2", "37", enabled=True)
       + _paint(pct_text, "1", "97", enabled=True)
   )
-  summary = f"{done}/{total} done{sep}{pct}%{sep}Active: {n_active}{sep}Failed: {n_fail}{sep}{clock_str}"
+  skip_seg = f"{sep}Skipped: {skipped}" if skipped > 0 else ""
+  summary = f"{done}/{total} done{sep}{pct}%{skip_seg}{sep}Active: {n_active}{sep}Failed: {n_fail}{sep}{clock_str}"
   summary_row = _paint(clip(summary, content_w), "1", enabled=True)
   head_lines = [top_line, frame_row(bar_row), frame_row(summary_row)]
   if disp_title != "Plan" and task_name and disp_title != task_name:
@@ -521,7 +523,8 @@ def render_tui(
   tl, tr, bl, br = ("┌", "┐", "└", "┘") if uni else ("+", "+", "+", "+")
   top_line = tl + (h * inner) + tr
   bot_line = bl + (h * inner) + br
-  stats = f" {done}/{total} ({pct}%) {clock_str}" if width >= 44 else f" {done}/{total} {clock_str}"
+  skip_txt = f"{sep}Skipped: {skipped}" if skipped > 0 else ""
+  stats = f" {done}/{total} ({pct}%){skip_txt} {clock_str}" if width >= 44 else f" {done}/{total} {clock_str}"
   title_budget = max(4, content_w - _visible_len(stats))
   header_title = clip(disp_title if disp_title != "Plan" else label, title_budget)
   header = clip(f"{header_title}{stats}", content_w)

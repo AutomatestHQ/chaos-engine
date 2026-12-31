@@ -398,20 +398,27 @@ def unlink_plan_owner(tasks_dir: Path, task: str) -> None:
   plan_owner_path(tasks_dir, task).unlink(missing_ok=True)
  except OSError:
   pass
+def _is_shared_tasks_dir(tasks_dir: Path) -> bool:
+ try:
+  import task_ledger
+  return Path(tasks_dir).resolve() == task_ledger.tasks_root().resolve()
+ except (ImportError, OSError):
+  return False
 def plan_matches_root(tasks_dir: Path, task: str, root: Path | None) -> bool:
- """False when *task* has an owner sidecar belonging to a different canonical repo root."""
+ """False when *task* belongs to another repo root (fail closed on shared tasks root)."""
  if root is None:
   return True
+ fail_closed = _is_shared_tasks_dir(tasks_dir)
  owner_file = plan_owner_path(tasks_dir, task)
  if not owner_file.is_file():
-  return True
+  return not fail_closed
  try:
   data = json.loads(owner_file.read_text(encoding="utf-8"))
  except (OSError, json.JSONDecodeError):
-  return True
+  return not fail_closed
  if not isinstance(data, dict):
-  return True
+  return not fail_closed
  recorded = str(data.get("projectRoot") or "").strip()
  if not recorded:
-  return True
+  return not fail_closed
  return recorded == normalize_project_root(root)
