@@ -198,7 +198,7 @@ def test_skill_only_diff_skips_installer_and_keeps_offline_job() -> None:
   triggers = doc.get(True) if True in doc else doc.get("on")
   assert isinstance(triggers, dict), wf.name
   if wf.name == "installer-macos.yml":
-   assert set(triggers) == {"workflow_dispatch"}
+   assert set(triggers) == {"schedule", "workflow_dispatch"}
   jobs = doc.get("jobs") or {}
   assert jobs, wf.name
   top_perms = doc.get("permissions")
