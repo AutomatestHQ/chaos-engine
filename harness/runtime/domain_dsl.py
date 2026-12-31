@@ -479,11 +479,13 @@ def link_bidirectional(project: Path) -> dict[str, Any]:
 def sync_untracked_overlay_to_stores(project: Path) -> dict[str, Any]:
  """Fold untracked <overlay>/wiki/ L0/L1/L2 + DSL trees into Graphify graph.json and MemPalace KG/tunnels."""
  project = Path(project).resolve()
+ overlay = user_overlay.project_overlay(project)
  wiki = domain_vault._kb_wiki_dir(project)
- if not wiki.is_dir():
+ if overlay.is_symlink() or wiki.is_symlink() or not wiki.is_dir():
   return {"ok": True, "overlay_pages": 0, "graph_edges": 0, "kg_triples": 0, "tunnels": 0}
  import runtime.stores as stores
- has_git = stores.resolve_common_dir(project) is not None
+ non_git_home = domain_vault._is_non_git_home(project)
+ has_git = (not non_git_home) and (stores.resolve_common_dir(project) is not None)
  tracked = stores.index_documentation(project) if has_git else {"pages": []}
  tpaths = {str(pg.get("path")) for pg in (tracked.get("pages") or []) if isinstance(pg, dict)}
  oraw = stores.index_documentation(wiki)
@@ -555,7 +557,7 @@ def sync_untracked_overlay_to_stores(project: Path) -> dict[str, Any]:
   gjson.write_text(json.dumps(mgraph, indent=2) + "\n", encoding="utf-8")
   stores.write_documentation_filing(gout, combined)
   gjson_str = gjson.as_posix()
- palace = stores.resolve_palace(project)
+ palace = (project / ".chaos-engine-state" / "mempalace") if (non_git_home and not os.environ.get("CHAOS_ENGINE_MEMPALACE", "").strip()) else stores.resolve_palace(project)
  palace.mkdir(parents=True, exist_ok=True)
  stores.write_documentation_filing(palace, combined)
  conn = sqlite3.connect(palace / "knowledge_graph.sqlite3", timeout=5.0)
@@ -620,9 +622,11 @@ def pre_code_brief(project: Path, query_or_path: str) -> dict[str, Any]:
  dsl_hits: list[tuple[int, str]] = []
  delta_hits: list[tuple[int, str]] = []
  preq_hits: list[tuple[int, str]] = []
- if wiki.is_dir():
+ overlay = user_overlay.project_overlay(project)
+ if not overlay.is_symlink() and not wiki.is_symlink() and wiki.is_dir():
+  wiki_real = wiki.resolve()
   for note in sorted(wiki.rglob("*.md")):
-   if not note.is_file() or note.is_symlink() or note.name in {"index.md", "log.md"}:
+   if not note.is_file() or note.is_symlink() or note.name in {"index.md", "log.md"} or not note.resolve().is_relative_to(wiki_real):
     continue
    rel = note.relative_to(wiki).as_posix()
    txt = note.read_text(encoding="utf-8", errors="replace")

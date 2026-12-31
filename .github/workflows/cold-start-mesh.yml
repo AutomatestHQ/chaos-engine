@@ -5,7 +5,22 @@ on:
   pull_request:
     paths:
       - harness/runtime/mesh_onboard.py
+      - harness/runtime/atomic_io.py
+      - harness/runtime/brain_bridge.py
+      - harness/runtime/brain_cli.py
+      - harness/runtime/domain_vault.py
+      - harness/runtime/domain_dsl.py
+      - harness/runtime/domain_layers.py
+      - harness/runtime/domain_technology.py
+      - harness/runtime/user_overlay.py
+      - harness/runtime/user_paths.py
+      - harness/runtime/git_hooks.py
+      - harness/runtime/retrieve.py
+      - harness/runtime/retrieve_parts/**
+      - harness/runtime/stores_parts/**
       - harness/tool.py
+      - scripts/ci/env_doctor.py
+      - tests/scripts/test_cold_start_user_scope_e2e.py
       - .github/workflows/cold-start-mesh.yml
 
 permissions:
@@ -16,11 +31,39 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
       - name: Zero-author cold-start mesh check
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
         run: |
           env -i PATH="$PATH" HOME="$(mktemp -d)" python3 harness/tool.py pair --mesh --out /tmp/mesh-pair.json
           env -i PATH="$PATH" HOME="$(mktemp -d)" python3 harness/tool.py pair cold-start
+
+  cold-start-user-scope:
+    name: Cold-start user-scope E2E (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Run non-git HOME user-scope CLI E2E journey
+        run: python -m unittest tests/scripts/test_cold_start_user_scope_e2e.py -v
+      - name: Verify zero untracked repo pollution
+        shell: bash
+        run: |
+          set -eu
+          dirty="$(git status --porcelain)"
+          if [ -n "$dirty" ]; then
+            echo "Untracked or modified repo pollution detected:" >&2
+            printf '%s\n' "$dirty" >&2
+            exit 1
+          fi

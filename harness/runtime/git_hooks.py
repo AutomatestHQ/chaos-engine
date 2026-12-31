@@ -680,9 +680,12 @@ def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> in
    print(f"self-heal ({scope}): failed ({payload['reason']})", file=sys.stderr)
   return 1
  if check_only:
-  health_status, reason = guard_health(project)
   is_git = (project / ".git").exists()
-  status = "pass" if (health_status == "pass" and reason != "not installed") else ("skipped" if not is_git else "needs-heal")
+  if not is_git:
+   status, reason = "skipped", "not a git repository"
+  else:
+   health_status, reason = guard_health(project)
+   status = "pass" if (health_status == "pass" and reason != "not installed") else "needs-heal"
   payload = {"status": status, "scope": scope, "project": str(project), "reason": reason}
   try:
    import importlib

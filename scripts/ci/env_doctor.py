@@ -229,8 +229,9 @@ def status_fallback_url(url: str) -> str:
 
 def _basename(argv0: str) -> str:
  name = os.path.basename(argv0.replace("\\", "/")).lower()
- if name.endswith(".exe"):
-  name = name[:-4]
+ for ext in (".exe", ".cmd", ".bat"):
+  if name.endswith(ext):
+   return name[:-len(ext)]
  return name
 
 def command_allowed(argv: list[str]) -> bool:
@@ -827,7 +828,7 @@ def build_report(grid_url: str, appium_url: str, profile: str | None) -> dict[st
  return report
 
 def render_text(report: dict[str, object]) -> str:
- header = f"schemaVersion={report['schemaVersion']} mode={report['mode']} platform={report['platform']}"
+ header = f"Chaos Engine Environment Doctor | schemaVersion={report['schemaVersion']} mode={report['mode']} platform={report['platform']}"
  if "profile" in report:
   header += f" profile={report['profile']}"
  lines = [header, f"{'id':<18} {'state':<10} evidence"]
@@ -838,7 +839,7 @@ def render_text(report: dict[str, object]) -> str:
  return "\n".join(lines) + "\n"
 
 def build_parser() -> argparse.ArgumentParser:
- parser = argparse.ArgumentParser(prog="env_doctor", description="Read-only test environment doctor.")
+ parser = argparse.ArgumentParser(prog="env_doctor", description="Read-only Chaos Engine test environment doctor.")
  parser.add_argument("--json", action="store_true", help="Write JSON to stdout (default).")
  parser.add_argument("--text", action="store_true", help="Write a concise table to stdout.")
  parser.add_argument(
