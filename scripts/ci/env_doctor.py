@@ -83,9 +83,6 @@ ECOSYSTEM_CHECK_IDS = PROFILES["ecosystem"]
 _AUTOMATEST_REMOTE_PREFIXES = (
  "automatesthq/",
  "shafthq/",
- "mohabmohie/chaos-",
- "mohabmohie/shaft",
- "mohabmohie/automatest",
 )
 _FAIL_STATES = frozenset({"absent", "unready"})
 _HTTP_URL = re.compile(

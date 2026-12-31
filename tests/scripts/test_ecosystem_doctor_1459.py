@@ -22,7 +22,7 @@ ENGINE_DATE = mod.parse_calver(ENGINE_VERSION)[1]
 
 _PEM_HDR = "-----BEGIN PRIVATE " + "KEY-----"
 _PEM_FTR = "-----END PRIVATE " + "KEY-----"
-_SECRETS = (
+_REDACT_FIXTURES = (
  "ghp_" + "SECRET12345678901234567890",
  "sk-" + "supersecretkey1234567890",
  ".".join(("eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiJ1c2VyIn0", "sig1234567890")),
@@ -41,12 +41,12 @@ def _start_fixture_server():
   def log_message(self, _fmt, *_args): return None
   def do_GET(self):
    routes = {
-    "/control/healthz": (200, {"status": "ok", "healthy": True, "version": f"4.{ENGINE_DATE}.2", "token": _SECRETS[0], "email": _SECRETS[3], "api_key": _SECRETS[1]}),
+    "/control/healthz": (200, {"status": "ok", "healthy": True, "version": f"4.{ENGINE_DATE}.2", "token": _REDACT_FIXTURES[0], "email": _REDACT_FIXTURES[3], "api_key": _REDACT_FIXTURES[1]}),
     "/control/drift": (200, {"status": "ok", "healthy": True, "version": "4.20261229.1"}),
-    "/terminal/health": (200, {"status": "ok", "healthy": True, "version": f"3.{ENGINE_DATE}.5", "authorization": f"Bearer {_SECRETS[2]}"}),
+    "/terminal/health": (200, {"status": "ok", "healthy": True, "version": f"3.{ENGINE_DATE}.5", "authorization": f"Bearer {_REDACT_FIXTURES[2]}"}),
     "/shaft/health": (200, {"status": "healthy", "version": f"10.4.{ENGINE_DATE}", "private_key": f"{_PEM_HDR}abc{_PEM_FTR}"}),
-    "/api/v1/health": (200, {"status": "ok", "version": f"1.{ENGINE_DATE}.4", "license_mode": "ENTERPRISE", "active_policy_version": 7, "secret": _SECRETS[4]}),
-    "/unhealthy": (503, {"status": "unhealthy", "healthy": False, "token": _SECRETS[0]}),
+    "/api/v1/health": (200, {"status": "ok", "version": f"1.{ENGINE_DATE}.4", "license_mode": "ENTERPRISE", "active_policy_version": 7, "secret": _REDACT_FIXTURES[4]}),
+    "/unhealthy": (503, {"status": "unhealthy", "healthy": False, "token": _REDACT_FIXTURES[0]}),
     "/empty-dict": (200, {}),
     "/list-json": (200, [1, 2, 3]),
    }
@@ -99,17 +99,17 @@ class EcosystemDoctorE2ETest(unittest.TestCase):
   with _TD() as td:
    bdir = Path(td) / "bin"; bdir.mkdir()
    if os.name == "nt":
-    _wt(bdir / "xtool.cmd", f"@echo off\r\nif \"%1\"==\"--version\" echo xtool 1.27.0 ({_SECRETS[3]})\r\nif \"%1\"==\"auth\" echo Logged in: {_SECRETS[3]} {_SECRETS[0]}\r\nif \"%1\"==\"devices\" echo {_SECRETS[8]} MyPhone\r\n")
+    _wt(bdir / "xtool.cmd", f"@echo off\r\nif \"%1\"==\"--version\" echo xtool 1.27.0 ({_REDACT_FIXTURES[3]})\r\nif \"%1\"==\"auth\" echo Logged in: {_REDACT_FIXTURES[3]} {_REDACT_FIXTURES[0]}\r\nif \"%1\"==\"devices\" echo {_REDACT_FIXTURES[8]} MyPhone\r\n")
     _wt(bdir / "zip.cmd", "@echo off\r\n"); _wt(bdir / "unzip.cmd", "@echo off\r\n")
    else:
-    _write_exec(bdir / "xtool", f"#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'xtool 1.27.0 ({_SECRETS[3]})'; exit 0; fi\nif [ \"$1\" = \"auth\" ]; then echo 'Logged in: {_SECRETS[3]} {_SECRETS[0]}'; exit 0; fi\necho '{_SECRETS[8]} MyPhone'\n")
+    _write_exec(bdir / "xtool", f"#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'xtool 1.27.0 ({_REDACT_FIXTURES[3]})'; exit 0; fi\nif [ \"$1\" = \"auth\" ]; then echo 'Logged in: {_REDACT_FIXTURES[3]} {_REDACT_FIXTURES[0]}'; exit 0; fi\necho '{_REDACT_FIXTURES[8]} MyPhone'\n")
     _write_exec(bdir / "zip", "#!/bin/sh\nexit 0\n"); _write_exec(bdir / "unzip", "#!/bin/sh\nexit 0\n"); _write_exec(bdir / "usbmuxd", "#!/bin/sh\nexit 0\n")
-   env = _clean_env(str(bdir), {"GITHUB_TOKEN": _SECRETS[5], "CHAOSHUB_SECRET": _SECRETS[6], "CHAOS_ENGINE_CLIENT_NAME_DENYLIST": _SECRETS[7], "USBMUXD_SOCKET_ADDRESS": f"{_SECRETS[9]}:27015"})
+   env = _clean_env(str(bdir), {"GITHUB_TOKEN": _REDACT_FIXTURES[5], "CHAOSHUB_SECRET": _REDACT_FIXTURES[6], "CHAOS_ENGINE_CLIENT_NAME_DENYLIST": _REDACT_FIXTURES[7], "USBMUXD_SOCKET_ADDRESS": f"{_REDACT_FIXTURES[9]}:27015"})
    args = ["doctor", "--ecosystem", "--strict", "--json", "--chaos-control-url", f"{self.base}/control/health", "--chaos-terminal-url", f"{self.base}/terminal/health", "--shaft-mcp-url", f"{self.base}/shaft/health", "--chaos-hub-url", self.base, "--timeout", "2.0"]
    proc = _run_tool(args, env=env)
    self.assertEqual(0, proc.returncode, proc.stderr + proc.stdout)
    combined = proc.stdout + proc.stderr
-   for sec in _SECRETS:
+   for sec in _REDACT_FIXTURES:
     self.assertNotIn(sec, combined, sec)
    self.assertNotIn("PRIVATE KEY", combined)
    doc = json.loads(proc.stdout)
@@ -135,7 +135,7 @@ class EcosystemDoctorE2ETest(unittest.TestCase):
    self.assertEqual(0, t_proc.returncode, t_proc.stderr)
    for title in ("Chaos Engine", "Chaos Control", "Chaos Terminal", "SHAFT Engine", "xtool", "Chaos Hub", "CalVer Parity: aligned", "automatest-only"):
     self.assertIn(title, t_proc.stdout)
-   for sec in _SECRETS:
+   for sec in _REDACT_FIXTURES:
     self.assertNotIn(sec, t_proc.stdout + t_proc.stderr)
 
  def test_calver_drift_and_strict_parity_exit_code(self) -> None:
@@ -186,7 +186,7 @@ class EcosystemDoctorE2ETest(unittest.TestCase):
    uproc = _run_tool(["doctor", "--ecosystem", "--json", "--chaos-control-url", f"{self.base}/unhealthy", "--timeout", "1.0"], env=env)
    self.assertEqual(0, uproc.returncode)
    self.assertEqual("unready", {p["id"]: p for p in json.loads(uproc.stdout)["products"]}["chaos-control"]["state"])
-   self.assertNotIn(_SECRETS[0], uproc.stdout + uproc.stderr)
+   self.assertNotIn(_REDACT_FIXTURES[0], uproc.stdout + uproc.stderr)
    rproc = _run_tool(["doctor", "--ecosystem", "--json", "--chaos-control-url", f"{self.base}/redirect", "--chaos-terminal-url", f"{self.base}/empty-dict", "--shaft-mcp-url", f"{self.base}/list-json", "--timeout", "1.0"], env=_clean_env(td, {"HTTP_PROXY": "http://127.0.0.1:1"}))
    self.assertEqual(0, rproc.returncode, rproc.stderr)
    rby = {p["id"]: p for p in json.loads(rproc.stdout)["products"]}
@@ -253,18 +253,18 @@ class EcosystemDoctorE2ETest(unittest.TestCase):
   with _TD() as td:
    bdir = Path(td) / "bin"; bdir.mkdir()
    if os.name == "nt":
-    _wt(bdir / "chaos-control.cmd", f'@echo off\r\necho {{"ok":true,"status":"ok","version":"4.{ENGINE_DATE}.1","token":"{_SECRETS[0]}"}}\r\n')
+    _wt(bdir / "chaos-control.cmd", f'@echo off\r\necho {{"ok":true,"status":"ok","version":"4.{ENGINE_DATE}.1","token":"{_REDACT_FIXTURES[0]}"}}\r\n')
     _wt(bdir / "chaos-terminal.cmd", f"@echo off\r\necho chaos-terminal 3.{ENGINE_DATE}.2\r\n")
     _wt(bdir / "shaft-mcp.cmd", f"@echo off\r\necho shaft-mcp 10.4.{ENGINE_DATE}\r\n")
     _wt(bdir / "mit-client.cmd", f"@echo off\r\necho mit-client 1.{ENGINE_DATE}.3\r\n")
    else:
-    _write_exec(bdir / "chaos-control", f"#!/bin/sh\necho '[warn] stderr noise' >&2\necho '{{\"ok\":true,\"status\":\"ok\",\"version\":\"4.{ENGINE_DATE}.1\",\"token\":\"{_SECRETS[0]}\"}}'\n")
+    _write_exec(bdir / "chaos-control", f"#!/bin/sh\necho '[warn] stderr noise' >&2\necho '{{\"ok\":true,\"status\":\"ok\",\"version\":\"4.{ENGINE_DATE}.1\",\"token\":\"{_REDACT_FIXTURES[0]}\"}}'\n")
     _write_exec(bdir / "chaos-terminal", f"#!/bin/sh\necho 'chaos-terminal 3.{ENGINE_DATE}.2'\n")
     _write_exec(bdir / "shaft-mcp", f"#!/bin/sh\necho 'shaft-mcp 10.4.{ENGINE_DATE}'\n")
     _write_exec(bdir / "mit-client", f"#!/bin/sh\necho 'mit-client 1.{ENGINE_DATE}.3'\n")
    proc = _run_tool(["doctor", "--ecosystem", "--json", "--timeout", "2.0"], env=_clean_env(str(bdir)))
    self.assertEqual(0, proc.returncode, proc.stderr)
-   self.assertNotIn(_SECRETS[0], proc.stdout + proc.stderr)
+   self.assertNotIn(_REDACT_FIXTURES[0], proc.stdout + proc.stderr)
    doc = json.loads(proc.stdout)
    by_id = {p["id"]: p for p in doc["products"]}
    for pid in ("chaos-control", "chaos-terminal", "shaft-engine", "chaos-hub"):
@@ -274,7 +274,7 @@ class EcosystemDoctorE2ETest(unittest.TestCase):
 
  def test_plain_tool_doctor_json_attaches_advisory_ecosystem_component(self) -> None:
   with _TD() as td:
-   env = _clean_env(td, {"GITHUB_TOKEN": _SECRETS[5]})
+   env = _clean_env(td, {"GITHUB_TOKEN": _REDACT_FIXTURES[5]})
    proc = _run_tool(["doctor", "--project", str(ROOT), "--fast", "--json", "--chaos-control-url", f"{self.base}/control/healthz", "--chaos-hub-url", self.base, "--timeout", "2.0"], env=env, timeout=45.0)
    self.assertIn(proc.returncode, (0, 1), proc.stderr)
    doc = json.loads(proc.stdout)
@@ -285,7 +285,7 @@ class EcosystemDoctorE2ETest(unittest.TestCase):
    by_id = {p["id"]: p for p in eco["products"]}
    self.assertEqual("ready", by_id["chaos-control"]["state"])
    self.assertEqual("ready", by_id["chaos-hub"]["state"])
-   for sec in _SECRETS:
+   for sec in _REDACT_FIXTURES:
     self.assertNotIn(sec, proc.stdout + proc.stderr)
 
  def test_caliber_title_case_registry_and_readonly_allowlist(self) -> None:
