@@ -20,6 +20,9 @@ on:
       - "docs/reference/**"
   push:
     branches: [main]
+  schedule:
+    - cron: "25 3 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -31,6 +34,7 @@ concurrency:
 jobs:
   contract:
     name: ${{ matrix.os }} ${{ matrix.mode }} ${{ matrix.context }}
+    if: github.event_name != 'schedule'
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
@@ -240,6 +244,7 @@ jobs:
 
   contract-macos:
     name: ${{ matrix.os }} ${{ matrix.mode }} ${{ matrix.context }}
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     # Decoupled from starved macos-latest arm64 pool (2x 15m reclaim); matches ci.yml Core macos-15-intel.
     # Uses matrix.timeout (35/35/30/30) because fresh shaft-dev takes 18.0-20.8m on macos-15-intel.
     runs-on: macos-15-intel

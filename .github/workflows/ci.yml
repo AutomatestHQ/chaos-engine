@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "10 3 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -189,6 +192,7 @@ jobs:
 
   harness-tests:
     name: Harness tests shard ${{ matrix.shard }}
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -226,6 +230,7 @@ jobs:
 
   harness-eval-gate:
     name: Harness eval gate
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -244,7 +249,7 @@ jobs:
   graphify-cli-regression:
     name: Graphify CLI documentation regressions
     needs: offline-checks
-    if: needs.offline-checks.outputs.core == 'true'
+    if: needs.offline-checks.outputs.core == 'true' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -297,7 +302,7 @@ jobs:
   core-cross-os:
     name: Core ${{ matrix.os }}
     needs: offline-checks
-    if: needs.offline-checks.outputs.core == 'true'
+    if: needs.offline-checks.outputs.core == 'true' && github.event_name != 'schedule'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -356,7 +361,7 @@ jobs:
   core-macos:
     name: Core macos-15-intel
     needs: offline-checks
-    if: needs.offline-checks.outputs.core == 'true'
+    if: needs.offline-checks.outputs.core == 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     # Decoupled from macos-latest arm64 pool so Core CI does not starve behind installer-contract.
     runs-on: macos-15-intel
     timeout-minutes: 35
