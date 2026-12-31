@@ -708,8 +708,61 @@ def _prompt_audit_paths(proj: Path) -> list[Path]:
    seen.add(rp)
    unique.append(p)
  return unique
+_ECO_VAL_FLAGS = {
+ "--chaos-control-url": "chaos_control_url",
+ "--chaos-terminal-url": "chaos_terminal_url",
+ "--chaos-hub-url": "chaos_hub_url",
+ "--shaft-mcp-url": "shaft_mcp_url",
+ "--timeout": "timeout",
+ "--probe-timeout": "timeout",
+}
+_ECO_BOOL_FLAGS = frozenset({"--ecosystem", "--strict-parity", "--allow-remote-status", "--text"})
+def _parse_ecosystem_doctor_args(rem: list[str]) -> tuple[dict[str, object], list[str], str]:
+ opts: dict[str, object] = {"ecosystem": False, "strict": False, "strict_parity": False, "allow_remote": False, "text": False, "chaos_control_url": "", "chaos_terminal_url": "", "chaos_hub_url": "", "shaft_mcp_url": "", "timeout": None}
+ rest: list[str] = []
+ eco_mode = ("--ecosystem" in rem) or ("--strict-parity" in rem)
+ i = 0
+ while i < len(rem):
+  arg = rem[i]
+  if arg in _ECO_BOOL_FLAGS:
+   key = {"--ecosystem": "ecosystem", "--strict-parity": "strict_parity", "--allow-remote-status": "allow_remote", "--text": "text"}[arg]
+   opts[key] = True
+   i += 1
+   continue
+  if arg == "--strict" and eco_mode:
+   opts["strict"] = True
+   i += 1
+   continue
+  matched = False
+  for flag, field in _ECO_VAL_FLAGS.items():
+   if arg == flag:
+    if i + 1 >= len(rem):
+     return opts, rest, f"{flag} requires a value"
+    opts[field] = rem[i + 1]
+    i += 2
+    matched = True
+    break
+   if arg.startswith(flag + "="):
+    opts[field] = arg.split("=", 1)[1]
+    i += 1
+    matched = True
+    break
+  if not matched:
+   rest.append(arg)
+   i += 1
+ if opts["timeout"] is not None:
+  try:
+   opts["timeout"] = float(str(opts["timeout"]))
+  except ValueError:
+   return opts, rest, f"CE-CMD-BOUND-001: invalid numeric timeout {opts['timeout']!r}"
+ return opts, rest, ""
+def _load_env_doctor(installed_root: Path, load_mod):
+ for cand in (installed_root / "scripts" / "ci" / "env_doctor.py", installed_root.parent / "scripts" / "ci" / "env_doctor.py"):
+  if cand.is_file():
+   return load_mod("_ce_env_doctor_cli", cand)
+ return None
 def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, shared_root, runtime_module, load_mod) -> int:
- """Dispatch `tool.py doctor` with --prompt-audit (#1019) and plan-pane diagnostic (#903)."""
+ """Dispatch `tool.py doctor` with --ecosystem (#1459), --prompt-audit (#1019), and plan-pane (#903)."""
  import json
  import subprocess
  raw_project, rem = resolve_proj(installed_root, arguments)
@@ -751,12 +804,120 @@ def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, sha
    for ds in rep["degraded_stores"]:
     print(f"  [degraded] {ds['store']}: {ds['reason']} -> fallback={ds['fallback']}; repair: {ds['repair']}")
   return 1 if ("--strict" in rem and rep["status"] != "healthy") else 0
+ eco_opts, install_rem, eco_err = _parse_ecosystem_doctor_args(rem)
+ if eco_err:
+  print(f"error: {eco_err}", file=sys.stderr)
+  return 2
+ eco_active = bool(eco_opts["ecosystem"] or eco_opts["strict_parity"])
+ if eco_active and any(a in {"--help", "-h"} for a in install_rem):
+  print("usage: tool.py doctor --ecosystem [--json|--text] [--strict] [--strict-parity] [--timeout SEC] [--chaos-control-url URL] [--chaos-terminal-url URL] [--chaos-hub-url URL] [--shaft-mcp-url URL] [--allow-remote-status]")
+  return 0
+ if eco_active:
+  unknown = [a for a in install_rem if a != "--json"]
+  if unknown:
+   print(f"error: unrecognized ecosystem doctor argument: {unknown[0]}", file=sys.stderr)
+   return 2
+ eco_mod = _load_env_doctor(installed_root, load_mod)
+ default_t = 1.5 if ("--fast" in install_rem and not eco_active) else (eco_mod.DEFAULT_PROBE_TIMEOUT if eco_mod else 3.0)
+ eco_timeout = eco_opts["timeout"] if eco_opts["timeout"] is not None else default_t
+ explicit_urls = any(eco_opts[k] for k in ("chaos_control_url", "chaos_terminal_url", "chaos_hub_url", "shaft_mcp_url"))
+ if eco_mod is not None and (eco_active or eco_opts["timeout"] is not None or explicit_urls):
+  t_err = eco_mod.validate_timeout(eco_timeout)
+  if t_err:
+   print(f"error: {t_err}", file=sys.stderr)
+   return 2
+  eco_urls = eco_mod.resolve_ecosystem_urls(
+   chaos_control_url=str(eco_opts["chaos_control_url"]),
+   chaos_terminal_url=str(eco_opts["chaos_terminal_url"]),
+   chaos_hub_url=str(eco_opts["chaos_hub_url"]),
+   shaft_mcp_url=str(eco_opts["shaft_mcp_url"]),
+  )
+  if eco_active or explicit_urls:
+   bad_k, bad_r = eco_mod.validate_ecosystem_urls(eco_urls, bool(eco_opts["allow_remote"]))
+   if bad_r:
+    print(f"error: {bad_k} URL: {bad_r}", file=sys.stderr)
+    return 2
+ else:
+  eco_urls = None
+ repo_root = installed_root.parent if (installed_root.parent / "VERSION").is_file() else installed_root
+ if eco_active:
+  if eco_mod is None:
+   print("error: env_doctor.py missing", file=sys.stderr)
+   return 1
+  if "--json" in install_rem and eco_opts["text"]:
+   print("error: choose either --json or --text", file=sys.stderr)
+   return 2
+  rep = eco_mod.build_ecosystem_report(
+   chaos_control_url=eco_urls["chaos-control"] if eco_urls else "",
+   chaos_terminal_url=eco_urls["chaos-terminal"] if eco_urls else "",
+   chaos_hub_url=eco_urls["chaos-hub"] if eco_urls else "",
+   shaft_mcp_url=eco_urls["shaft-engine"] if eco_urls else "",
+   timeout=float(eco_timeout),
+   strict=bool(eco_opts["strict"]),
+   project=proj,
+   repo_root=repo_root,
+  )
+  if "--json" in install_rem:
+   print(json.dumps(rep, sort_keys=True))
+  else:
+   sys.stdout.write(eco_mod.render_ecosystem_text(rep))
+  return int(eco_mod.ecosystem_exit_code(rep, strict=bool(eco_opts["strict"]), strict_parity=bool(eco_opts["strict_parity"])))
  rc = 0
+ json_mode = "--json" in install_rem
  for inst in (installed_root / "install.py", installed_root.parent / "installer" / "install.py"):
   if inst.is_file():
-   rc = subprocess.call([sys.executable, str(inst), "doctor", "--project", str(proj), *rem])  # nosec B603
+   cmd = [sys.executable, str(inst), "doctor", "--project", str(proj), *install_rem]
+   if json_mode and eco_mod is not None:
+    try:
+     proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", timeout=120.0, check=False)  # nosec B603
+    except subprocess.TimeoutExpired:
+     print(json.dumps({"status": "unhealthy", "error": "CE-CMD-BOUND-001: install.py doctor timed out after 120s"}, sort_keys=True))
+     return 124
+    rc = int(proc.returncode)
+    raw_out = proc.stdout or ""
+    try:
+     doc = json.loads(raw_out)
+    except ValueError:
+     doc = None
+    if isinstance(doc, dict) and isinstance(doc.get("components"), dict):
+     try:
+      urls_use = eco_urls if eco_urls is not None else eco_mod.resolve_ecosystem_urls()
+      bad_k, bad_r = eco_mod.validate_ecosystem_urls(urls_use, bool(eco_opts["allow_remote"]))
+      if bad_r:
+       doc["components"]["ecosystem"] = {"status": "unready", "taskImpact": "advisory", "error": f"{bad_k} URL: {bad_r}"}
+      else:
+       eco_rep = eco_mod.build_ecosystem_report(
+        chaos_control_url=urls_use["chaos-control"],
+        chaos_terminal_url=urls_use["chaos-terminal"],
+        chaos_hub_url=urls_use["chaos-hub"],
+        shaft_mcp_url=urls_use["shaft-engine"],
+        timeout=float(eco_timeout),
+        strict=False,
+        project=proj,
+        repo_root=repo_root,
+       )
+       doc["components"]["ecosystem"] = {
+        "status": eco_rep["status"],
+        "taskImpact": "advisory",
+        "product": eco_rep["product"],
+        "timeoutSeconds": eco_rep["timeoutSeconds"],
+        "calverParity": eco_rep["calverParity"],
+        "workspaceExclusion": eco_rep["workspaceExclusion"],
+        "products": eco_rep["products"],
+       }
+     except Exception:
+      pass
+     print(json.dumps(doc, sort_keys=True, separators=(",", ":")))
+    else:
+     sys.stdout.write(raw_out)
+   else:
+    try:
+     rc = subprocess.call(cmd, stdin=subprocess.DEVNULL, timeout=120.0)  # nosec B603
+    except subprocess.TimeoutExpired:
+     print("CE-CMD-BOUND-001: install.py doctor timed out after 120s", file=sys.stderr)
+     return 124
    break
- if "--json" not in rem:
+ if not json_mode:
   ret_path = runtime_module(installed_root, "retrieve.py")
   if ret_path.is_file():
    try:
@@ -792,6 +953,28 @@ def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, sha
     print(f"identity-health-log: status={ihl['status']} rotated={ihl['rotated']} active_bytes={ihl['activeBytes']} total_bytes={ihl['totalBytes']}")
   except Exception:
    pass
+  if eco_mod is not None:
+   try:
+    urls_use = eco_urls if eco_urls is not None else eco_mod.resolve_ecosystem_urls()
+    _bk, bad_r = eco_mod.validate_ecosystem_urls(urls_use, bool(eco_opts["allow_remote"]))
+    if not bad_r:
+     eco_rep = eco_mod.build_ecosystem_report(
+      chaos_control_url=urls_use["chaos-control"],
+      chaos_terminal_url=urls_use["chaos-terminal"],
+      chaos_hub_url=urls_use["chaos-hub"],
+      shaft_mcp_url=urls_use["shaft-engine"],
+      timeout=float(eco_timeout),
+      strict=False,
+      project=proj,
+      repo_root=repo_root,
+     )
+     prods = eco_rep.get("products") or []
+     ready_n = sum(1 for item in prods if isinstance(item, dict) and item.get("state") == "ready")
+     active_n = sum(1 for item in prods if isinstance(item, dict) and item.get("state") != "skipped")
+     par = eco_rep.get("calverParity") if isinstance(eco_rep.get("calverParity"), dict) else {}
+     print(f"ecosystem: status={eco_rep['status']} parity={par.get('status', 'unknown')} ready={ready_n}/{active_n} policy=automatest-only")
+   except Exception:
+    pass
  return rc
 def extra_tool_command(installed_root: Path, tool: str, arguments: list[str], resolve_proj, shared_root, runtime_module, runpy_fn, load_mod) -> int:
  """Dispatch `self-heal`, `update-check`, and `siblings` (#894; keeps tool.py under 1700 lines)."""
