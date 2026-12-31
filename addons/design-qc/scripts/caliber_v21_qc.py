@@ -386,6 +386,7 @@ def _audit_css(rel: str, raw: str, loff: int, emit) -> None:
   if not _outline_state(vis_ds.get(b, []))[1]: emit(rel, ln, "wcag-focus-visible-missing", f"'{b}' missing :focus-visible")
  if hm and rok is not True: emit(rel, loff, "missing-prefers-reduced-motion", "Missing reduced-motion")
 
+_SVG_W3C_NS = {"xmlns": "http://www.w3.org/2000/svg", "xmlns:xlink": "http://www.w3.org/1999/xlink"}
 def _svg_unsafe_val(s: str, *, is_uri: bool = False) -> bool:
  compact = re.sub(r"[\x00-\x20]+", "", s)
  if _BAD_SCHEME.search(compact) or "@import" in s.lower() or _URL_PROTO_REL.search(s): return True
@@ -415,6 +416,7 @@ def _audit_svg_tree(rel: str, raw: str, ln: int, emit, *, name: str = "", standa
   if tag in _BAD_SVG: emit(rel, ln, "svg-unsafe-content", f"Forbidden <{tag}>")
   for ak, av in el.attrib.items():
    lk = ak.rsplit("}", 1)[-1].lower()
+   if lk in _SVG_W3C_NS and av.strip() == _SVG_W3C_NS[lk]: continue
    if lk.startswith("on") or _svg_unsafe_val(av, is_uri=(lk in _URI_ATTRS)): emit(rel, ln, "svg-unsafe-content", f"Forbidden {lk}")
   for txt in (el.text, el.tail):
    if txt and _svg_unsafe_val(txt): emit(rel, ln, "svg-unsafe-content", f"Unsafe <{tag}> text")
@@ -436,6 +438,7 @@ class _HTMLAuditor(HTMLParser):
   if is_root and not (_pdim(attrs.get("width")) and _pdim(attrs.get("height"))): self.emit(self.rel, ln, "zero-cls-svg-missing-dims", "Inline <svg> missing dims")
   if not is_root and tag in _BAD_SVG: self.emit(self.rel, ln, "svg-unsafe-content", f"Forbidden inline <{tag}>")
   for k, v in attrs.items():
+   if k in _SVG_W3C_NS and v.strip() == _SVG_W3C_NS[k]: continue
    if k.startswith("on") or _svg_unsafe_val(v, is_uri=(k in _URI_ATTRS)): self.emit(self.rel, ln, "svg-unsafe-content", f"Forbidden inline SVG {k}")
  def handle_starttag(self, tag: str, raw_attrs: list[tuple[str, str | None]]) -> None:
   t, ln = tag.lower(), self.getpos()[0]

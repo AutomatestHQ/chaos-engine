@@ -626,6 +626,7 @@ def _load_install_backup_mod(source: Path | None = None):
 
 def _requested_source_version(source: Path) -> str:
  override = derived_version_override()
+ resolved = _local_git_version(source) or _release_meta_stamp(source) or ""
  file_ver = ""
  for cand in (source / "VERSION", source / "harness" / "VERSION"):
   if cand.is_file() and not cand.is_symlink():
@@ -634,9 +635,10 @@ def _requested_source_version(source: Path) -> str:
     break
    except OSError:
     pass
- if override and file_ver and valid_commit_version(override) and valid_commit_version(file_ver):
-  return file_ver if tuple(int(x) for x in file_ver.split(".")) >= tuple(int(x) for x in override.split(".")) else override
- return override or file_ver
+ preferred = override or resolved
+ if preferred and file_ver and valid_commit_version(preferred) and valid_commit_version(file_ver):
+  return file_ver if tuple(int(x) for x in file_ver.split(".")) >= tuple(int(x) for x in preferred.split(".")) else preferred
+ return preferred or file_ver
 
 
 def _pre_download_check_project(project: Path, *, scope: str, allow_non_project: bool, enforce_markers: bool) -> str:

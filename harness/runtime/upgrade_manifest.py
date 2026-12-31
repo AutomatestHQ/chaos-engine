@@ -73,6 +73,18 @@ def write_install_manifest(path: Path, *, scope: str, commit: str, version: str,
  atomic_write_text(path, json.dumps(doc, indent=2, sort_keys=True) + "\n")
  return True
 def _detect_installed_version(root: Path) -> str:
+ rm_cands = [root / "RELEASE_META.json"]
+ if root.parent.name == "payload" and len(root.parents) >= 2:
+  rm_cands.append(root.parents[1] / "RELEASE_META.json")
+ for rm in rm_cands:
+  if rm.is_file() and not rm.is_symlink():
+   try:
+    rdoc = json.loads(rm.read_text(encoding="utf-8"))
+    rver = rdoc.get("version") if isinstance(rdoc, dict) else None
+    if isinstance(rver, str) and rver.strip():
+     return rver.strip()
+   except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+    pass
  mf = root / "manifest.json"
  if mf.is_file() and not mf.is_symlink():
   try:

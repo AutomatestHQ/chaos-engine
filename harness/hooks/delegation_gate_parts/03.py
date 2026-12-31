@@ -1031,7 +1031,7 @@ def _record_parser(sub: argparse._SubParsersAction) -> None:
     parser = sub.add_parser(
         "record",
         prog="tool.py delegation record",
-        epilog="example: tool.py delegation record --rung single --effort high --free yes --why \"bounded fix\" --brief brief.md [--escalation-reason quota]",
+        epilog='example: tool.py delegation record --rung paid --effort high --free unreachable-declined --why "bounded fix" --brief brief.md --writer-tier high --escalation-reason complex-scope',
     )
     parser.add_argument("--rung", required=True, choices=RUNGS)
     parser.add_argument("--effort", required=True, choices=EFFORTS)

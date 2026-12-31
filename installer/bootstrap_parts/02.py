@@ -502,7 +502,7 @@ class InstallReporter:
   self.stream.flush()
   self._log_header_sent = True
 
- def note_version_transition(self, old_version: str = "", new_version: str = "") -> None:
+ def note_version_transition(self, old_version: str = "", new_version: str = "", *, new_is_fallback: bool = False) -> None:
   """Record explicit Upgrade / Downgrade / Already up to date version transition for the cockpit header."""
   old_v, new_v = (old_version or "").strip(), (new_version or "").strip()
   if old_v and new_v:
@@ -513,11 +513,14 @@ class InstallReporter:
    kn = tuple(int(x) for x in pn) if pn and all(x.isascii() and x.isdigit() for x in pn) else None
    if old_v == new_v or (ko is not None and ko == kn):
     self.version_transition = f"Already up to date ({new_v})"
+   elif new_is_fallback and ko is not None and kn is not None and kn < ko:
+    self.version_transition = f"Upgrade {old_v} -> {new_v} (embedded fallback, may lag)"
    else:
     verb = "Downgrade" if (ko is not None and kn is not None and kn < ko) else "Upgrade"
     self.version_transition = f"{verb} {old_v} -> {new_v}"
   elif new_v:
-   self.version_transition = f"Install {new_v}"
+   suffix = " (embedded fallback, may lag)" if new_is_fallback else ""
+   self.version_transition = f"Install {new_v}{suffix}"
   elif old_v:
    self.version_transition = f"Installed {old_v}"
   else:
@@ -904,6 +907,7 @@ class InstallReporter:
   if (Path(project) / ".chaos-engine").is_dir()
   else Path(state_root or project)
   )
+  has_ver_root = (version_root / "RELEASE_META.json").is_file() or (version_root / "VERSION").is_file()
   self.install_receipt = install_receipt_document(
   commit=commit,
   doctor_status=doctor_status,
@@ -911,7 +915,7 @@ class InstallReporter:
   total=total,
   clients=client_map,
   trace=trace_path,
-  version=product_version(version_root if (version_root / "VERSION").is_file() else None),
+  version=product_version(version_root if has_ver_root else None),
   )
   self.close()
   write_install_receipt(Path(project), self.install_receipt, state_root=state_root)
