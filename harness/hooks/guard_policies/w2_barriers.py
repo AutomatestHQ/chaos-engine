@@ -10,7 +10,7 @@ _TF=r"(?:^|/)(?:test_[^/]+\.py|[^/]+_test\.py|[^/]+\.(?:spec|test)\.[cm]?[jt]sx?
 _RS={
 "pat":(r"^(?:\*\*\* (?:Update|Add|Delete) File:|\*\*\* Move to:|\+\+\+ b/|--- a/)\s*(.+)$",8),"hcf":(r"(?:^|/)(?:hooks|settings(?:\.local)?|chaos-engine)\.json$",2),
 "wrp":(r"\b(?:powershell|pwsh)(?:\.exe)?\s+(?:-\w+\s+)*-(?:file|command)\b|\b(?:/usr/bin/|/bin/)?(?:ba|z|da)?sh\s+(?:-\w+\s+)*-[a-z]*c\b|\bcmd(?:\.exe)?\s+/c\b",2),
-"svc":(r"mcp_server\.py|chaos[-_ ]control|shaft[-_ ]mcp",2),"bnd":(r"(?:--(?:host|http|bind)[= :\"]+|(?:[\"']?(?:host|bind)[\"']?\s*[:=]\s*[\"']?))([^\s:\"'&,;]+)",2),
+"svc":(r"mcp_server\.py|chaos[-_ ]control|shaft[-_ ]mcp",2),"bnd":(r"(?:--(?:host|http|bind)[= :\"]+|(?<![A-Za-z0-9_-])(?:[\"']?(?:host|bind)[\"']?\s*[:=]\s*[\"']?))([^\s:\"'&,;]+)",2),
 "tls":(r"--tls\b|--spki\b|CHAOS_MCP_SPKI|ssl_certfile",2),"ber":(r"(?:CHAOS_MCP_BEARER_TOKEN|--bearer-token)[= ]+[\"']?([^\s\"';&|]+)",0),
 "mut":(r"mcp__(?:chaos[-_]control|shaft)__(?!list_|find_|describe_|get_|read_|doctor|devices|investigate|plan_dry_run|status)([\w.-]+)|\b(shaft\.call_tool|campaign\.execute_approved|execute-leased)\b",2),
 "lse":(r"--(?:lease(?:[-_](?:token|id))?|approval[-_]token)\b",2),"cfg":(r"(?:^|/)"+_CS+"$",2),"shc":(r"(?:>>?|tee\b|sed\s+-i|cp\b|mv\b|install\b)[^\n;&|]{0,200}"+_CS,2),
@@ -1054,7 +1054,10 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
  ps,wr=_tgt(tn,ti);add=_add(ti) if wr else "";_svg_act=bool(add and any(_sl(p).casefold().endswith(".svg") for p in ps) and re.search(r"<(?:[a-z0-9_-]+:)?script\b|<foreignobject\b|javascript:|data:\s*(?:text/html|image/svg\+xml)|\bon[a-z]+\s*=",add,re.I));nb=cmds+("\n"+add if add and (not ps or _svg_act or not all(_R["dt"].search(_sl(p)) for p in ps)) else "")
  if any(_oi(s.get("max_approvals")) and s["max_approvals"]>1 for s in (d,ev)):return "CE-MCP-LEASE-001"
  if cmds and _R["svc"].search(cmds):
-  if any((x:=m.group(1).strip("[]").casefold()) not in {"127.0.0.1","localhost","::1"} and not x.startswith("$") and not _R["tls"].search(cmds) for m in _R["bnd"].finditer(cmds)):return "CE-MCP-LOOPBACK-001"
+  for _c in (c for c in raw_cmds if isinstance(c,str) and c.strip()):
+   _nh,_he=_strip_heredocs(_c)
+   for _sg in (*_split_bound_segments(_strip_unquoted_comments(_nh)),*(s for _e in _he for s in _split_bound_segments(_strip_unquoted_comments(_e)))):
+    if _R["svc"].search(_sg) and any((x:=m.group(1).strip("[]").casefold()) not in {"127.0.0.1","localhost","::1"} and not x.startswith("$") and not _R["tls"].search(_sg) for m in _R["bnd"].finditer(_sg)):return "CE-MCP-LOOPBACK-001"
   if any(not m.group(1).startswith(("$","%")) and len(m.group(1))<16 for m in _R["ber"].finditer(cmds)):return "CE-MCP-BEARER-001"
  if not (_R["lse"].search(cmds) or any(str(s.get(k) or "").strip() for s in (d,ev) for k in ("lease_id","lease_token","approval_token","approval_id"))) and any(_R["mut"].search(t) for t in (tn,cmds)):return "CE-MCP-LEASE-001"
  if r:=(next((x for p in ps if (x:=_cfg(p,add))),"") if wr else "") or next((x for c in raw_cmds if isinstance(c,str) for m in _R["shc"].finditer(c) if (x:=_cfg(m.group(1),c))),""):return r

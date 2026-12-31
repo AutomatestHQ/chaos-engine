@@ -271,3 +271,15 @@ def test_stale_wt_index_lock_rm_narrow_exception(tmp_path):
  assert "CE-STATE-IMMUTABLE-001" in b(f"rm -f {wgd/'HEAD'}")
  assert "CE-STATE-IMMUTABLE-001" in b(f"rm -rf {wgd}")
  assert "CE-STATE-IMMUTABLE-001" in b(f"rm -f {lock} && rm -rf .chaos-engine-state")
+def test_mcp_loopback_prefixed_env_and_segment_scoping_1476(tmp_path):
+ b=lambda c:_run(tmp_path,"PreToolUse","Bash",{"command":c})
+ assert b('CHAOS_ENGINE_HOST=antigravity git -C /tmp/chaos-control commit -m "chore: update"')==""
+ assert b("FOO_BIND=0.0.0.0 echo shaft-mcp")==""
+ assert b("echo chaos-control && echo --host 0.0.0.0")==""
+ assert b("gh issue create --body-file - <<'EOF'\npython3 mcp_server.py --host 0.0.0.0\nEOF")==""
+ assert b("python3 mcp_server.py --host 0.0.0.0 --tls")==""
+ assert "CE-MCP-LOOPBACK-001" in b("python3 mcp_server.py --host 0.0.0.0")
+ assert "CE-MCP-LOOPBACK-001" in b("python3 mcp_server.py host=0.0.0.0")
+ assert "CE-MCP-LOOPBACK-001" in b('shaft-mcp {"host":"0.0.0.0"}')
+ assert "CE-MCP-LOOPBACK-001" in b("chaos-control --bind 0.0.0.0")
+ assert "CE-MCP-LOOPBACK-001" in b("bash <<'EOF'\npython3 mcp_server.py --host 0.0.0.0\nEOF")

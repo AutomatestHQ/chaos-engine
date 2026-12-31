@@ -73,7 +73,7 @@ class TestHooklessEnforcement(unittest.TestCase):
   with _TD() as zed_tmp:
    zed = Path(zed_tmp)
    _wt(zed / ".rules", "@AGENTS.md\nRead `.chaos-engine/references/bot-entry.md`\n")
-   cleared = {k: v for k, v in os.environ.items() if k != "CHAOS_ENGINE_HOST"}
+   cleared = {k: v for k, v in os.environ.items() if k not in {"CHAOS_ENGINE_HOST", "CLAUDE_CODE_ENTRYPOINT", *git_hooks._HOOKED_HOST_ENV}}
    with mock.patch.dict(os.environ, cleared, clear=True):
     ok, reason = git_hooks.check_hookless_entry_receipt(zed)
     self.assertFalse(ok)
@@ -269,5 +269,18 @@ class TestHooklessEnforcement(unittest.TestCase):
    with mock.patch.dict(os.environ, env):
     with mock.patch("builtins.__import__", side_effect=blocked):
      self.assertEqual(copied_mod._strong_hookless_session_id(root / "project"), "payload-sid")
+ def test_antigravity_env_skips_hookless_clinerules_1468(self) -> None:
+  with _TD() as td:
+   root = Path(td)
+   _wt(root / ".clinerules", "Read `.chaos-engine/references/bot-entry.md`\n")
+   skip = {"CHAOS_ENGINE_HOST", "CLAUDE_CODE_ENTRYPOINT", *git_hooks._HOOKED_HOST_ENV}
+   base = {k: v for k, v in os.environ.items() if k not in skip}
+   with mock.patch.dict(os.environ, base, clear=True):
+    ok, reason = git_hooks.check_hookless_entry_receipt(root)
+    self.assertFalse(ok)
+    self.assertIn("cline", reason)
+   for key in ("ANTIGRAVITY_AGENT", "ANTIGRAVITY_CONVERSATION_ID"):
+    with mock.patch.dict(os.environ, {**base, key: "1"}, clear=True):
+     self.assertEqual(git_hooks.check_hookless_entry_receipt(root), (True, "not-hookless-host"), key)
 if __name__ == "__main__":
  unittest.main()
