@@ -80,15 +80,24 @@ class TestPdca2Rsi1513(unittest.TestCase):
    for bad_adb in (
     "adb -s 13ec0e21 shell rm -rf /data/local/tmp/x",
     "adb -s 13ec0e21 shell logcat -d -f /data/local/tmp/out.log",
+    "adb -s 13ec0e21 shell logcat -d -fout.log",
+    "adb -s 13ec0e21 shell logcat -d -G2M",
+    "adb -s 13ec0e21 shell logcat -d -dc",
+    "adb -s 13ec0e21 shell logcat -d -df/data/local/tmp/out.log",
+    "adb -s 13ec0e21 shell logcat -d --buffer-size=1M",
     "adb -s 13ec0e21 shell logcat -d -c",
     "adb -s 13ec0e21 shell dumpsys batterystats --reset",
     "adb -s 13ec0e21 shell dumpsys procstats --clear",
    ):
     self.assertIn("architect replan", architect_intake.write_block("Bash", proj, child_a, is_subagent=True, commands=(bad_adb,)))
-   # scope_event_session supports conversation_id fallback and parent_session_id subagent flag
-   sc1, sub1 = architect_intake.scope_event_session({"conversation_id": "conv-child-1513"}, "", "parent-1513")
+   self.assertEqual(architect_intake.write_block("Bash", proj, child_a, is_subagent=True, commands=("adb -s 13ec0e21 shell wm size reset",)), "")
+   # scope_event_session supports whitespace session_id -> conversation_id fallback and already-scoped :agent: subagent flag
+   sc1, sub1 = architect_intake.scope_event_session({"conversation_id": "conv-child-1513"}, "   ", "parent-1513")
    self.assertTrue(sub1)
    self.assertTrue(sc1.startswith("parent-1513:agent:"))
+   sc2, sub2 = architect_intake.scope_event_session({}, "parent-1513:agent:abc123def456", "")
+   self.assertTrue(sub2)
+   self.assertEqual(sc2, "parent-1513:agent:abc123def456")
    # Lineage matches raw/hashed UUID child, rejects sibling, short generic id, and stale env parent override
    raw_child_a = "child-uuid-a-1513"
    hashed_child_a = f"b95c9065-parent:agent:{hashlib.sha256(raw_child_a.encode('utf-8')).hexdigest()[:24]}"

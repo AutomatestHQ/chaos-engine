@@ -266,8 +266,8 @@ _SAFE_ADB_RAW_CMD = _LazyPattern(
  re.IGNORECASE,
 )
 _UNSAFE_ADB_MUTATE_ARG = _LazyPattern(
- r"(?:^|\s)(?:-f\b|--file(?:=|\b)|-c\b|-G\b|--reset\b|--clear\b|\breset\b|\bclear\b)",
- re.IGNORECASE,
+ r"(?:^|\s)(?:-[A-Za-z]*[fcGrnP]|(?i:--(?:file|buffer-size|clear|reset|prune|rotate-kbytes|rotate-count)(?:=|\b)|\b(?:reset|clear)\b))",
+ 0,
 )
 _SAFE_ADB_WM_RESET = _LazyPattern(r"^\s*adb\s+(?:-s\s+[A-Za-z0-9._:-]+\s+)?shell\s+wm\s+(?:size|density)\s+reset\s*\Z", re.IGNORECASE)
 _SHELL_MUTATION_MARKER = _LazyPattern(
@@ -802,14 +802,14 @@ def _escalation_block_reason(
 def scope_event_session(event: Mapping[str, object], session_id: str, parent_session_id: str = "") -> tuple[str, bool]:
  ev = event if isinstance(event, Mapping) else {}
  agent = str(ev.get("agent_id") or ev.get("agentId") or ev.get("subagent_id") or ev.get("subagentId") or "").strip()
- sid = str(session_id or ev.get("conversation_id") or ev.get("conversationId") or "").strip()
+ sid = str(session_id or "").strip() or str(ev.get("conversation_id") or ev.get("conversationId") or "").strip()
  if sid and ":agent:" not in sid:
   if agent:
    return f"{sid}:agent:{hashlib.sha256(agent.encode('utf-8')).hexdigest()[:24]}", True
   parent = str(parent_session_id or "").strip()
   if parent and parent != sid:
    return f"{parent}:agent:{hashlib.sha256(sid.encode('utf-8')).hexdigest()[:24]}", True
- return sid, bool(agent)
+ return sid, bool(agent) or (":agent:" in sid)
 def write_block(
  tool_name: str,
  project: Path,

@@ -41,7 +41,7 @@ def _read(path: Path) -> str | None:
 def _excl(rel: str) -> bool:
  parts = Path(rel.replace("\\", "/")).parts
  name = parts[-1] if parts else ""
- return name in _SKIP_FILES or any("secret" in p.casefold() or p in _SKIP or p.endswith("_parts") for p in parts)
+ return name in _SKIP_FILES or any("secret" in (lp := p.casefold()) or lp in _SKIP or lp.endswith("_parts") for p in parts)
 def _is_test(rel: str) -> bool: return "tests" in Path(rel).parts and rel.endswith(".py")
 def _blen(s: str) -> int: return len(s.encode("utf-8"))
 def assertion_count(src: str) -> int: return sum(1 for n in ast.walk(ast.parse(src)) if crh._is_assertion(n))
