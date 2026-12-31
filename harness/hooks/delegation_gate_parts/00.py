@@ -567,16 +567,19 @@ def _subagent_type_blob(tool_input: object) -> str:
         if isinstance((value := tool_input.get(key)), str) and value.strip()
     )
 _WRITE_DISABLE_KEYS = ("EnableWriteTools", "enableWriteTools", "enable_write_tools", "allowWrites", "allow_writes", "writeEnabled", "write_enabled")
+_READONLY_BOOL_KEYS = ("readonly", "read_only", "readOnly")
+_READONLY_MODES = frozenset({"read-only", "readonly", "research", "explore"})
 def _hard_readonly_boundary(tool_input: object) -> bool:
     if not isinstance(tool_input, dict):
         return False
-    for key in _WRITE_DISABLE_KEYS:
-        if tool_input.get(key) is False:
-            return True
-    for key in ("readonly", "read_only", "readOnly"):
-        if tool_input.get(key) is True:
-            return True
-    return False
+    if any(tool_input.get(k) is True for k in _WRITE_DISABLE_KEYS):
+        return False
+    if any(tool_input.get(k) is False for k in _READONLY_BOOL_KEYS):
+        return False
+    mode = str(tool_input.get("mode") or tool_input.get("sandbox_mode") or "").strip().casefold()
+    if mode and mode not in _READONLY_MODES:
+        return False
+    return any(tool_input.get(k) is False for k in _WRITE_DISABLE_KEYS) or any(tool_input.get(k) is True for k in _READONLY_BOOL_KEYS)
 def _explicit_readonly_flag(tool_input: object) -> bool:
     if _hard_readonly_boundary(tool_input):
         return True
@@ -802,7 +805,7 @@ def classify(tool_name: str, tool_input: object, commands: tuple[str, ...]) -> s
         reviewer = _REVIEW_TYPE.search(kind_all) is not None
         adversarial = _REVIEW_TEXT.search(raw_text) is not None or _REVIEW_TEXT.search(text) is not None
         is_worker = _WORKER_TYPE.search(kind_all) is not None or _MICRO_WORKER.search(kind_all) is not None
-        if _hard_readonly_boundary(tool_input):
+        if _hard_readonly_boundary(tool_input) and not is_worker:
             if reviewer or (adversarial and not _is_non_review_meta_mention(raw_text)):
                 return "review"
             return None
@@ -951,22 +954,24 @@ def _same_path(left: str, right: str) -> bool:
     except OSError:
         return False
 def _is_agent_scratch_path(raw: str) -> bool:
-    """True for recognized agent runtime app-data scratch/brain paths outside any .git repo (#1500)."""
+    """True for recognized agent runtime app-data scratch/brain paths under $HOME outside any repo (#1500)."""
     text = raw.strip().replace("\\", "/")
     if not text or text.endswith("/"):
         return False
-    norm = PurePosixPath(text).as_posix()
-    parts = [p for p in norm.split("/") if p]
-    if ".." in parts:
+    raw_parts = [p for p in text.split("/") if p]
+    if ".." in raw_parts:
         return False
     try:
-        resolved = Path(raw.strip()).expanduser().resolve()
+        expanded = Path(raw.strip()).expanduser()
+        resolved = expanded.resolve()
+        home_env = (os.environ.get("CHAOS_ENGINE_USER_HOME") or "").strip()
+        home = Path(home_env).expanduser().resolve() if home_env else Path.home().resolve()
     except OSError:
-        resolved = Path(norm)
+        return False
     for cand in (resolved, *resolved.parents):
         if cand == cand.parent:
             break
-        if (cand / ".git").exists():
+        if (cand / ".git").exists() or (cand / ".chaos-engine").is_dir() or (cand / "skills" / "chaos-engine" / "SKILL.md").is_file():
             return False
     env_scratch = (os.environ.get("CHAOS_ENGINE_SCRATCH_DIR") or "").strip()
     if env_scratch:
@@ -976,17 +981,19 @@ def _is_agent_scratch_path(raw: str) -> bool:
                 return True
         except OSError:
             pass
-    lowered = [p.casefold() for p in parts]
-    if ".gemini" in lowered:
-        g_idx = lowered.index(".gemini")
-        tail = lowered[g_idx + 1 :]
+    try:
+        rel_home = resolved.relative_to(home)
+    except ValueError:
+        return False
+    lowered = [p.casefold() for p in rel_home.parts]
+    if not lowered:
+        return False
+    if lowered[0] == ".gemini":
+        tail = lowered[1:]
         if "brain" in tail and "scratch" in tail[tail.index("brain") + 1 :]:
             return True
-    for host_dir in (".agents", ".claude", ".codex", ".cursor", ".grok"):
-        if host_dir in lowered:
-            h_idx = lowered.index(host_dir)
-            if h_idx + 1 < len(lowered) and lowered[h_idx + 1] == "scratch":
-                return True
+    if lowered[0] in {".agents", ".claude", ".codex", ".cursor", ".grok"} and len(lowered) >= 3 and lowered[1] == "scratch":
+        return True
     return False
 def _brief_path(raw: str, receipt: dict | None) -> bool:
     """True for an orchestrator brief, not for a product file that mentions one.
@@ -1143,8 +1150,8 @@ def _direct_edit_block(
                 is_subagent=is_subagent,
             )
         )
-        if _brief_path(raw, None) or any(
-            _brief_path(raw, item) for item in (*file_receipts, *session_receipts)
+        if _brief_path(str(anchored), None) or any(
+            _brief_path(str(anchored), item) for item in (*file_receipts, *session_receipts)
         ):
             continue
         if not file_receipts and execution_mode(

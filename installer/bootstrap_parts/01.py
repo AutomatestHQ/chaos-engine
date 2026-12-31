@@ -570,11 +570,11 @@ def _local_git_version(root: Path) -> str | None:
 def _release_meta_stamp(root: Path) -> str:
  """Resolved CalVer stamped in ``RELEASE_META.json`` during install/upgrade (#1510)."""
  base = Path(root)
- cands = [base / "RELEASE_META.json", base / ".chaos-engine" / "RELEASE_META.json"]
+ cands = [(base / "RELEASE_META.json", False), (base / ".chaos-engine" / "RELEASE_META.json", False)]
  if base.parent.name == "payload" and len(base.parents) >= 2:
-  cands.append(base.parents[1] / "RELEASE_META.json")
- for path in cands:
-  if not path.is_file() or path.is_symlink():
+  cands.append((base.parents[1] / "RELEASE_META.json", True))
+ for path, from_payload_parent in cands:
+  if not path.is_file() or _is_reparse(path):
    continue
   try:
    doc = json.loads(path.read_text(encoding="utf-8"))
@@ -584,14 +584,28 @@ def _release_meta_stamp(root: Path) -> str:
    continue
   ver = doc.get("version")
   meta_commit = str(doc.get("commit") or "").strip().casefold()
+  if from_payload_parent and (not meta_commit or base.name.casefold() != meta_commit):
+   continue
   receipt = path.parent / "user-receipt.json"
-  if receipt.exists() or receipt.is_symlink():
-   if receipt.is_symlink() or not meta_commit:
+  if receipt.exists() or _is_reparse(receipt):
+   if _is_reparse(receipt) or not meta_commit:
     continue
    try:
     rdoc = json.loads(receipt.read_text(encoding="utf-8"))
     rcommit = str(rdoc.get("commit") or "").strip().casefold() if isinstance(rdoc, dict) else ""
     if not rcommit or rcommit != meta_commit:
+     continue
+   except (OSError, UnicodeError, ValueError):
+    continue
+  mf = path.parent / "manifest.json"
+  if mf.exists() or _is_reparse(mf):
+   if _is_reparse(mf) or not meta_commit:
+    continue
+   try:
+    mdoc = json.loads(mf.read_text(encoding="utf-8"))
+    msrc = mdoc.get("source") if isinstance(mdoc, dict) else None
+    mcommit = str(msrc.get("commit") or "").strip().casefold() if isinstance(msrc, dict) else ""
+    if mcommit and mcommit != meta_commit:
      continue
    except (OSError, UnicodeError, ValueError):
     continue

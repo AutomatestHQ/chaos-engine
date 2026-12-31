@@ -514,7 +514,7 @@ class InstallReporter:
    if old_v == new_v or (ko is not None and ko == kn):
     self.version_transition = f"Already up to date ({new_v})"
    elif new_is_fallback and ko is not None and kn is not None and kn < ko:
-    self.version_transition = f"Upgrade {old_v} -> {new_v} (embedded fallback, may lag)"
+    self.version_transition = f"Update {old_v} -> {new_v} (embedded fallback, may lag)"
    else:
     verb = "Downgrade" if (ko is not None and kn is not None and kn < ko) else "Upgrade"
     self.version_transition = f"{verb} {old_v} -> {new_v}"

@@ -636,8 +636,8 @@ def _requested_source_version(source: Path) -> str:
    except OSError:
     pass
  preferred = override or resolved
- if preferred and file_ver and valid_commit_version(preferred) and valid_commit_version(file_ver):
-  return file_ver if tuple(int(x) for x in file_ver.split(".")) >= tuple(int(x) for x in preferred.split(".")) else preferred
+ if preferred and valid_commit_version(preferred):
+  return preferred
  return preferred or file_ver
 
 

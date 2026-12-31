@@ -234,6 +234,7 @@ def main(argv=None):
   if x=="--require-gpu":rg=True
   elif x=="--cloud-agents":ca=True
   elif x=="--advisory-exit-zero":az=True
+  elif x.startswith("--for="):o["--for"]=x.split("=",1)[1]
   elif x=="--exec":ex=True
   elif x=="--discover-envs":de=True
   elif x in o and i+1<len(raw)and not raw[i+1].startswith("-"):i+=1;o[x]=raw[i]

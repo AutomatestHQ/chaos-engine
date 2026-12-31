@@ -72,17 +72,35 @@ def write_install_manifest(path: Path, *, scope: str, commit: str, version: str,
   return False
  atomic_write_text(path, json.dumps(doc, indent=2, sort_keys=True) + "\n")
  return True
+def _valid_calver_str(value: object) -> bool:
+ if not isinstance(value, str):
+  return False
+ parts = value.strip().split(".")
+ return len(parts) == 3 and all(p.isascii() and p.isdigit() for p in parts)
 def _detect_installed_version(root: Path) -> str:
- rm_cands = [root / "RELEASE_META.json"]
+ rm_cands = [(root / "RELEASE_META.json", False)]
  if root.parent.name == "payload" and len(root.parents) >= 2:
-  rm_cands.append(root.parents[1] / "RELEASE_META.json")
- for rm in rm_cands:
+  rm_cands.append((root.parents[1] / "RELEASE_META.json", True))
+ for rm, from_payload_parent in rm_cands:
   if rm.is_file() and not rm.is_symlink():
    try:
     rdoc = json.loads(rm.read_text(encoding="utf-8"))
-    rver = rdoc.get("version") if isinstance(rdoc, dict) else None
-    if isinstance(rver, str) and rver.strip():
-     return rver.strip()
+    if not isinstance(rdoc, dict):
+     continue
+    rver = rdoc.get("version")
+    mcommit = str(rdoc.get("commit") or "").strip().casefold()
+    if from_payload_parent and (not mcommit or root.name.casefold() != mcommit):
+     continue
+    rec = rm.parent / "user-receipt.json"
+    if rec.exists() or rec.is_symlink():
+     if rec.is_symlink() or not mcommit:
+      continue
+     rec_doc = json.loads(rec.read_text(encoding="utf-8"))
+     rc = str(rec_doc.get("commit") or "").strip().casefold() if isinstance(rec_doc, dict) else ""
+     if not rc or rc != mcommit:
+      continue
+    if _valid_calver_str(rver):
+     return str(rver).strip()
    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
     pass
  mf = root / "manifest.json"
