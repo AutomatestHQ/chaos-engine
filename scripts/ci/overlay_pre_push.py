@@ -588,6 +588,7 @@ OFFLINE_RUN_REGISTRY: dict[str, OfflineCheck] = {
  "Dead references": _dead_reference_failures,
  "Stage gates": lambda r: _script_failures(r, "scripts/ci/check_stage_gates.py", "ce_sg", "stage gates failed"),
  "Root layout": _root_layout_failures,
+ "VERSION CalVer tag parity": lambda r: _script_failures(r, "scripts/ci/ce_version.py", "ce_version_tag_parity_offline", "VERSION CalVer tag parity failed; run python3 scripts/ci/ce_version.py check --check-tags --require-tags", ["check", "--root", str(r), "--check-tags"]) if (r / ".git").exists() else [],
  "Python syntax": _python_syntax_failures,
  "JSON syntax": _json_syntax_failures,
  "Shell syntax": _shell_syntax_failures,
