@@ -70,7 +70,7 @@ def _repo_token(project: _Path) -> str:
   base = str(Path(project).resolve())
  except OSError:
   base = str(project)
- return hashlib.sha1(base.encode("utf-8")).hexdigest()[:12]
+ return hashlib.sha256(base.encode("utf-8")).hexdigest()[:12]
 def _fd_tty(fd: int) -> str:
  try:
   if os.isatty(fd):
@@ -193,7 +193,7 @@ def _window_key(env: Mapping[str, str], project: _Path | None = None) -> str:
   ("ALACRITTY_WINDOW_ID", "alacritty:"), ("TERMINATOR_UUID", "terminator:"), ("WINDOWID", "xwin:"), ("VSCODE_IPC_HOOK_CLI", "vscode-ipc:"),
  ):
   if val := str(env.get(ek) or "").strip():
-   return pfx + (hashlib.sha1(val.encode("utf-8")).hexdigest()[:12] if len(val) > 32 else val)
+   return pfx + (hashlib.sha256(val.encode("utf-8")).hexdigest()[:12] if len(val) > 32 else val)
  if env.get("KONSOLE_DBUS_SESSION"):
   svc = str(env.get("KONSOLE_DBUS_SERVICE") or "").strip()
   return "konsole:" + (f"{svc}:" if svc else "") + str(env["KONSOLE_DBUS_SESSION"])
@@ -215,7 +215,7 @@ def _pid_alive(pid: object) -> bool:
  return proc_utils.pid_alive(pid)
 def _key_hash(key: str) -> str:
  clean = str(key or "local").strip() or "local"
- return hashlib.sha1(clean.encode("utf-8")).hexdigest()[:16]
+ return hashlib.sha256(clean.encode("utf-8")).hexdigest()[:16]
 def scoped_sentinel_path(project: _Path, key: str) -> _Path:
  return user_paths.workspace_state_dir(_Path(project)) / "plan-panes" / f"{_key_hash(key)}.json"
 def sentinel_path(project: _Path, key: str | None = None) -> _Path:

@@ -193,5 +193,19 @@ class TestPdca1HygieneBugs(unittest.TestCase):
     with mock.patch.object(ED, "which", return_value=None), mock.patch.object(ED, "_probe_user_systemd_unit", return_value={"id": "chaos-hub", "state": "ready", "source": "systemd-user", "evidence": "systemd=chaos-hub-tunnel.service active"}), mock.patch.object(ED, "_probe_http_daemon", return_value={"id": "chaos-hub", "state": "unready", "source": "loopback-http", "evidence": "http=503 via https://127.0.0.1:8443/api/v1/health"}):
      self.assertEqual(ED._probe_chaos_hub("", 1.0)["state"], "unready")
 
+ def test_pdca2_rsi_sha256_hashing_and_siblings_repo_slug(self) -> None:
+  import hashlib
+  pm = load_path_mod(runtime_root(ROOT) / "plan_model.py", "ce_pm_rsi")
+  pp = load_path_mod(runtime_root(ROOT) / "plan_pane.py", "ce_pp_rsi")
+  hm = load_path_mod(runtime_root(ROOT) / "harness_mindset.py", "ce_hm_rsi")
+  self.assertTrue(pm._safe_session_token("s1").endswith(hashlib.sha256(b"s1").hexdigest()[:12]))
+  self.assertEqual(pm._terminal_key_hash("tk1"), hashlib.sha256(b"tk1").hexdigest()[:16])
+  self.assertEqual(pp._key_hash("tk1"), hashlib.sha256(b"tk1").hexdigest()[:16])
+  for name in ("plan_model.py", "plan_pane.py", "setup_optimizer.py"):
+   self.assertNotIn("hashlib.sha1(", (runtime_root(ROOT) / name).read_text(encoding="utf-8"))
+  q = hm.sibling_tracker_query("nightly-failure:ci")
+  self.assertIn("--repo AutomatestHQ/shaft", q)
+  self.assertNotIn("SHAFT_ENGINE", q)
+
 
 if __name__ == "__main__": unittest.main()

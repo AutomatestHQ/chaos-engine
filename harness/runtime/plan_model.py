@@ -473,11 +473,11 @@ def _safe_session_token(session_id: str) -> str:
  if not clean:
   return ""
  slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", clean)[:48].strip("._-") or "s"
- digest = hashlib.sha1(clean.encode("utf-8")).hexdigest()[:12]
+ digest = hashlib.sha256(clean.encode("utf-8")).hexdigest()[:12]
  return f"{slug}-{digest}"
 def _terminal_key_hash(terminal_key: str) -> str:
  clean = str(terminal_key or "").strip()
- return hashlib.sha1(clean.encode("utf-8")).hexdigest()[:16] if clean else ""
+ return hashlib.sha256(clean.encode("utf-8")).hexdigest()[:16] if clean else ""
 def current_terminal_key(root: Path | None = None, environ: Mapping[str, str] | None = None) -> str:
  try:
   import plan_pane

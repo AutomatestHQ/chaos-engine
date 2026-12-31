@@ -134,6 +134,7 @@ BUNDLE_CAP = 9500
 # 2026-12-31 (#1468,#1476): Measured census 22159756, 7796 B slack; pruning: none (+0 B L1).
 # 2026-12-31 (#1490,#1480,#1481): Measured census 22164480, 3072 B slack; pruning: 4->1 indent (-24384 B), +0 B L1.
 # 2026-12-31 (#1462,#1477-1479,#1482-1484): Measured census 22166417, 1135 B slack; pruning: indent-stack (-35202 B), +0 B L1.
+# 2026-12-31 (PDCA-2 RSI): Measured census 22115420, 52132 B slack; pruning: test support dedup + AST-identical indent (-51137 B), +0 B L1.
 SIZE_CAP = 15 * 1024 * 1024 + 6288 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(

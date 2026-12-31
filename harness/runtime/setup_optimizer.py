@@ -45,7 +45,7 @@ def _backup(
  if not source.is_file():
   return
  base = Path(backup_dir) / "debris" if backup_dir is not None else (project / ".chaos-engine-state" / "backups" / _stamp())
- dest = base / f"{hashlib.sha1(str(source).encode('utf-8')).hexdigest()[:8]}-{source.name}"
+ dest = base / f"{hashlib.sha256(str(source).encode('utf-8')).hexdigest()[:8]}-{source.name}"
  dest.parent.mkdir(parents=True, exist_ok=True)
  if not dest.exists():
   shutil.copy2(source, dest)
@@ -165,7 +165,7 @@ def _backup_dir(
   _backup(project, source, backups, backup_dir=backup_dir)
   return
  base = Path(backup_dir) / "debris" if backup_dir is not None else (project / ".chaos-engine-state" / "backups" / _stamp())
- dest = base / f"{hashlib.sha1(str(source).encode('utf-8')).hexdigest()[:8]}-{source.name}"
+ dest = base / f"{hashlib.sha256(str(source).encode('utf-8')).hexdigest()[:8]}-{source.name}"
  dest.parent.mkdir(parents=True, exist_ok=True)
  if not dest.exists():
   shutil.copytree(source, dest, symlinks=True, dirs_exist_ok=True)

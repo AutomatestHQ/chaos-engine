@@ -688,7 +688,7 @@ def sibling_tracker_query(signature: str) -> str:
   label = f"nightly-failure:{label}"
  if not re.fullmatch(r"nightly-failure:[a-z0-9][a-z0-9-]{0,63}", label):
   raise ValueError(f"unsupported nightly signature: {signature}")
- repository = "Sh" + "aftHQ/" + "SHA" + "FT_ENGINE"
+ repository = "AutomatestHQ/shaft"
  return (
   "gh issue list --repo "
   + repository

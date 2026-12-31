@@ -1,3 +1,4 @@
+from tests.support import _mk
 U="utf-8"
 import contextlib,io,json,os,shutil,subprocess,sys,unittest.mock as mock
 from pathlib import Path
@@ -66,7 +67,7 @@ def _json_result(o):
 def _shim(data):
  return data/"bin"/("chaosengine-harness.cmd"if os.name=="nt"else"chaosengine-harness")
 def _hook(path,body):
- path.parent.mkdir(parents=True,exist_ok=True)
+ _mk(path.parent)
  path.write_text(json.dumps(body)+"\n",encoding=U)
 def _ce_count(node):
  if isinstance(node,dict):
@@ -177,7 +178,7 @@ def test_user_scope_upgrade(bootstrap,tmp_path):
  _hook(c.h/".cursor/hooks.json",{"version":1,"hooks":{"preToolUse":[{"command":STALE},fr]}})
  _hook(c.h/".grok/hooks/chaos-engine-user.json",{"hooks":{"PreToolUse":[gp]}})
  leg=c.h/".config/opencode/plugins/chaos-engine-user.js"
- leg.parent.mkdir(parents=True,exist_ok=True)
+ _mk(leg.parent)
  leg.write_text("legacy\n",encoding=U)
  with life.isolated(bootstrap,c)as env:
   for commit in(A,B,C):
@@ -210,7 +211,7 @@ def test_user_scope_coexistence(bootstrap,installer,src,tmp_path):
  if not st.exists():
   _hook(st,{"hooks":{}})
  layer=c.p/".chaos-engine-state/sessions/sess-1.layer"
- layer.parent.mkdir(parents=True,exist_ok=True)
+ _mk(layer.parent)
  layer.write_text("project\n",encoding=U)
  bf=life.snap(c.p)
  with life.isolated(bootstrap,c)as env:
@@ -235,7 +236,7 @@ def test_migrate_to_user(bootstrap,installer,hosts,src,tmp_path):
  assert(c.p/".chaos-engine").is_dir()
  assert(c.p/".chaos-engine-hosts.json").is_file()
  cu=c.p/".chaos-engine-user/custom.md"
- cu.parent.mkdir(parents=True,exist_ok=True)
+ _mk(cu.parent)
  cu.write_text("keep-me\n",encoding=U)
  av=_argv(c.p,"--migrate-to-user","--yes")
  with life.isolated(bootstrap,c):
@@ -352,23 +353,23 @@ def test_issue_769_doctor_user_scope_reports_origin_drift_only_in_harness_checko
  assert"origin-drift"not in c_doc["components"]
 def _seed_all_eight_host_hooks(project,hosts,surfaces):
  agy=project/".agents/hooks.json"
- agy.parent.mkdir(parents=True,exist_ok=True)
+ _mk(agy.parent)
  agy.write_text(json.dumps({"my-linter":{"PostToolUse":[{"matcher":"edit_file","hooks":[{"type":"command","command":"./lint.sh"}]}]}},indent=2)+"\n",encoding=U)
  cur=project/".cursor/hooks.json"
- cur.parent.mkdir(parents=True,exist_ok=True)
+ _mk(cur.parent)
  cur.write_text(json.dumps({"version":1,"hooks":{"preToolUse":[{"command":"./foreign-cursor.sh"}]}},indent=2)+"\n",encoding=U)
  foreign_oc=project/".opencode/plugins/foreign.js"
- foreign_oc.parent.mkdir(parents=True,exist_ok=True)
+ _mk(foreign_oc.parent)
  foreign_oc.write_text("// foreign plugin\n",encoding=U)
  for rel,ev in((".claude/settings.json","PreToolUse"),(".codex/hooks.json","Stop"),(".grok/hooks/lifecycle.json","PreToolUse"),(".gemini/settings.json","BeforeTool")):
   fp=project/rel
-  fp.parent.mkdir(parents=True,exist_ok=True)
+  _mk(fp.parent)
   doc={"hooks":{ev:[{"hooks":[{"type":"command","command":f"./foreign-{ev}.sh"}]}]}}
   if rel==".claude/settings.json":
    doc["permissions"]={"allow":["Read"]}
   fp.write_text(json.dumps(doc,indent=2)+"\n",encoding=U)
  gh_foreign=project/".github/hooks/foreign.json"
- gh_foreign.parent.mkdir(parents=True,exist_ok=True)
+ _mk(gh_foreign.parent)
  gh_foreign.write_text('{"keep":true}\n',encoding=U)
  hosts.install(project,core_commit=PROJECT)
  surfaces.install_cursor(project)
@@ -403,7 +404,7 @@ def test_issue_915_install_py_migrate_to_user_tears_down_project_and_clears_coex
  hosts.install(c.p,core_commit=PROJECT)
  surfaces.install_antigravity(c.p)
  cu=c.p/".chaos-engine-user/custom.md"
- cu.parent.mkdir(parents=True,exist_ok=True)
+ _mk(cu.parent)
  cu.write_text("keep-me\n",encoding=U)
  args=installer.parser().parse_args(["install","--project",str(c.p),"--source",str(src),"--commit",A,"--migrate-to-user","--skip-tools","--yes","--json"])
  with life.isolated(bootstrap,c):
@@ -488,9 +489,9 @@ def test_issue_1346_upgrade_source_missing_root_fails_closed(bootstrap,installer
   assert "invalid-upgrade-source" in msg and "install.py" in msg and "installer/" in msg
   assert str(sub/"fake-repo") in msg
   for label,setup in (
-   ("symlink_file",lambda r:(os.symlink(sub/"fake-repo"/"install.py",r/"install.py"),(r/"installer").mkdir())),
-   ("symlink_dir",lambda r:((r/"install.py").write_text("# x\n",encoding=U),os.symlink(sub/"fake-repo"/"installer",r/"installer"))),
-   ("wrong_kind",lambda r:((r/"install.py").mkdir(),(r/"installer").write_text("# x\n",encoding=U))),
+  ("symlink_file",lambda r:(os.symlink(sub/"fake-repo"/"install.py",r/"install.py"),(r/"installer").mkdir())),
+  ("symlink_dir",lambda r:((r/"install.py").write_text("# x\n",encoding=U),os.symlink(sub/"fake-repo"/"installer",r/"installer"))),
+  ("wrong_kind",lambda r:((r/"install.py").mkdir(),(r/"installer").write_text("# x\n",encoding=U))),
   ):
    br=sub/label;br.mkdir();setup(br);bsha=_ginit(br)
    bargs=installer.parser().parse_args(["upgrade","--project",str(c.p),"--source",str(br),"--scope","user"])

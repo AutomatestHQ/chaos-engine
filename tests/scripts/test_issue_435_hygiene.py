@@ -1,25 +1,15 @@
 """Test."""
 from __future__ import annotations
-from tests.support import _mk, _rt, _wt
-import importlib.util
+from tests.support import ROOT, _mk, _rt, _wt, load_path_mod, load_path_nr
 import json
 import os
 import re
 import subprocess
 import sys
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
 from runtime.repo_layout import tool_entry  # noqa: E402
 HYGIENE_PATH = ROOT / "scripts" / "ci" / "check_repo_hygiene.py"
-def _load():
- spec = importlib.util.spec_from_file_location("issue_435_hygiene", HYGIENE_PATH)
- if spec is None or spec.loader is None:
-  raise RuntimeError("could not load check_repo_hygiene.py")
- module = importlib.util.module_from_spec(spec)
- sys.modules[spec.name] = module
- spec.loader.exec_module(module)
- return module
-hygiene = _load()
+hygiene = load_path_mod(HYGIENE_PATH, "issue_435_hygiene")
 def test_dead_module_without_caller(tmp_path: Path) -> None:
  runtime = tmp_path / "runtime"
  runtime.mkdir()
@@ -236,11 +226,7 @@ def test_tree_size_dead_modules_and_production_loader() -> None:
  assert hygiene.SIZE_CAP == 22167552
  assert hygiene.size_failures(ROOT) == []
  assert hygiene.dead_modules(ROOT) == []
- spec = importlib.util.spec_from_file_location("ce_tool_production", tool_entry(ROOT))
- if spec is None or spec.loader is None:
-  raise RuntimeError("could not load tool.py")
- module = importlib.util.module_from_spec(spec)
- spec.loader.exec_module(module)
+ module = load_path_nr(tool_entry(ROOT), "ce_tool_production")
  loaded = module.load_production_runtime(ROOT)
  assert loaded == module.PRODUCTION_RUNTIME
  assert "conformance.py" in loaded
@@ -296,9 +282,7 @@ def test_issue_653_ci_hygiene_workflows_and_red_head_analyst_gate(tmp_path: Path
  for i in range(2050):
   _wt(nm / f"package_{i}.json", "{broken")
  _wt(repo / "entities.json", "{broken")
- spec_pp = importlib.util.spec_from_file_location("ce_653_pp", ROOT / "scripts" / "ci" / "overlay_pre_push.py")
- pp = importlib.util.module_from_spec(spec_pp)
- spec_pp.loader.exec_module(pp)
+ pp = load_path_nr(ROOT / "scripts" / "ci" / "overlay_pre_push.py", "ce_653_pp")
  t0 = time.monotonic()
  assert pp._json_syntax_failures(repo) == []
  assert pp._markdown_link_failures(repo) == []
@@ -602,9 +586,7 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
   sys.modules["runtime"] = fake_runtime
   sys.modules.pop("runtime.brain_cli", None)
   sys.modules.pop("runtime.repo_layout", None)
-  spec = importlib.util.spec_from_file_location("ce_tool_standalone_1010", ROOT / "harness" / "tool.py")
-  standalone = importlib.util.module_from_spec(spec)
-  spec.loader.exec_module(standalone)
+  standalone = load_path_nr(ROOT / "harness" / "tool.py", "ce_tool_standalone_1010")
   rows = standalone.search_local_tools("chaos engine skill", limit=3, root=ROOT)
   assert isinstance(rows, list) and rows
   assert sys.modules["_ce_brain_cli_tool"].search_local_tools("mempalace", limit=3, root=ROOT)
