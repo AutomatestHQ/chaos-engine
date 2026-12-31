@@ -27,6 +27,7 @@ import secrets
 import signal
 import runpy
 import shutil
+import stat
 import ssl
 import subprocess  # nosec B404 - fixed `gh auth token` argv, never a shell.
 import sys
@@ -2265,6 +2266,57 @@ def _manifest_stamp(root: Path) -> str:
  return ""
 
 
+def _release_meta_stamp(root: Path) -> str:
+ """Install-time ``RELEASE_META.json`` version stamp (#1510), else empty."""
+ for path in (Path(root) / "RELEASE_META.json", Path(root) / ".chaos-engine" / "RELEASE_META.json"):
+  if path.is_symlink():
+   continue
+  fd = -1
+  try:
+   fd = os.open(str(path), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+   st = os.fstat(fd)
+   if not stat.S_ISREG(st.st_mode) or st.st_size > 65536:
+    continue
+   raw = os.read(fd, 65537)
+   if len(raw) > 65536:
+    continue
+   document = json.loads(raw.decode("utf-8"))
+  except (OSError, UnicodeError, ValueError):
+   continue
+  finally:
+   if fd >= 0:
+    os.close(fd)
+  if not isinstance(document, dict):
+   continue
+  version = document.get("version")
+  meta_commit = str(document.get("commit") or "").strip().casefold()
+  receipt = path.parent / "user-receipt.json"
+  if receipt.exists() or receipt.is_symlink():
+   if receipt.is_symlink() or not meta_commit:
+    continue
+   rfd = -1
+   try:
+    rfd = os.open(str(receipt), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    rst = os.fstat(rfd)
+    if not stat.S_ISREG(rst.st_mode) or rst.st_size > 65536:
+     continue
+    rraw = os.read(rfd, 65537)
+    if len(rraw) > 65536:
+     continue
+    rdoc = json.loads(rraw.decode("utf-8"))
+    rcommit = str(rdoc.get("commit") or "").strip().casefold() if isinstance(rdoc, dict) else ""
+    if not rcommit or rcommit != meta_commit:
+     continue
+   except (OSError, UnicodeError, ValueError):
+    continue
+   finally:
+    if rfd >= 0:
+     os.close(rfd)
+  if valid_commit_version(version):
+   return str(version).strip()
+ return ""
+
+
 def startup_commit_version() -> str | None:
  """Version of the checkout running bootstrap, before any network access.
 
@@ -2458,6 +2510,9 @@ def product_version_info(source_root: Path | None = None) -> tuple[str, bool]:
  stamped = _manifest_stamp(root)
  if stamped:
   return stamped, False
+ release_meta = _release_meta_stamp(root)
+ if release_meta:
+  return release_meta, False
  return (static or _EMBEDDED_VERSION), True
 
 
@@ -2469,7 +2524,8 @@ def product_version(source_root: Path | None = None) -> str:
        propagated override (GitHub metadata or the startup derivation), then
        ``derive(HEAD)`` when ``root`` is a full-history git root.
     3. An installed overlay's manifest stamp (derived at install time).
-    4. Only then the payload VERSION, then the embedded copy, as an offline
+    4. The installed overlay's RELEASE_META.json stamp (derived at install time).
+    5. Only then the payload VERSION, then the embedded copy, as an offline
        fallback. A stale pin never beats a derivation.
     """
  return product_version_info(source_root)[0]
@@ -2481,9 +2537,10 @@ def brand_lockup() -> str:
  return f"ChaosEngine  chaosengine-harness {version}".rstrip()
 
 
-def identity_line(*, version: str, repository: str = "", ref: str = "", sha: str = "") -> str:
+def identity_line(*, version: str, repository: str = "", ref: str = "", sha: str = "", is_fallback: bool = False) -> str:
  """One line for ASCII, ``TERM=dumb``, and terminals under 60 columns."""
- text = f"[ChaosEngine {version}]".rstrip()
+ display_version = f"{version} (embedded fallback, may lag)" if is_fallback else version
+ text = f"[ChaosEngine {display_version}]".rstrip()
  if repository and ref:
   text += f" {repository}@{ref}"
  elif repository:
@@ -2566,9 +2623,9 @@ def brand_lines(
 ) -> list[str]:
  """Unified 9x17 half-block/HiDPI mark beside header at width >= 64, stacked at 32..63."""
  del lockup
- version = product_version()
+ version, is_fallback = product_version_info()
  if not show_mark: return [_fit_visible(r, width, unicode=unicode) for r in (header or [])]
- if not unicode or width < 32: return [_fit_visible(identity_line(version=version, repository=repository, ref=ref, sha=sha), width, unicode=unicode)]
+ if not unicode or width < 32: return [_fit_visible(identity_line(version=version, repository=repository, ref=ref, sha=sha, is_fallback=is_fallback), width, unicode=unicode)]
  level = "none" if not color else (color_level if color_level in {"truecolor", "256", "16"} else ("truecolor" if truecolor else "16"))
  table = BRAND_MARK_WIDE if width >= 64 else BRAND_MARK_STACK
  _e, tc = _environ(environ), (level == "truecolor" and unicode)
@@ -2580,7 +2637,8 @@ def brand_lines(
   tier = 5
  mark = render_caliber_hidpi_emblem(tier=tier, environ=_e) if (tier <= 4) else paint_mark_lines(table, level=level)
  mark_width = len(table[0][0])
- word = f"ChaosEngine {version}".rstrip()
+ display_version = f"{version} (embedded fallback, may lag)" if is_fallback else version
+ word = f"ChaosEngine {display_version}".rstrip()
  rights = [word, *(header or [])]
  if tier in {1, 2, 3}: return [*mark, _fit_visible(word, width, unicode=True), *(_fit_visible(h, width, unicode=True) for h in (header or []))]
  clear = mark_clear_space(table)

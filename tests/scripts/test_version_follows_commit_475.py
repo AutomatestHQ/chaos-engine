@@ -54,5 +54,26 @@ class VersionFollowsCommit475Test(unittest.TestCase):
    self.assertEqual(expected, [self.boot.derive_commit_version(repo, ref=s) for s in shas])
   subprocess.run(["git", "-C", str(repo), "checkout", "-q", shas[2]], check=True)
   self.assertEqual("2.20261201.1", self.install.resolved_source_version(repo))
+ def test_release_meta_tier_beats_fallback(self):
+   """#1510: RELEASE_META.json stamp is used when manifest stamp is absent."""
+   import json
+   with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": ""}):
+    overlay = self.tmp / "release-meta"
+    overlay.mkdir()
+    _wt(overlay / "VERSION", "1.20261129.26\n")
+    _wt(overlay / "RELEASE_META.json", json.dumps({"version": "2.20261201.5", "commit": "ef" * 20}))
+    version, is_fallback = self.boot.product_version_info(overlay)
+    self.assertEqual("2.20261201.5", version)
+    self.assertFalse(is_fallback)
+ def test_fallback_banner_is_labeled(self):
+   """#1510: when fallback is used, banner labels it as embedded fallback."""
+   with mock.patch.dict(os.environ, {"CHAOS_ENGINE_DERIVED_VERSION": ""}):
+    overlay = self.tmp / "fallback-test"
+    overlay.mkdir()
+    _wt(overlay / "VERSION", "1.20261129.26\n")
+    version, is_fallback = self.boot.product_version_info(overlay)
+    self.assertTrue(is_fallback)
+    banner = self.boot.brand_lines(width=80, color=False, unicode=False)[0]
+    self.assertIn("(embedded fallback, may lag)", banner)
 if __name__ == "__main__":
  unittest.main()

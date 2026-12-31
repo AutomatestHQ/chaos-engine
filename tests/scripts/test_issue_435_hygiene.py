@@ -222,8 +222,8 @@ def test_skill_only_diff_skips_installer_and_keeps_offline_job() -> None:
  assert "needs.offline-checks.outputs.core == 'true'" in ci
  assert "run_test_shard.py" in ci
 def test_tree_size_dead_modules_and_production_loader() -> None:
- assert hygiene.SIZE_CAP == 15 * 1024 * 1024 + 6289 * 1024
- assert hygiene.SIZE_CAP == 22168576
+ assert hygiene.SIZE_CAP == 15 * 1024 * 1024 + 6294 * 1024
+ assert hygiene.SIZE_CAP == 22173696
  assert hygiene.size_failures(ROOT) == []
  assert hygiene.dead_modules(ROOT) == []
  module = load_path_nr(tool_entry(ROOT), "ce_tool_production")

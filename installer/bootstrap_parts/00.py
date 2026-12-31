@@ -26,6 +26,7 @@ import secrets
 import signal
 import runpy
 import shutil
+import stat
 import ssl
 import subprocess  # nosec B404 - fixed `gh auth token` argv, never a shell.
 import sys
