@@ -151,7 +151,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | threading | stdlib | 91,144,155,160,163,188,192,198,246,298,300,305,307,310,311,351,359,380,418,419,432,433,459,470,481,497,498 | required | all | python | runtime | fails closed |
 | time | stdlib | 12,31,91,105,110,119,121,124,127,131,140,141,142,144,146,147,149,153,155,157,159,160,162,163,175,188,190,191,192,193,194,195,198,199,204,206,207,208,211,212,213,221,223,229,233,242,249,250,251,258,264,267,272,275,281,283,284,297,300,301,305,306,307,308,310,311,315,317,319,320,322,323,327,329,332,340,346,347,348,349,350,351,352,353,357,359,361,369,372,373,383,389,391,393,394,395,399,411,413,415,417,419,422,426,430,432,433,440,441,444,446,450,459,461,470,477,481,488,497,498,506 | required | all | python | runtime | fails closed |
 | tokenize | stdlib | 23,123,381,405,406 | required | all | python | runtime | fails closed |
-| tomllib | stdlib | 1,122,216,217,219,239,240,258,285,304,308,314,341,350,389,394,457 | required | all | python | runtime | fails closed |
+| tomllib | stdlib | 1,122,193,216,217,219,239,240,258,285,304,308,314,341,350,389,394,457 | required | all | python | runtime | fails closed |
 | traceback | stdlib | 288,497,498 | required | all | python | runtime | fails closed |
 | tty | stdlib | 204 | required | all | python | runtime | fails closed |
 | types | stdlib | 116,144,185,246,344,461,497,498,506 | required | all | python | runtime | fails closed |

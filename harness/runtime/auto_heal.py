@@ -1,14 +1,11 @@
 """Zero-touch default-on self-healing engine across installer, first-run & first-prompt (#1488)."""
 from __future__ import annotations
-import concurrent.futures
 import contextlib
 import hashlib
 import json
 import os
 import re
-import shlex
 import sys
-import tempfile
 import time
 from pathlib import Path
 from typing import Any, Iterable, Mapping
@@ -24,6 +21,14 @@ _SLUG_RE = re.compile(r"\b([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\b")
 _WORD_RE = re.compile(r"\b([A-Za-z0-9][A-Za-z0-9_.-]{1,63})\b")
 
 
+def _user_home() -> Path:
+ try:
+  from runtime.user_paths import home_dir
+  return home_dir()
+ except Exception:
+  return Path("~").expanduser()
+
+
 def _state_root() -> Path:
  try:
   from runtime.user_paths import state_dir
@@ -32,7 +37,7 @@ def _state_root() -> Path:
   ov = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()
   if ov:
    return Path(ov).expanduser()
-  base = Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state")).expanduser()
+  base = Path(os.environ.get("XDG_STATE_HOME") or (_user_home() / ".local" / "state")).expanduser()
   return base / "chaos-engine"
 
 
@@ -41,7 +46,7 @@ def _data_root() -> Path:
   from runtime.user_paths import data_dir
   return data_dir()
  except Exception:
-  base = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share")).expanduser()
+  base = Path(os.environ.get("XDG_DATA_HOME") or (_user_home() / ".local" / "share")).expanduser()
   return base / "chaos-engine"
 
 
@@ -63,6 +68,7 @@ def _atomic_write_text(path: Path, text: str) -> None:
  except Exception:
   pass
  path.parent.mkdir(parents=True, exist_ok=True)
+ import tempfile
  tmp: Path | None = None
  try:
   with tempfile.NamedTemporaryFile(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp", delete=False, mode="w", encoding="utf-8") as fh:
@@ -99,24 +105,45 @@ def _parse_bool_env(val: str | None) -> bool | None:
  return None
 
 
+def _read_toml_self_heal_auto(path: Path) -> bool | None:
+ if not path.is_file() or path.is_symlink():
+  return None
+ with contextlib.suppress(OSError, ValueError):
+  import tomllib
+  doc = tomllib.loads(path.read_text(encoding="utf-8"))
+  if isinstance(doc, dict):
+   sh = doc.get("self_heal")
+   if isinstance(sh, dict) and isinstance(sh.get("auto"), bool):
+    return sh["auto"]
+ return None
+
+
+def _user_config_dir(env: Mapping[str, str]) -> Path:
+ ov = str(env.get("CHAOS_ENGINE_CONFIG_HOME") or "").strip()
+ if ov:
+  return Path(ov).expanduser()
+ xdg = str(env.get("XDG_CONFIG_HOME") or "").strip()
+ if xdg:
+  return Path(xdg).expanduser() / "chaos-engine"
+ return _user_home() / ".config" / "chaos-engine"
+
+
 def auto_self_heal_enabled(project: Path | None = None, *, environ: Mapping[str, str] | None = None) -> bool:
  """Default-ON unless explicitly disabled via env or layered config (#1488)."""
  env = os.environ if environ is None else environ
  env_flag = _parse_bool_env(env.get("CHAOS_ENGINE_AUTO_SELF_HEAL"))
  if env_flag is not None:
   return env_flag
- try:
-  from runtime.install_config import resolve_config
-  res = resolve_config(project=project, environ=dict(env))
-  val = res.values.get("self_heal.auto")
-  if isinstance(val, bool):
-   return val
- except Exception:
-  pass
- # Optional ~/.config/chaos-engine/config.json fallback
+ if project is not None:
+  proj_val = _read_toml_self_heal_auto(Path(project) / ".chaos-engine.toml")
+  if proj_val is not None:
+   return proj_val
+ cfg_dir = _user_config_dir(env)
+ user_toml = _read_toml_self_heal_auto(cfg_dir / "config.toml")
+ if user_toml is not None:
+  return user_toml
  with contextlib.suppress(OSError, ValueError):
-  from runtime.user_paths import config_dir
-  cfg_json = config_dir() / "config.json"
+  cfg_json = cfg_dir / "config.json"
   if cfg_json.is_file() and not cfg_json.is_symlink():
    doc = json.loads(cfg_json.read_text(encoding="utf-8"))
    if isinstance(doc, dict):
@@ -556,6 +583,7 @@ def sweep_known_projects(
   for proj in target_list:
    results.append(ensure_project_healed(proj, trigger=trigger, commit=active_commit, payload_root=eff_payload, auto_enabled=None))
  else:
+  import concurrent.futures
   workers = min(max(1, int(max_workers)), len(target_list))
   with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
    futs = [pool.submit(ensure_project_healed, proj, trigger=trigger, commit=active_commit, payload_root=eff_payload, auto_enabled=None) for proj in target_list]
@@ -673,6 +701,7 @@ def extract_target_repos_from_tool_input(tool_name: str, tool_input: Mapping[str
   if not isinstance(raw_cmd, str) or not raw_cmd.strip():
    continue
   try:
+   import shlex
    tokens = shlex.split(raw_cmd, posix=(os.name != "nt"))
   except ValueError:
    tokens = raw_cmd.split()
@@ -704,12 +733,26 @@ def heal_prompt_targets(prompt: str, *, cwd: Path | None = None, commit: str = "
 
 
 def heal_tool_targets(tool_name: str, tool_input: Mapping[str, Any] | None, *, cwd: Path | None = None, commit: str = "", payload_root: Path | None = None) -> list[dict[str, Any]]:
- """Trigger C (PreToolUse): lazy memoized heal for repos targeted by a tool call."""
- if not auto_self_heal_enabled(cwd):
-  return []
+ """Trigger C (PreToolUse): lazy memoized heal for cross-directory repos targeted by a tool call."""
  repos = extract_target_repos_from_tool_input(tool_name, tool_input, cwd=cwd)
- out: list[dict[str, Any]] = []
+ if not repos:
+  return []
+ cwd_common: Path | None = None
+ if cwd is not None:
+  cwd_res = resolve_git_common_dir(cwd)
+  if cwd_res is not None:
+   cwd_common = cwd_res[1]
+ cross_repos: list[Path] = []
  for repo in repos:
+  if cwd_common is not None:
+   r_res = resolve_git_common_dir(repo)
+   if r_res is not None and r_res[1] == cwd_common:
+    continue
+  cross_repos.append(repo)
+ if not cross_repos or not auto_self_heal_enabled(cwd):
+  return []
+ out: list[dict[str, Any]] = []
+ for repo in cross_repos:
   out.append(ensure_project_healed(repo, trigger="pre-tool", commit=commit, payload_root=payload_root, auto_enabled=None))
  return out
 

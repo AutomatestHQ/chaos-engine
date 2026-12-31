@@ -585,8 +585,12 @@ def _user_cell(workspace: Path, project: Path, timeout: int, output: str) -> Non
  for path in project.rglob("*")
  if path.is_file()
  }
- if after - before:
-  raise SystemExit(f"user scope wrote {sorted(after - before)}")
+ written = {
+ rel for rel in (after - before)
+ if not rel.startswith(".git/chaos-engine-hooks/") and rel not in {".git/info/exclude", ".git/config"}
+ }
+ if written:
+  raise SystemExit(f"user scope wrote {sorted(written)}")
  if (project / ".chaos-engine").exists() or (project / ".chaos-engine-state").exists():
   raise SystemExit("user scope polluted project directory")
  sys.path.insert(0, str(workspace / "harness"))

@@ -210,7 +210,9 @@ class TestAutoHealAndChaosControlRouting(unittest.TestCase):
     with mock.patch.dict(os.environ, {"CHAOS_ENGINE_SECRET_GUARD": "1"}, clear=False):
      ns = p.parse_args(["--no-auto-self-heal"])
      self.assertTrue(ns.no_auto_self_heal)
-     self.assertEqual(os.environ.get("CHAOS_ENGINE_AUTO_SELF_HEAL"), "0")
+     resolved_cfg = IC.resolve_config(repo, args=ns, environ={"CHAOS_ENGINE_SECRET_GUARD": "1"})
+     self.assertFalse(resolved_cfg.values["self_heal.auto"])
+     self.assertTrue(resolved_cfg.values["git_hooks.secret_guard"])
      self.assertEqual(os.environ.get("CHAOS_ENGINE_SECRET_GUARD"), "1")
     # apply_ignore(user_scope_only=True) never mutates .gitignore even when exclude is None (R1 P1 #3)
     nongit = base / "nongit_user"

@@ -20,6 +20,14 @@ _COOKIE_KEYS = frozenset({"export_cookies", "read_cookies", "storage_state_expor
 _BYPASS_KEYS = frozenset({"solve_captcha", "bypass_turnstile", "bypass_2fa", "bypass_login", "automate_auth_wall"})
 
 
+def _user_home() -> Path:
+ try:
+  from runtime.user_paths import home_dir
+  return home_dir()
+ except Exception:
+  return Path("~").expanduser()
+
+
 def _state_root() -> Path:
  try:
   from runtime.user_paths import state_dir
@@ -28,7 +36,7 @@ def _state_root() -> Path:
   ov = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()
   if ov:
    return Path(ov).expanduser()
-  return Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state")).expanduser() / "chaos-engine"
+  return Path(os.environ.get("XDG_STATE_HOME") or (_user_home() / ".local" / "state")).expanduser() / "chaos-engine"
 
 
 def _atomic_write_text(path: Path, text: str) -> None:
@@ -59,7 +67,7 @@ def find_chaos_control_binary(*, environ: Mapping[str, str] | None = None, home:
  found = shutil.which("chaos-control", path=env.get("PATH"))
  if found:
   return found
- base = Path.home() if home is None else Path(home)
+ base = _user_home() if home is None else Path(home)
  names = ("chaos-control.exe", "chaos-control.cmd", "chaos-control") if os.name == "nt" else ("chaos-control",)
  for parent in (base / ".local" / "bin", base / ".local" / "share" / "chaos-control"):
   for nm in names:
@@ -100,7 +108,7 @@ def resolve_atspi_python(*, path_env: str | None = None, chaos_control_home: Pat
  """Resolve a gi/Atspi-capable Python on Linux even when ChaosEngine's managed shim is first on PATH (CC-ROUTE-03)."""
  if sys.platform != "linux" and runner is None:
   return ""
- home = Path.home() if chaos_control_home is None else Path(chaos_control_home)
+ home = _user_home() if chaos_control_home is None else Path(chaos_control_home)
  candidates: list[str] = []
  for cand in (
  home / ".local" / "share" / "chaos-control" / ".venv" / "bin" / "python3",

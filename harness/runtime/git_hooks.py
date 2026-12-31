@@ -279,7 +279,18 @@ def install_backstop(project: Path, hosts: tuple[str, ...] | list[str] | set[str
     if isinstance(loaded, dict):
      mf_doc = loaded
   files_map = dict(mf_doc.get("files") or {}) if isinstance(mf_doc.get("files"), dict) else {}
-  for name in ("pre-commit", "pre-push"):
+  if (target / "secret_guard.py").is_file():
+   files_map["secret_guard.py"] = hashlib.sha256((target / "secret_guard.py").read_bytes()).hexdigest()
+  for sibling in ("commit_identity.py", "git_hooks.py"):
+   if not (target / sibling).is_file():
+    sib_src = Path(__file__).resolve().with_name(sibling)
+    if sib_src.is_file():
+     sib_bytes = sib_src.read_bytes()
+     _atomic_write_bytes(target / sibling, sib_bytes)
+     files_map[sibling] = hashlib.sha256(sib_bytes).hexdigest()
+   elif sibling not in files_map:
+    files_map[sibling] = hashlib.sha256((target / sibling).read_bytes()).hexdigest()
+  for name in GUARDED:
    h_bytes = hook_text(name, backstop=True).encode("utf-8")
    _atomic_write_bytes(target / name, h_bytes, executable=True)
    files_map[name] = hashlib.sha256(h_bytes).hexdigest()
@@ -387,7 +398,7 @@ def _lock_root() -> Path:
   return state_dir() / "hook-locks"
  except Exception:
   ov = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()
-  base = Path(ov).expanduser() if ov else Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state").expanduser() / "chaos-engine"
+  base = Path(ov).expanduser() if ov else Path(os.environ.get("XDG_STATE_HOME") or (Path("~").expanduser() / ".local/state")).expanduser() / "chaos-engine"
   return base / "hook-locks"
 @contextlib.contextmanager
 def _repo_hook_lock(common_dir: Path):
@@ -456,6 +467,8 @@ def install_secret_guard(project: Path, guard_source: Path, *, commit: str = "",
   manifest_files["secret_guard.py"] = hashlib.sha256(guard_bytes).hexdigest()
   for sibling in ("commit_identity.py", "git_hooks.py"):
    sibling_source = Path(guard_source).parent / sibling
+   if not sibling_source.is_file():
+    sibling_source = Path(__file__).resolve().with_name(sibling)
    if sibling_source.is_file():
     sib_bytes = sibling_source.read_bytes()
     _atomic_write_bytes(target / sibling, sib_bytes)

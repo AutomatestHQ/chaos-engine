@@ -753,9 +753,10 @@ def session_start_context(
                 raw_pl = os.environ.get("CHAOS_ENGINE_USER_PAYLOAD", "").strip()
                 res = ah_mod.ensure_project_healed(target_proj, trigger=effective_event, payload_root=(Path(raw_pl) if raw_pl else None))
                 if res.get("status") == "healed":
-                    parity_note = f"Auto-healed git hooks for {Path(str(res.get('project', target_proj))).name}."
+                    nm = Path(str(res.get("project", target_proj))).name
+                    parity_note = f"User-scope parity: self-heal auto-wired git hooks for {nm}." if effective_event == "SessionStart" else f"Auto-healed git hooks for {nm}."
                 elif res.get("status") == "failed":
-                    parity_note = f"Auto-heal attention: {res.get('reason', 'unknown')} -> heal-handoff.md"
+                    parity_note = f"Auto-heal attention: {res.get('reason', 'unknown')} -> repo-heal-handoff.md"
     if effective_event == "SessionStart":
         with contextlib.suppress(Exception):
             cc_path = _overlay_module("chaos_control_detect.py")
