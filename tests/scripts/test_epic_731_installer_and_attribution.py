@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regression tests for Epic #731: installer self-heal, migration UX, #730 bulk credits, #729 DAG attribution, and pins."""
 from __future__ import annotations
+from tests.support import _rt, _wt
 import io
 import json
 import os
@@ -24,18 +25,18 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
    project = Path(td)
    mem = project / ".memory"
    (mem / "objects").mkdir(parents=True)
-   (mem / "objects" / "ok.json").write_text('{"id": "1"}\n', encoding="utf-8")
+   _wt((mem / "objects" / "ok.json"), '{"id": "1"}\n')
    stale_lock = mem / "index.lock"
-   stale_lock.write_text("123", encoding="utf-8")
+   _wt(stale_lock, "123")
    old = time.time() - 120
    os.utime(stale_lock, (old, old))
    (project / ".chaos-engine").mkdir()
-   (project / ".chaos-engine" / "tool.py").write_text("# stub\n", encoding="utf-8")
+   _wt((project / ".chaos-engine" / "tool.py"), "# stub\n")
    hosts._MEMORY_PROBE_CACHE.clear()
    with mock.patch.object(
-     hosts.subprocess,
-     "run",
-     side_effect=subprocess.TimeoutExpired(cmd=["memory"], timeout=45),
+   hosts.subprocess,
+   "run",
+   side_effect=subprocess.TimeoutExpired(cmd=["memory"], timeout=45),
    ) as run_mock:
     res = hosts.retrieval_runtime_status(project)
    self.assertEqual(2, run_mock.call_count)
@@ -46,8 +47,8 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
    self.assertEqual(120, hosts._dynamic_memory_timeout(2000))
    hosts._MEMORY_PROBE_CACHE.clear()
    ok_pair = [
-     mock.Mock(returncode=0, stdout=json.dumps({"ok": True}), stderr=""),
-     mock.Mock(returncode=0, stdout=json.dumps({"ok": True, "data": {"valid": True}}), stderr=""),
+   mock.Mock(returncode=0, stdout=json.dumps({"ok": True}), stderr=""),
+   mock.Mock(returncode=0, stdout=json.dumps({"ok": True, "data": {"valid": True}}), stderr=""),
    ]
    with mock.patch.object(hosts.subprocess, "run", side_effect=ok_pair) as run_mock:
     first = hosts.retrieval_runtime_status(project)
@@ -66,20 +67,20 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
     res = boot.final_install_doctor(project / ".chaos-engine", project, fallback)
    self.assertEqual(fallback, res)
   panel = boot.format_install_failure_panel(
-    step_index=1,
-    step_total=2,
-    step_name="Verify installation",
-    cause="boom",
-    cause_on_checklist=False,
-    issue_url="https://github.com/ShaftHQ/chaos-engine/issues/new?template=chaos-engine-installer.yml",
-    repository="ShaftHQ/chaos-engine",
-    project=None,
-    prompt="fix",
-    unicode=True,
-    color=True,
-    intensity=True,
-    hyperlinks=False,
-    copied=False,
+  step_index=1,
+  step_total=2,
+  step_name="Verify installation",
+  cause="boom",
+  cause_on_checklist=False,
+  issue_url="https://github.com/ShaftHQ/chaos-engine/issues/new?template=chaos-engine-installer.yml",
+  repository="ShaftHQ/chaos-engine",
+  project=None,
+  prompt="fix",
+  unicode=True,
+  color=True,
+  intensity=True,
+  hyperlinks=False,
+  copied=False,
   )
   self.assertIn("\x1b[1;91m", panel)
   self.assertIn("--copy-prompt", panel)
@@ -108,32 +109,32 @@ class TestEpic731InstallerSelfHeal(unittest.TestCase):
    script = project / "scripts" / "mcp" / "install_shaft_agentic_tools.py"
    script.parent.mkdir(parents=True)
    script.write_text(
-     "import json, os, sys\n"
-     "# supports --ensure-up-to-date\n"
-     "assert '--ensure-up-to-date' in sys.argv and '--json' in sys.argv\n"
-     "assert os.environ.get('SHAFT_MCP_BOOTSTRAP_BANNER_SHOWN') == '1'\n"
-     "print(json.dumps({'status': 'noop'}))\n",
-     encoding="utf-8",
+   "import json, os, sys\n"
+   "# supports --ensure-up-to-date\n"
+   "assert '--ensure-up-to-date' in sys.argv and '--json' in sys.argv\n"
+   "assert os.environ.get('SHAFT_MCP_BOOTSTRAP_BANNER_SHOWN') == '1'\n"
+   "print(json.dumps({'status': 'noop'}))\n",
+   encoding="utf-8",
    )
    entry = {
-     "pack": "shaft",
-     "script": "scripts/mcp/install_shaft_agentic_tools.py",
-     "args": ["--install-shaft-skills", "--install-shaft-cli"],
+   "pack": "shaft",
+   "script": "scripts/mcp/install_shaft_agentic_tools.py",
+   "args": ["--install-shaft-skills", "--install-shaft-cli"],
    }
    stderr = io.StringIO()
    with redirect_stderr(stderr):
     code = boot.run_pack_post_install(
-      project,
-      "ShaftHQ/chaos-engine",
-      "a" * 40,
-      entry,
-      capture=True,
-      verbose=False,
+    project,
+    "ShaftHQ/chaos-engine",
+    "a" * 40,
+    entry,
+    capture=True,
+    verbose=False,
     )
    self.assertEqual(0, code)
    log_file = project / ".chaos-engine-state" / "logs" / "pack-post-install-shaft.log"
    self.assertTrue(log_file.is_file())
-   self.assertIn("noop", log_file.read_text(encoding="utf-8"))
+   self.assertIn("noop", _rt(log_file))
   from runtime import install_config, install_options
   opt = install_options.BY_KEY["install.migrate_to_user"]
   self.assertEqual(("CHAOS_ENGINE_MIGRATE_TO_USER",), opt.env)
@@ -153,8 +154,8 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
    calls.append(ep)
    if "issues?state=all" in ep and "page=1" in ep:
     rows = [
-      {"number": 200 - i, **({"pull_request": {}} if i % 2 else {}), "user": {"login": f"u{i}", "id": 1000 + i, "type": "User"}}
-      for i in range(100)
+    {"number": 200 - i, **({"pull_request": {}} if i % 2 else {}), "user": {"login": f"u{i}", "id": 1000 + i, "type": "User"}}
+    for i in range(100)
     ]
     return subprocess.CompletedProcess(argv, 0, json.dumps(rows), "")
    if "issues?state=all" in ep and "page=2" in ep:
@@ -162,10 +163,10 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
     return subprocess.CompletedProcess(argv, 0, json.dumps(rows), "")
    if "issues/comments" in ep:
     return subprocess.CompletedProcess(
-      argv,
-      0,
-      json.dumps([{"issue_url": "https://api.github.com/repos/x/y/issues/200", "user": {"login": "commenter1", "id": 77, "type": "User"}}]),
-      "",
+    argv,
+    0,
+    json.dumps([{"issue_url": "https://api.github.com/repos/x/y/issues/200", "user": {"login": "commenter1", "id": 77, "type": "User"}}]),
+    "",
     )
    if ep.startswith("users/"):
     return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 77, "name": "Commenter One"}), "")
@@ -187,15 +188,15 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
     import re as _re
     nums = [int(m.group(1)) for m in _re.finditer(r"i(\d+):", q)]
     repo_node = {
-      f"i{n}": {
-      "__typename": "Issue",
-      "number": n,
-      "title": f"Issue {n}",
-      "body": "",
-      "author": {"login": "MohabMohie", "__typename": "User", "databaseId": 19201898, "name": "Mohab Mohie"},
-      "comments": {"nodes": []},
-      }
-      for n in nums
+    f"i{n}": {
+    "__typename": "Issue",
+    "number": n,
+    "title": f"Issue {n}",
+    "body": "",
+    "author": {"login": "MohabMohie", "__typename": "User", "databaseId": 19201898, "name": "Mohab Mohie"},
+    "comments": {"nodes": []},
+    }
+    for n in nums
     }
     return subprocess.CompletedProcess(argv, 0, json.dumps({"data": {"repository": repo_node}}), "")
    raise AssertionError(f"unexpected REST fallback call: {argv}")
@@ -210,13 +211,13 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
    rest_calls.append(ep)
    if "issues?state=all" in ep:
     return subprocess.CompletedProcess(
-      argv,
-      0,
-      json.dumps([
-      {"number": 644, "title": "Epic", "body": "Consolidates #636", "user": {"login": "MohabMohie", "id": 19201898, "type": "User"}},
-      {"number": 636, "title": "Child", "body": "", "user": {"login": "Abdelrahman984", "id": 136010526, "type": "User"}},
-      ]),
-      "",
+    argv,
+    0,
+    json.dumps([
+    {"number": 644, "title": "Epic", "body": "Consolidates #636", "user": {"login": "MohabMohie", "id": 19201898, "type": "User"}},
+    {"number": 636, "title": "Child", "body": "", "user": {"login": "Abdelrahman984", "id": 136010526, "type": "User"}},
+    ]),
+    "",
     )
    if "issues/comments" in ep:
     return subprocess.CompletedProcess(argv, 0, "[]", "")
@@ -228,37 +229,37 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
  def test_rewrite_attribution_dag_preserves_trees_timezones_and_github_committer_729(self):
   prune = _load(ROOT / "scripts" / "maint" / "prune_parent_repo_history.py", "ce_prune_731")
   mm = prune.parse_mailmap(
-    "Mohab Mohie <19201898+MohabMohie@users.noreply.github.com> ChaosEngine <chaosengine@mail.grokbot.com>\n"
-    "Omar Elsheikh <115443056+OmarElsheikh1@users.noreply.github.com> <247170555+OmarElsheikh-QA@users.noreply.github.com>\n"
+  "Mohab Mohie <19201898+MohabMohie@users.noreply.github.com> ChaosEngine <chaosengine@mail.grokbot.com>\n"
+  "Omar Elsheikh <115443056+OmarElsheikh1@users.noreply.github.com> <247170555+OmarElsheikh-QA@users.noreply.github.com>\n"
   )
   aliases = json.loads((ROOT / ".github" / "contributor-aliases.json").read_text(encoding="utf-8"))
   self.assertEqual(
-    ("Mohab Mohie", "19201898+MohabMohie@users.noreply.github.com"),
-    prune.normalize_git_identity("ChaosEngine", "chaosengine@mail.grokbot.com", mailmap=mm, aliases=aliases),
+  ("Mohab Mohie", "19201898+MohabMohie@users.noreply.github.com"),
+  prune.normalize_git_identity("ChaosEngine", "chaosengine@mail.grokbot.com", mailmap=mm, aliases=aliases),
   )
   self.assertEqual(
-    ("GitHub", "noreply@github.com"),
-    prune.normalize_git_identity("GitHub", "noreply@github.com", mailmap=mm, aliases=aliases, is_committer=True),
+  ("GitHub", "noreply@github.com"),
+  prune.normalize_git_identity("GitHub", "noreply@github.com", mailmap=mm, aliases=aliases, is_committer=True),
   )
   with _TD() as td:
    repo = Path(td)
    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
    (repo / ".github").mkdir()
    (repo / ".github" / "contributor-aliases.json").write_text(
-     (ROOT / ".github" / "contributor-aliases.json").read_text(encoding="utf-8"),
-     encoding="utf-8",
+   (ROOT / ".github" / "contributor-aliases.json").read_text(encoding="utf-8"),
+   encoding="utf-8",
    )
-   (repo / ".mailmap").write_text((ROOT / ".mailmap").read_text(encoding="utf-8"), encoding="utf-8")
-   (repo / "f.txt").write_text("v1\n", encoding="utf-8")
+   _wt((repo / ".mailmap"), (ROOT / ".mailmap").read_text(encoding="utf-8"))
+   _wt((repo / "f.txt"), "v1\n")
    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
    env1 = {
-     **os.environ,
-     "GIT_AUTHOR_NAME": "ChaosEngine",
-     "GIT_AUTHOR_EMAIL": "chaosengine@mail.grokbot.com",
-     "GIT_AUTHOR_DATE": "1700000000 +0200",
-     "GIT_COMMITTER_NAME": "GitHub",
-     "GIT_COMMITTER_EMAIL": "noreply@github.com",
-     "GIT_COMMITTER_DATE": "1700000100 -0500",
+   **os.environ,
+   "GIT_AUTHOR_NAME": "ChaosEngine",
+   "GIT_AUTHOR_EMAIL": "chaosengine@mail.grokbot.com",
+   "GIT_AUTHOR_DATE": "1700000000 +0200",
+   "GIT_COMMITTER_NAME": "GitHub",
+   "GIT_COMMITTER_EMAIL": "noreply@github.com",
+   "GIT_COMMITTER_DATE": "1700000100 -0500",
    }
    subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "feat: legacy commit"], cwd=repo, env=env1, check=True)
    old_tree = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD^{tree}"], text=True).strip()
@@ -267,16 +268,16 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
    self.assertEqual(old_tree, subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD^{tree}"], text=True).strip())
    fmt = subprocess.check_output(["git", "-C", str(repo), "log", "-n", "1", "--date=raw", "--format=%an|%ae|%ad|%cn|%ce|%cd"], text=True).strip()
    self.assertEqual(
-     "Mohab Mohie|19201898+MohabMohie@users.noreply.github.com|1700000000 +0200|GitHub|noreply@github.com|1700000100 -0500",
-     fmt,
+   "Mohab Mohie|19201898+MohabMohie@users.noreply.github.com|1700000000 +0200|GitHub|noreply@github.com|1700000100 -0500",
+   fmt,
    )
  def test_transitive_epic_consolidation_tier0_and_strict_4key_uniqueness(self):
   from runtime import credits
   prune = _load(ROOT / "scripts" / "maint" / "prune_parent_repo_history.py", "ce_prune_731_t0")
   raw_recs = [
-    {"login": "OmarElsheikh1", "id": 115443056, "name": "Omar Elsheikh", "email": "115443056+OmarElsheikh1@users.noreply.github.com", "issues": [697], "roles": ["opener"], "trailer": "Co-authored-by: Omar Elsheikh <115443056+OmarElsheikh1@users.noreply.github.com>"},
-    {"login": "OmarElsheikh1", "id": 115443056, "name": "Omar Elsheikh", "email": "115443056+OmarElsheikh1@users.noreply.github.com", "issues": [703], "roles": ["commenter"], "trailer": "Co-authored-by: Omar Elsheikh <115443056+OmarElsheikh1@users.noreply.github.com>"},
-    {"login": "MohabMohie", "id": 19201898, "name": "Mohab Mohie", "email": "19201898+MohabMohie@users.noreply.github.com", "issues": [731], "roles": ["opener"], "trailer": "Co-authored-by: Mohab Mohie <19201898+MohabMohie@users.noreply.github.com>"},
+  {"login": "OmarElsheikh1", "id": 115443056, "name": "Omar Elsheikh", "email": "115443056+OmarElsheikh1@users.noreply.github.com", "issues": [697], "roles": ["opener"], "trailer": "Co-authored-by: Omar Elsheikh <115443056+OmarElsheikh1@users.noreply.github.com>"},
+  {"login": "OmarElsheikh1", "id": 115443056, "name": "Omar Elsheikh", "email": "115443056+OmarElsheikh1@users.noreply.github.com", "issues": [703], "roles": ["commenter"], "trailer": "Co-authored-by: Omar Elsheikh <115443056+OmarElsheikh1@users.noreply.github.com>"},
+  {"login": "MohabMohie", "id": 19201898, "name": "Mohab Mohie", "email": "19201898+MohabMohie@users.noreply.github.com", "issues": [731], "roles": ["opener"], "trailer": "Co-authored-by: Mohab Mohie <19201898+MohabMohie@users.noreply.github.com>"},
   ]
   deduped = credits.deduplicate_contributors(raw_recs, exclude_logins={"MohabMohie"})
   self.assertEqual(1, len(deduped))
@@ -285,14 +286,14 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
    ep = argv[-1]
    if "issues?state=all" in ep:
     return subprocess.CompletedProcess(
-      argv,
-      0,
-      json.dumps([
-      {"number": 644, "title": "Epic: Consolidation", "body": "Consolidates #636, #639", "user": {"login": "MohabMohie", "id": 19201898, "type": "User"}},
-      {"number": 636, "title": "Child 1", "body": "Consolidated into #644", "user": {"login": "Abdelrahman984", "id": 136010526, "type": "User"}},
-      {"number": 639, "title": "Child 2", "body": "Superseded by #644", "user": {"login": "AfnanElnomrosy", "id": 11061082, "type": "User"}},
-      ]),
-      "",
+    argv,
+    0,
+    json.dumps([
+    {"number": 644, "title": "Epic: Consolidation", "body": "Consolidates #636, #639", "user": {"login": "MohabMohie", "id": 19201898, "type": "User"}},
+    {"number": 636, "title": "Child 1", "body": "Consolidated into #644", "user": {"login": "Abdelrahman984", "id": 136010526, "type": "User"}},
+    {"number": 639, "title": "Child 2", "body": "Superseded by #644", "user": {"login": "AfnanElnomrosy", "id": 11061082, "type": "User"}},
+    ]),
+    "",
     )
    return subprocess.CompletedProcess(argv, 0, "[]", "")
   doc = credits.collect_issue_credits("ShaftHQ/chaos-engine", [644], root=ROOT, runner=fake_gh)
@@ -307,23 +308,23 @@ class TestEpic731CreditsAndAttribution(unittest.TestCase):
    subprocess.run(["git", "-C", str(repo), "config", "user.email", "19201898+MohabMohie@users.noreply.github.com"], check=True)
    (repo / ".github").mkdir()
    (repo / ".github" / "contributor-aliases.json").write_text(
-     (ROOT / ".github" / "contributor-aliases.json").read_text(encoding="utf-8"),
-     encoding="utf-8",
+   (ROOT / ".github" / "contributor-aliases.json").read_text(encoding="utf-8"),
+   encoding="utf-8",
    )
-   (repo / "a.txt").write_text("x\n", encoding="utf-8")
+   _wt((repo / "a.txt"), "x\n")
    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
    subprocess.run(
-     ["git", "-C", str(repo), "commit", "-q", "-m", "feat: ship epic (#644)\n\nCo-authored-by: Mohab Mohie <19201898+MohabMohie@users.noreply.github.com>\nCo-authored-by: Abdelrahman <136010526+Abdelrahman984@users.noreply.github.com>"],
-     check=True,
+   ["git", "-C", str(repo), "commit", "-q", "-m", "feat: ship epic (#644)\n\nCo-authored-by: Mohab Mohie <19201898+MohabMohie@users.noreply.github.com>\nCo-authored-by: Abdelrahman <136010526+Abdelrahman984@users.noreply.github.com>"],
+   check=True,
    )
    plan = prune.plan_retroactive_attribution(
-     repo,
-     issues_data=[
-     {"number": 644, "state": "closed", "state_reason": "completed", "title": "Epic", "body": "Consolidates #636, #639", "user": {"login": "MohabMohie", "id": 19201898, "type": "User"}},
-     {"number": 636, "state": "closed", "state_reason": "not_planned", "title": "Child", "body": "Consolidated into #644", "user": {"login": "Abdelrahman984", "id": 136010526, "type": "User"}},
-     {"number": 639, "state": "closed", "state_reason": "not_planned", "title": "Child 2", "body": "Consolidated into #644", "user": {"login": "AfnanElnomrosy", "id": 11061082, "type": "User"}},
-     ],
-     comments_data=[],
+   repo,
+   issues_data=[
+   {"number": 644, "state": "closed", "state_reason": "completed", "title": "Epic", "body": "Consolidates #636, #639", "user": {"login": "MohabMohie", "id": 19201898, "type": "User"}},
+   {"number": 636, "state": "closed", "state_reason": "not_planned", "title": "Child", "body": "Consolidated into #644", "user": {"login": "Abdelrahman984", "id": 136010526, "type": "User"}},
+   {"number": 639, "state": "closed", "state_reason": "not_planned", "title": "Child 2", "body": "Consolidated into #644", "user": {"login": "AfnanElnomrosy", "id": 11061082, "type": "User"}},
+   ],
+   comments_data=[],
    )
    self.assertEqual([], plan["uncreditedClosedIssueContributors"])
    self.assertGreaterEqual(plan["tierHits"]["tier0_consolidated"], 2)
@@ -348,7 +349,7 @@ class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
   self.assertIn("bootstrap.py", win_shim)
   with _TD() as td:
    shim_path = ul._write_shim(Path(td))
-   shim_txt = shim_path.read_text(encoding="utf-8")
+   shim_txt = _rt(shim_path)
    self.assertIn("--migrate-to-user", shim_txt)
    self.assertIn("bootstrap.py", shim_txt)
   boot = _load(ROOT / "installer" / "bootstrap.py", "ce_boot_mig_hint_fix")
@@ -375,7 +376,7 @@ class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
    proj = Path(td)
    marker = proj / ".chaos-engine-state" / "consumer-mode"
    marker.parent.mkdir(parents=True)
-   marker.write_text("consumer\n", encoding="utf-8")
+   _wt(marker, "consumer\n")
    res = opt.heal_upgrade_debris(proj, home=proj / "home", dry_run=False)
    self.assertIn("config:install.git_visibility", res["fixed"])
    self.assertFalse(marker.exists())
@@ -396,43 +397,43 @@ class TestPost733LiveInstallerAndDoctorFixes(unittest.TestCase):
   with _TD() as td:
    proj = Path(td)
    with (
-     mock.patch.dict(os.environ, {"CHAOS_ENGINE_SKIP_TOOLS": "0"}, clear=False),
-     mock.patch("runtime.stores.graphify_doctor_row", return_value={"status": "sync-advisory", "detail": "stale - indexed=" + "a" * 40 + " requested=" + "b" * 40}),
-     mock.patch("runtime.stores.refresh") as fake_refresh,
-     mock.patch("runtime.stores.graph_freshness", return_value=(True, "ok")),
+   mock.patch.dict(os.environ, {"CHAOS_ENGINE_SKIP_TOOLS": "0"}, clear=False),
+   mock.patch("runtime.stores.graphify_doctor_row", return_value={"status": "sync-advisory", "detail": "stale - indexed=" + "a" * 40 + " requested=" + "b" * 40}),
+   mock.patch("runtime.stores.refresh") as fake_refresh,
+   mock.patch("runtime.stores.graph_freshness", return_value=(True, "ok")),
    ):
     res = opt.heal_upgrade_debris(proj, home=proj / "home", dry_run=False)
    fake_refresh.assert_called_once()
    self.assertIn("graphify-refresh", res["fixed"])
   healthy, total, attention = boot.doctor_component_counts(
-    {
-    "core": {"status": "healthy", "taskImpact": "required"},
-    "graphify": {
-    "status": "sync-advisory",
-    "taskImpact": "required-when-indexed",
-    "detail": "index is the default-branch snapshot; not current for this worktree",
-    },
-    }
+  {
+  "core": {"status": "healthy", "taskImpact": "required"},
+  "graphify": {
+  "status": "sync-advisory",
+  "taskImpact": "required-when-indexed",
+  "detail": "index is the default-branch snapshot; not current for this worktree",
+  },
+  }
   )
   self.assertEqual((2, 2, ()), (healthy, total, attention))
   h2, t2, att2 = boot.doctor_component_counts(
-    {
-    "core": {"status": "healthy", "taskImpact": "required"},
-    "graphify": {
-    "status": "sync-advisory",
-    "taskImpact": "required-when-indexed",
-    "detail": "stale - indexed=" + "a" * 40 + " requested=" + "b" * 40,
-    },
-    }
+  {
+  "core": {"status": "healthy", "taskImpact": "required"},
+  "graphify": {
+  "status": "sync-advisory",
+  "taskImpact": "required-when-indexed",
+  "detail": "stale - indexed=" + "a" * 40 + " requested=" + "b" * 40,
+  },
+  }
   )
   self.assertEqual((1, 2, ("graphify sync-advisory",)), (h2, t2, att2))
  def test_keyboard_interrupt_returns_130_without_traceback_in_install_and_bootstrap(self):
   inst = _load(ROOT / "installer" / "install.py", "ce_inst_sigint_130")
   stderr = io.StringIO()
   with (
-    mock.patch.object(sys, "argv", ["install.py", "doctor", "--project", "."]),
-    mock.patch.object(inst, "_command_result", side_effect=KeyboardInterrupt()),
-    redirect_stderr(stderr),
+  mock.patch.object(sys, "argv", ["install.py", "doctor", "--project", "."]),
+  mock.patch.object(inst, "_command_result", side_effect=KeyboardInterrupt()),
+  redirect_stderr(stderr),
   ):
    rc = inst.main()
   self.assertEqual(130, rc)
@@ -446,9 +447,9 @@ class TestIssues742To744SelectiveHostsDryRunAndWindowsStoreStub(unittest.TestCas
   with _TD() as td:
    proj = Path(td)
    (proj / ".claude").mkdir()
-   (proj / ".claude/settings.json").write_text("{}\n", encoding="utf-8")
+   _wt((proj / ".claude/settings.json"), "{}\n")
    (proj / ".grok/hooks").mkdir(parents=True)
-   (proj / ".grok/hooks/lifecycle.json").write_text("{}\n", encoding="utf-8")
+   _wt((proj / ".grok/hooks/lifecycle.json"), "{}\n")
    rows = boot.dry_run_host_surface_actions(proj, ROOT, ("grok",))
    self.assertEqual([(".grok/hooks/lifecycle.json", "update")], [(r["path"], r["action"]) for r in rows])
    self.assertGreaterEqual(len(boot.dry_run_host_surface_actions(proj, ROOT, None)), 5)

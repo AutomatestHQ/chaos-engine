@@ -6,7 +6,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 for _p in (str(ROOT), str(ROOT / "harness"), str(ROOT / "scripts" / "ci")):
  if _p not in sys.path: sys.path.insert(0, _p)
-from tests.support import HARNESS, load_path_mod
+from tests.support import HARNESS, _mk, _wt, load_path_mod
 import hygiene_checks as HC
 import installer_contract_cell as ICC
 from runtime import review_packet as RP
@@ -24,7 +24,7 @@ class TestPDCA2Suite(unittest.TestCase):
   with tempfile.TemporaryDirectory(prefix="ce-1438-") as td:
    gp = Path(td) / "harness" / "hooks" / "guard_policies"
    gp.mkdir(parents=True)
-   (gp / "bad_eager.py").write_text("from runtime import review_packet\nimport runtime.stores\nfrom harness.runtime import spawn_gate\nimport importlib\nimportlib.import_module('runtime.stores')\n", encoding="utf-8")
+   _wt((gp / "bad_eager.py"), "from runtime import review_packet\nimport runtime.stores\nfrom harness.runtime import spawn_gate\nimport importlib\nimportlib.import_module('runtime.stores')\n")
    (gp / "good_lazy.py").write_text("def load(_G, p):\n return _G['_ce_load_module']('m', p, cache=True)\n", encoding="utf-8")
    hits = HC.hook_hot_path_hygiene(Path(td))
    self.assertTrue(any("bad_eager.py:1:guard_policy_direct_runtime_import:runtime" in h for h in hits), hits)
@@ -85,7 +85,7 @@ class TestPDCA2Suite(unittest.TestCase):
    inst = repo / "installer"
    inst.mkdir()
    (repo / "src").mkdir()
-   (repo / "src" / "app.py").write_text("x = 1\n", encoding="utf-8")
+   _wt((repo / "src" / "app.py"), "x = 1\n")
    bs = inst / "bootstrap.py"
    bs.write_text('from pathlib import Path\ndef x(p):\n Path(p).write_text("hi", encoding="utf-8")\nx("src/app.py")\n', encoding="utf-8")
    DG.set_execution_mode(repo, "orchestrated")
@@ -93,26 +93,26 @@ class TestPDCA2Suite(unittest.TestCase):
    self.assertIsNone(DG._orchestrate_script_denial("Bash", {"command": "python3 installer/bootstrap.py --scope user --yes"}, ("python3 installer/bootstrap.py --scope user --yes",), repo))
    self.assertIsNone(DG._orchestrate_script_denial("Bash", {"command": "py -3 installer/bootstrap.py --scope user"}, ("py -3 installer/bootstrap.py --scope user",), repo))
    for bad_cmd in (
-    "python3 installer/bootstrap.py --scope project",
-    "python3 installer/bootstrap.py --scope user --scope project",
-    "python3 installer/bootstrap.py --scope=user --scope=both",
-    "python3 installer/bootstrap.py --scope user --source /tmp/evil",
-    "python3 installer/bootstrap.py --scope user --repository attacker/evil",
-    "python3 installer/bootstrap.py --scope user --branch pwn",
-    "python3 installer/bootstrap.py --scope user --commit abcdef1234",
-    "python3 installer/bootstrap.py --scope user --no-hooks",
-    "python3 installer/bootstrap.py --scope user --project /tmp/other",
-    "python3 installer/bootstrap.py --scope user && echo x > a.py",
+   "python3 installer/bootstrap.py --scope project",
+   "python3 installer/bootstrap.py --scope user --scope project",
+   "python3 installer/bootstrap.py --scope=user --scope=both",
+   "python3 installer/bootstrap.py --scope user --source /tmp/evil",
+   "python3 installer/bootstrap.py --scope user --repository attacker/evil",
+   "python3 installer/bootstrap.py --scope user --branch pwn",
+   "python3 installer/bootstrap.py --scope user --commit abcdef1234",
+   "python3 installer/bootstrap.py --scope user --no-hooks",
+   "python3 installer/bootstrap.py --scope user --project /tmp/other",
+   "python3 installer/bootstrap.py --scope user && echo x > a.py",
    ):
     self.assertIsNotNone(DG._orchestrate_script_denial("Bash", {"command": bad_cmd}, (bad_cmd,), repo), bad_cmd)
    self.assertFalse(DG._is_builtin_maintenance_command(["python3 scripts/ci/hygiene_shrink.py --limit \u00b2"], cwd=repo, root=repo))
 
  def test_1440_installer_contract_retry_help_and_review_packet_edge_cases(self):
   for err in (
-   "<urlopen error [Errno 104] Connection reset by peer>",
-   "<urlopen error [WinError 10060] A connection attempt failed>",
-   "urllib.error.URLError: <urlopen error [WinError 10054] forcibly closed>",
-   "http.client.RemoteDisconnected: Remote end closed connection",
+  "<urlopen error [Errno 104] Connection reset by peer>",
+  "<urlopen error [WinError 10060] A connection attempt failed>",
+  "urllib.error.URLError: <urlopen error [WinError 10054] forcibly closed>",
+  "http.client.RemoteDisconnected: Remote end closed connection",
   ):
    cp = subprocess.CompletedProcess(["py"], 1, "", err)
    self.assertTrue(ICC._fetch_flake(cp), err)
@@ -143,12 +143,12 @@ class TestPDCA2Suite(unittest.TestCase):
    self.assertFalse(RP.check_issue_close_evidence(negated)["ok"], negated)
   self.assertTrue(RP.check_issue_close_evidence("No, e2e passed cleanly on abc1234")["ok"])
   for cmd in (
-   'env -S "gh issue close 99 -c \'fixed in abc1234\'"',
-   'env --split-string="gh issue close 99 -c \'fixed in abc1234\'"',
-   'env -iS "gh issue close 99 -c \'fixed in abc1234\'"',
-   'env -uMY_SECRET gh issue close 99 -c "fixed in abc1234"',
-   'env -CSubdir gh issue close 99 -c "fixed in abc1234"',
-   'GH.EXE issue close 99 -c "fixed in abc1234"',
+  'env -S "gh issue close 99 -c \'fixed in abc1234\'"',
+  'env --split-string="gh issue close 99 -c \'fixed in abc1234\'"',
+  'env -iS "gh issue close 99 -c \'fixed in abc1234\'"',
+  'env -uMY_SECRET gh issue close 99 -c "fixed in abc1234"',
+  'env -CSubdir gh issue close 99 -c "fixed in abc1234"',
+  'GH.EXE issue close 99 -c "fixed in abc1234"',
   ):
    msg = RP.check_gh_issue_close_command([cmd])
    self.assertIn("CE-E2E-CLOSURE-001", msg, cmd)
@@ -163,21 +163,21 @@ class TestPDCA2Suite(unittest.TestCase):
     proj.mkdir(parents=True)
     for rel, content in files.items():
      p = proj / rel
-     p.parent.mkdir(parents=True, exist_ok=True)
-     p.write_text(content, encoding="utf-8")
+     _mk(p.parent)
+     _wt(p, content)
     if audit_rc is not None:
      aud = proj / "scripts" / "ci" / "audit_brand_surfaces.py"
-     aud.parent.mkdir(parents=True, exist_ok=True)
+     _mk(aud.parent)
      aud.write_text(f"import sys\nif {audit_rc} != 0: print('brand audit failed', file=sys.stderr)\nsys.exit({audit_rc})\n", encoding="utf-8")
     obs = {
-     "proof_required": True,
-     "proofs": [{"id": "ui-e2e", "ran": True}],
-     "ui_brand_gate": True,
-     "project_root": str(proj),
-     "changed_files": list(files.keys()),
+    "proof_required": True,
+    "proofs": [{"id": "ui-e2e", "ran": True}],
+    "ui_brand_gate": True,
+    "project_root": str(proj),
+    "changed_files": list(files.keys()),
     }
     obs_path = proj / "obs.json"
-    obs_path.write_text(json.dumps(obs), encoding="utf-8")
+    _wt(obs_path, json.dumps(obs))
     env = {**os.environ, "CHAOS_ENGINE_TOOL_PY": str(HARNESS / "tool.py")}
     return subprocess.run([sys.executable, harness_cli, "tool", "pre-done", "--gate", str(obs_path)], cwd=proj, env=env, capture_output=True, text=True, timeout=60, check=False)
 
@@ -198,13 +198,13 @@ class TestPDCA2Suite(unittest.TestCase):
    self.assertIn("CE-CALIBER-V21-AUDIT-001", neg_audit.stdout)
 
    pos = _run_gate(
-    "pos_caliber_v21",
-    {
-     "ui/chaos-hub.svg": '<svg data-geometry="caliber-v1" aria-label="Chaos Hub"><rect fill="#0F172A"/><path d="M0 0L10 10Z" fill="#C4162A"/></svg>\n',
-     "android/res/values/strings.xml": '<resources><string name="app_name">Chaos Control</string></resources>\n',
-     "vr/icon_spec.json": '{"app": "Chaos VR", "max_allowed_radius_dp": 31.0}\n',
-    },
-    audit_rc=0,
+   "pos_caliber_v21",
+   {
+   "ui/chaos-hub.svg": '<svg data-geometry="caliber-v1" aria-label="Chaos Hub"><rect fill="#0F172A"/><path d="M0 0L10 10Z" fill="#C4162A"/></svg>\n',
+   "android/res/values/strings.xml": '<resources><string name="app_name">Chaos Control</string></resources>\n',
+   "vr/icon_spec.json": '{"app": "Chaos VR", "max_allowed_radius_dp": 31.0}\n',
+   },
+   audit_rc=0,
    )
    self.assertEqual(0, pos.returncode, pos.stdout + pos.stderr)
    self.assertIn("pre-done: pass", pos.stdout)
@@ -215,7 +215,7 @@ class TestPDCA2Suite(unittest.TestCase):
    self.assertFalse(trav["ok"])
    self.assertTrue(any("CE-CALIBER-V21-PATH-001" in f for f in trav["findings"]))
    sym_out = base / "outside-brand.svg"
-   sym_out.write_text('<svg><rect fill="#005596"/></svg>', encoding="utf-8")
+   _wt(sym_out, '<svg><rect fill="#005596"/></svg>')
    sym_proj = base / "sym_proj"
    (sym_proj / "ui").mkdir(parents=True)
    (sym_proj / "ui" / "chaos-hub.svg").symlink_to(sym_out)
@@ -234,7 +234,7 @@ class TestPDCA2Suite(unittest.TestCase):
    self.assertFalse(req_miss["ok"])
    ws_proj = base / "ws_audit"
    (ws_proj / "scripts" / "ci").mkdir(parents=True)
-   (ws_proj / "scripts" / "ci" / "audit_brand_surfaces.py").write_text("import sys; sys.stderr.write('\\n  \\n'); sys.exit(1)\n", encoding="utf-8")
+   _wt((ws_proj / "scripts" / "ci" / "audit_brand_surfaces.py"), "import sys; sys.stderr.write('\\n  \\n'); sys.exit(1)\n")
    ws_res = RP.check_ui_brand_governance(project_root=ws_proj, changed_files=[], run_audit_script=True)
    self.assertFalse(ws_res["ok"])
    self.assertTrue(any("exit 1" in f for f in ws_res["findings"]))
@@ -245,32 +245,32 @@ class TestPDCA2Suite(unittest.TestCase):
    (proj / ".chaos-engine" / "manifests").mkdir(parents=True)
    (proj / ".chaos-engine-user" / "wiki").mkdir(parents=True)
    (proj / ".chaos-engine" / "manifests" / "harness-index.json").write_text(
-    json.dumps({
-     "schemaVersion": 1,
-     "entries": [
-      {"name": "chaos-engine", "kind": "skill", "path": "skills/chaos-engine/SKILL.md", "description": "ChaosEngine router and retrieve failover diagnostics"},
-     ],
-     "references": [
-      {"title": "Retrieve First Failover", "parent_skill": "chaos-engine", "path": "references/retrieve-first.md", "keywords": ["mempalace", "graphify", "local-index", "failover"]},
-     ],
-    }),
-    encoding="utf-8",
+   json.dumps({
+   "schemaVersion": 1,
+   "entries": [
+   {"name": "chaos-engine", "kind": "skill", "path": "skills/chaos-engine/SKILL.md", "description": "ChaosEngine router and retrieve failover diagnostics"},
+   ],
+   "references": [
+   {"title": "Retrieve First Failover", "parent_skill": "chaos-engine", "path": "references/retrieve-first.md", "keywords": ["mempalace", "graphify", "local-index", "failover"]},
+   ],
+   }),
+   encoding="utf-8",
    )
-   (proj / ".chaos-engine-user" / "wiki" / "retrieve-guide.md").write_text("# Retrieve Failover Guide\nMemPalace and Graphify fail over cleanly to local-index under 200ms.\n", encoding="utf-8")
+   _wt((proj / ".chaos-engine-user" / "wiki" / "retrieve-guide.md"), "# Retrieve Failover Guide\nMemPalace and Graphify fail over cleanly to local-index under 200ms.\n")
    env = {
-    **os.environ,
-    "CHAOS_ENGINE_SESSION_ID": "sess-1432-e2e",
-    "CHAOS_ENGINE_MEMPALACE": str(Path(td) / "absent-mp"),
-    "CHAOS_ENGINE_GRAPHIFY_OUT": str(Path(td) / "absent-gf"),
-    "CHAOS_ENGINE_STORE_REGISTRY": str(Path(td) / "absent-reg"),
-    "CHAOS_ENGINE_STATE_DIR": str(Path(td) / "state"),
-    "CHAOS_ENGINE_USER_HOME": str(Path(td) / "home"),
+   **os.environ,
+   "CHAOS_ENGINE_SESSION_ID": "sess-1432-e2e",
+   "CHAOS_ENGINE_MEMPALACE": str(Path(td) / "absent-mp"),
+   "CHAOS_ENGINE_GRAPHIFY_OUT": str(Path(td) / "absent-gf"),
+   "CHAOS_ENGINE_STORE_REGISTRY": str(Path(td) / "absent-reg"),
+   "CHAOS_ENGINE_STATE_DIR": str(Path(td) / "state"),
+   "CHAOS_ENGINE_USER_HOME": str(Path(td) / "home"),
    }
    RJ._mark_session(proj, "sess-1432-e2e", owe=True)
    for store in ("mempalace", "graphify"):
     proc = subprocess.run(
-     [sys.executable, str(HARNESS / "tool.py"), "retrieve", "--store", store, "--project", str(proj), "retrieve failover local-index"],
-     cwd=proj, env=env, capture_output=True, text=True, timeout=30, check=False,
+    [sys.executable, str(HARNESS / "tool.py"), "retrieve", "--store", store, "--project", str(proj), "retrieve failover local-index"],
+    cwd=proj, env=env, capture_output=True, text=True, timeout=30, check=False,
     )
     self.assertEqual(0, proc.returncode, proc.stderr)
     receipt = json.loads(proc.stdout)
@@ -285,15 +285,15 @@ class TestPDCA2Suite(unittest.TestCase):
    self.assertTrue(rj_doc["sessions"]["sess-1432-e2e"]["retrieved"], rj_doc)
    self.assertFalse(rj_doc["sessions"]["sess-1432-e2e"].get("retrieveOwed"), rj_doc)
    doc_proc = subprocess.run(
-    [sys.executable, str(HARNESS / "tool.py"), "doctor", "--project", str(proj), "--retrieve-health", "--json"],
-    cwd=proj, env=env, capture_output=True, text=True, timeout=30, check=False,
+   [sys.executable, str(HARNESS / "tool.py"), "doctor", "--project", str(proj), "--retrieve-health", "--json"],
+   cwd=proj, env=env, capture_output=True, text=True, timeout=30, check=False,
    )
    self.assertEqual(0, doc_proc.returncode, doc_proc.stderr)
    health = json.loads(doc_proc.stdout)
    self.assertEqual("degraded", health["status"], health)
    strict_deg = subprocess.run(
-    [sys.executable, str(HARNESS / "tool.py"), "doctor", "--project", str(proj), "--retrieve-health", "--strict", "--json"],
-    cwd=proj, env=env, capture_output=True, text=True, timeout=30, check=False,
+   [sys.executable, str(HARNESS / "tool.py"), "doctor", "--project", str(proj), "--retrieve-health", "--strict", "--json"],
+   cwd=proj, env=env, capture_output=True, text=True, timeout=30, check=False,
    )
    self.assertEqual(1, strict_deg.returncode, strict_deg.stdout)
    self.assertTrue(health["local_index"]["available"], health)
@@ -303,7 +303,7 @@ class TestPDCA2Suite(unittest.TestCase):
    self.assertTrue(all("--component" in r for r in health["repairs"]), health)
    # Symlink escape in wiki must not leak outside files
    outside = Path(td) / "secret-outside.md"
-   outside.write_text("# SecretLeak\nTOP_SECRET_LEAK_TOKEN_1432\n", encoding="utf-8")
+   _wt(outside, "# SecretLeak\nTOP_SECRET_LEAK_TOKEN_1432\n")
    (proj / ".chaos-engine-user" / "wiki" / "evil-link.md").symlink_to(outside)
    leak_res = RT.local_lexical_retrieve(proj, "TOP_SECRET_LEAK_TOKEN_1432")
    self.assertIsNone(leak_res)
@@ -316,8 +316,8 @@ class TestPDCA2Suite(unittest.TestCase):
    gf_dir.mkdir(); (gf_dir / "graph.json").write_text("{}", encoding="utf-8")
    ok_env = {**env, "CHAOS_ENGINE_MEMPALACE": str(mp_dir), "CHAOS_ENGINE_GRAPHIFY_OUT": str(gf_dir)}
    strict_doc = subprocess.run(
-    [sys.executable, str(HARNESS / "tool.py"), "doctor", "--project", str(proj), "--retrieve-health", "--strict", "--json"],
-    cwd=proj, env=ok_env, capture_output=True, text=True, timeout=30, check=False,
+   [sys.executable, str(HARNESS / "tool.py"), "doctor", "--project", str(proj), "--retrieve-health", "--strict", "--json"],
+   cwd=proj, env=ok_env, capture_output=True, text=True, timeout=30, check=False,
    )
    self.assertEqual(0, strict_doc.returncode, strict_doc.stdout + strict_doc.stderr)
    self.assertEqual("healthy", json.loads(strict_doc.stdout)["status"])
@@ -326,7 +326,7 @@ class TestPDCA2Suite(unittest.TestCase):
     miss_rec = RT.retrieve("retrieve failover", store="mempalace", project=proj, account=False)
     self.assertEqual("local-index", miss_rec["store"])
     self.assertFalse(miss_rec.get("degraded_external", True))
-   (proj / ".chaos-engine-state" / "retrieve-justification.json").write_text('["not-a-dict"]', encoding="utf-8")
+   _wt((proj / ".chaos-engine-state" / "retrieve-justification.json"), '["not-a-dict"]')
    corrupt_health = RT.retrieve_health_diagnostics(proj)
    self.assertIn("local_index", corrupt_health)
    # Cold-cache empty workspace + healthy external store recovery unit checks

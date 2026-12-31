@@ -44,157 +44,157 @@ from pathlib import Path, PurePosixPath
 
 
 def checkout_root() -> Path:
-    """Repo root when this file lives in installer/; overlay root otherwise."""
-    here = Path(__file__).resolve().parent
-    if here.name == "installer":
-        return here.parent
-    return here
+ """Repo root when this file lives in installer/; overlay root otherwise."""
+ here = Path(__file__).resolve().parent
+ if here.name == "installer":
+  return here.parent
+ return here
 
 
 # packs/shaft/sync.py does ``import bootstrap``. Origin bootstrap now lives under
 # installer/, so alias this module when it is already registered.
 _this = sys.modules.get(__name__)
 if _this is not None:
-    sys.modules.setdefault("bootstrap", _this)
+ sys.modules.setdefault("bootstrap", _this)
 
 
 def installed_host_probes(project: Path) -> dict[str, dict]:
-    """Grok trust and Codex hook state for the install card. Empty when core is absent."""
-    path = runtime_module(project / ".chaos-engine", "hosts.py")
-    if not path.is_file():
-        return {}
-    import importlib.util
+ """Grok trust and Codex hook state for the install card. Empty when core is absent."""
+ path = runtime_module(project / ".chaos-engine", "hosts.py")
+ if not path.is_file():
+  return {}
+ import importlib.util
 
-    spec = importlib.util.spec_from_file_location("ce_install_host_probes", path)
-    if spec is None or spec.loader is None:
-        return {}
-    module = importlib.util.module_from_spec(spec)
-    _prev = sys.modules.get(spec.name)
-    sys.modules[spec.name] = module
-    try:
-        try:
-            spec.loader.exec_module(module)
-        except BaseException:
-            if _prev is None:
-                sys.modules.pop(spec.name, None)
-            else:
-                sys.modules[spec.name] = _prev
-            raise
-    except (OSError, SyntaxError, ImportError):
-        return {}
-    probes: dict[str, dict] = {}
-    try:
-        grok = module.grok_runtime_status(project)
-    except (OSError, RuntimeError, ValueError, TypeError):
-        grok = None
-    if isinstance(grok, dict) and grok.get("status") not in {None, "not-detected"}:
-        probes["grok"] = grok
-    texts: list[str] = []
-    candidates = [project / ".codex" / "config.toml"]
-    home = os.environ.get("CODEX_HOME")
-    candidates.append((Path(home) if home else _bootstrap_home_dir() / ".codex") / "config.toml")
-    for candidate in candidates:
-        if not candidate.is_file():
-            continue
-        try:
-            texts.append(candidate.read_text(encoding="utf-8"))
-        except (OSError, UnicodeError):
-            continue
-    try:
-        codex = module.codex_hook_status(project, config_texts=tuple(texts))
-    except (OSError, RuntimeError, ValueError, TypeError):
-        codex = None
-    if isinstance(codex, dict) and codex.get("status") not in {None, "absent"}:
-        probes["codex"] = codex
-    return probes
+ spec = importlib.util.spec_from_file_location("ce_install_host_probes", path)
+ if spec is None or spec.loader is None:
+  return {}
+ module = importlib.util.module_from_spec(spec)
+ _prev = sys.modules.get(spec.name)
+ sys.modules[spec.name] = module
+ try:
+  try:
+   spec.loader.exec_module(module)
+  except BaseException:
+   if _prev is None:
+    sys.modules.pop(spec.name, None)
+   else:
+    sys.modules[spec.name] = _prev
+   raise
+ except (OSError, SyntaxError, ImportError):
+  return {}
+ probes: dict[str, dict] = {}
+ try:
+  grok = module.grok_runtime_status(project)
+ except (OSError, RuntimeError, ValueError, TypeError):
+  grok = None
+ if isinstance(grok, dict) and grok.get("status") not in {None, "not-detected"}:
+  probes["grok"] = grok
+ texts: list[str] = []
+ candidates = [project / ".codex" / "config.toml"]
+ home = os.environ.get("CODEX_HOME")
+ candidates.append((Path(home) if home else _bootstrap_home_dir() / ".codex") / "config.toml")
+ for candidate in candidates:
+  if not candidate.is_file():
+   continue
+  try:
+   texts.append(candidate.read_text(encoding="utf-8"))
+  except (OSError, UnicodeError):
+   continue
+ try:
+  codex = module.codex_hook_status(project, config_texts=tuple(texts))
+ except (OSError, RuntimeError, ValueError, TypeError):
+  codex = None
+ if isinstance(codex, dict) and codex.get("status") not in {None, "absent"}:
+  probes["codex"] = codex
+ return probes
 
 
 def _bootstrap_home_dir() -> Path:
-    """Resolve user home without raising RuntimeError in minimal containers/Windows env."""
-    override = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
-    if override:
-        return Path(os.path.expandvars(os.path.expanduser(override)))
-    try:
-        return Path.home()
-    except RuntimeError:
-        for key in ("HOME", "USERPROFILE"):
-            val = os.environ.get(key, "").strip()
-            if val:
-                return Path(os.path.expandvars(os.path.expanduser(val)))
-        drive = os.environ.get("HOMEDRIVE", "").strip()
-        path = os.environ.get("HOMEPATH", "").strip()
-        if drive or path:
-            return Path(f"{drive}{path}")
-        return Path(tempfile.gettempdir()) / "chaos-engine-home"
+ """Resolve user home without raising RuntimeError in minimal containers/Windows env."""
+ override = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
+ if override:
+  return Path(os.path.expandvars(os.path.expanduser(override)))
+ try:
+  return Path.home()
+ except RuntimeError:
+  for key in ("HOME", "USERPROFILE"):
+   val = os.environ.get(key, "").strip()
+   if val:
+    return Path(os.path.expandvars(os.path.expanduser(val)))
+  drive = os.environ.get("HOMEDRIVE", "").strip()
+  path = os.environ.get("HOMEPATH", "").strip()
+  if drive or path:
+   return Path(f"{drive}{path}")
+  return Path(tempfile.gettempdir()) / "chaos-engine-home"
 
 
 def runtime_module(root: Path, name: str) -> Path:
-    """Prefer runtime/<name>; fall back to harness/runtime or a flat older tree."""
-    nested = root / "runtime" / name
-    if nested.is_file():
-        return nested
-    harnessed = root / "harness" / "runtime" / name
-    if harnessed.is_file():
-        return harnessed
-    if root.name == "installer":
-        parent = root.parent
-        nested = parent / "runtime" / name
-        if nested.is_file():
-            return nested
-        harnessed = parent / "harness" / "runtime" / name
-        if harnessed.is_file():
-            return harnessed
-        return parent / name
-    return root / name
+ """Prefer runtime/<name>; fall back to harness/runtime or a flat older tree."""
+ nested = root / "runtime" / name
+ if nested.is_file():
+  return nested
+ harnessed = root / "harness" / "runtime" / name
+ if harnessed.is_file():
+  return harnessed
+ if root.name == "installer":
+  parent = root.parent
+  nested = parent / "runtime" / name
+  if nested.is_file():
+   return nested
+  harnessed = parent / "harness" / "runtime" / name
+  if harnessed.is_file():
+   return harnessed
+  return parent / name
+ return root / name
 
 
 def _tree_parts(path: Path) -> tuple[str, ...]:
-    """Same comparison install.py uses. Inlined: curl|bash runs this file alone."""
-    try:
-        resolved = path.resolve()
-    except OSError:
-        resolved = path.absolute()
-    text = os.fspath(resolved)
-    if text.startswith("\\\\?\\") or text.startswith("//?/"):
-        text = text[4:]
-    parts = tuple(part for part in re.split(r"[\\/]", text) if part not in {"", "."})
-    if os.name == "nt":
-        parts = tuple(part.casefold() for part in parts)
-    return parts
+ """Same comparison install.py uses. Inlined: curl|bash runs this file alone."""
+ try:
+  resolved = path.resolve()
+ except OSError:
+  resolved = path.absolute()
+ text = os.fspath(resolved)
+ if text.startswith("\\\\?\\") or text.startswith("//?/"):
+  text = text[4:]
+ parts = tuple(part for part in re.split(r"[\\/]", text) if part not in {"", "."})
+ if os.name == "nt":
+  parts = tuple(part.casefold() for part in parts)
+ return parts
 
 
 def _path_is_inside(child: Path, parent: Path) -> bool:
-    left = _tree_parts(child)
-    right = _tree_parts(parent)
-    return left == right or (len(left) > len(right) and left[: len(right)] == right)
+ left = _tree_parts(child)
+ right = _tree_parts(parent)
+ return left == right or (len(left) > len(right) and left[: len(right)] == right)
 
 
 def disjoint_download_parent(project: Path) -> Path:
-    """
+ """
     Directory for the portable source download, never inside ``project``.
 
     Windows TEMP lives under the user profile. Installing into that profile, or
     any project that contains TEMP, used to fail with
     "ChaosEngine source and project trees must be disjoint" (#6868).
     """
-    project = project.resolve()
-    candidates = [Path(tempfile.gettempdir())]
-    if project.parent != project:
-        candidates.append(project.parent)
-    local = os.environ.get("LOCALAPPDATA")
-    if local:
-        candidates.append(Path(local))
-    candidates.append(_bootstrap_home_dir() / ".cache")
-    for candidate in candidates:
-        try:
-            candidate.mkdir(parents=True, exist_ok=True)
-            resolved = candidate.resolve()
-        except OSError:
-            continue
-        if _path_is_inside(resolved, project):
-            continue
-        return resolved
-    raise ValueError("ChaosEngine source and project trees must be disjoint")
+ project = project.resolve()
+ candidates = [Path(tempfile.gettempdir())]
+ if project.parent != project:
+  candidates.append(project.parent)
+ local = os.environ.get("LOCALAPPDATA")
+ if local:
+  candidates.append(Path(local))
+ candidates.append(_bootstrap_home_dir() / ".cache")
+ for candidate in candidates:
+  try:
+   candidate.mkdir(parents=True, exist_ok=True)
+   resolved = candidate.resolve()
+  except OSError:
+   continue
+  if _path_is_inside(resolved, project):
+   continue
+  return resolved
+ raise ValueError("ChaosEngine source and project trees must be disjoint")
 
 
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
@@ -259,58 +259,58 @@ UNICODE_PROBE = "✓✗◉·…█▀▄┬├┴╱◆⠋"
 
 
 def status_glyph(kind: str, *, unicode: bool) -> str:
-    """Return one status glyph with its ASCII fallback (#6325)."""
-    fancy, plain = STATUS_GLYPHS[kind]
-    return fancy if unicode else plain
+ """Return one status glyph with its ASCII fallback (#6325)."""
+ fancy, plain = STATUS_GLYPHS[kind]
+ return fancy if unicode else plain
 
 
 def ascii_forced(environ=None) -> bool:
-    """`CHAOS_ENGINE_ASCII=1` forces ASCII glyphs even on a UTF-8 terminal."""
-    environ = os.environ if environ is None else environ
-    return environ.get("CHAOS_ENGINE_ASCII") == "1"
+ """`CHAOS_ENGINE_ASCII=1` forces ASCII glyphs even on a UTF-8 terminal."""
+ environ = os.environ if environ is None else environ
+ return environ.get("CHAOS_ENGINE_ASCII") == "1"
 
 
 def verbose_enabled(environ=None) -> bool:
-    """`CHAOS_ENGINE_VERBOSE=1` (or `--verbose`) streams every trace line."""
-    environ = os.environ if environ is None else environ
-    return environ.get("CHAOS_ENGINE_VERBOSE") == "1"
+ """`CHAOS_ENGINE_VERBOSE=1` (or `--verbose`) streams every trace line."""
+ environ = os.environ if environ is None else environ
+ return environ.get("CHAOS_ENGINE_VERBOSE") == "1"
 
 
 def stream_supports_unicode(stream) -> bool:
-    """True when the stream can encode the installer glyph set and ASCII is not forced."""
-    if ascii_forced():
-        return False
-    try:
-        UNICODE_PROBE.encode(getattr(stream, "encoding", None) or "utf-8")
-    except (LookupError, UnicodeEncodeError):
-        return False
-    return True
+ """True when the stream can encode the installer glyph set and ASCII is not forced."""
+ if ascii_forced():
+  return False
+ try:
+  UNICODE_PROBE.encode(getattr(stream, "encoding", None) or "utf-8")
+ except (LookupError, UnicodeEncodeError):
+  return False
+ return True
 
 
 def stream_is_tty(stream) -> bool:
-    if os.environ.get("TERM") == "dumb":
-        return False
-    isatty = getattr(stream, "isatty", None)
-    try:
-        return bool(isatty()) if callable(isatty) else False
-    except (OSError, ValueError):
-        return False
+ if os.environ.get("TERM") == "dumb":
+  return False
+ isatty = getattr(stream, "isatty", None)
+ try:
+  return bool(isatty()) if callable(isatty) else False
+ except (OSError, ValueError):
+  return False
 
 
 def harden_stream_encoding(stream) -> None:
-    """Windows legacy consoles (cp1252/cp437) must never crash on a glyph or path."""
-    reconfigure = getattr(stream, "reconfigure", None)
-    if not callable(reconfigure):
-        return
-    try:
-        UNICODE_PROBE.encode(getattr(stream, "encoding", None) or "utf-8")
-        return
-    except (LookupError, UnicodeEncodeError):
-        pass
-    try:
-        reconfigure(errors="replace")
-    except (AttributeError, OSError, ValueError):
-        return
+ """Windows legacy consoles (cp1252/cp437) must never crash on a glyph or path."""
+ reconfigure = getattr(stream, "reconfigure", None)
+ if not callable(reconfigure):
+  return
+ try:
+  UNICODE_PROBE.encode(getattr(stream, "encoding", None) or "utf-8")
+  return
+ except (LookupError, UnicodeEncodeError):
+  pass
+ try:
+  reconfigure(errors="replace")
+ except (AttributeError, OSError, ValueError):
+  return
 MAX_ISSUE_URL_CHARS = 5578
 MAX_ISSUE_BODY_CHARS = 60000
 HEAL_HANDOFF_RELATIVE = ".chaos-engine-state/heal-handoff.md"
@@ -391,36 +391,36 @@ _SESSION_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
 def make_install_session_id(environ: dict[str, str] | os._Environ[str] | None = None) -> str:
-    """Return a unique per-run session ID (or deterministic override from env)."""
-    env = os.environ if environ is None else environ
-    override = str(env.get("CHAOS_ENGINE_INSTALL_SESSION_ID") or "").strip()
-    if override and _SESSION_ID_RE.fullmatch(override):
-        return override
-    return f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}-{secrets.token_hex(3)}"
+ """Return a unique per-run session ID (or deterministic override from env)."""
+ env = os.environ if environ is None else environ
+ override = str(env.get("CHAOS_ENGINE_INSTALL_SESSION_ID") or "").strip()
+ if override and _SESSION_ID_RE.fullmatch(override):
+  return override
+ return f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}-{secrets.token_hex(3)}"
 
 
 def install_trace_path(project: Path) -> Path:
-    return Path(project) / ".chaos-engine-state/install-trace.json"
+ return Path(project) / ".chaos-engine-state/install-trace.json"
 
 
 def install_session_log_path(state_root: Path, session_id: str) -> Path:
-    return Path(state_root).resolve() / "logs" / f"install-{session_id}.log"
+ return Path(state_root).resolve() / "logs" / f"install-{session_id}.log"
 
 
 def session_failure_report_path(project: Path, session_id: str) -> Path:
-    return Path(project).resolve() / ".chaos-engine-state" / f"failure-report-{session_id}.txt"
+ return Path(project).resolve() / ".chaos-engine-state" / f"failure-report-{session_id}.txt"
 
 
 def session_agent_prompt_path(project: Path, session_id: str) -> Path:
-    return Path(project).resolve() / ".chaos-engine-state" / f"agent-prompt-{session_id}.md"
+ return Path(project).resolve() / ".chaos-engine-state" / f"agent-prompt-{session_id}.md"
 
 
 def session_heal_handoff_path(project: Path, session_id: str) -> Path:
-    return Path(project).resolve() / ".chaos-engine-state" / f"heal-handoff-{session_id}.md"
+ return Path(project).resolve() / ".chaos-engine-state" / f"heal-handoff-{session_id}.md"
 
 
 def session_install_trace_path(project: Path, session_id: str) -> Path:
-    return Path(project).resolve() / ".chaos-engine-state" / f"install-trace-{session_id}.json"
+ return Path(project).resolve() / ".chaos-engine-state" / f"install-trace-{session_id}.json"
 
 
 def write_install_trace(
@@ -430,24 +430,24 @@ def write_install_trace(
     *,
     session_id: str | None = None,
 ) -> Path:
-    path = install_trace_path(project)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        payload = {
-            "result": _redact_obj(result, root=project),
-            "trace": _redact_obj(traces, root=project),
-        }
-    except Exception:
-        text = "redaction failed; artifact withheld\n"
-    else:
-        text = json.dumps(payload, sort_keys=True) + "\n"
-    path.write_text(text, encoding="utf-8")
-    if session_id:
-        session_path = session_install_trace_path(project, session_id)
-        session_path.parent.mkdir(parents=True, exist_ok=True)
-        session_path.write_text(text, encoding="utf-8")
-        return session_path
-    return path
+ path = install_trace_path(project)
+ path.parent.mkdir(parents=True, exist_ok=True)
+ try:
+  payload = {
+  "result": _redact_obj(result, root=project),
+  "trace": _redact_obj(traces, root=project),
+  }
+ except Exception:
+  text = "redaction failed; artifact withheld\n"
+ else:
+  text = json.dumps(payload, sort_keys=True) + "\n"
+ path.write_text(text, encoding="utf-8")
+ if session_id:
+  session_path = session_install_trace_path(project, session_id)
+  session_path.parent.mkdir(parents=True, exist_ok=True)
+  session_path.write_text(text, encoding="utf-8")
+  return session_path
+ return path
 
 
 # REQ-ERR-02. Environment facts may enter an issue URL only through this list.
@@ -472,116 +472,116 @@ TELEMETRY_ALLOWLIST_KEYS = (
 
 
 def telemetry_allowlist(facts: dict[str, str]) -> dict[str, str]:
-    """Return only non-sensitive telemetry. Every other key is dropped."""
-    kept: dict[str, str] = {}
-    for key in TELEMETRY_ALLOWLIST_KEYS:
-        value = facts.get(key, "")
-        if not isinstance(value, str):
-            continue
-        value = value.strip()
-        if value:
-            kept[key] = value
-    return kept
+ """Return only non-sensitive telemetry. Every other key is dropped."""
+ kept: dict[str, str] = {}
+ for key in TELEMETRY_ALLOWLIST_KEYS:
+  value = facts.get(key, "")
+  if not isinstance(value, str):
+   continue
+  value = value.strip()
+  if value:
+   kept[key] = value
+ return kept
 
 
 def _telemetry_facts() -> dict[str, str]:
-    kernel = platform.release()[:40]
-    windows_kind = (
-        "wsl"
-        if os.environ.get("WSL_DISTRO_NAME") or "microsoft" in kernel.casefold()
-        else "native"
-    )
-    shell = os.environ.get("SHELL") or os.environ.get("ComSpec") or ""
-    flags = ",".join(
-        name
-        for name in ("CI", "NO_COLOR", "CHAOS_ENGINE_JSON", "CHAOS_ENGINE_QUIET")
-        if os.environ.get(name)
-    )
-    return {
-        "os_name": platform.system()[:40],
-        "os_version": platform.release()[:40],
-        "kernel": kernel,
-        "architecture": platform.machine()[:40] or "unknown",
-        "windows_kind": windows_kind,
-        "shell": Path(shell).name if shell else "",
-        "python_version": sys.version.split()[0][:32],
-        "version": _version_file_text(checkout_root()) or _EMBEDDED_VERSION,
-        "flags": flags,
-    }
+ kernel = platform.release()[:40]
+ windows_kind = (
+ "wsl"
+ if os.environ.get("WSL_DISTRO_NAME") or "microsoft" in kernel.casefold()
+ else "native"
+ )
+ shell = os.environ.get("SHELL") or os.environ.get("ComSpec") or ""
+ flags = ",".join(
+ name
+ for name in ("CI", "NO_COLOR", "CHAOS_ENGINE_JSON", "CHAOS_ENGINE_QUIET")
+ if os.environ.get(name)
+ )
+ return {
+ "os_name": platform.system()[:40],
+ "os_version": platform.release()[:40],
+ "kernel": kernel,
+ "architecture": platform.machine()[:40] or "unknown",
+ "windows_kind": windows_kind,
+ "shell": Path(shell).name if shell else "",
+ "python_version": sys.version.split()[0][:32],
+ "version": _version_file_text(checkout_root()) or _EMBEDDED_VERSION,
+ "flags": flags,
+ }
 
 
 def runtime_environment() -> dict[str, str]:
-    """Bounded OS/Python facts for installer failure reports (#5703).
+ """Bounded OS/Python facts for installer failure reports (#5703).
 
     Values come from ``telemetry_allowlist``. ``machine`` is the CPU
     architecture, not ``platform.platform()``, which can embed a hostname.
     """
-    facts = telemetry_allowlist(_telemetry_facts())
-    architecture = facts.get("architecture") or "unknown"
-    return {
-        "os_name": facts.get("os_name") or "unknown",
-        "os_version": facts.get("os_version") or "unknown",
-        "architecture": architecture,
-        "python_version": facts.get("python_version") or "unknown",
-        "machine": architecture,
-    }
+ facts = telemetry_allowlist(_telemetry_facts())
+ architecture = facts.get("architecture") or "unknown"
+ return {
+ "os_name": facts.get("os_name") or "unknown",
+ "os_version": facts.get("os_version") or "unknown",
+ "architecture": architecture,
+ "python_version": facts.get("python_version") or "unknown",
+ "machine": architecture,
+ }
 
 
 def doctor_failure_payload(error: BaseException) -> dict[str, object]:
-    """Keep status/code/detail/fix-next and probe evidence without secrets."""
-    doctor = getattr(error, "doctor", None)
-    components: dict[str, object] = {}
-    raw = doctor.get("components") if isinstance(doctor, dict) else None
-    if isinstance(raw, dict):
-        for name, item in raw.items():
-            if not isinstance(name, str) or not isinstance(item, dict):
-                continue
-            trimmed = {
-                key: item[key]
-                for key in (
-                    "status", "taskImpact", "detail", "code", "fixNext",
-                    "exitCode", "executable", "classification", "stderrTail",
-                    "argv", "winError", "winerror", "errno",
-                )
-                if isinstance(item.get(key), (str, int, float, bool, list, dict))
-            }
-            if trimmed:
-                components[name] = trimmed
-    error_components = getattr(error, "components", None)
-    if not components and isinstance(error_components, dict):
-        for name, item in error_components.items():
-            if not isinstance(name, str) or not isinstance(item, dict):
-                continue
-            trimmed = {
-                key: item[key]
-                for key in (
-                    "status", "taskImpact", "detail", "code", "fixNext",
-                    "exitCode", "executable", "classification", "stderrTail",
-                    "argv", "winError", "winerror", "errno",
-                )
-                if isinstance(item.get(key), (str, int, float, bool, list, dict))
-            }
-            if trimmed:
-                components[name] = trimmed
-    if not isinstance(doctor, dict) and not components:
-        return {}
-    commit = doctor.get("commit") if isinstance(doctor, dict) else None
-    payload: dict[str, object] = {
-        "status": (
-            doctor.get("status")
-            if isinstance(doctor, dict) and isinstance(doctor.get("status"), str)
-            else "failed"
-        ),
-        "commit": commit if isinstance(commit, str) else None,
-        "components": components,
-    }
-    code = getattr(error, "code", None)
-    if isinstance(code, str) and code:
-        payload["code"] = code
-    unhealthy = getattr(error, "unhealthy", None)
-    if isinstance(unhealthy, (list, tuple)):
-        payload["unhealthy"] = [str(item) for item in unhealthy]
-    return payload
+ """Keep status/code/detail/fix-next and probe evidence without secrets."""
+ doctor = getattr(error, "doctor", None)
+ components: dict[str, object] = {}
+ raw = doctor.get("components") if isinstance(doctor, dict) else None
+ if isinstance(raw, dict):
+  for name, item in raw.items():
+   if not isinstance(name, str) or not isinstance(item, dict):
+    continue
+   trimmed = {
+   key: item[key]
+   for key in (
+   "status", "taskImpact", "detail", "code", "fixNext",
+   "exitCode", "executable", "classification", "stderrTail",
+   "argv", "winError", "winerror", "errno",
+   )
+   if isinstance(item.get(key), (str, int, float, bool, list, dict))
+   }
+   if trimmed:
+    components[name] = trimmed
+ error_components = getattr(error, "components", None)
+ if not components and isinstance(error_components, dict):
+  for name, item in error_components.items():
+   if not isinstance(name, str) or not isinstance(item, dict):
+    continue
+   trimmed = {
+   key: item[key]
+   for key in (
+   "status", "taskImpact", "detail", "code", "fixNext",
+   "exitCode", "executable", "classification", "stderrTail",
+   "argv", "winError", "winerror", "errno",
+   )
+   if isinstance(item.get(key), (str, int, float, bool, list, dict))
+   }
+   if trimmed:
+    components[name] = trimmed
+ if not isinstance(doctor, dict) and not components:
+  return {}
+ commit = doctor.get("commit") if isinstance(doctor, dict) else None
+ payload: dict[str, object] = {
+ "status": (
+ doctor.get("status")
+ if isinstance(doctor, dict) and isinstance(doctor.get("status"), str)
+ else "failed"
+ ),
+ "commit": commit if isinstance(commit, str) else None,
+ "components": components,
+ }
+ code = getattr(error, "code", None)
+ if isinstance(code, str) and code:
+  payload["code"] = code
+ unhealthy = getattr(error, "unhealthy", None)
+ if isinstance(unhealthy, (list, tuple)):
+  payload["unhealthy"] = [str(item) for item in unhealthy]
+ return payload
 
 
 FAILURE_REPORT_RELATIVE = ".chaos-engine-state/failure-report.txt"
@@ -598,118 +598,118 @@ FAILURE_ARTIFACT_NAMES = (
 
 
 def present_state_artifacts(project: Path, *, session_id: str | None = None) -> list[str]:
-    """Return repo-relative failure artifacts that currently exist on disk."""
-    state = Path(project) / ".chaos-engine-state"
-    present: list[str] = []
-    candidates: list[str] = list(FAILURE_ARTIFACT_NAMES)
-    if session_id:
-        candidates.extend(
-            [
-                f"failure-report-{session_id}.txt",
-                f"agent-prompt-{session_id}.md",
-                f"heal-handoff-{session_id}.md",
-                f"install-trace-{session_id}.json",
-                f"logs/install-{session_id}.log",
-            ]
-        )
-    for name in candidates:
-        path = state / name
-        if path.is_file() and not path.is_symlink():
-            rel = f".chaos-engine-state/{name}"
-            if rel not in present:
-                present.append(rel)
-    return present
+ """Return repo-relative failure artifacts that currently exist on disk."""
+ state = Path(project) / ".chaos-engine-state"
+ present: list[str] = []
+ candidates: list[str] = list(FAILURE_ARTIFACT_NAMES)
+ if session_id:
+  candidates.extend(
+  [
+  f"failure-report-{session_id}.txt",
+  f"agent-prompt-{session_id}.md",
+  f"heal-handoff-{session_id}.md",
+  f"install-trace-{session_id}.json",
+  f"logs/install-{session_id}.log",
+  ]
+  )
+ for name in candidates:
+  path = state / name
+  if path.is_file() and not path.is_symlink():
+   rel = f".chaos-engine-state/{name}"
+   if rel not in present:
+    present.append(rel)
+ return present
 
 
 def _bounded_evidence(text: str, limit: int) -> str:
-    """Keep the start and the end. The failure is usually the last lines."""
-    if len(text) <= limit:
-        return text
-    marker = "\n…truncated…\n"
-    tail = max(0, limit - 4000 - len(marker))
-    return text[:4000] + marker + text[-tail:]
+ """Keep the start and the end. The failure is usually the last lines."""
+ if len(text) <= limit:
+  return text
+ marker = "\n…truncated…\n"
+ tail = max(0, limit - 4000 - len(marker))
+ return text[:4000] + marker + text[-tail:]
 
 
 def _exception_chain(error: BaseException) -> str:
-    lines: list[str] = []
-    current: object = error
-    for _ in range(6):
-        if not isinstance(current, BaseException):
-            break
-        lines.append(
-            redact_report_text(
-                f"{type(current).__name__}: {' '.join(str(current).split())}"
-            )
-        )
-        cause = getattr(current, "__cause__", None)
-        reason = getattr(current, "reason", None)
-        nxt = cause if isinstance(cause, BaseException) else reason
-        if not isinstance(nxt, BaseException) or nxt is current:
-            break
-        current = nxt
-    return "\n".join(lines)
+ lines: list[str] = []
+ current: object = error
+ for _ in range(6):
+  if not isinstance(current, BaseException):
+   break
+  lines.append(
+  redact_report_text(
+  f"{type(current).__name__}: {' '.join(str(current).split())}"
+  )
+  )
+  cause = getattr(current, "__cause__", None)
+  reason = getattr(current, "reason", None)
+  nxt = cause if isinstance(cause, BaseException) else reason
+  if not isinstance(nxt, BaseException) or nxt is current:
+   break
+  current = nxt
+ return "\n".join(lines)
 
 
 def _ssl_report_facts(error: BaseException) -> str:
-    """Non-secret TLS facts when the issuer could not be verified."""
-    if "CERTIFICATE_VERIFY_FAILED" not in _exception_chain(error):
-        return ""
-    paths = ssl.get_default_verify_paths()
-    rows = [
-        f"openssl: {ssl.OPENSSL_VERSION}",
-        f"cafile: {redact_report_text(str(paths.cafile or ''))}",
-        f"capath: {redact_report_text(str(paths.capath or ''))}",
-        f"openssl_cafile: {redact_report_text(str(paths.openssl_cafile or ''))}",
-    ]
-    return "\n".join(rows)
+ """Non-secret TLS facts when the issuer could not be verified."""
+ if "CERTIFICATE_VERIFY_FAILED" not in _exception_chain(error):
+  return ""
+ paths = ssl.get_default_verify_paths()
+ rows = [
+ f"openssl: {ssl.OPENSSL_VERSION}",
+ f"cafile: {redact_report_text(str(paths.cafile or ''))}",
+ f"capath: {redact_report_text(str(paths.capath or ''))}",
+ f"openssl_cafile: {redact_report_text(str(paths.openssl_cafile or ''))}",
+ ]
+ return "\n".join(rows)
 
 
 def _is_link_or_junction(path: Path) -> bool:
-    try:
-        if path.is_symlink():
-            return True
-        is_j = getattr(path, "is_junction", None)
-        return bool(callable(is_j) and is_j())
-    except OSError:
-        return True
+ try:
+  if path.is_symlink():
+   return True
+  is_j = getattr(path, "is_junction", None)
+  return bool(callable(is_j) and is_j())
+ except OSError:
+  return True
 
 
 def _resolve_user_state_dir_aligned() -> Path:
-    ce_state = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()
-    if ce_state:
-        return Path(os.path.expandvars(os.path.expanduser(ce_state)))
-    user_home_ov = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
-    home = Path(os.path.expandvars(os.path.expanduser(user_home_ov))) if user_home_ov else Path(os.path.expanduser("~"))
-    if os.name == "nt":
-        local = os.environ.get("LOCALAPPDATA", "").strip()
-        root = Path(os.path.expandvars(os.path.expanduser(local))) if local else home / "AppData" / "Local"
-        return root / "chaos-engine" / "state"
-    if sys.platform == "darwin":
-        return home / "Library" / "Application Support" / "chaos-engine" / "state"
-    xdg = os.environ.get("XDG_STATE_HOME", "").strip()
-    root = Path(os.path.expandvars(os.path.expanduser(xdg))) if xdg else home / ".local" / "state"
-    return root / "chaos-engine"
+ ce_state = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()
+ if ce_state:
+  return Path(os.path.expandvars(os.path.expanduser(ce_state)))
+ user_home_ov = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
+ home = Path(os.path.expandvars(os.path.expanduser(user_home_ov))) if user_home_ov else Path(os.path.expanduser("~"))
+ if os.name == "nt":
+  local = os.environ.get("LOCALAPPDATA", "").strip()
+  root = Path(os.path.expandvars(os.path.expanduser(local))) if local else home / "AppData" / "Local"
+  return root / "chaos-engine" / "state"
+ if sys.platform == "darwin":
+  return home / "Library" / "Application Support" / "chaos-engine" / "state"
+ xdg = os.environ.get("XDG_STATE_HOME", "").strip()
+ root = Path(os.path.expandvars(os.path.expanduser(xdg))) if xdg else home / ".local" / "state"
+ return root / "chaos-engine"
 
 
 def _safe_write_failure_file(path: Path, text: str, *, stop: Path | None = None) -> None:
-    import secrets as _secrets
-    cur = Path(os.path.abspath(str(path)))
-    lim = Path(os.path.abspath(str(stop))) if stop is not None else None
-    for _ in range(32):
-        if lim is not None and cur == lim: break
-        if _is_link_or_junction(cur): raise PermissionError(f"Refusing symlink/junction path: {cur}")
-        if cur.parent == cur: break
-        cur = cur.parent
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}.{_secrets.token_hex(6)}")
-    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh: fh.write(text)
-    except BaseException:
-        try: tmp.unlink()
-        except OSError: pass
-        raise
-    os.replace(tmp, path)
+ import secrets as _secrets
+ cur = Path(os.path.abspath(str(path)))
+ lim = Path(os.path.abspath(str(stop))) if stop is not None else None
+ for _ in range(32):
+  if lim is not None and cur == lim: break
+  if _is_link_or_junction(cur): raise PermissionError(f"Refusing symlink/junction path: {cur}")
+  if cur.parent == cur: break
+  cur = cur.parent
+ path.parent.mkdir(parents=True, exist_ok=True)
+ tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}.{_secrets.token_hex(6)}")
+ fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+ try:
+  with os.fdopen(fd, "w", encoding="utf-8") as fh: fh.write(text)
+ except BaseException:
+  try: tmp.unlink()
+  except OSError: pass
+  raise
+ os.replace(tmp, path)
 
 
 def write_failure_artifacts(
@@ -719,57 +719,57 @@ def write_failure_artifacts(
     *,
     scope: str | None = None,
 ) -> tuple[str, str]:
-    """Write console and doctor copies under .chaos-engine-state/ (or user state dir when scope=user).
+ """Write console and doctor copies under .chaos-engine-state/ (or user state dir when scope=user).
 
     The filed issue already contains the redacted text. These files are the
     local copy, not something the operator has to attach.
     """
-    eff_scope = scope or getattr(reporter, "scope", None) or os.environ.get("CHAOS_ENGINE_SCOPE", "")
-    if str(eff_scope).strip().lower() == "user":
-        state = _resolve_user_state_dir_aligned() / "failures"
-    else:
-        state = Path(project) / ".chaos-engine-state"
-    state.mkdir(parents=True, exist_ok=True)
-    traces: list[str] = []
-    if reporter is not None:
-        traces = [f"[+{ended:.3f}] {message}" for ended, message in reporter.traces]
-    try:
-        if traces:
-            console_body = "\n".join(redact(line, root=project) for line in traces) + "\n"
-        else:
-            console_body = "no installer console traces\n"
-    except Exception:
-        console_body = "redaction failed; artifact withheld\n"
-    _safe_write_failure_file(state / "install-console.log", console_body, stop=state.parent)
-    sid = getattr(reporter, "session_id", None) if reporter is not None else None
-    if isinstance(sid, str) and sid:
-        log_path = install_session_log_path(state, sid)
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        _safe_write_failure_file(log_path, console_body, stop=state.parent)
-    payload = doctor_failure_payload(error)
-    if not payload:
-        payload = {
-            "status": "failed",
-            "commit": None,
-            "components": {},
-            "cause": one_line_cause(error),
-        }
-    try:
-        safe_payload = _redact_obj(payload, root=project)
-    except Exception:
-        doctor_body = "redaction failed; artifact withheld\n"
-    else:
-        doctor_body = json.dumps(safe_payload, indent=2, sort_keys=True) + "\n"
-    _safe_write_failure_file(state / "doctor-failure.json", doctor_body, stop=state.parent)
-    if str(eff_scope).strip().lower() == "user":
-        return (
-            str(state / "install-console.log"),
-            str(state / "doctor-failure.json"),
-        )
-    return (
-        ".chaos-engine-state/install-console.log",
-        ".chaos-engine-state/doctor-failure.json",
-    )
+ eff_scope = scope or getattr(reporter, "scope", None) or os.environ.get("CHAOS_ENGINE_SCOPE", "")
+ if str(eff_scope).strip().lower() == "user":
+  state = _resolve_user_state_dir_aligned() / "failures"
+ else:
+  state = Path(project) / ".chaos-engine-state"
+ state.mkdir(parents=True, exist_ok=True)
+ traces: list[str] = []
+ if reporter is not None:
+  traces = [f"[+{ended:.3f}] {message}" for ended, message in reporter.traces]
+ try:
+  if traces:
+   console_body = "\n".join(redact(line, root=project) for line in traces) + "\n"
+  else:
+   console_body = "no installer console traces\n"
+ except Exception:
+  console_body = "redaction failed; artifact withheld\n"
+ _safe_write_failure_file(state / "install-console.log", console_body, stop=state.parent)
+ sid = getattr(reporter, "session_id", None) if reporter is not None else None
+ if isinstance(sid, str) and sid:
+  log_path = install_session_log_path(state, sid)
+  log_path.parent.mkdir(parents=True, exist_ok=True)
+  _safe_write_failure_file(log_path, console_body, stop=state.parent)
+ payload = doctor_failure_payload(error)
+ if not payload:
+  payload = {
+  "status": "failed",
+  "commit": None,
+  "components": {},
+  "cause": one_line_cause(error),
+  }
+ try:
+  safe_payload = _redact_obj(payload, root=project)
+ except Exception:
+  doctor_body = "redaction failed; artifact withheld\n"
+ else:
+  doctor_body = json.dumps(safe_payload, indent=2, sort_keys=True) + "\n"
+ _safe_write_failure_file(state / "doctor-failure.json", doctor_body, stop=state.parent)
+ if str(eff_scope).strip().lower() == "user":
+  return (
+  str(state / "install-console.log"),
+  str(state / "doctor-failure.json"),
+  )
+ return (
+ ".chaos-engine-state/install-console.log",
+ ".chaos-engine-state/doctor-failure.json",
+ )
 
 
 # >>> generated: ce_ui
@@ -789,98 +789,98 @@ import textwrap
 import urllib.parse
 from pathlib import Path
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
-    try:
-        from hooks import _part_loader
-        return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-    except ImportError:
-        _r = str(Path(__file__).resolve().parents[1])
-        if _r not in sys.path:
-            sys.path.insert(0, _r)
-        try:
-            from hooks import _part_loader
-            return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
-        except ImportError:
-            resolved = Path(path).resolve()
-            spec = importlib.util.spec_from_file_location(module_name, resolved)
-            if spec is None or spec.loader is None:
-                raise ImportError(f"cannot load {resolved}")
-            mod = importlib.util.module_from_spec(spec)
-            _prev = sys.modules.get(spec.name)
-            sys.modules[spec.name] = mod
-            try:
-                spec.loader.exec_module(mod)
-            except BaseException:
-                if _prev is None:
-                    sys.modules.pop(spec.name, None)
-                else:
-                    sys.modules[spec.name] = _prev
-                raise
-            return mod
+ try:
+  from hooks import _part_loader
+  return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
+ except ImportError:
+  _r = str(Path(__file__).resolve().parents[1])
+  if _r not in sys.path:
+   sys.path.insert(0, _r)
+  try:
+   from hooks import _part_loader
+   return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
+  except ImportError:
+   resolved = Path(path).resolve()
+   spec = importlib.util.spec_from_file_location(module_name, resolved)
+   if spec is None or spec.loader is None:
+    raise ImportError(f"cannot load {resolved}")
+   mod = importlib.util.module_from_spec(spec)
+   _prev = sys.modules.get(spec.name)
+   sys.modules[spec.name] = mod
+   try:
+    spec.loader.exec_module(mod)
+   except BaseException:
+    if _prev is None:
+     sys.modules.pop(spec.name, None)
+    else:
+     sys.modules[spec.name] = _prev
+    raise
+   return mod
 _UNICODE_PROBE = "✓✗◉·…█▀▄┬├┴╱◆⠋"
 _HYPERLINK_PROGRAMS = frozenset({"iTerm.app", "vscode", "WezTerm", "ghostty"})
 _URL_RE = re.compile(r"https?://\S+")
 class Capabilities:
-    """What this stream can show. Cursor is not colour."""
-    __slots__ = ("tty", "cursor", "color", "unicode", "hyperlinks", "width")
-    def __init__(
-        self,
-        *,
-        tty: bool,
-        cursor: bool,
-        color: str,
-        unicode: bool,
-        hyperlinks: bool,
-        width: int,
-    ) -> None:
-        self.tty = tty
-        self.cursor = cursor
-        self.color = color
-        self.unicode = unicode
-        self.hyperlinks = hyperlinks
-        self.width = width
+ """What this stream can show. Cursor is not colour."""
+ __slots__ = ("tty", "cursor", "color", "unicode", "hyperlinks", "width")
+ def __init__(
+ self,
+ *,
+ tty: bool,
+ cursor: bool,
+ color: str,
+ unicode: bool,
+ hyperlinks: bool,
+ width: int,
+ ) -> None:
+  self.tty = tty
+  self.cursor = cursor
+  self.color = color
+  self.unicode = unicode
+  self.hyperlinks = hyperlinks
+  self.width = width
 def _environ(environ):
-    return os.environ if environ is None else environ
+ return os.environ if environ is None else environ
 def _stream_is_tty(stream, environ=None) -> bool:
-    environ = _environ(environ)
-    if environ.get("TERM") == "dumb":
-        return False
-    isatty = getattr(stream, "isatty", None)
-    try:
-        return bool(isatty()) if callable(isatty) else False
-    except (OSError, ValueError):
-        return False
+ environ = _environ(environ)
+ if environ.get("TERM") == "dumb":
+  return False
+ isatty = getattr(stream, "isatty", None)
+ try:
+  return bool(isatty()) if callable(isatty) else False
+ except (OSError, ValueError):
+  return False
 def terminal_color_enabled(*, tty: bool, environ=None) -> bool:
-    """Colour follows no-color.org. ``NO_COLOR`` wins. ``FORCE_COLOR`` never implies a TTY."""
-    environ = _environ(environ)
-    if environ.get("TERM") == "dumb":
-        return False
-    if environ.get("NO_COLOR"):
-        return False
-    if environ.get("CHAOS_ENGINE_COLOR") == "never":
-        return False
-    if environ.get("CHAOS_ENGINE_COLOR") == "always":
-        return True
-    force = environ.get("FORCE_COLOR")
-    if force not in (None, "", "0"):
-        return True
-    return bool(tty)
+ """Colour follows no-color.org. ``NO_COLOR`` wins. ``FORCE_COLOR`` never implies a TTY."""
+ environ = _environ(environ)
+ if environ.get("TERM") == "dumb":
+  return False
+ if environ.get("NO_COLOR"):
+  return False
+ if environ.get("CHAOS_ENGINE_COLOR") == "never":
+  return False
+ if environ.get("CHAOS_ENGINE_COLOR") == "always":
+  return True
+ force = environ.get("FORCE_COLOR")
+ if force not in (None, "", "0"):
+  return True
+ return bool(tty)
 _TRUECOLOR_TERM_PROGRAMS = frozenset({"vscode", "warpterminal", "alacritty", "hyper", "tabby", "rio", "contour", "konsole", "ghostty", "wezterm", "iterm.app"})
 def _is_truecolor_env(environ) -> bool:
-    ct = (environ.get("COLORTERM") or "").casefold()
-    if "truecolor" in ct or "24bit" in ct or bool(environ.get("WT_SESSION")) or bool(environ.get("KONSOLE_VERSION")):
-        return True
-    vte = (environ.get("VTE_VERSION") or "").strip()
-    return (vte.isascii() and vte.isdigit() and int(vte) >= 5000) or (environ.get("TERM_PROGRAM") or "").casefold() in _TRUECOLOR_TERM_PROGRAMS
+ ct = (environ.get("COLORTERM") or "").casefold()
+ if "truecolor" in ct or "24bit" in ct or bool(environ.get("WT_SESSION")) or bool(environ.get("KONSOLE_VERSION")):
+  return True
+ vte = (environ.get("VTE_VERSION") or "").strip()
+ return (vte.isascii() and vte.isdigit() and int(vte) >= 5000) or (environ.get("TERM_PROGRAM") or "").casefold() in _TRUECOLOR_TERM_PROGRAMS
 def color_level(environ=None, *, enabled: bool) -> str:
-    """``none``, ``16``, ``256``, or ``truecolor``."""
-    if not enabled:
-        return "none"
-    environ = _environ(environ)
-    if _is_truecolor_env(environ):
-        return "truecolor"
-    if "256color" in (environ.get("TERM") or ""):
-        return "256"
-    return "16"
+ """``none``, ``16``, ``256``, or ``truecolor``."""
+ if not enabled:
+  return "none"
+ environ = _environ(environ)
+ if _is_truecolor_env(environ):
+  return "truecolor"
+ if "256color" in (environ.get("TERM") or ""):
+  return "256"
+ return "16"
 # >>> generated: brand_mark
 # Scan of docs/brand/symbol-primary.svg (caliber-v1). Regenerate: python3 scripts/ci/render_brand_mark.py --write
 BRAND_MARK_WIDE = (
@@ -920,259 +920,259 @@ ANSI_256_RED = "\x1b[38;5;160m"
 ANSI_RED = "\x1b[31m"
 _COLOR_ROLES = {"ok": "32", "warn": "33", "fail": "31", "fail-bright": "1;91", "accent": "36"}
 def paint(value: str, role: str, *, color: bool, intensity: bool = False) -> str:
-    """Paint one semantic role. Prose stays the terminal's default foreground.
+ """Paint one semantic role. Prose stays the terminal's default foreground.
 
     ``dim`` and ``bold`` are intensity, so ``NO_COLOR`` keeps them. Colour roles
     use the terminal's own ANSI palette. Fixed RGB does not belong here.
     """
-    if role in {"", "plain", "value"}:
-        return value
-    if role == "dim":
-        if not intensity and not color:
-            return value
-        return f"\x1b[2m{value}\x1b[0m"
-    if role == "bold":
-        if not intensity and not color:
-            return value
-        return f"\x1b[1m{value}\x1b[0m"
-    if not color:
-        return value
-    code = _COLOR_ROLES.get(role)
-    if code is None:
-        return value
-    return f"\x1b[{code}m{value}\x1b[0m"
+ if role in {"", "plain", "value"}:
+  return value
+ if role == "dim":
+  if not intensity and not color:
+   return value
+  return f"\x1b[2m{value}\x1b[0m"
+ if role == "bold":
+  if not intensity and not color:
+   return value
+  return f"\x1b[1m{value}\x1b[0m"
+ if not color:
+  return value
+ code = _COLOR_ROLES.get(role)
+ if code is None:
+  return value
+ return f"\x1b[{code}m{value}\x1b[0m"
 def paint_core(glyph: str, *, truecolor: bool) -> str:
-    """Colour one core glyph. Armour stays unpainted. 16-color uses ``paint_mark_lines``."""
-    if not truecolor:
-        return glyph
-    return f"{CYBERNETIC_RED}{glyph}\x1b[0m"
+ """Colour one core glyph. Armour stays unpainted. 16-color uses ``paint_mark_lines``."""
+ if not truecolor:
+  return glyph
+ return f"{CYBERNETIC_RED}{glyph}\x1b[0m"
 def mark_clear_space(rows: tuple) -> int:
-    """Clear space equals the core's cell width."""
-    indexes = [index for _glyphs, mask in rows for index, bit in enumerate(mask) if bit == "c"]
-    if not indexes:
-        return 1
-    return max(indexes) - min(indexes) + 1
+ """Clear space equals the core's cell width."""
+ indexes = [index for _glyphs, mask in rows for index, bit in enumerate(mask) if bit == "c"]
+ if not indexes:
+  return 1
+ return max(indexes) - min(indexes) + 1
 def paint_mark_lines(rows: tuple, *, level: str) -> list[str]:
-    """Paint core runs. ``level`` is ``truecolor``, ``256``, ``16``, or ``none``."""
-    painted: list[str] = []
-    for glyphs, mask in rows:
-        if level == "none" or "c" not in mask:
-            painted.append(glyphs)
-            continue
-        parts: list[str] = []
-        index = 0
-        while index < len(glyphs):
-            if mask[index] != "c":
-                parts.append(glyphs[index])
-                index += 1
-                continue
-            end = index + 1
-            while end < len(mask) and mask[end] == "c":
-                end += 1
-            span = glyphs[index:end]
-            color = CYBERNETIC_RED if level == "truecolor" else ANSI_256_RED if level == "256" else ANSI_RED
-            parts.append(f"{color}{span}\x1b[0m")
-            index = end
-        painted.append("".join(parts))
-    return painted
+ """Paint core runs. ``level`` is ``truecolor``, ``256``, ``16``, or ``none``."""
+ painted: list[str] = []
+ for glyphs, mask in rows:
+  if level == "none" or "c" not in mask:
+   painted.append(glyphs)
+   continue
+  parts: list[str] = []
+  index = 0
+  while index < len(glyphs):
+   if mask[index] != "c":
+    parts.append(glyphs[index])
+    index += 1
+    continue
+   end = index + 1
+   while end < len(mask) and mask[end] == "c":
+    end += 1
+   span = glyphs[index:end]
+   color = CYBERNETIC_RED if level == "truecolor" else ANSI_256_RED if level == "256" else ANSI_RED
+   parts.append(f"{color}{span}\x1b[0m")
+   index = end
+  painted.append("".join(parts))
+ return painted
 def cursor_enabled(*, tty: bool, environ=None, vt_ok: bool = True) -> bool:
-    """Cursor addressing follows the TTY, not ``NO_COLOR`` or ``FORCE_COLOR``."""
-    environ = _environ(environ)
-    if not tty or not vt_ok:
-        return False
-    if environ.get("TERM") == "dumb":
-        return False
-    return True
+ """Cursor addressing follows the TTY, not ``NO_COLOR`` or ``FORCE_COLOR``."""
+ environ = _environ(environ)
+ if not tty or not vt_ok:
+  return False
+ if environ.get("TERM") == "dumb":
+  return False
+ return True
 def unicode_enabled(stream, environ=None) -> bool:
-    environ = _environ(environ)
-    if environ.get("CHAOS_ENGINE_ASCII") == "1":
-        return False
-    locale = environ.get("LC_ALL") or environ.get("LANG") or ""
-    if locale in {"C", "POSIX"}:
-        return False
-    encoding = getattr(stream, "encoding", None) or "utf-8"
-    try:
-        _UNICODE_PROBE.encode(encoding)
-    except (LookupError, UnicodeEncodeError):
-        return False
-    return True
+ environ = _environ(environ)
+ if environ.get("CHAOS_ENGINE_ASCII") == "1":
+  return False
+ locale = environ.get("LC_ALL") or environ.get("LANG") or ""
+ if locale in {"C", "POSIX"}:
+  return False
+ encoding = getattr(stream, "encoding", None) or "utf-8"
+ try:
+  _UNICODE_PROBE.encode(encoding)
+ except (LookupError, UnicodeEncodeError):
+  return False
+ return True
 def terminal_width() -> int:
-    return max(20, shutil.get_terminal_size(fallback=(80, 24)).columns)
+ return max(20, shutil.get_terminal_size(fallback=(80, 24)).columns)
 def select_mode(stream=None, *, tty: bool | None = None, environ=None) -> str:
-    """``--json`` / ``CHAOS_ENGINE_JSON=1`` beats quiet, tty, and log."""
-    environ = _environ(environ)
-    if environ.get("CHAOS_ENGINE_JSON") == "1":
-        return "json"
-    if environ.get("CHAOS_ENGINE_QUIET") == "1":
-        return "quiet"
-    if tty is None:
-        tty = _stream_is_tty(sys.stderr if stream is None else stream, environ)
-    ci = bool(environ.get("CI")) or environ.get("GITHUB_ACTIONS") == "true"
-    if tty and not ci and environ.get("TERM") != "dumb":
-        return "tty"
-    return "log"
+ """``--json`` / ``CHAOS_ENGINE_JSON=1`` beats quiet, tty, and log."""
+ environ = _environ(environ)
+ if environ.get("CHAOS_ENGINE_JSON") == "1":
+  return "json"
+ if environ.get("CHAOS_ENGINE_QUIET") == "1":
+  return "quiet"
+ if tty is None:
+  tty = _stream_is_tty(sys.stderr if stream is None else stream, environ)
+ ci = bool(environ.get("CI")) or environ.get("GITHUB_ACTIONS") == "true"
+ if tty and not ci and environ.get("TERM") != "dumb":
+  return "tty"
+ return "log"
 def enable_windows_vt() -> bool:
-    """Enable VT on a Windows console. Failure means plain text and no ESC bytes."""
-    if os.name != "nt":
-        return True
-    try:
-        import ctypes
-        kernel = ctypes.windll.kernel32
-        handle = kernel.GetStdHandle(-12)
-        mode = ctypes.c_uint()
-        if not kernel.GetConsoleMode(handle, ctypes.byref(mode)):
-            return False
-        if not kernel.SetConsoleMode(handle, mode.value | 0x0004):
-            return False
-        return True
-    except (AttributeError, OSError, ValueError):
-        return False
+ """Enable VT on a Windows console. Failure means plain text and no ESC bytes."""
+ if os.name != "nt":
+  return True
+ try:
+  import ctypes
+  kernel = ctypes.windll.kernel32
+  handle = kernel.GetStdHandle(-12)
+  mode = ctypes.c_uint()
+  if not kernel.GetConsoleMode(handle, ctypes.byref(mode)):
+   return False
+  if not kernel.SetConsoleMode(handle, mode.value | 0x0004):
+   return False
+  return True
+ except (AttributeError, OSError, ValueError):
+  return False
 def _tmux_supports_hyperlinks(environ) -> bool:
-    term = environ.get("TERM") or ""
-    if not environ.get("TMUX") and not term.startswith("tmux"):
-        return False
-    try:
-        done = subprocess.run(
-            ["tmux", "-V"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=2,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return False
-    match = re.search(r"(\d+)\.(\d+)", f"{done.stdout or ''}{done.stderr or ''}")
-    if match is None:
-        return False
-    return (int(match.group(1)), int(match.group(2))) >= (3, 4)
+ term = environ.get("TERM") or ""
+ if not environ.get("TMUX") and not term.startswith("tmux"):
+  return False
+ try:
+  done = subprocess.run(
+  ["tmux", "-V"],
+  stdout=subprocess.PIPE,
+  stderr=subprocess.PIPE,
+  text=True,
+  timeout=2,
+  check=False,
+  )
+ except (OSError, subprocess.SubprocessError):
+  return False
+ match = re.search(r"(\d+)\.(\d+)", f"{done.stdout or ''}{done.stderr or ''}")
+ if match is None:
+  return False
+ return (int(match.group(1)), int(match.group(2))) >= (3, 4)
 def hyperlinks_allowed(environ=None) -> bool:
-    """Allowlist, unless ``CHAOS_ENGINE_HYPERLINKS`` is ``0`` or ``1``."""
-    environ = _environ(environ)
-    override = environ.get("CHAOS_ENGINE_HYPERLINKS")
-    if override == "0":
-        return False
-    if override == "1":
-        return True
-    if environ.get("WT_SESSION"):
-        return True
-    if environ.get("TERM_PROGRAM") in _HYPERLINK_PROGRAMS:
-        return True
-    if environ.get("KITTY_WINDOW_ID"):
-        return True
-    vte = environ.get("VTE_VERSION") or ""
-    if vte.isascii() and vte.isdigit() and int(vte) >= 5000:
-        return True
-    return _tmux_supports_hyperlinks(environ)
+ """Allowlist, unless ``CHAOS_ENGINE_HYPERLINKS`` is ``0`` or ``1``."""
+ environ = _environ(environ)
+ override = environ.get("CHAOS_ENGINE_HYPERLINKS")
+ if override == "0":
+  return False
+ if override == "1":
+  return True
+ if environ.get("WT_SESSION"):
+  return True
+ if environ.get("TERM_PROGRAM") in _HYPERLINK_PROGRAMS:
+  return True
+ if environ.get("KITTY_WINDOW_ID"):
+  return True
+ vte = environ.get("VTE_VERSION") or ""
+ if vte.isascii() and vte.isdigit() and int(vte) >= 5000:
+  return True
+ return _tmux_supports_hyperlinks(environ)
 def detect_capabilities(stream=None, environ=None, *, vt=None) -> Capabilities:
-    """Detect once. A failed Windows VT enable stays plain: no cursor, colour, or links."""
-    stream = sys.stderr if stream is None else stream
-    environ = _environ(environ)
-    tty = _stream_is_tty(stream, environ)
-    vt_ok = True
-    if tty and os.name == "nt":
-        checker = vt if vt is not None else enable_windows_vt
-        try:
-            vt_ok = bool(checker())
-        except (AttributeError, OSError, ValueError):
-            vt_ok = False
-    plain = bool(tty and os.name == "nt" and not vt_ok)
-    enabled = False if plain else terminal_color_enabled(tty=tty, environ=environ)
-    return Capabilities(
-        tty=tty,
-        cursor=False if plain else cursor_enabled(tty=tty, environ=environ, vt_ok=vt_ok),
-        color="none" if plain else color_level(environ, enabled=enabled),
-        unicode=unicode_enabled(stream, environ),
-        hyperlinks=False if plain else hyperlinks_allowed(environ),
-        width=terminal_width(),
-    )
+ """Detect once. A failed Windows VT enable stays plain: no cursor, colour, or links."""
+ stream = sys.stderr if stream is None else stream
+ environ = _environ(environ)
+ tty = _stream_is_tty(stream, environ)
+ vt_ok = True
+ if tty and os.name == "nt":
+  checker = vt if vt is not None else enable_windows_vt
+  try:
+   vt_ok = bool(checker())
+  except (AttributeError, OSError, ValueError):
+   vt_ok = False
+ plain = bool(tty and os.name == "nt" and not vt_ok)
+ enabled = False if plain else terminal_color_enabled(tty=tty, environ=environ)
+ return Capabilities(
+ tty=tty,
+ cursor=False if plain else cursor_enabled(tty=tty, environ=environ, vt_ok=vt_ok),
+ color="none" if plain else color_level(environ, enabled=enabled),
+ unicode=unicode_enabled(stream, environ),
+ hyperlinks=False if plain else hyperlinks_allowed(environ),
+ width=terminal_width(),
+ )
 def link_label(url: str) -> str:
-    host = urllib.parse.urlparse(url).hostname
-    return host or "link"
+ host = urllib.parse.urlparse(url).hostname
+ return host or "link"
 def osc8(url: str, label: str) -> str:
-    """OSC 8 hyperlink. Callers emit this only when hyperlinks are on and mode is tty."""
-    shown = label or "link"
-    return f"\x1b]8;;{url}\x1b\\{shown}\x1b]8;;\x1b\\"
+ """OSC 8 hyperlink. Callers emit this only when hyperlinks are on and mode is tty."""
+ shown = label or "link"
+ return f"\x1b]8;;{url}\x1b\\{shown}\x1b]8;;\x1b\\"
 def layout_lines(text: str, width: int, *, hyperlinks: bool = False) -> list[str]:
-    """Wrap ``text``. A URL is never split at ``://``. It is its own line, or an OSC 8 label."""
-    width = max(1, int(width))
-    raw = strip_controls(text)
-    parts = re.split(r"(https?://\S+)", raw)
-    lines: list[str] = []
-    pending = ""
-    def flush() -> None:
-        nonlocal pending
-        if pending == "":
-            return
-        wrapped = textwrap.wrap(
-            pending,
-            width=width,
-            break_long_words=True,
-            break_on_hyphens=False,
-        )
-        if not wrapped:
-            lines.append(pending[:width])
-        else:
-            lines.extend(wrapped)
-        pending = ""
-    for part in parts:
-        if not part:
-            continue
-        if _URL_RE.fullmatch(part):
-            flush()
-            if hyperlinks:
-                lines.append(osc8(part, link_label(part)))
-            else:
-                lines.append(part)
-            continue
-        pending += part
-    flush()
-    return lines or [""]
+ """Wrap ``text``. A URL is never split at ``://``. It is its own line, or an OSC 8 label."""
+ width = max(1, int(width))
+ raw = strip_controls(text)
+ parts = re.split(r"(https?://\S+)", raw)
+ lines: list[str] = []
+ pending = ""
+ def flush() -> None:
+  nonlocal pending
+  if pending == "":
+   return
+  wrapped = textwrap.wrap(
+  pending,
+  width=width,
+  break_long_words=True,
+  break_on_hyphens=False,
+  )
+  if not wrapped:
+   lines.append(pending[:width])
+  else:
+   lines.extend(wrapped)
+  pending = ""
+ for part in parts:
+  if not part:
+   continue
+  if _URL_RE.fullmatch(part):
+   flush()
+   if hyperlinks:
+    lines.append(osc8(part, link_label(part)))
+   else:
+    lines.append(part)
+   continue
+  pending += part
+ flush()
+ return lines or [""]
 _COMMIT_SHA_ROW = re.compile(r"Commit\b.*\b([0-9a-fA-F]{40})\s*$")
 def _commit_row_keeps_full_sha(line: str) -> bool:
-    """A Commit row that already ends in a 40-hex SHA must stay intact."""
-    return _COMMIT_SHA_ROW.search(line) is not None
+ """A Commit row that already ends in a 40-hex SHA must stay intact."""
+ return _COMMIT_SHA_ROW.search(line) is not None
 def line_may_exceed_width(line: str) -> bool:
-    """True for an unbreakable URL, an OSC 8 label, or a full 40-hex Commit row."""
-    if "\x1b]8;;" in line:
-        return True
-    if _commit_row_keeps_full_sha(line):
-        return True
-    return _URL_RE.fullmatch(line.strip()) is not None
+ """True for an unbreakable URL, an OSC 8 label, or a full 40-hex Commit row."""
+ if "\x1b]8;;" in line:
+  return True
+ if _commit_row_keeps_full_sha(line):
+  return True
+ return _URL_RE.fullmatch(line.strip()) is not None
 def run_captured(argv, runner=None, *, trace=None, **kwargs):
-    """Run ``argv`` with stdout and stderr captured. The child does not inherit this process's stderr.
+ """Run ``argv`` with stdout and stderr captured. The child does not inherit this process's stderr.
 
     The completed process grows a ``trace`` list of ``{argv, returncode, stdout, stderr}``.
     ``argv`` is passed through unchanged so callers can compare the original object.
     """
-    run = subprocess.run if runner is None else runner
-    options = dict(kwargs)
-    options.pop("capture_output", None)
-    if run is subprocess.run:
-        options.setdefault("stdin", subprocess.DEVNULL)
-    options["stdout"] = subprocess.PIPE
-    options["stderr"] = subprocess.PIPE
-    options.setdefault("text", True)
-    done = run(argv, **options)
-    stdout = getattr(done, "stdout", "") or ""
-    stderr = getattr(done, "stderr", "") or ""
-    if isinstance(stdout, bytes):
-        stdout = stdout.decode("utf-8", "replace")
-    if isinstance(stderr, bytes):
-        stderr = stderr.decode("utf-8", "replace")
-    record = {
-        "argv": argv,
-        "returncode": getattr(done, "returncode", None),
-        "stdout": stdout,
-        "stderr": stderr,
-    }
-    bucket = [] if trace is None else trace
-    bucket.append(record)
-    try:
-        done.trace = bucket
-    except (AttributeError, TypeError):
-        pass
-    return done
+ run = subprocess.run if runner is None else runner
+ options = dict(kwargs)
+ options.pop("capture_output", None)
+ if run is subprocess.run:
+  options.setdefault("stdin", subprocess.DEVNULL)
+ options["stdout"] = subprocess.PIPE
+ options["stderr"] = subprocess.PIPE
+ options.setdefault("text", True)
+ done = run(argv, **options)
+ stdout = getattr(done, "stdout", "") or ""
+ stderr = getattr(done, "stderr", "") or ""
+ if isinstance(stdout, bytes):
+  stdout = stdout.decode("utf-8", "replace")
+ if isinstance(stderr, bytes):
+  stderr = stderr.decode("utf-8", "replace")
+ record = {
+ "argv": argv,
+ "returncode": getattr(done, "returncode", None),
+ "stdout": stdout,
+ "stderr": stderr,
+ }
+ bucket = [] if trace is None else trace
+ bucket.append(record)
+ try:
+  done.trace = bucket
+ except (AttributeError, TypeError):
+  pass
+ return done
 _REDACTION_FAILED = "redaction failed; artifact withheld"
 _CLIENT_SCRUB_MODULE: object = None
 _TOKEN_PATTERNS = (
@@ -1212,182 +1212,182 @@ _OTHER_ABS = re.compile(
 )
 _CONTROLS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
 def strip_controls(text: str) -> str:
-    """Drop C0/C1 and ESC from an external value. Keep tab, LF, and CR."""
-    return _CONTROLS.sub("", text)
+ """Drop C0/C1 and ESC from an external value. Keep tab, LF, and CR."""
+ return _CONTROLS.sub("", text)
 def _scrub_module():
-    """Load ``client_name_scrub`` when this tree has it. Stage-1 may not."""
-    global _CLIENT_SCRUB_MODULE
-    if _CLIENT_SCRUB_MODULE is not None:
-        return _CLIENT_SCRUB_MODULE or None
-    here = Path(__file__).resolve().parent
-    nested = here / "runtime" / "client_name_scrub.py"
-    path = nested if nested.is_file() else here / "client_name_scrub.py"
-    if not path.is_file():
-        _CLIENT_SCRUB_MODULE = False
-        return None
-    module = _ce_load_module("ce_client_name_scrub_redact", path)
-    _CLIENT_SCRUB_MODULE = module
-    return module
+ """Load ``client_name_scrub`` when this tree has it. Stage-1 may not."""
+ global _CLIENT_SCRUB_MODULE
+ if _CLIENT_SCRUB_MODULE is not None:
+  return _CLIENT_SCRUB_MODULE or None
+ here = Path(__file__).resolve().parent
+ nested = here / "runtime" / "client_name_scrub.py"
+ path = nested if nested.is_file() else here / "client_name_scrub.py"
+ if not path.is_file():
+  _CLIENT_SCRUB_MODULE = False
+  return None
+ module = _ce_load_module("ce_client_name_scrub_redact", path)
+ _CLIENT_SCRUB_MODULE = module
+ return module
 def _denylist_tokens(root: Path | None) -> tuple[str, ...]:
-    """Same tokens as ``client_name_scrub.load_denylist``."""
-    module = _scrub_module()
-    if module is not None:
-        return tuple(module.load_denylist(root))
-    tokens: list[str] = []
-    raw = (os.environ.get("CHAOS_ENGINE_CLIENT_NAME_DENYLIST") or "").strip()
-    if raw:
-        tokens.extend(part.strip() for part in raw.split(","))
-    if root is not None:
-        path = Path(root) / ".chaos-engine-state" / "client-name-denylist.txt"
-        if path.is_file():
-            for line in path.read_text(encoding="utf-8").splitlines():
-                stripped = line.strip()
-                if stripped and not stripped.startswith("#"):
-                    tokens.append(stripped)
-    cleaned: list[str] = []
-    seen: set[str] = set()
-    for token in tokens:
-        if len(token) < 3:
-            continue
-        key = token.casefold()
-        if key in seen:
-            continue
-        seen.add(key)
-        cleaned.append(token)
-    return tuple(cleaned)
+ """Same tokens as ``client_name_scrub.load_denylist``."""
+ module = _scrub_module()
+ if module is not None:
+  return tuple(module.load_denylist(root))
+ tokens: list[str] = []
+ raw = (os.environ.get("CHAOS_ENGINE_CLIENT_NAME_DENYLIST") or "").strip()
+ if raw:
+  tokens.extend(part.strip() for part in raw.split(","))
+ if root is not None:
+  path = Path(root) / ".chaos-engine-state" / "client-name-denylist.txt"
+  if path.is_file():
+   for line in path.read_text(encoding="utf-8").splitlines():
+    stripped = line.strip()
+    if stripped and not stripped.startswith("#"):
+     tokens.append(stripped)
+ cleaned: list[str] = []
+ seen: set[str] = set()
+ for token in tokens:
+  if len(token) < 3:
+   continue
+  key = token.casefold()
+  if key in seen:
+   continue
+  seen.add(key)
+  cleaned.append(token)
+ return tuple(cleaned)
 def _replace_env_values(text: str) -> str:
-    values: list[str] = []
-    for name, value in os.environ.items():
-        if not isinstance(value, str) or not _ENV_NAME.fullmatch(name):
-            continue
+ values: list[str] = []
+ for name, value in os.environ.items():
+  if not isinstance(value, str) or not _ENV_NAME.fullmatch(name):
+   continue
         # Every matching value, including short ones. Empty values cannot leak.
-        stripped = value.strip()
-        if stripped:
-            values.append(stripped)
-        if value and value != stripped:
-            values.append(value)
-    for value in sorted(set(values), key=len, reverse=True):
-        text = re.sub(
-            rf"(?<![A-Za-z0-9]){re.escape(value)}(?![A-Za-z0-9])",
-            "<redacted:env>",
-            text,
-        )
-    return text
+  stripped = value.strip()
+  if stripped:
+   values.append(stripped)
+  if value and value != stripped:
+   values.append(value)
+ for value in sorted(set(values), key=len, reverse=True):
+  text = re.sub(
+  rf"(?<![A-Za-z0-9]){re.escape(value)}(?![A-Za-z0-9])",
+  "<redacted:env>",
+  text,
+  )
+ return text
 def _replace_hostname(text: str) -> str:
-    names: list[str] = []
-    for candidate in (
-        socket.gethostname(),
-        platform.node(),
-        os.environ.get("HOSTNAME", ""),
-        os.environ.get("COMPUTERNAME", ""),
-    ):
-        candidate = (candidate or "").strip().strip(".")
-        if len(candidate) < 3:
-            continue
-        if candidate.casefold() in {"localhost", "localhost.localdomain"}:
-            continue
-        names.append(candidate)
-        short = candidate.split(".")[0]
-        if short and short != candidate and len(short) >= 3:
-            names.append(short)
-    for name in sorted(set(names), key=len, reverse=True):
-        text = re.sub(
-            rf"(?i)(?<![A-Za-z0-9._-]){re.escape(name)}(?![A-Za-z0-9._-])",
-            "<host>",
-            text,
-        )
-    return text
+ names: list[str] = []
+ for candidate in (
+ socket.gethostname(),
+ platform.node(),
+ os.environ.get("HOSTNAME", ""),
+ os.environ.get("COMPUTERNAME", ""),
+ ):
+  candidate = (candidate or "").strip().strip(".")
+  if len(candidate) < 3:
+   continue
+  if candidate.casefold() in {"localhost", "localhost.localdomain"}:
+   continue
+  names.append(candidate)
+  short = candidate.split(".")[0]
+  if short and short != candidate and len(short) >= 3:
+   names.append(short)
+ for name in sorted(set(names), key=len, reverse=True):
+  text = re.sub(
+  rf"(?i)(?<![A-Za-z0-9._-]){re.escape(name)}(?![A-Za-z0-9._-])",
+  "<host>",
+  text,
+  )
+ return text
 def redact(text: str, root: Path | None = None) -> str:
-    """Mask secrets and home paths. Same contract S3 will move to ``ce_ui.redact``.
+ """Mask secrets and home paths. Same contract S3 will move to ``ce_ui.redact``.
 
     Placeholders keep the surrounding structure (``<home>/…``,
     ``<redacted:github-token>``). A raise at a sink writes
     ``redaction failed; artifact withheld`` instead of the original text.
     """
-    if not isinstance(text, str):
-        text = str(text)
-    text = strip_controls(text)
-    for label, pattern in _TOKEN_PATTERNS:
-        text = pattern.sub(f"<redacted:{label}>", text)
-    text = _BEARER.sub(lambda match: f"{match.group(1)} <redacted:bearer>", text)
-    text = _USER_PASS.sub("<redacted:user-pass>@", text)
-    text = _ENV_ASSIGN.sub(lambda match: f"{match.group(1)}=<redacted:env>", text)
-    text = _replace_env_values(text)
-    for token in sorted(_denylist_tokens(root), key=len, reverse=True):
-        text = re.sub(re.escape(token), "<redacted:client-name>", text, flags=re.IGNORECASE)
-    if root is not None:
-        try:
-            raw_root = str(root).strip()
-            res_root = str(Path(root).resolve()).strip()
-        except OSError:
-            raw_root = str(root).strip()
-            res_root = raw_root
-        candidates = sorted(
-            {p for p in (raw_root, res_root) if p and len(p) > 1 and p != "/"},
-            key=len,
-            reverse=True,
-        )
-        for cand in candidates:
-            text = re.sub(
-                rf"(?<![A-Za-z0-9_.-]){re.escape(cand)}(?=$|[/\\\s\"'`<>\[\]{{}},;:])",
-                "<project>",
-                text,
-            )
-    for pattern in _HOME_PATTERNS:
-        text = pattern.sub("<home>", text)
-    text = _OTHER_ABS.sub("[path]", text)
-    text = _replace_hostname(text)
-    text = _LEGACY_ASSIGN.sub(lambda match: f"{match.group(1)}=<redacted>", text)
-    return text
+ if not isinstance(text, str):
+  text = str(text)
+ text = strip_controls(text)
+ for label, pattern in _TOKEN_PATTERNS:
+  text = pattern.sub(f"<redacted:{label}>", text)
+ text = _BEARER.sub(lambda match: f"{match.group(1)} <redacted:bearer>", text)
+ text = _USER_PASS.sub("<redacted:user-pass>@", text)
+ text = _ENV_ASSIGN.sub(lambda match: f"{match.group(1)}=<redacted:env>", text)
+ text = _replace_env_values(text)
+ for token in sorted(_denylist_tokens(root), key=len, reverse=True):
+  text = re.sub(re.escape(token), "<redacted:client-name>", text, flags=re.IGNORECASE)
+ if root is not None:
+  try:
+   raw_root = str(root).strip()
+   res_root = str(Path(root).resolve()).strip()
+  except OSError:
+   raw_root = str(root).strip()
+   res_root = raw_root
+  candidates = sorted(
+  {p for p in (raw_root, res_root) if p and len(p) > 1 and p != "/"},
+  key=len,
+  reverse=True,
+  )
+  for cand in candidates:
+   text = re.sub(
+   rf"(?<![A-Za-z0-9_.-]){re.escape(cand)}(?=$|[/\\\s\"'`<>\[\]{{}},;:])",
+   "<project>",
+   text,
+   )
+ for pattern in _HOME_PATTERNS:
+  text = pattern.sub("<home>", text)
+ text = _OTHER_ABS.sub("[path]", text)
+ text = _replace_hostname(text)
+ text = _LEGACY_ASSIGN.sub(lambda match: f"{match.group(1)}=<redacted>", text)
+ return text
 def redact_report_text(text: str, root: Path | None = None) -> str:
-    """Redact paths and secrets in installer reports. ``redact`` is the contract."""
-    return redact(text, root=root)
+ """Redact paths and secrets in installer reports. ``redact`` is the contract."""
+ return redact(text, root=root)
 
 
 def _ce_ui_is_link(p: Path) -> bool: return p.is_symlink() or bool(getattr(p, "is_junction", lambda: False)())
 _CE_UI_MOD_CACHE: dict[tuple[str, str], object] = {}
 def _load_sibling_runtime_mod(mod_name: str, filename: str):
-    import importlib.util, stat as _s
-    roots = [Path(s) for s in (globals().get("_CE_UI_SOURCE_ROOT"),) if isinstance(s, (str, Path))]
-    if callable(cr := globals().get("checkout_root")):
-        try: roots.append(Path(cr()))
-        except Exception: pass
-    here = Path(__file__).parent
-    for base, path in ((here, here / filename), *((r, r / s / filename) for r in roots for s in ("harness/runtime", "runtime"))):
-        try:
-            if _ce_ui_is_link(base) or _ce_ui_is_link(path): continue
-            rel = path.relative_to(base)
-            if any(_ce_ui_is_link(base.joinpath(*rel.parts[:i])) for i in range(1, len(rel.parts) + 1)): continue
-            st = path.lstat()
-            if not _s.S_ISREG(st.st_mode): continue
-            rb, rp = base.resolve(), path.resolve()
-            if not rp.is_relative_to(rb): continue
-            key = (mod_name, f"{rp}:{st.st_dev}:{st.st_ino}:{st.st_mtime_ns}:{st.st_size}")
-            if key in _CE_UI_MOD_CACHE: return _CE_UI_MOD_CACHE[key]
-            sp = importlib.util.spec_from_file_location(mod_name, rp)
-            if sp is None or sp.loader is None: continue
-            mod, prev = importlib.util.module_from_spec(sp), sys.modules.get(mod_name)
-            sys.modules[mod_name] = mod
-            try: sp.loader.exec_module(mod)
-            except BaseException:
-                if prev is None: sys.modules.pop(mod_name, None)
-                else: sys.modules[mod_name] = prev
-                raise
-            finally:
-                if prev is None: sys.modules.pop(mod_name, None)
-                else: sys.modules[mod_name] = prev
-            _CE_UI_MOD_CACHE[key] = mod; return mod
-        except OSError: continue
-    return None
+ import importlib.util, stat as _s
+ roots = [Path(s) for s in (globals().get("_CE_UI_SOURCE_ROOT"),) if isinstance(s, (str, Path))]
+ if callable(cr := globals().get("checkout_root")):
+  try: roots.append(Path(cr()))
+  except Exception: pass
+ here = Path(__file__).parent
+ for base, path in ((here, here / filename), *((r, r / s / filename) for r in roots for s in ("harness/runtime", "runtime"))):
+  try:
+   if _ce_ui_is_link(base) or _ce_ui_is_link(path): continue
+   rel = path.relative_to(base)
+   if any(_ce_ui_is_link(base.joinpath(*rel.parts[:i])) for i in range(1, len(rel.parts) + 1)): continue
+   st = path.lstat()
+   if not _s.S_ISREG(st.st_mode): continue
+   rb, rp = base.resolve(), path.resolve()
+   if not rp.is_relative_to(rb): continue
+   key = (mod_name, f"{rp}:{st.st_dev}:{st.st_ino}:{st.st_mtime_ns}:{st.st_size}")
+   if key in _CE_UI_MOD_CACHE: return _CE_UI_MOD_CACHE[key]
+   sp = importlib.util.spec_from_file_location(mod_name, rp)
+   if sp is None or sp.loader is None: continue
+   mod, prev = importlib.util.module_from_spec(sp), sys.modules.get(mod_name)
+   sys.modules[mod_name] = mod
+   try: sp.loader.exec_module(mod)
+   except BaseException:
+    if prev is None: sys.modules.pop(mod_name, None)
+    else: sys.modules[mod_name] = prev
+    raise
+   finally:
+    if prev is None: sys.modules.pop(mod_name, None)
+    else: sys.modules[mod_name] = prev
+   _CE_UI_MOD_CACHE[key] = mod; return mod
+  except OSError: continue
+ return None
 def _load_hidpi_module():
-    try: from runtime import ce_ui_hidpi as m; return m
-    except Exception: return _load_sibling_runtime_mod("_ce_ui_hidpi_inline", "ce_ui_hidpi.py")
+ try: from runtime import ce_ui_hidpi as m; return m
+ except Exception: return _load_sibling_runtime_mod("_ce_ui_hidpi_inline", "ce_ui_hidpi.py")
 def load_hidpi_caps(*, environ: dict[str, str] | None = None, probe: bool = False):
-    try: from runtime.ce_ui_ignition import detect_display_caps as fn
-    except Exception:
-        fn = getattr(_load_sibling_runtime_mod("_ce_ui_ignition_inline", "ce_ui_ignition.py"), "detect_display_caps", None)
-        if not callable(fn): return None
-    return fn(environ=environ, probe=probe)
+ try: from runtime.ce_ui_ignition import detect_display_caps as fn
+ except Exception:
+  fn = getattr(_load_sibling_runtime_mod("_ce_ui_ignition_inline", "ce_ui_ignition.py"), "detect_display_caps", None)
+  if not callable(fn): return None
+ return fn(environ=environ, probe=probe)
 
 CALIBER_GEOMETRY = "caliber-v1"
 CALIBER_PALETTE = {"bg": "#FFFFFF", "titanium": "#526378", "navy": "#00335C", "garnet": "#C4162A"}
@@ -1408,99 +1408,99 @@ _CALIBER_QUAD_GRID = (
 
 
 def _caliber_dark_bg(environ=None) -> bool:
-    e = _environ(environ); t = (e.get("CHAOS_ENGINE_THEME") or "").strip().casefold()
-    if t in {"light", "dark"}: return t == "dark"
-    b = (e.get("COLORFGBG") or "").rsplit(";", 1)[-1].strip()
-    return not (b.isascii() and b.isdigit() and (int(b) == 7 or 9 <= int(b) <= 15))
+ e = _environ(environ); t = (e.get("CHAOS_ENGINE_THEME") or "").strip().casefold()
+ if t in {"light", "dark"}: return t == "dark"
+ b = (e.get("COLORFGBG") or "").rsplit(";", 1)[-1].strip()
+ return not (b.isascii() and b.isdigit() and (int(b) == 7 or 9 <= int(b) <= 15))
 def detect_caliber_hidpi_tier(environ=None, *, tty: bool = False, probe: bool = False) -> int:
-    env = _environ(environ)
-    force_tty = env.get("CHAOS_ENGINE_FORCE_TTY") == "1" and env.get("CHAOS_ENGINE_QUIET") != "1" and env.get("CHAOS_ENGINE_JSON") != "1"
-    eff_tty = True if force_tty else tty
-    if not eff_tty or not terminal_color_enabled(tty=eff_tty, environ=env) or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1" or env.get("CHAOS_ENGINE_QUIET") == "1": return 5
-    if (caps := load_hidpi_caps(environ=env, probe=probe)) is not None: return int(caps.tier)
-    tm, term, prog = bool(env.get("TMUX")), (env.get("TERM") or "").casefold(), (env.get("TERM_PROGRAM") or "").casefold()
-    if not tm and (env.get("KITTY_WINDOW_ID") or "kitty" in term or prog == "ghostty"): return 1
-    if not tm and prog in {"iterm.app", "wezterm"}: return 2
-    if "sixel" in term or prog == "mlterm": return 3
-    return 4 if _is_truecolor_env(env) else 5
+ env = _environ(environ)
+ force_tty = env.get("CHAOS_ENGINE_FORCE_TTY") == "1" and env.get("CHAOS_ENGINE_QUIET") != "1" and env.get("CHAOS_ENGINE_JSON") != "1"
+ eff_tty = True if force_tty else tty
+ if not eff_tty or not terminal_color_enabled(tty=eff_tty, environ=env) or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1" or env.get("CHAOS_ENGINE_QUIET") == "1": return 5
+ if (caps := load_hidpi_caps(environ=env, probe=probe)) is not None: return int(caps.tier)
+ tm, term, prog = bool(env.get("TMUX")), (env.get("TERM") or "").casefold(), (env.get("TERM_PROGRAM") or "").casefold()
+ if not tm and (env.get("KITTY_WINDOW_ID") or "kitty" in term or prog == "ghostty"): return 1
+ if not tm and prog in {"iterm.app", "wezterm"}: return 2
+ if "sixel" in term or prog == "mlterm": return 3
+ return 4 if _is_truecolor_env(env) else 5
 def render_caliber_hidpi_emblem(*, tier: int = 4, environ=None, dark_bg: bool | None = None) -> list[str]:
-    hidpi = _load_hidpi_module()
-    if hidpi is not None:
-        if tier == 1: return [hidpi.render_kitty()]
-        if tier == 2: return [hidpi.render_iterm2()]
-        if tier == 3: return [hidpi.render_sixel()]
-        if tier == 4: return hidpi.render_quadrant24(environ=environ, dark_bg=dark_bg).splitlines()
-    if tier == 1: return [f"\x1b_Ga=T,f=100,t=d,q=2,C=1,c=9,m=0;{_CALIBER_PNG_B64}\x1b\\"]
-    if tier == 2: return [f"\x1b]1337;File=inline=1;width=9;size=214;preserveAspectRatio=1:{_CALIBER_PNG_B64}\x07"]
-    if tier == 3: return ["\x1bP0;1;q#0;2;100;100;100#1;2;32;39;47#2;2;0;20;36#3;2;77;9;16#0!32~-#1!10~#2!12~#3!10~\x1b\\"]
-    if tier == 4:
-        bg = "" if (_caliber_dark_bg(environ) if dark_bg is None else dark_bg) else "\x1b[48;2;255;255;255m"
-        return ["".join(f"{bg}{_CALIBER_QUAD_FG[m]}{g}\x1b[0m" if m in _CALIBER_QUAD_FG else (f"{bg}{g}\x1b[0m" if bg else g) for g, m in zip(gs, ms)) for gs, ms in _CALIBER_QUAD_GRID]
-    return paint_mark_lines(BRAND_MARK_WIDE, level="none")
+ hidpi = _load_hidpi_module()
+ if hidpi is not None:
+  if tier == 1: return [hidpi.render_kitty()]
+  if tier == 2: return [hidpi.render_iterm2()]
+  if tier == 3: return [hidpi.render_sixel()]
+  if tier == 4: return hidpi.render_quadrant24(environ=environ, dark_bg=dark_bg).splitlines()
+ if tier == 1: return [f"\x1b_Ga=T,f=100,t=d,q=2,C=1,c=9,m=0;{_CALIBER_PNG_B64}\x1b\\"]
+ if tier == 2: return [f"\x1b]1337;File=inline=1;width=9;size=214;preserveAspectRatio=1:{_CALIBER_PNG_B64}\x07"]
+ if tier == 3: return ["\x1bP0;1;q#0;2;100;100;100#1;2;32;39;47#2;2;0;20;36#3;2;77;9;16#0!32~-#1!10~#2!12~#3!10~\x1b\\"]
+ if tier == 4:
+  bg = "" if (_caliber_dark_bg(environ) if dark_bg is None else dark_bg) else "\x1b[48;2;255;255;255m"
+  return ["".join(f"{bg}{_CALIBER_QUAD_FG[m]}{g}\x1b[0m" if m in _CALIBER_QUAD_FG else (f"{bg}{g}\x1b[0m" if bg else g) for g, m in zip(gs, ms)) for gs, ms in _CALIBER_QUAD_GRID]
+ return paint_mark_lines(BRAND_MARK_WIDE, level="none")
 def caliber_osc94_progress(percent: int | None = None, *, enabled: bool = False) -> str:
-    return "" if not enabled else ("\x1b]9;4;0\x07" if percent is None else f"\x1b]9;4;1;{max(0, min(100, int(percent)))}\x07")
+ return "" if not enabled else ("\x1b]9;4;0\x07" if percent is None else f"\x1b]9;4;1;{max(0, min(100, int(percent)))}\x07")
 def caliber_sync_wrap(frame: str, *, enabled: bool = False) -> str:
-    return f"{CALIBER_SYNC_BEGIN}{frame}{CALIBER_SYNC_END}" if enabled else frame
+ return f"{CALIBER_SYNC_BEGIN}{frame}{CALIBER_SYNC_END}" if enabled else frame
 
 # <<< generated: ce_ui
 
 def github_auth_token() -> str | None:
-    for key in ("GH_TOKEN", "GITHUB_TOKEN"):
-        value = os.environ.get(key)
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    return None
+ for key in ("GH_TOKEN", "GITHUB_TOKEN"):
+  value = os.environ.get(key)
+  if isinstance(value, str) and value.strip():
+   return value.strip()
+ return None
 
 
 def resolve_issue_token(explicit: str | None) -> str | None:
-    """API filing is opt-in and never uses GitHub Actions GITHUB_TOKEN."""
-    if explicit is not None:
-        return explicit.strip() or None
-    if os.environ.get("GITHUB_ACTIONS") == "true":
-        return None
-    if os.environ.get("CHAOS_ENGINE_FILE_ISSUE") != "1":
-        return None
-    return github_auth_token()
+ """API filing is opt-in and never uses GitHub Actions GITHUB_TOKEN."""
+ if explicit is not None:
+  return explicit.strip() or None
+ if os.environ.get("GITHUB_ACTIONS") == "true":
+  return None
+ if os.environ.get("CHAOS_ENGINE_FILE_ISSUE") != "1":
+  return None
+ return github_auth_token()
 
 
 def upgrade_query_extras(error: BaseException) -> dict[str, str]:
-    extras: dict[str, str] = {}
-    commit = getattr(error, "observed_upgrade_commit", None)
-    if isinstance(commit, str) and COMMIT.fullmatch(commit):
-        extras["observed_commit"] = commit
-    components = getattr(error, "observed_upgrade_components", ())
-    labels: list[str] = []
-    if isinstance(components, tuple):
-        for component in components[:32]:
-            if not isinstance(component, tuple) or len(component) != 2:
-                continue
-            name, status = component
-            if (
-                isinstance(name, str)
-                and isinstance(status, str)
-                and re.fullmatch(r"[a-z][a-z0-9-]{0,63}", name)
-                and re.fullmatch(r"[a-z][a-z0-9-]{0,63}", status)
-            ):
-                labels.append(f"{name}:{status}")
-    if labels:
-        extras["candidate_components"] = ",".join(labels)
-    details = getattr(error, "observed_upgrade_component_details", ())
-    detail_labels: list[str] = []
-    if isinstance(details, tuple):
-        for component in details[:32]:
-            if not isinstance(component, tuple) or len(component) != 2:
-                continue
-            name, detail = component
-            if (
-                isinstance(name, str)
-                and isinstance(detail, str)
-                and re.fullmatch(r"[a-z][a-z0-9-]{0,63}", name)
-                and re.fullmatch(r"[a-z][a-z0-9-]{0,63}", detail)
-            ):
-                detail_labels.append(f"{name}:{detail}")
-    if detail_labels:
-        extras["candidate_component_details"] = ",".join(detail_labels)
-    return extras
+ extras: dict[str, str] = {}
+ commit = getattr(error, "observed_upgrade_commit", None)
+ if isinstance(commit, str) and COMMIT.fullmatch(commit):
+  extras["observed_commit"] = commit
+ components = getattr(error, "observed_upgrade_components", ())
+ labels: list[str] = []
+ if isinstance(components, tuple):
+  for component in components[:32]:
+   if not isinstance(component, tuple) or len(component) != 2:
+    continue
+   name, status = component
+   if (
+   isinstance(name, str)
+   and isinstance(status, str)
+   and re.fullmatch(r"[a-z][a-z0-9-]{0,63}", name)
+   and re.fullmatch(r"[a-z][a-z0-9-]{0,63}", status)
+   ):
+    labels.append(f"{name}:{status}")
+ if labels:
+  extras["candidate_components"] = ",".join(labels)
+ details = getattr(error, "observed_upgrade_component_details", ())
+ detail_labels: list[str] = []
+ if isinstance(details, tuple):
+  for component in details[:32]:
+   if not isinstance(component, tuple) or len(component) != 2:
+    continue
+   name, detail = component
+   if (
+   isinstance(name, str)
+   and isinstance(detail, str)
+   and re.fullmatch(r"[a-z][a-z0-9-]{0,63}", name)
+   and re.fullmatch(r"[a-z][a-z0-9-]{0,63}", detail)
+   ):
+    detail_labels.append(f"{name}:{detail}")
+ if detail_labels:
+  extras["candidate_component_details"] = ",".join(detail_labels)
+ return extras
 
 
 def encode_issue_form_url(
@@ -1510,108 +1510,108 @@ def encode_issue_form_url(
     extra: dict[str, str] | None = None,
     root: Path | None = None,
 ) -> str:
-    """Pack required fields first; optional logs only while under the URL cap."""
-    repository = normalize_repository(repository)  # never github.com/https://... (#6234)
-    try:
-        title = redact(title, root=root)
-        fields = {
-            key: redact(value, root=root) if isinstance(value, str) else value
-            for key, value in fields.items()
-        }
-        if extra:
-            extra = {
-                key: redact(value, root=root) if isinstance(value, str) else value
-                for key, value in extra.items()
-            }
-    except Exception:
-        return (
-            f"https://github.com/{repository}/issues/new?"
-            + urllib.parse.urlencode(
-                {
-                    "template": "chaos-engine-installer.yml",
-                    "title": _REDACTION_FAILED,
-                }
-            )
-        )
-    packed = {
-        key: fields[key]
-        for key in REQUIRED_ISSUE_FORM_FIELDS
-        if isinstance(fields.get(key), str) and fields[key]
-    }
-    if extra:
-        packed.update({key: value for key, value in extra.items() if value})
-    optional = {
-        key: fields[key]
-        for key in OPTIONAL_ISSUE_FORM_FIELDS
-        if isinstance(fields.get(key), str) and fields[key]
-    }
+ """Pack required fields first; optional logs only while under the URL cap."""
+ repository = normalize_repository(repository)  # never github.com/https://... (#6234)
+ try:
+  title = redact(title, root=root)
+  fields = {
+  key: redact(value, root=root) if isinstance(value, str) else value
+  for key, value in fields.items()
+  }
+  if extra:
+   extra = {
+   key: redact(value, root=root) if isinstance(value, str) else value
+   for key, value in extra.items()
+   }
+ except Exception:
+  return (
+  f"https://github.com/{repository}/issues/new?"
+  + urllib.parse.urlencode(
+  {
+  "template": "chaos-engine-installer.yml",
+  "title": _REDACTION_FAILED,
+  }
+  )
+  )
+ packed = {
+ key: fields[key]
+ for key in REQUIRED_ISSUE_FORM_FIELDS
+ if isinstance(fields.get(key), str) and fields[key]
+ }
+ if extra:
+  packed.update({key: value for key, value in extra.items() if value})
+ optional = {
+ key: fields[key]
+ for key in OPTIONAL_ISSUE_FORM_FIELDS
+ if isinstance(fields.get(key), str) and fields[key]
+ }
 
-    def render(current: dict[str, str]) -> str:
-        query = {"template": "chaos-engine-installer.yml", "title": title, **current}
-        return f"https://github.com/{repository}/issues/new?{urllib.parse.urlencode(query)}"
+ def render(current: dict[str, str]) -> str:
+  query = {"template": "chaos-engine-installer.yml", "title": title, **current}
+  return f"https://github.com/{repository}/issues/new?{urllib.parse.urlencode(query)}"
 
+ url = render(packed)
+ if len(url) > MAX_ISSUE_URL_CHARS:
+  for key in list(packed):
+   shrink = packed[key]
+   while len(url) > MAX_ISSUE_URL_CHARS and len(shrink) > 48:
+    shrink = shrink[: len(shrink) // 2] + "\n…truncated…"
+    packed[key] = shrink
     url = render(packed)
-    if len(url) > MAX_ISSUE_URL_CHARS:
-        for key in list(packed):
-            shrink = packed[key]
-            while len(url) > MAX_ISSUE_URL_CHARS and len(shrink) > 48:
-                shrink = shrink[: len(shrink) // 2] + "\n…truncated…"
-                packed[key] = shrink
-                url = render(packed)
-    for key, value in optional.items():
-        candidate = dict(packed)
-        candidate[key] = value
-        encoded = render(candidate)
-        if len(encoded) <= MAX_ISSUE_URL_CHARS:
-            packed = candidate
-            url = encoded
-            continue
-        shrink = value
-        while len(shrink) > 64:
-            shrink = shrink[: len(shrink) // 2] + "\n…truncated…"
-            candidate[key] = shrink
-            encoded = render(candidate)
-            if len(encoded) <= MAX_ISSUE_URL_CHARS:
-                packed = candidate
-                url = encoded
-                break
-    return url
+ for key, value in optional.items():
+  candidate = dict(packed)
+  candidate[key] = value
+  encoded = render(candidate)
+  if len(encoded) <= MAX_ISSUE_URL_CHARS:
+   packed = candidate
+   url = encoded
+   continue
+  shrink = value
+  while len(shrink) > 64:
+   shrink = shrink[: len(shrink) // 2] + "\n…truncated…"
+   candidate[key] = shrink
+   encoded = render(candidate)
+   if len(encoded) <= MAX_ISSUE_URL_CHARS:
+    packed = candidate
+    url = encoded
+    break
+ return url
 
 
 def _render_issue_sections(fields: dict[str, str]) -> str:
-    sections: list[str] = []
-    for key in ISSUE_FORM_FIELD_IDS:
-        value = fields.get(key, "")
-        if not isinstance(value, str) or not value.strip():
-            continue
-        label = ISSUE_FORM_LABELS.get(key, key)
-        fence = "json" if key == "doctor_json" else ""
-        if key in {"console_log", "doctor_json", "install_trace_snippet"}:
-            sections.append(f"### {label}\n\n```{fence}\n{value.rstrip()}\n```\n")
-        else:
-            sections.append(f"### {label}\n\n{value.strip()}\n")
-    return "\n".join(sections).strip() + "\n"
+ sections: list[str] = []
+ for key in ISSUE_FORM_FIELD_IDS:
+  value = fields.get(key, "")
+  if not isinstance(value, str) or not value.strip():
+   continue
+  label = ISSUE_FORM_LABELS.get(key, key)
+  fence = "json" if key == "doctor_json" else ""
+  if key in {"console_log", "doctor_json", "install_trace_snippet"}:
+   sections.append(f"### {label}\n\n```{fence}\n{value.rstrip()}\n```\n")
+  else:
+   sections.append(f"### {label}\n\n{value.strip()}\n")
+ return "\n".join(sections).strip() + "\n"
 
 
 def issue_form_markdown(fields: dict[str, str], root: Path | None = None) -> str:
-    """Full redacted evidence. Shrink the trace before the console or doctor."""
-    try:
-        fields = {
-            key: redact(value, root=root) if isinstance(value, str) else value
-            for key, value in fields.items()
-        }
-    except Exception:
-        return _REDACTION_FAILED + "\n"
-    current = dict(fields)
-    body = _render_issue_sections(current)
-    snippet = current.get("install_trace_snippet") or ""
-    while len(body) > MAX_ISSUE_BODY_CHARS and len(snippet) > 1000:
-        snippet = _bounded_evidence(snippet, max(1000, len(snippet) // 2))
-        current["install_trace_snippet"] = snippet
-        body = _render_issue_sections(current)
-    if len(body) > MAX_ISSUE_BODY_CHARS:
-        body = body[: MAX_ISSUE_BODY_CHARS - 20] + "\n…truncated…\n"
-    return body
+ """Full redacted evidence. Shrink the trace before the console or doctor."""
+ try:
+  fields = {
+  key: redact(value, root=root) if isinstance(value, str) else value
+  for key, value in fields.items()
+  }
+ except Exception:
+  return _REDACTION_FAILED + "\n"
+ current = dict(fields)
+ body = _render_issue_sections(current)
+ snippet = current.get("install_trace_snippet") or ""
+ while len(body) > MAX_ISSUE_BODY_CHARS and len(snippet) > 1000:
+  snippet = _bounded_evidence(snippet, max(1000, len(snippet) // 2))
+  current["install_trace_snippet"] = snippet
+  body = _render_issue_sections(current)
+ if len(body) > MAX_ISSUE_BODY_CHARS:
+  body = body[: MAX_ISSUE_BODY_CHARS - 20] + "\n…truncated…\n"
+ return body
 
 
 def create_installer_github_issue(
@@ -1621,58 +1621,58 @@ def create_installer_github_issue(
     token: str,
     opener=urllib.request.urlopen,
 ) -> str | None:
-    payload = json.dumps({"title": title, "body": body}).encode("utf-8")
-    request_obj = urllib.request.Request(
-        f"https://api.github.com/repos/{repository}/issues",
-        data=payload,
-        method="POST",
-        headers={
-            "Accept": "application/vnd.github+json",
-            "User-Agent": "ChaosEngine-bootstrap",
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json",
-        },
-    )
-    try:
-        with opener(request_obj, timeout=30) as response:
-            document = response.read(MAX_RESPONSE_BYTES)
-    except (OSError, TimeoutError, urllib.error.URLError, urllib.error.HTTPError):
-        return None
-    try:
-        value = json.loads(document.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return None
-    html = value.get("html_url") if isinstance(value, dict) else None
-    if isinstance(html, str) and html.startswith("https://github.com/"):
-        return html
-    return None
+ payload = json.dumps({"title": title, "body": body}).encode("utf-8")
+ request_obj = urllib.request.Request(
+ f"https://api.github.com/repos/{repository}/issues",
+ data=payload,
+ method="POST",
+ headers={
+ "Accept": "application/vnd.github+json",
+ "User-Agent": "ChaosEngine-bootstrap",
+ "Authorization": f"Bearer {token}",
+ "Content-Type": "application/json",
+ },
+ )
+ try:
+  with opener(request_obj, timeout=30) as response:
+   document = response.read(MAX_RESPONSE_BYTES)
+ except (OSError, TimeoutError, urllib.error.URLError, urllib.error.HTTPError):
+  return None
+ try:
+  value = json.loads(document.decode("utf-8"))
+ except (UnicodeDecodeError, json.JSONDecodeError):
+  return None
+ html = value.get("html_url") if isinstance(value, dict) else None
+ if isinstance(html, str) and html.startswith("https://github.com/"):
+  return html
+ return None
 
 
 def core_install_py(project: Path) -> bool:
-    return (Path(project) / ".chaos-engine" / "install.py").is_file()
+ return (Path(project) / ".chaos-engine" / "install.py").is_file()
 
 
 def heal_issue_reference(issue_url: str) -> str:
-    """Prefer a short issue locator inside copy-paste agent prompts."""
-    if not issue_url or "issues/new?" in issue_url:
-        return "the GitHub issue URL printed above"
-    return issue_url
+ """Prefer a short issue locator inside copy-paste agent prompts."""
+ if not issue_url or "issues/new?" in issue_url:
+  return "the GitHub issue URL printed above"
+ return issue_url
 
 
 def _artifact_read_clause(artifacts: list[str] | None) -> str:
-    """Name only the artifacts the caller proved exist (or the legacy trio)."""
-    if artifacts is None:
-        return (
-            ".chaos-engine-state/heal-handoff.md and the local install-trace.json, "
-            "install-console.log, and doctor-failure.json"
-        )
-    if not artifacts:
-        return "any local installer artifacts under .chaos-engine-state/"
-    if len(artifacts) == 1:
-        return artifacts[0]
-    if len(artifacts) == 2:
-        return f"{artifacts[0]} and {artifacts[1]}"
-    return ", ".join(artifacts[:-1]) + f", and {artifacts[-1]}"
+ """Name only the artifacts the caller proved exist (or the legacy trio)."""
+ if artifacts is None:
+  return (
+  ".chaos-engine-state/heal-handoff.md and the local install-trace.json, "
+  "install-console.log, and doctor-failure.json"
+  )
+ if not artifacts:
+  return "any local installer artifacts under .chaos-engine-state/"
+ if len(artifacts) == 1:
+  return artifacts[0]
+ if len(artifacts) == 2:
+  return f"{artifacts[0]} and {artifacts[1]}"
+ return ", ".join(artifacts[:-1]) + f", and {artifacts[-1]}"
 
 
 ASK_BEFORE_UPSTREAM = (
@@ -9894,7 +9894,7 @@ def install_latest(
 
 
 # >>> generated: install_catalog
-_INSTALL_CATALOG_EMBED = {'ce_user_paths': 'z:c-rM$ZFAek5&q6!am7q#K$V0NXWD6%FddG>SZY*JL()!MSp^~RC?W;{3;^mSuKU}&yN5d*-U!H%>rSE%5(V78+}`f9dwVAthA|B|i+K|IcRXh6FlNUaCrl>6tp_jMFj#xH1GaKfXTXxwN%?>|!HT(#yWwo*#oSH9*yD-SJNJU!1HIfj?sT5fBGDt;1uNjbT>j_K5|5WlW-ga2?(>w}w>u|Z!4t=ixwCp?_&w>R8z*IH%z58pC-w4o31=z%jC>~r)wczO*f?PP!Anvvxa}byhWv1J%<sH#moU<Jn52(BJap0x^Ah%sM=A3HWa;v6SP-TgpvO1c@Q$z8hR59M8HUkY$KjUQ_Ij7@Vs6{a+eTrWf_6aTq+S>#z3kD(NjAQBBYzFmi<rw#$zviIq8>0-a=V0Idn>+X_PrOZ!u!PRv*CB_CJg<f9)qu#gZKb=T7k3WY&2p<kQ#zy<-|bMKmighWj7=fqcc+e5P_M^JICMgBQShSOi-Hw6MSHTY}DEkG<Qy%lpet{#e!A8-zWZ?aLa92Eb{<YHTK-}h%{s)_PygLyd(|GeHtbyky+qI$EV}z+@4&#JiD0KujZ4PeLDTe1U$$CKL#I3n8V;Zm^y|};Bjf}xG8hF?_0QZ$P-pGj=dF_42{QwJ1-6c>z1dcQP18OfF6Ad)s4(P@$lA)jZjoGjWnSgASlxKu`&|pY2nl|uKdA8C!Fnq)Z6k&9EWjE10pknsYk@h@e;0{U>LvSkLbsyA$7-zT+XK7pPf&Pevum1rfLRYP@S=+1`rjw)Jz`6<aDdpyQ?!dDtIzGdtGN?{G!mTC%YUkP8+B|Lm?1s5h+iqF}=Aq-qXkr?{VA*L*pTWFy-55?fJZJ;Y|4wmBP>H)%`v@WQL1CI^=|;LtI}GTLJ*d`>SsL3PMF9rv$Udipw8QFTOu}DV;v%1Xc-w8%S_=e)?oL*H}J_qkB4J<uo@=Qm4xJ^73T77&k0s9EK?nNkPb?j{=Ap2e`=bgbY89B1{+tex8NS769BRYfU^$i)1LxC303KTNIQfGozl-!|JwXsz05)Y%z9ey1<5Ji|lG9D|P6#P7a+96Zt;Z!}og}kHGNcZ1!AUC;5E_mph*xkIz4y-<^l9<9`~jJNIs4Cw??Ck-q0rxxwbU2;u6<-iQ`>CSUYv*7z~mI5F?&lvLO4^GX`9$1UfJ@nZ6veyJG#t{s!s5l#Q;U9=>s*;&QPJiE8%qFcR{wjO)acVTZ-lfB2sr_buGisA3xTgmjl%3F_-L-O>DPD}7i2|b@gt26ri)^Q*0=9=<}b&JNcsZ^-vSVsQ6tQ!Hpl{dv{LunJ<2Y%?R?0o?`j#F<<dqEszi539$D3Yu_fzJ<h?uU|bvRqok=SLA8*nU{CG-S~(Rnn6z@cq2$@r52EU%Y**GnXtEve|*1h9vcTpSmFIe!~OirT7#PA`GzM0Yj;=kyvtC^fQY28Uh(~8WlhatfjOwsv%DOlpst$3S<61@j+O^mfasyS!U1-9l446y$UNJB_C^Kd_-<G$Q)e!R+}EcAH)~{f4R7_?<E$M)?>L;tYP3PgbV>oq%woI)>nHZ#n#&am9O+3JQ<9ZkgEBCqEfGF_s)V`?^sOdrDjE~8kL9h$$Wk`y|B+tz}a5gKTO`t!5vItv|?GNMjC_c_4H)&lf5{dO~xnM<LTw(0$<foj4u{vFK6S|XNxzu4|_eC&Bu!p)ARAGTH51Rv-xz^MD}tv{h>%Cnq66U)rPpR6P_ec2-)7s1b2tJ$V;ic#{SJNFt|tbgFFYGD#w`#7EIExj1Tj`rLz!8(nCPr0A8rKAdz7|PWesBA28H_wGxm0k(#0bM^+XRANEQOrkd5u>7LeDs%t7`lHqygJY<MfTS+vV%%|tCC+HIsSn$Q0`qIcaGH?!(Yc4wVcsyYCfF&Nvk^`*Bfdqo3tO=wA&5=T~hb)rtb?C1ks{Vi-*$_bn;|thTp;Pb5=I=#h`QAF8G;&a?)XAu<m>jJ~o{{x<6KBosY=B8EvO3sm>R1v*-;(r%*oYop;suaT16S}IWIV}9sVA%`bm%ZI!t`t#`FzWRl&=U!1`<%J^;;y{;$C87ciB$dFybrwK8)Wbk%O}1@Mn%~Wi_R|0}j!!h<9Az?{=3uH$KnynCRFC8SMc}HsQ`+F`wFqyEMUC9MdpV?O~SQcWQsCf=u(#l8psl<$b0aNi~_Ck@^<Qj51zj?$jV}XE7ADQddTMqv>=C$aX${GnpBEIxE0gSDg)w+KC^veJ;mu&Zpy(rh4M3Jm<#%`bB1Xh(MIT7iz<hn=suNADU&AGv!D0uqakdt%g1nRvSWb$h|1Feon$btPXaM8{j}`B>LcwRNu;aso+~hN!d^hq43<QLPT+FlLEHgFTfd{bAfU(_hIV}*((iAU4a&TpBUDWlO(;0Yhr+_h}Jd@h1edjg8>s5Km$-Y@unuHR;n>C7*a4VYhouW&@yR50WseQB+Cw(J{t(Mg}vlnG7Rn`$R@JZYs60};3Gw2?JnfjJ6%bye!oFk)R7b>t84p4l9KqlTguK>vb!;3<LY1I;Xj?>FJBJ-YT3i<KVnD@;hV~tbViB=kD928SQyy9I{Ny>b?H3`T6wp4oH&w4xfX14U;OFM>YOtO<1K=XiItTyT^~@x4OiSWcIkTf7Xuz__=DhOg0Qb%T<cD++3Zl$fSM6&<2_FH!|=Tz|6ml-pB|Ye<zL_DD=ilGWx#_X!2#vFBy(*{cej3c1BD#H7deVJCcy1#URf5)1m*m++C>5V`VydK_pq0Xbn)Wi63!RH2%I1*jB7AIPlAOR&;&=?aY;$%l59+h1i`em+`+acNFh~%Cn@bpSSklAr0#^L6&sa-Q!i9Ohx}52lq2$z9>Xbkg%v&Oxu`lQvwdkC`Jm&{oC<zeXuf1PtZimURY6zdTp5$RgPLuW<?`pdU~xQ)nY35CXqjaw;bt%D^Dqr`!|m3?arq`&4ywu01$V(O)R~+WIa<_8FeN?i?`_;YnS=;la63|%P(D}J3TVM{0G4pe3AdmyqK+6V>J#xoIAGmIOJ?WHod)bRUd|{d<p!IGNBJ-poW)xSq%V6ld=|s?pfPibdiSdh1x3`;Yav+X8nLxSoJLZUSH&fY;2pMdd@o6_(jAm7S8E_i#UAGR8YEp^7btMM5YcrZoq5XR8t%1DqwA-%65$thvQAZh%ZVZ$tV}bqFqxRR{Pq^Fk_=c>a<_fZQgnkL^#ZLHmGL1g)@#rtf$+rb{>XQ>H!FvMWwuB3{p!nWOv`sXPWT8>uHST(M6iPKS6}6}&mdM?dI`E^e3v81@3PMgphqPJB2|~37LB769NdNCbj!|4yOu0ms6l082MnC-wvcaC+83Qluu#yDr9HgmM3tuonC<mvr!0yYqnJbyO3dmYnOHlemF8M9OIO11!JV{ZTbJi@HvRkLc+q_HrSaN>+z2hQ$j~VI`t`NC0zd*HjA=lW5`Oi%#GFd$1wGw+siFlR&F(c+-mo#OY(I#om18ho5(Ad7kAm;nLL~bVT?N9Mb}i&H#gVs|mKyrXjbPtqu>v|t4)>yC50i=Mz-b%VQMHPcd&t6;vTfry%bQSm{Iet(Lz1x^uy>qCcx7}Kc!8ICj_>^f5uw#Ld1cRBpF4rx)h}w-6pWSiEs~+7V{v<sjy5#?<VjKZvvhdn?1fIA48Y13tQ*`ZKXc)M+y?5WeqN`&OBs{1**5hADt&;Fu0g+I3VSyBadx(t*o*1(9DWg7Nhnw%gsa#v|Mu-4t`6VcTf^)A+rkPQBD%c=czb&TF{SvNUCbBb^Cz;(rd;KQ?evrB@nSlA8pFf|3`~<l*E>WsTZLFeEB4g-1@8dwytVPlabXq8mxU{vBD*oM<Yo8scAbh+^(_<POD77oBl|Q>s|+(`M5(FeAthn8r;gqNQz9+<Zp2<t{>+|0p_2!`R6VN+)ri*Ousk_+YFCu}bwTor>!uxJt7LJn+evJFKj`{iE#MXrwjF*OIv2}oP=Z!VDvfRuD*FPhosSc7bR<4LKclgvv6Y{r6FL^1R@t=xnuYyE6*BYeg)nAz#Lj9SsKRhw2nZeWb|PtCNy<$%FJ|a`63s%<blq~3P^ab8LMo}s$31-r)S<hM9g<2H4fmFvlrApcJmKWx8MOZRlab%s>CLY>uu)8(a&)7JFq(>V3cedaQ=@F|qm>b*9p(2WcmitF1<~1t3aNR&`c#-MURe;=pBf;VIwuk_h3F)=f)3J4N%PwPXdKp_CWWo53vJYz(@-1dRQwUu)8R|sF{diqmbZ}dZE0%^(}}{wd&t-nyEFTPL3I_yyFHbR98nTR8}_ULGWuBHD)b97W`qZMPe45FcdfhHC`+?w&k<&IkJm|$ePksiax*q!QLorct!gP>bXBi*d`T~?@ug?CRoJBhwWn<?h()QmsLj0jV8OKJ{;(QRQnlGvY2T&9a6(@be$w@?0sG&;@3$cEyQhF}rtoh7db7**Xm*&ux&)-}!7v|;_97aFmCEN|hv%ABp9#&1GwOz8MDq*?)+W22;FF?On@XjT^_kC3ofsBuUjhW`QtHcy+B2XWSc{TUa5tRPw9v@AU}OjWO|V(3ed`p(Squ5Y=O|qB1Mnx+t{RzkG$U&Cax%~l*~<xGR0k&@f27b>G`nTH?{k=_w(nRmSgoC;729ppB;+G47W4bqOF5Yf`}v8f?n#TpOurt8A05o7l4OG^2fZ3&k_u&OzQ^)nkck}BPWuBH7o=_BmFS3xn`pwOmBtoccrFSt#3itx<+``rEy5()HjeFP*DRUw>=4%7*yg?uT)PEBH^$)(F;&^a%Qw(;_qu*lmfKU1mya9h(pq*hZf}ni%K?rrC)Ea78e}wz%TFcB5;fjMp_(D9G8;p%QG>!sMp=nmmZpRJw<fzZ`@0*hBm|w~&L?%^cpY!C@xb*Vmjt(k|8OH=i3$w*OGw{&9IzzZ#V%*=hP&@Ti2=fv_=A_e3a9474breL{#OTlYA;c%C$h+Vzz*nmqk1NbHEQ7~quYUOfuwRc+tQ5PPb|YIHuhW>+smQSuWn(|<(iOIcl7=X?~T<G', 'ce_install_options': 'z:c-qB1Yjfkck>C9*a7tBHnlm-t>?XN#%2%h6HDle#k|N2OOs2MIT7)F7DU#vC9_?oT`*k-!5~TRjV{-dp$0EUgqtR$IfL5zDbb`>ZZSFJI3oX}SO9OtpYi2km3pbptY-1g;CpX+M?u7o1d9LMz0Sh*U&$}0ok58@}2BB|wU2pgJNZ&m^S^_LQV)9RTwS<4z^(u0f*N=v2>hg_FC>{}(rup1+11og>6qcrWzWXy@hVTSF*fF3IDO1RS-$uyXS0}(X+wMiH)w)>u?w0BLDheZ?>pHWxp6iDI)Nw-tc?~Y&NB-I~{D8;5-9UV7f-IJ{5d=JlzfK;B7M>AqZ0jk0JB6PYca!--AKuQ{4QpSp7PO8`-nzs;U6X&Mzt+C{EdJnI%dzBJ&$8W+{&qd?U~BOr@&nhWKMg0e*1qv#g}Vff_N06y{_Y4OdZS@)K0rc##c$WU)^#4lZx_Syd@+0IFNTw`J{gZb>oNV;EQ~yxe*xuQvTnEg6EdV=WG%}vIp8!w6Y-;%hR#KQazCAn2jhi4?%fY!X>9oxbW7yIpPpeGOD;Jvyp6RIuRPb;g@$Dd_Kg?5H5~feT5dJNUv8`r?132V-QEJ>skluZSZhZMo-NxBq+CIMTnoa;v|J%YKV168D%64q0EtE$!ws~h3pV8nv_HE~TEG#R5bmqPO%0kk4!5D<b}OI<9Mr?Lr=2D+i-#M8&YiX8a4ibBA1IHPF0?oK3%5a7^rmxh-=FI9!R&8?nQA#mlLVs3E%#WFA(GF(hJTjLz(5I6=(={GZI>RQ>W_v(&mRY$5fj+)FWd=u*hV8U{hjVdf{Ps&Wd9tvQu-?$1+eBO{am>|A^r{MAIv@s^wAJ3rw}Z3cj#|j?if$D{5pV6&Vz2O_bw3b8#+i39t)uJL4P(NfB;X|MIY1kb_*JGx}XB+FTCxyLid?F{{lt$Jp7jjee>1z&3`>}5ZC@^!w=)hY|w{((Yg4aq&K$(xi<?x;++e6#H4GSkYBt8id(IT!xIPTyRTjFPJjmdl0}Y(EhhIP22cLNKri8ry>7VhRnQpQfb2Ebv3FhcPuTDpJeq&OOujNAJG^G@6FNG01zk(Nv(Zul`D4RvPyWfBm%<*}p;vkW0iGc;a<XL~fa!*6V`E7?$4^LA@OZg#ttBsof++MC!;W~&2)r1(4o8Ym@p>f@vQ3_rrETdbvuhZHTpJ#~H*9d#Y|H&M-+veyFNUvvkK>x7KH#erkfuBV=`$UgwcosXeuc3hh{^9T?Z5ZT0E{g1o$TY}%MN3|W8uyN!h|J%fu|Zi_(`Bas|AU`2-+s-wiSe5GO&I^9PTR+QSc53{_+z@+Vz=ZY&i_BEazw8Yf>k)#1>r`P|-iMTN=7&9UL<w@Lj`0*A0G#<#@p-Xqz{yR!VL6SA_N(_FTqdd!_Coo}jtiv``tci7?xn*28oppP=mm%sCI)3bn;Tmzh?8N{<0T=U@U+mucFo6>i)p)Wj3^Rz8xyyAmwf)J=QU%74(h?8MXtAt07-^<VLK%!#n{8)4#l2>d8ug)!fdZHcF<9j7?+2o+0~c(X{!ByV7>1cswfJ``rzTtMP8RA(nKN>nV_*;8cMrY>ETur$%>GO8BcPq?<h3x{Y5$0}`QEG=g(1Hvx56{rKYHNxeF+?ka`jmR8xTn0nW%38A(cx2(+Doq%OrVe)@Ev*&67`-H8mC>KzF1E8)FA7~i4>G*_>sv8aixE(?6V?YETKr6HPy8m!Ykjc7yXc9fI51%3{#)uMtY-%<>)-VzbA2%WFdPr`*<d=E4;Pc!XDMrNt2gadNt;;tvF}yL5$gVqjOjbkNa*^z6G$RJgtA1EtDFe8hUFY4Eud?KHW&x<1q8jD^~U|Xa`}k&6|#{%2|Ch~Z#WohbtKu)cUtkYS}8UswMK5x3j)h^a<a3@^bU~TjN9CR9{h*yXZY{_{`R&zW^J3VjpdGAb$?VIcNjQxgZ+4=ZTMG)fu$7|(GRiV9AflxS<42Egq^UdN?ShEz1UF7Mg9%>t5J}Qz-x?KL@HGpdhj6lgJ@2GyJiRhDfI<s<zj{(<MCj$FJ={ID(Qq?Rni$IWK;#M1sAL(X=rt7v{1)GnJ66|LWum_byq7p@u9IS)6p(JrYC|NWdsRkfbkg(3`=7P{|6E@4d=(&Q{<R-p(~rbe?NkM%jGN^?8`YND3x-;i7Mp`du0Q?GR`N_jFdQz&z6%D`DxtNX+%KC8MkWKm~g1l#zgSU1R(Z{<rR_hem1$+-#v_PM->WC8a47MiU_iLz!$p8nT*nJTK^bM>pacj4AseaY3L`5c{;d{DZ*HMF`C2B6LN4+GHBW-vEPdcWP`6bCFLeF0ydwI^!{MB(BBWMl#zVhNEJ(?P!T!K6Ey%gb!zxl4A&_O0#bdw(P@gG)mPG6OWjm<KsHRa-Y_GAc$J_LA11_GwriL{H%t46JH7X?xVyPx7*_`jA`I{*<?4~`i=CAg2k)uZQ9KOH0P<t&IY=!NY#bp4OV`Wy0F3@?M^QzpVyf8swBbI_L|+K#nsJ&^tX$i~^fD$wESy9vH`t%s5^JZ+S^|vB@?MK};<HPUXU0^t??xb$H3koujlO2GJ!OdzVVB@^%2YJ(Po{&WqqdZe+IbX#r6aba0S9d%Jk~<uYDex<MRu~R>dXU4-&()$llolbu!)4jj1_nb8iijVX2I#b<7zRMqF$CNLur^*iR0>7IvWh~X?RoF2ahDZPOMu@y@x=WtEZi<dE})^_uhR0(j3OW!W<jt>#>d{F0?Mh!N_on9Q6J0!>qR$=!=Q|FdxirzAyK0xu(s6GRdqKx|(2C)m@<^4hhoYykN0L^KsjO(yG&=$gh}zeQ@lYnS=}-E3^z7%;+saWPMC+yz?=RpZcyD0fE0~@1g*@e-N<S`H0!Z4vmpa5}XBQ&Wk3y55v)|4(+Rynlx&rPNGmFo*DeKfOh(onXqT&^6m8bj>LsQcmp}bIwpBpOIrM^Rj~<%;#*HqxStNdU<R{tl?j22qHh&o%rc8qb~~IeX2W+6i^@s9+Nx0~m}NuN)jose<JF<`*9jMfCjG?<tS8HsOPPvzL*H0Fi&dh^NF)=H%a1N`I>x^)?Z||Yu)TDhAliZnY+aLI=Hk=Ic>ZvYey>vzcgscvfrA9S7kekqGog2;b%TD<ikXN>QxngCCJ|CceJ_w@1egXZ$zzrRuM1R86Kj<j_z?*q=x*gYx0=quwVnEW&S*aty>nmDm4`kz!qnLtYwieFpI{a1M`=uT4U}<@$_FS)l0oU#c;><@4=CSEF30n&tpRbG>097Zx=gOIT(c(-7K^+~Y~=tuHV?S~DZwG+*c&NOzYAEvL)LaUHv@<-c03SkhmISHc@{+<yi*h7-cN2DhqyxQs*S4h(NnD``6;0mOi&TSb=Gq}ZJbLDr^~;IMH3lYU^4I6T(8ckGoyx_CCCLA37$RKF0dC^VNm3Tm2!@`J{|S?gZsgFQSRW1+cz~Lm2FL7yVR_5qEVa^%7$i7p}TE5e>#U`%6!zu4Z=*tLaNAiN6{iKaaB2{R^PVB-odg$TqxUmWRGo3g&SJHJp%(_6J~V-DjKky7557{z{;F*P2$@Ey#+6Mr4eUY9mz-P*d*46vucV<gKD&MW{#^hL?0hIP0dB&0D+7NAu=lL5(Q>2mhU=ft#Z;wxP<%~CWeON_k$U+F>jn4%FKKflzWq3dZ!oY?&SIJ8AMX8wK#;<am6^u`AP83hxtk00`rPN(js&~IWu(ggpcAE%G=8h4L^8LuD0o9w&=YZ4aziE><wcIiqw@btf(vXe#9|^WzyT!y1!!?u2u@x_H}J;IC@$>chKZEH{~JXJ^)aeIyTwb*mCWS7>2h7jpPDVQRg2GdSm^=Z1Pc`e;kfR^QyUQzHPH9E%K^SMPtmcsxp!UzRif^ObbchL_F2%_4yjcD)1Pd9Rcj%P^US{Ce#Hm*2kh&BDqhMu1rFg{vk%H$;S=-=4|i*=9Az$r=tgWaHR9hBj59&#UeRh8u2VbO11hXQ$Mz^=lwFvV}lk^tYg>=Kx#DS2U<rKdU+A58%y5}0{MB7c~W8Syj;WLeMP`Rc$EB*be2iMZ{5P-xi~26R8rVR6uL0)mIcX&bf|2Gh#)W{Nlbb$iIL`kC^UhtVfPtNa8YPdDrD+BmIKqKu%O#0`1X1Xu^YcTYiBu10%gj<Z-XusTubk*7nk-R<mP$2`Cae*Li%JD8tWpnp*GSd*H`TnwQiKy6UF3$l;V1xa_-A}&Cv{2E5d^TDBkaJXfGM%*ObKEKeZ8t(1-Ctnuap*G<>1q3oXg;H|jalUjHM6e>l&9`C@N0I%4E0CLpIAXrp5reP1?bUB)_xw91sbU3y(FdV<kpbNE6?wxB{lp$d8a&&UEUaSD0gpR$1aFD28%Ps7EX4sFWS8MkN_4^lBNZIn<|MFqTK`^16q-(J=>u25ERWHPsLjdFsmB7!_oWK}wq-=7jdq-0PYfU;@QRB$Imamh%!4W=S+P#QH#cK}0L!cb-ja_Q+APLqNdh%T}-wCw(z8XtNx>s6}R8ZX?@X-iLWoLArVvWk+ffZZctwm`sWL*=&9``ciwFD8@Gysq1&Ef48_NQXuY7Injv{j*NTPLV=WbrmdhI0mMb4_oO{N%SKpw2EuR6$)uxprS+NS~gxmNHtZknxJrAxR?;L&RV9seCB>_(&JdZOCuBC#U)7Sj*2-QIUAnFuvqkR$)-E-;?5--)9P5flU8nci-%l7+At`ASZi9<kxD}O6i-3yaabQ}7H^zK4D|~0eD33r7g*tb@-P?B*LSF?3hf%}?%Ye-li`P#7z%roOiQsRL6iC&czhdV5YPt|;pJ>F8~pWQI3F$sjq{58*otDweVH^_X2x&#vXLZ0TIO?oDsB_4SgL~B-uexMT0X@HH{@Nd)sBjZ^t62UxXQIY?Q$h^rJ|r|Z*hm^c%R^7+&d>Gr2?ad$Qt%z@JGY<pLGOxTtZ7hxi>SH0!Vp3Tem(@9MyVzvK-yC{KJZ|GjsBdwPgSSNOk>P@q~4Fuip-5@p@B)8~SNpWE<hi^|vwJs%g3a(QGS|<!HoGrZh_BGl?__WX+WPjQmxrg7!0<ri@!zr7ZVGRFd8A_3s8mcSYH|Y;x50y5oqcmJx0lKTSjr*o6>GH9=TsSuLEn#Zj_3l!`K`kZ2*y{i<)DvNE|+L}EE%bE8=r9&T*Dx88Nx70#F<$F{aG9++U@FP2#AhsRi)A?h;f4Cuc1cm4j|zMK-W8r#qjw3SJYn-(pE+SW2(0k?F$on{1<d0-Kg@*x$_1Pqbj;vb$~A=U}8PG$uj0_$;LWPRe`Ah@iZ!Rj2UlWA)jey<UY73Fas2ZO0TxE&U)k){Ch{!x9Sx=4JkD_=B;Uj#Gx2u2kki`&$NEZ<0YW%|b|rN|4q*fy*GKU8;}Ohy_@thR=;V*(tWkhAru?gHWN8EJVjaIgRIVM+?E=qJh;N9Z&`d}f@Z7kbK7GS-dj`r3iKlnEA#OE<2I`F}bSL|;dSZysDClId8VELm?PKr#Y}rC}~^vtR<9h=W86O|)n@zY`~&e0b>1ZjTELRit~7;l3D>o~69efy5&N#Is1JOr2QN1%6Vbu=Q61v<pC7$IQ+AerP`6%*FR;SqP6xC)7MS)seNo*Zy>M)hS$hpY%WKpL)XuYHl*Vt;mG!H9cw+IzPeXr2?ocVGtziZBER9;_3kZ^nnyjM8mkbwQSpx+GFi2jer%COr1f{d|x5oOtYh8dnO7?_pOV3M*z`-8QCXosEU)6sCm<{?43xaXfP%L3Yc|STdac>{fyqkSeyEx#bky%<?aTz52L}6o+yKO-xtwXo|VQK%ht{#poY5CjeLdg)eqO-|FQa<h)m#1G{)2|sTU)S?C$RR{=RUkm(h^kTQpTBG(Bz(bp{e^#3_O6t^<xe*k7YRxH3u5YGC|e%Y>s?g@H!`0lxCX{8m~)`E2lhHkdcx`<wadOgn(T2?upnO@}cS4z1t+;efGK^efR1!BBuZ^s5qXvBC64qxz9F)9koW^hDBX1Xy;IUGp{6%*Z)FDC~m-D$f(c6DLFNW98UARxz341SYD~HGJCrCK?8RLA5XGv`gr|TipLhXJZx?SCz}`8&Ods%H&+b?so5hlGXv|@Z9t5l;ALgL)(=K*Ng`D(;n^!(C;hHB+0fr%AX!bQDbqfqI`kPapFQaL}4{??;l2^CgQ?&CyMJ3iW-Y+>Dsu!uwNE-l+aRW)im}eqtT#Wz0tF%^@$QZg1k~eia`j5Zrlf`(=er*#x6H*{JD7w5WbDmDd`v|z~ii+Fccq&hPw^PQ4jRn-sgE$O>wU2aS6fmQCcS5$m%Ma&Q7Yr?*-2>vD{d0lFe^;^sLwiy}zYP!JOU4l_Tj)r5E)iR><jv`%idwUOs~ggU{Bm4>`=F_0P!S;UyDa((0rD9%q-+>>{<q#A1wvwPaJ7V@#y^Pq9~Ce4q+bf@qrMRGRPAl*Oov>dBIK)izzudWGo0ow)uni|?70Rsa(Dau^&>(DzJcR4YJ}G{OPFg~MDdr!wqU=zWFDH~3xEHg0&`_{cWFSa$n%!t4GrxuA;d0ncx#%`=~u=L!uO!P2r$av$&Uh-cQD_lHBaws+p9xKJM7SMAQB2F+@~B+aVu6*kV~at>pwOv0!h+t_vYs|{LR^^8(2f38wZK!Hnhnpkv@DAYB&K5nL_{am&@V0vr8804(GYA<h*Fj|@2*eAiQ;9s2Sc-l!QeS(pe7{svS(`V(0xN9qv6APGEWEmEE&T@P_)CzWA@JoHanD4+{rvviSZ1NOXre!#Iq&ygsh0lEB^)35PZ~@QOTlVa@uQoT=oDpKVIcyt+hB!P!B-?$%vIExs-JgE=V`pD3$tlCJV7@i-0`XBw1E+?#SlnCl+r4P<hXc~enJ5g8_3>={b7kO>K1mQ3tNDkk+Rkwtz@jn%+i<!;Xf2<2xLa%g7=Q)^x|!*P<@=cJhgNu<27(tWD=thQ<pIJHPnS(rD_kJM2{;-(ohFP&8w7MvShuBaNVRdFX91lR{pswq)X8tdm(OXM<mkma+AfPk*buz31Zuo|LNlU?6H}YZ01f*eKkNOwLH{G(Z*X%}m7&VEts3zPl#pe%s{4KmhRRey8@@cl;iu_f;!*aJOy-pi5=WSrehatJ*Gu*bw{7cZialjn8C!54=KF@7%W+Oey|LKcHtmfEH&^i)>B^8$RCt;Bs-b3byjQ8@-^pK@st{wrz|<@%&+W%SK8OQ^7uRo!(>X3#;DPg}n=CFdPz7$pe)GzWRmc`{R8nJ}1VxJca}4c=-txE*tWZrz!e4?Yx{zkI$^_&^zW+34Q*DqYk{eWV4nNaTloS1uB4lxo5f>(e1MMsIa>oUCNl{oDB|BnT38*wg)wzt1^h$6S1<HF-a(d>P_?e5Cm0I2!+P=%lfNqXCjQ?AgYNo(}Z9Nz~`Ve>%A_E>fYElA*ViS6mwe{!}W*SM9`GY_mpPk`FVJaOuF$15RSv)6@o)?_BYUeP?;iWYHJD-f1=`JH2dKs+_nc$+bq7lFoaY$Te6-5;-d0y4qgbw3)jK^=Lm+Qp0QKZuv!-mO>xf3^5$XZx=etbqE)=EoANaT{C>#Wi_h3>rc<mF3;32r7%$chWw`U6d=ZDVrtA;UVjxR|ZW7I?y}tY{RchQ$YMWo0P|O2ilwcvcCXnSni%bm)XT-FBCh);mbJpKu8*ivYOCtb$zl!rQ*+M1nV6LLf^Dvlb~R&?E(^QRXN+t5lDrJTE>lX7?3~qcI(O7U2Or2x3Ko0TnJfW)Pp893T8uAV~UFle8pa%u@L85aK}`6n1i5LeqsO06O`>9lu9(WT~Urbdx<+58@iJyI%xt()r*4enq`qlaMsgOcRu4JwOTdXBGW9xXX*)5$6(%LefLU9oHezbxQO$bKGIN7Y@%^fJhU3mgCB*Nl}285w;@^P}U?ZYCw~r@vK5Uork<giB>w7w<{09QtKizMG<N?Iw^FfBgS0t@|dCtMMjU>m2O<1)4NcXWxFSm<Gu1*$Q9{J(aRIPr0AvG1sC}v^Y+in%dG||70<^qRVm!8$sR0R0wB&4Qz@cp4}`S5g0#uU8hJy5X7bLOdZC@~$-Dg~m3Rv&#o)h@=uc#MFOa}HQLS*7Z0|@X<0fDG2JK78PR6q{@pxF|#<La!BO;lAc+DgnBoNPLUWO%dAKnhei{aw4KAnt){m(h!)2us=F(e*6Av&FKr&PBDwhGBMAUZziHIX(QyWUZl$xBqY6qyRqX^W`O1D&#py0|L0k&nhSauN*_5Sf{z8|?h8A#Op&kwj*LABAm5)Q`CLJSdSh83Ue#O=kyAK8?XZ`ZC+GmupIn-UR4+%vgq>@+i0&;c=d}h=II((*zRTMQ3H^p=q9_fz3`W2Saj772wjrb&^R5UGI|l)_N0Czq0wN%xKeO5nXsEYhOz2Hcb^Nq^G8v=7{7OvqS;@fdr&>9A}2ov`~%_))t^*v1A!SV4ZHORIGR*q9W4ouP)V<jzUSw>jCI4Me<Do|64#SsG^)z`$z3Z0Cq)bt4^&zXOmBP4=gCi3sVwYBAnxBE0s<_cX%j!2Wy3sChdrXc8Z_e$P$kgXp?T<l4|}Usi+mueE5$+BLPX8%d96$UqX_gLc@;(_WhO5-m)LBmiw~7+grr_hq$$WWqr-$)Y>g2uzgG977p=>z$i)vdlo=h3{(tycqF&AWYbxY_~vUhc79uCSmIhmJlEj;@b81-vAsk>Clgd4F-*d_=mK;Bl{X566e-D@4c{h!V)F1#&Vcc+c(b!O5O+G0G_&6`8x4(PFEDpvJ*I4on9e5m6S{3(i0&|%m63NSX(+m%l6zz6ZrC>3Y3HKfTl7Yg57*@v#<H9I{jwMDKFe#mf5mID>0)cV@)|WsS6@3!g8fZiuC32$9~kYunXFcA!(V%bAMkFEV!MvGl=ks)Z_n7{W0D<vd@S8WcXRdlDDI)9TbF@S+t&4V!0pu~BSikC(5OfAbP{uLDet`1F$QtgH+Xk7Qi7|NMi}~S<qHJWMUQaF#HHbkxp*QIosaybVtXHouXQDEoi<D}KKV@)bhQO-*DRHXzota$R1*CLO(pcj&Ea&hFH$MQ)idRkOxyz%7t#@AysMl(6t|T>K0*)@0tmx{2cV|MN7+0ToGmcnmDYHR6#cS5?mk~~>qTz(!&|5&K9JG{+b%s|P_WTO{<cvV0oa{R*GB~KA)culd30m=o_(OStre42#BM-V>LGLZn&I)2I6AfA%_TPN(BhB_4#SCf3V`@#0!24-19=8YYz_jDLb)MDkE?9rVvm)zrX`=`P7ipH9=H*^8B_@VR&JgX*K}F7Nc!Rvca@f<2tZvJzHC}jDj@?;f}xBB_yfFB{ALQ6FSBSR(h+6p)Z9lVlT(f$uH`9&D(`TWpghZ|f)rP>mE|R}r$qP0^C6@5T{d*YRRUmWrf<Ar?Zpm{O=AXIEI!xZ+<;(w+j7biBAN9jj`cy4d7u3kOTR2d5gUTH)5K~I>Aj>VEiP>G#ATr?!?Giv%Vi?Lj!32gQ>>k<?3;e3fnvIdZ>K3|T4XwLsVTjUu7YuqER#*eMR$p(h!f~AlD^#<{xhB-*s8;f7Zb*l!&<x&6WuRPm)yy7Nky%r!(Z_pzjBPUuU_m9ug3NfuMd&i$de*Bc^y;`Etgn_RDlPnp(W1vn1U)?len?SmBnilO6QaL=?*#loa3qR_0Z^=Wd>l?;j3N_J=*gt019A^4b$f@;Mrj`dqN%Kfb(k$T~>=mWjSiKka+n7|NJd=oPt+!z6!hKH3gC{Ezv{_W=b1q!tH%1GEq|sLB3aCOaDXfk>L`^dmGrxaO46GwUvYaP@}6d3MiwXk|3v-8Eo<yeW0|d<tpIUHEkqPR2*@w-l&`T7Ka7;5Qm2JLwN*4rm1|EP%D2!lcGNHCNVV#LEZ=$ox}#!!Icuj@%a581><*#V`XphkkV=p<qa8cRVgs_$=Il=KI0-)TPdM8|4)R{!WWHlc<wcSvD^qRAc_y7Wg_<@3r)y<P(EJ-sI}oDxeEx(&>j3FVnpFbm;}J$ljo`M7lJ?m@bU4Ii4{k5)L0zqgTusiRthC4K3utAf7c0gup;;~4(enNwVYUpx_CkzhQ91Zba{DOJnv=#Z?r5%L1O$FKwrxkTs#5)rDs~SE~&G0gwbbSk=Y|v%MD%{2t@6_&Jslp_i2)|C2D%{f8T$kGy', 'ce_install_config': 'z:c-rkfYjfi`a^LkUxXgzo_he<JQk6>SqEvhy@2)Q%douRy<;v@#X$i8prbrb@*`spw-_s8O1PD-;=T*B`nW|k&cr+S~Mt7sT0fk|Bnr=iTW<gfeO`7MT3Z`W-&+f*-JWub2fhZn^!Kx~M6Vv7(FQ;j)zYc?SEvjKK6Z3SPH>1IiSuW}ztweBn{`NG8Zf=@#ndjN<%}qQC4ufS@*I98F%%NQ{U8KbwG%w0#0fksk<+*qe`5;}b@(h6m_hJ*2MZO6h7orH7McQza?`!zmG=Okc1NKk@FjJUAc^6dWBaZ&z=7v!m+}yl_&l>NWo746y&k7K{xv9h|Pp1Ov=4A!nkto%A+GJ%>kCx>OYqEM!i8+9s1@o$027pVoVbpI0bQ6qYeV?sH!O`i-0U-~wAS_dEi8RXY3TQnWJZ8-T${*9JKspS<FdPu%B$=<9btRG{$d;?JYJ#)?YNdqEKo<R0mxcOV>e6~sGmIHfWSXaS4YZVXx@ZWvh<wHkS820=l~Rq~!Ph}kZN`HD{!xo+T{PKJj3lQd<%$qdJtAs}|Nip#<iC#pKGffj4lfT+&wnxsPEV5avr}qzVHBUgeRqC#e0G_f9lkv_Dt<n{xJ(XDPYy4f(vvqv$=l=iKOHBhCs1xfzBoR5e|%|Ub;8p)r&(}u>`oThCqdeH<~dEL3z5vSss+k>$1X#9+a<ZUOQ)N}*H~8d_5qxm&X_A;M?g}1%<2XhsIBO<jR)f6RIHldgeG!aRb@2}f`1CcM=@PDil1>GLC-sJ@H)6H%LaBpx(dYd7Fbo2XDX6DHb98YW+ldw!T+Jy0_N@Eh~6px;W&ikLU2UG5`#p)r1@IV$CzaSh^Iq23n|D+DuM6|SZL2sl1`PdRQz-cEt~RQ6eE;xG;1*j5tkKNlO$0s^7$~pUSnuYN~KA&oW8`t!G8p2Wg*5b;?R7At%C`5YAe<&QAP1c1D=OZ*kBtxF~n^c5B^h&Ksn*}qAv3XG2;OqaLV;Km}S%EijXO9QBhn|ZC$Rbsa*~K<2otBp)v<jW92m<NK!VES~8iZ)26I86KoM{LNsMkFUm)v1I^bNyq!Ghl1XrNtxHf_q0R#ZBX?EXTJ;#g>WE?%Srz#2$tj^_hCbmKp^o6w(BFnA1+5a)Lb$|)|A+~ACHr2-J-wNd(49I-y6RqTr>#{I>u;3+Em;Ilh;j|!@Xs&^)nbIa8jPAMjJE?MJ8fpU%WzLe;v=x|G;7AB0fYY~z5`<8A2Norsw}!|Z#Sdm!`{3G**s7{aXa8vv3Xgd|IQpf)?Il-f6o$3k1C^0Alr@ZL=%NaKOdf7B*$kzotzyfN9Sihp8S;jeE#-01geDb2vE*eQA<A<MnSUK#>A|wM@XO%V3-!OhqS6YMM%m>!HMHI_~#&G%8t+q<UKDTwsI|U+u^!M)67~LS;i~VA+m|7Y)61cU}cu|fhg{>LKyJL<om+V38pay3)e3?#sR?$4U*x;<KfypNZW5L<pvGIA2mN_H7W06D%%c&X1&Tq?C>P*8)_1pNKy$83Wo%+!HZ~CPS;COG`uy2q;j&4B))+=f$Mh2G=$-iw$Sg1w>*kB6hb^ON;x&$C~L&BjttC;bcy=`#6F|29X&zUZHV*cl0f7&s-!A{3Tqd*bU~zIds85`qxA|@h=}y`Wpf-nZb9NeZs#j(g|lNa8g#{4CTk_qS%Rz-A>$Yf(?ddOiOAy?!%QDx4BDUs?RL|MI?{p#szDH>Ra4{nBf1TL{V3+Ye!RVf|K_2|3IqrKfAue8);RiDKwreihU-T&ftof7*UkLk-$EWqnw%es4C~%d3$iAHv<?KBpvFiUER1P<ghyI_ot*swrrsM6VYsv~tL+%A4`3`lg<*RaySz+iVAxI+Wky&~M~JkApQ^@l>$gA>768S$!ElVJ!*QQBoXJ!SnAr*rv&~|o1cWlJz{=013gdyvPE!o3)Wv9;)^NTBOGfh$x64rVzDC^w;06BOh#LQZWZF6+<+74IZ})$N9p)))82nI_)PFwr0QeCbnG;03d3w|Op*uGcY`kGcqtUe`YpD)4Sk<UGlBB@`L`u#c6f&sPA*>-v5TkJ{2VIEieNu}lKt+in?bpt}ZHWs|(4_$b@PQ~`;TB9lOx6HwnTFjtoBgm^A)3dsx`!1>Zr8;OR@~bo7wH^U5qga(IgJs}^>uu8@cLT8Y|lWWTBOx<5n;C&v2v?WVD8DA+}UJJmcxo_r2uO$0%LF7IdTP-`f>=_QDtN;X2p!?f{bjC!Yk3SP3$#uT5<d-8}CWlt=lm6;+7T7UZ^4AJEB2W1B5Q(pNXT1r(`WKV(!7LljhfB3TG%_?XsBFVE{%Rq4qlXcPSh2!@s_I_0_RjlqFzww@#}W<Fqu;dDTTHdG(c0l7j?a0lLG3CjXFx1gU~T5kZ(z(bXi9T~Gpky@gS1P3X{4Sjxh?!O-M-!C8Xs&N$waNQljJQD##S?nxcoYAAt5+^ue>!JUf0sEohyn$u<k^LwAkkSjq64v?gg(F6@-IbBq4_*E;nufZQ^kAu>&-3(WztB%g7*v_yhhC!#mgYC5iQqoE-9gs^o{;XzX>vxYaw)?<_WRqlF+!y5|+Co=^i-{CZ6(u<qxE$l)D}jw2$Ho_ACbnq^HE9KY25i#QXg?-sRvJf<VerFHI>My6<MDiT&MRz*DXoqTuE(Y=Oxr)Jc_{ZNDvyGebx#Hv_o_F`JS*;_&tz%Ce3mDJ^NX*05>O{uV6o1rkI`V05Nh?2ms~v3QbcP`5mC1MZW6rybR;F*SRc$0ukImV)|Oy<j(4x{t}{Fxq@DA-Vdgs4u=JldSz#DzjsealW88&^zELy4K+@l~#8Lk9$1C(ej;48*VDzrTREpP?M|B>`P+kBXbhs}ddzW-K?-X;ldS`+j+=)bhR=Mk+AQx}laRTnfNC~h{LWqrYJU$!tx?I5?DzmBEiJG#3prJt%8E6e(uv_0BzdJpIuRp#&f1CVxa(e7LTePtdiVOqyg=kBJ;~@M%))O1H`2C&nokPG_dKzwt^h_aZdTq2>d17f=ve=OS6rQg4T_I;x{><_1;E5q`)rg?j%SSPLZqaC4691wamPA+5+VTugOGC)B!xG(yT~Ys!C*3=u7bh)!L#@XQy+n~HrsWLgK2dHhOFI~2cVw>FDw0ZM=<$OMdF;PloSzw`@i+85DKdOX-_!qVtv|fhQlgPV4!;-G^&+hPxcUpQ0afHG6+#45*B4MX7A2L=IsG!qCiE?nt96!XbuX$U#}u^M6CK+_y}WEYS7nK!!3wfb#d5mBAO=?Nh`C{;<N%t6N_fF%pHgG0gjl;;--60qghU_oedD6@yvI-2Agz;CS!W-kSgk)0xdwq%?SYVLdO%#Nuu`QvP?O0!qr0q09zYk|W_i|Z7|Rf}R=%FW;+wc?pf1AfgWdyOZg?OwhGgtgBF%L^lr5v6UvEnQ&uVV3UiRwX-cc#ypkYzab>`?gS<Z2Tes#+p3Jap$Uc&LmBGKoA0Z&vDcAAvyWkAg@+bWz<n#j*GDhb=40xV;1$_8`K9Qbaz0*s5M9z9{dEpra_G?_-OiOVvsED*&*LW0>F6X;32Fd_n0081J<C>^1v@{Gx^3HsL@3skQF$2-k@3fb@K)wLNtRq70(b1;=dNT?pde(=)Ur0`&qp{d*+2F%`$oq)$Gt!h?xGSCMwV%wgk23|$Hx6K6@u$PEw;&DRpFgvk6km*nd6f^u|P9ZBEMAiHbk>>-~&Iu@S{yW6J)j!6dBqhV9N~iZw(Lb&F!QDv|7uJ*Ub+dzWj>3^}pjBk-N=Kcvsgj=4+h-EVbBuE*?}>hN!yBfga$VM6ZB6$PX7@s@4#X^L>fa+%a?ZcYlGAdvIY{eF*<Wr_0vyNs6<b=NSH(%y>S{A=W-1(|&Ss)+p4Bxe9c75dd>jb7**&1;;H+FlILuH39&$QkH~s`&yxYUFVK7mmlLp(#S5;vY2OM=Bfdz*L7uvfRIK<|jSYVsOQOBM+%g8C5d=izM!bk3egUOu~6X@JW3bJkdaZPN5mt_(=gFy2*+E)oep&jTBV6^a$^Gu$DC&NZ{Y0=V_9rJCQMbkHklqM`Sj9C0S8-d!p1$zz-482H%+(vGSmyXeMJn0|JQVc$xWE$+l={nADY&Y3^FUyV=n)q&(p~$;kBPSx~-Bw`GFYpr(r-s60l~F~#Nasyb-)DJVC$cWw8sTV1y7i20hvl8-xQ}*bbK(KFTsLTpN4re!o-9PybhcBG|8{cu^ZAEMPD38pBE`)duwBD+RInX$>NKPEyB#XWTB+i8o{jd@5~L)&(}@TBosXQ%wf6W^@dX5#EzH4l%O4^Y0w=})z<*5Lp;FY@?YvK#x@;;F&J%U(&y)5(pf$JeNQ7Z13*-ejb@dLj&4SYuLn7?gq1^Jv3gmYn(kjoO0)W=~8VDZHCP7(`bgH|R^-hS8$dZLSE?P(p(|dmd*++_*vD~Y42=UyX*zUUPVZjL{kgyjDCA6>2<iJjfn-xj_VHkj2eg|JEFH^FO=MD_|pRggx3F#8<Ty^R=q1RQ#4h*J{cGQwnIqpj8PMARUc5}sD@T`>O_pbj#!{MwITH4Owp!=&-p}8wzoqO|eEZF?5`-dV5&TKZKbP<KU<8M)R3nA(CvY7cG628})!gb0;+Zs7mV|kZGx>$Lt+;LZ)x!udQOVmXhS;=3OG?qfgf8Rt$Lv$7u2Ng*O+s<6e#TvT-6B2N18TqiGS;MU;1j#ixjGb2$_1@o+h2%MkL3mRXxN{LH+HuPyHiE@QH;@0#B1l<fcUi#%u@h(1Bqsc)jj2xbl_Wove3as0q@bAi_kKLsA4?<h+k0yz-XG<!jV=+j_X<y}N!<zWe~Sr-+_>*0vD<Sq`KS5L!_~$NiLbxK#N0?|*IM)p*&XgV8*0}*M#n3oJ;vxAu-wPI>$~n5Z>-*q*SDAMk{-j`8wJ~)>+Rrb#v*makfTyQUqpZQEhUKR)05YU)1N0v{j5NPMkPYPO38ZUkvSb!Nlt>NR%ce0r?1pb_0*u_y%RBw<@%P%m^++C{aMm}dQ*BX2V-QJKatv``wO$FTe_NF6x^Wdim%Cwp4llOfo1gR`7NtmU&QsMAB-Je7Qx!a`)xW4b=?_c41Ctevh8f1xzsU+rEWdpKT4q1Qa#r`kxC~uyyLz}@K9H;QdmXv5H?ijI4~&HI32?sPCZBEY6Bcvs1S(mB&{|$9yKLhn+MqBYYg;o`qZ?G?9y7AXu!_hYLo7&^~5;I^m-V*E1{NH57)W>-Q5<hKeD?udTyoi&40fG$H?)H_mbA1<{{jLg7y;Gp10U1j}4!n_YCm@kDDJQ%c<D<uasLZc4d0r8Fp_c+=~!Uo;q4`gZFUP?n27)eQK5G@o#<xegFcUr=N=k!uUKa46)V26SydRE6U{7(DoVj(4+OWT-p9PdExJ;4~OsHkjE-~74Ef{TAydHkF)Cx_4_;>+eKTOPy7Ny7!FO(&9=)%N`!gb6J6YQZDsO0d57P!8^N=)cM=D2!w{Z(VRIK6q~BYwZQP=yvqql5VW+I>rtjGDn;p37uBpVEd_`d!fbD3Qo<851$^}<Uj;XHj*<N{zP|`Ku(hJ*+j20@N3(3SKQUU1OvCmDdy+-?@*_qv(37QTs)y}Z<beZv(hp{U!E>4r9<M)@GCx|;ycks4<fBfGcjxR1RlB2`qFCWg{?A7V){LOK4{6ClP53w5#cd<vW55FX5hnFY694D8j+&+BG4^ZGUKx>?^YXs5EMY^2m_fag1=v@UTrZypwh&_|fxUgF(SU?N-M!P+oi)M3BiP?IJugS?JRhAK)NZC4u@o+io4amr5CaUV|7)~Vil&i?OQqYlTE1YRG50$rF-?o}OweNTI*-`P9vjFt<jUhe2G=UkLzCewd`M!fn$qHj1LXNOBFqE(=u`C}1zn~F)FQI)OZ{_QIaK`vE*{sX7nc{nX?2)e98HVnIJ_`Gx=V2e|Zy=vvpSBy?5g*?sC-=4veUiTRZE9-vU9bLdmW`H-o-2?`;&2Qun7cxICG3%o4}4LiFF9LzMt;&$Hawm$X5&wx2g;0DiH~6=z$140FNHz&e{HEJ9%;FZ^eJo7jkf7$A?1J*`M2+;hwpBNdV&hwr)zw2ik_cBLSjBCe5VfdWEmPm^b}c05ub=^;;o}}bc}1CQM!*^IZ)&PEIiv-Sq~%i?YL*S>#DEcb<gHvbW{kWchuj<-r<Nzzm%{iqi;Z<Jf@nx7LuDHYtV=7pr`#Rt?O_rpLHphc>;$sQKh-(^(SDm9Zx@X9>i!fD%PCsWZ0YXftG$)_(X*^>h>L~la=5F+~<%~*j|Ofp8_P`=(jQ}B1-3;t(U9X2&;MSzhkFsD{rgQQ#lln%revf7PWOfu8rzqCX?sALNHAJM&WN1S`;2XDwmi6&KY^AG*Kwxd$t+Ix(iHNukrb?jW%lf@7LIOYXY`z^c|p})uPrlqEEkS^<=+s^30tX$_Vk^m-#YxWwdvZ{A9Q`rjHRuH?R4)mw@`8R50VqhHJ?LSBOViFqq!2?LCIRi;f&=N%P(}xzs&~@Yf2!;fkp)wv;i4t<=DDjsv|r(VccZ?$v#~OZTx}@H(ioJ9QV{@*@!bKybY3u)N1d{P;^f;R`PG&S+BJPi$w394yp#17Ew?n<+BIj2@<*bmW_{8qcQ&7;;4ppR8B4s2aXzk7Yv+YpL<tyd*_uMQG>EGyF4>oE>qSA@M?NlyVu?G2~Uc!Qh_iPM1_VZ>AA_DPu-5NOu82Y)LRg0wf*HRuwY0_r#x_km1#}eCffnhn##>CF4HlU8Zl7)BF5e8E%UFrzM1c#YAv-5<Q9FeQ(B?4>{^QIV&In1-$&-jUm_B&~I{!v`S7}7L<T1-x||Tjm73GWYj`GJjU+<1G*!rvAKE-^|BXiy;^M&f=DG&R)X!5-4*gS7ElSt*iu%OL~$FM>4h|!9eD?GiH}3pxD-Of%MkdaBMsx`-(s;TQuUzhGwQ3Jgr4Xr4RJ*np#P+uOmBKCNDn3xV~1voDLbiD*_|yoH;H`*oCWA3x^p-WubzltTWJ~5w9H#?FQQ*dJAFNhhw9kQau9-R)!c%nyw`>_HFE@m9E1%jCNFT3KZa@%D>UDXFe@0x_=}QQPy%Z%RGm#s&V?`TM8uQ)Q}B9dG&W{I(^`=PHCf5`uCHopxq_}jHqvz^ASSD>Lnq=qduCM>^RUxRj>aNj!mka!@}kClCL|v`EA;IC*n{A_XkZ_JT#H~P!=Srz&j2yZetPk}>!jHATJ+9D>GIKjBr8%{xi_ILHnPwn!%?#<ht1bT=R)=8PsQf5_v+}WAyF~|9zn0H<#-C|208j4@UMEQj$IsNG-LV?T87xywvx9_Qk{f>&151+t=q5$;iGT0F4Pp@#J@~&b9QgkfR@$=G5$#pjB2hna%J(A`XyM5$Q1O`8l&Jn&6%IB2cp2ypN?a2^4143Ihu2$AhfYDQr%T%r3_bey0r^RwWvL%n(n@dqDMwkdQm=h-yrC9bGccC((mPlJMDC{iGPZ;zA`*B?0K5qd#NU*i{JjMF0FUbIEiaVjCv)X65zmA!4LtTGGgb|Hy5tq`gb8-@$2!|{=ltrc%mV8^*yxw{(3v%FJvpj*C68WY-U42?1^V13exbl&~SZyzR_i?aquKRX@_bX<cNJj@>L%Lb?%9HsqYhj!{B+Icy5uN!wm?V;Vau6{6LYx*ge~bo}i&UhgR86+30;QqxZ&I=S0OwIEkj-Ow7R!2Iyb+PhWHH8J73q%jgXUzYeMSO%O-Kv7m1yoApK(^_a+nYtOV$qEB2kw+A~7oQ#ZiH2tnu-+;SVVHaTeFjybhekHnxJlgl-5!2fV^qbB|&aCVZ5r4shRw?#Y^N)9M10M%z#r-liT4r~65IB%#g0F8P+en$R5%mOJ1YHFA8FAJU@e6`6E&3c<*|A?FLaztL#&Om_C!fl6?pC*Z;cA%t#*H=AABMpO?-TJ;&!%yL(bbMk*!iU&)Ozh_)3)pW@(*X)>Mx$A<_~ZTt)JttjK5W$76sW7S5cXR{alDg_M@wBbjO8I$6pc2XBZyAV&n$+I%112YNG;BsSB^I7vgxV?lMYI5Lj$AR=*k-G$jr1I(J^_)0K&8&mi-jQJ$dh7MJM>`fu$!iyJf3dMB>4YI6XFY7k+}CO9~No`^Tz9FO}DSHI)7ST|X|-&ByYFZasw2qQ$Msf1{kxqI!~T)0p4W=Xn?iL9m@y6a!Feu8Z#asjMNp+NmZc=$Y3g1TBd@C@N#{=At5)$Ak>X}!PPg?H}F=G|8x%}S(MyemN7Wr$qN8_8P{&n}?Z#m_yrB^Rq&s-?0d&MW@u92g_1#8hOfCh8nQ(XMHOQVUVxoy_SXAn#$NlXbEJAK<|4mC9cg0~i1jf47Q%-7v!gQI_X2^`nhbIj2RYfI0`-KSUPUV#p(#OxYEp@aq9&%1B3ST0r<UDnArUfVx7}f<r&;CgJFxdDG%^JNQ3zo(n7'}
+_INSTALL_CATALOG_EMBED = {'ce_user_paths': 'z:c-rM$ZFAek5&n)}aluSxK$WBtXWD6%FddG>*h*AUL()!MSp^~RC?W;{4gl&UuKU}&yLSiN;f0`V+0&$7L=xEB-P_xJ_64wQ+a5=pB|MG8Tb{6GoUr4S7pJ4>CV(4$94&*JE?an+*JWwuWxUJ0Xu*8XUvahw67FYl67aNdodwbMo^Gx^e>|0IanS?YMhoCRpa18uFD}pL%$d&@JmeX7Z?;~tfGb{@aBuOz@Na5mD=%YN!g;69PU_`vQ_eE@+=N~Rs;>=&*f3)JK1j15y0MTCLw-n|@Y^8Xri?W1rP)IW7rku7f|R}Gn~Vh!vh?}4EQ+%gtj9a+_?9o&iYL5p*|u#hlX%Tsce%~B33pu<tT%Czfp)OQ%YrycEqQ6>rK>QwRzKtXM#9y%^dS`tQ4gS1+%Dj!wctzU-UZPjzDu1B>wV9z<2XFBU_Ho=fMGxK)|?Fn%#Jc!&@a3Mmei4htbT4WTq8*3I)1+a13R}~xaCJ+@`N~`9t8*d<$zRFwl5akdP!Qk1gDb-KAld7n6KhBcj1hj13b(m@UtV*jSbijUYK%S6qxu$oMyD953Y0kVmO|<qx0vd=Og#!bTn~ajQ=qLuL;0+!7ozgG58DSP2d}NS(bQy#(W-zeLOA($Co6*0?dR4<I!!9#8Ll-XO3OZ+wOuAojxkMaXJ<YmN^g5PuW5lOx*&)EP2ofa6f(A1@hqcK04TB8)d<okCG%#kQ7);d%zEtctOhH3r6Ex{($c2*h(W*?_x6k;q+`|cZeKJT-_6_E2&RXfR@&jwTJ6SvPgp4Is>8blga6;icLh^)GxRg&R$gLK?flO_O=lxZCJ`#+V6<q{X4w<-ljz&7&5-zEQ64nwsq8Hl#Jie!8#pw$ZQ{>tj7t<dUyoF#{~qDBbGewCAh2tE`=oz74JJ9pZ{?BT=`$Z2`f^<7GUpf!|ZV$r}6t>p9^$|K+<b3trI-FxHuWkhLv+k;y43x#Ti$3kSVd@5SvBtl4*yV4T7?b-zTxR29UH11&Lef0BoV8!X<4xCTE!;?3(rWi<_D){c`ermkCQd10J+7<W;jTCEeP+6?7v^ij7W$H+Q%Yfy~M2<VpNTG5h4sb2dI6o_z`rI*WZTd?Noj3$7C{d9bC7Fz_iGv*~t&DDpVJ!ks>aSB11e{F<)3gzw{CRP8kS7v0_AVAI)fHhMA-%eno*U5pM0E&IuwO_$K@cEa9I>vvLUtKU&+-JBea!oMar4v$|vo!{l${tx_)Ec+pTcZ>_uN9Id1>{FymsdcMch5W|zAKZr8>yed!#;`UE*Rv~w@J_z<@Y~9mqO74_i0`5>_7-kqgbkA{SW?%56n)X4QU{&N<{7Ua>Z}hH*K|JbQ)U0N@OEsD7c7g}W}D@rQyIBo(UO0ud;XVi-ssE~%b9A$u@8oZIt-~tXLl<eu^_{%7~*k+?KqH9+ntKF6z|Y-FCipBp@D%fV5eL)yA-U{=R+_3K?w1`5b0vmu9`tOxe>a}AW&GNW0`zl9eGhB*CTSIuJm8=tBT-o;(`G1SskC6yNF{WyU*u2Um#q>0OD{I0=$Ezex3s*u)J|pShd1|3ah@5p`C6{oZr%0La{3Eo5$0<Wv<GqT$zrh)6?;}dwK%i^2+^b^m+<s>j<|r>zka??#kQalhH5k?8Rg>Jkc(XFGlBht7gUUe0KVLGJJJ9dyVbLtI=dSoRyfK4PVx-J$^Zvjwemao=?U<nTy0YMUL%UaBnx|X$pmh8!Q~~U8qBXjHWm2-|QUYazG#C4{%ku!$hoSY5|i>SO6|6ojuJC0V^Z8k>3Sz497jf8!~>65d%zf!PwiEvo(@w$A&*GeZWz3R!F|@Y(pDuND1)MQWjdY)ftn~bbR(|geN_MW1PLNsW<E+8x>V7QC1f4q|4kcO9K?4ZuK`F06Ery4lI)DA+6#EIG*xl94;UZzQCbfjNy+F0gQAA%SU#_Wr&3^SQb0ORk`3gzM9n)T^=j89Qvi+lDqP*Lt~i=d{l>8MA+%8WrUL$(LowSkh3CRu<A-y<WMvo%va=b?VQKi>3S3LHIFjBpdjz6XxFQtjhcrBsf+VPH}&HUU$}R1@;2RgC^CtE<v3W(Hz22<;H|S{%LVGKx0!bxa@j_qA0Ehs2P|F1+i<}`no@1E6zfz>Z&1$0GHq`27EA<z=4T~a3Z}w?oSck`8y)*Qeb^9X6>YOL6Kz@96BS3x`kl`IVhr$dHhevr*d3Y&<L-2~L9?~9p((`0@b%evcv4Nqk76}F2Anl{=&lV>_)aJZB-e4avfo!k6p7~pMkf?hj#gP73ZwL(cH+S%>;Ia@k+3-q9?e)4^1)LdsMu2#h2a(^Ye`B-fzKBz<P>c#$#UI}1QdD_0U9Jcgq{=9Ko&c?&>E%oj<$`Lrk3eO7<74*Y1Oe2Z(VlKWg;$#0QC@eYVwd-mjqFd0&HI6-m+AYqIx3czZHlg$N!%-Fx#S$n3l|dMKW1H6+Vp!rno;&B37tET)q30)ai5@bVSuiPqMDo1z9W&w>OmL`sw!CN$ksi4SWCedcS?u`&-}bUHu7zs0V-YbVN_3uo%cUm&X_ob}o;;d3II0Z$XE0gO70r>akfLnzd(t{!9LFDT<Rdf`Nl2M{cVQ1i2qCxMOd#W$&*xTv+jY!OH<jUq8Fb9a=Nhp(dMJ=%xJ*xB0&JPON=z8|g+5Fo)7y81jYY=ZzWXz@$E){E|wy#q@F$#@A5o5YCWKh#4}rU9!?r88~-oI#`o$rzX1^RrAip<hbVX5!jkB0mm$BLIZeZx{+#<@&j#1t}CXC!IVRQNDa{zD)%UZL<DY;D^fx^MV#YiBhqO*Hy}-~)IePE_*AhJ89<M^49>K_dC*b6N+iu$q9YH2wjR|tyvP^<NQ6|SIq4}D)wqV_Pz>T^GpCMIc533e8D=Z1dLU>GN@wzFeU`JBAFtN|63OOI-8QnHJavXzk$d6dKDDxrT7X@qi<Q4au?pSmAdgo0d{V0&1*a}-(U-Zb&;&zY+!r}r+z?)4HU=u?Nl)mqSNK4>$aIz6iQjn3hvN+v0#M5?2j2yu@MWi<t#=jOLvvb-X^v1MM6Y5rN+Tn&#Eafy^B+R<e3@+_t6wgGG81L@)fMo)yh1`OayRs9gU%}BNx>^WMIka5BpiLSYj3$GeQ&ej(ZX>yeS}yC55ryK)9x<Yh;y!qPCAGv3nHqW$jijOERAyt&Wz39AoSMP3y*>F>m&Mm`PCJsom-xye1Hhh(I0Y)<v?@!HCjSqjAn3!It7*~8ai9~y#WL$Ph#Zmm{QPf$|KQjEFKZKvI1#IB}I{>x^=Kqx?Mxk$P<?sC&BKchEx;a%Mnx>X}Hl+Ahl-(#7i?VVE8#zB9$!m0@b>zN5Zs)qX%WTwwC^4GX8ONJZpG(pfS?X3qw<-MvbJSztLhQGJ*`aWd@}l>Q=44i*zLA`gcldAHF)RIlO4W?LKx57}^B_;p-y625NEmD@~UgAYDPMrka-y)TF#YoHb{4HNaN4<s!fp{hb(Tf_@1N+}9g-Q>{u=YhiR6JNt=AF)Y9d_?!gvNWi?y-g3Udce=Jw5CvJ_g~4y&jaqUoDnjOm+>7$Dr>R#{6liB;E<pPw;>{l#_G)U;j6D8T`CjgK#&AV>ex*v^4^@Pt`0z`$3HmdRV6P(AfIGR#rmnEk2@Z7eor(qA$>`_F>1^cA#^W>iAzBScvl|44#CHDv-4~aKZ|?fNtIiw4<cEkOZvaT%TthhId`{1&v*FnzS;_rYx#3vyWPCguPaelG^#OLW^w19u5mFX0)@wO?8oz;4fG^&-_y(YH1jg%oT4C)r!gf*Kef%`Rl%yBjhzonI$m{u!9!5wUQxTHuUxbK)I!iomh#Uod?E3+GM#)EBfjXcFUZtWea&n3t)sC@`{7Ho=@Eb$mv#X{aqg9}IbJ9y)y@T+>pcW-fSZv44x=wXojV(}VPF2KpN>x#$jZ1MCo(`YKXQxC<>h|UHKf*TC4=oextOkg)1mrk-f?O4+t9V&tT97J7K%`<N6*d)pm=~>Ga?mRKr3=uYe&(w*%FCx6T`0=kL!mtYzDb>(#TFs<#q0L5?-MBa=xOpFa=!gBgKg_kvu%r<-CU4kW&>o=OW2JA4<oo60d-eaBuqrX2!t+_70q4LV-Zn%Ix60fXh1`1rxjWWxoNR&9S`Sf&F=*Zk)S={2vh3EXV;p_7HwN5-t&JvjO6`VCUTY0|ETMw4h@vw#A$GktIc+Qw-1X6khoEs^3^?E05yuTuO56Th7?_?<V2BLG@{~ar@bg?Tcc~<4#-ZmgJ}`JYk@AiuvjBdSlZyLs+qdcu2L<ft_zm3%0b(z%Tl3csp6T|m$GtgIxC0;N8=^G{GP5}v+q&&kaOn*hYozws~=tV8SwBskoNs!&`@goyTC&E&MI0Jv|N_(?Hz3Wz1>nh0!^uI{7`h&l=<wKWA362ZHW3~ai&>hJ?SUHmS#0dG&L#5&AbH8V^`*ZrFzbhD|V$GMN-8tC2T(gQ<Al{`=Hkz%&UM_)wp#}VpvWG{n=~0;wj#v$~<kEnyrgMwhYkvW5O~>59(k5gb#8!6cbZ5Nc!x?sU2rkOjT<kWxp2dG)eeCTP6H12{KNG!ijJyUI3*R5-Cm6&jazXhXILhhY`D0*^DH=Y{z$)=DSi}w|39($*dr14Y$N>M!er5tZ9x|@C`*%f-PP%iR$0IRNWJ3-PTC8+gT4)V7N!%?!mKgaA3Kg$M3;4-XcZ{8w5oYN$*S6_b+HVv8p_wruSgv!$^01lr!rhy^;4CL})-zBc+&Mmj!8DHCdX$s-haBsz$Ie>MqMJq$ttqpP_Fv`G&eyg@K;QevfR#(@lI6hDUw~X&|~W{x1RrEtK@>pZJ8{LzkuTHt{+0SKNOK8gvnQ#9QMX5g5%gaMG<K{_!<@YpDmT5804&mmSa`Tz|}l1tEOw_lOOxUw+8eGV!Zhq8vZ5cf5yEv#v7jY+Ty(4uh8It^WeJg#nT', 'ce_install_options': 'z:c-qBX|8wFvvj07Qg&tdV3-d6Oz1_Qem8-mZ3}Gg`A;1B-xw)+^#{mJ}7~AJB$*^Dk_t)K$Y}wex5a!-h?M<-dR`*A(R;$&L8jZ%l4I|5Oc)&bAvOSkAEcorMndL57wBc;!SnH5IdeMe)Hwt#l_iQ%`S-7zR-nn>qc=Ws|i~`H=_`8P(`tISu7G&WOlYhdi1^mOVR<XOdda#yDQ@$~&iU*`+7y<Xa(2l$yrDYg?;Qh=O5j=qpb_}>g&NO!5w-qt(#SQVzwsX;FG%i+ww`HceilaE-rpfHB?*$PMb-l<!S;GtUC|LVe5OVd~3&qDvz+&N8VaP-Eb@E7*@U3X$*pKS%1b$xJj%Raoa5H1qta-s2P&!`nMjQY1mi!C-wGO-|@dw}9t}WmCw&O+gx94*gON$qA5PAXqX}OWT4y<Q8+9h<1N9`l=cS|tQ9S*v)J~Hwve!Jc^uJR;)zZi^W^XYwWJ{XV8@o4zjRQzADDE1xxBQ$QCbvm7&P#~>F*09|rhdP(g66%rSp>@$4-%ZA&{%CHFx_5nr#+GlPZHZm@)3+RJ!KEaYzp+>1mG8N`$g&+FzV*zvmP>!zi>+Y=i;W$DK9Hc@n;T#}g?q_Ed+i$GlkGU6#1-)4Mi|9Q+Y=}T(IT)`krBo~NEF&wUT7>l&?!$;`?L3Ggd8gq;J&zgX+Sa8<qj0wZUyy_L-TOsac78{#lsC!=kD5exe<pv2(`xx56Un3Gj{+idegeN>rKpAfBN_SRM#BjNfOa;%RSaGME3cY=r6JuC@57Fd7cv*+l5b6^@an{&L8`qu_n;tU$`6csEJCl40dJ^3n_M7u>EuBN%U7H0<h*w`nmD~s`z){zd!xZH-`hzoI<kD-J!pAxNAK+^6L;fIS)Ik-8;Z|V3~j*JQhS}{ob@s1c9DuiautV%?1=`b)X5Lzwl<zh`cB6{ss*Z@aQ)m`sRxlEPs3A0N4I!gAb$ewBLh%(YpAbq&GJOyVvs|=B*2Q#H48)lU=+5jvI}!%M$|`crP8WPEZZlC7TQnn~(2?44(XzLAyjd_Oju^RzYDb1K1m$>+CvcpRnK+ShV1RE&0ldo#={rk7(%N6?856&OuEH<&O<_eEBDLp9_0vi(Z)t1$c&)k&!L?08}^93tJ14Sv{eqg2#)EXD@gu6|BO1ww#zNLEy#6b2)N^4R2O5A<N`>Sva<dm|ejj<T>#0z2$(ZW?LSt`ToPmdbR@ndmPtX{Q+OCfHmz2pwCPw)_n8k=>^7uP_f@)#((dr0Vr7<xY@_amo3J=VbRV9#)KyS2u}@s@RO(pwH6S85wuCv9XpJE%+UG?>+oKHiGp{)@Q*(M(q6z^Ys+D9WjQ+wUsH2JNi5NU0Tt~-vtgilHo-76BHyumG~Hlla-zTkP|WL9BW1PoE0X#hyRA}H>M8ge_3XNVtw67Zwq7^xCqw#;3JbJmJYp+sA{KdUX@}U-iWKw+CMxJK!+5cyjTc9Tc*5SwNAh=vh>{vzH&=~(@kYDVmhwZT@}2oB{ubN|#l99AZAKtNLQrV#H7OE4(^WRDD_fDKva&wCGSa+j7!pCmn1*Pnd-VaKk6PkCsd(6Uq)U&n?JP}cj)XRej+JRo(Zz)M>OXVvm~cEYR@TCH*V5_hup3cx$hKCr*pSJx6VDLkVy?$vcv;zNwgRgw3|OU_UWh(LW)1*{L3lyhDBU}hOzBdi8%G}049MO7?X4J!#Q=w;goZ(H#UH7D;V;sz#s@pPjUQP`8$CfDye0i-T_^Nd@3uRhnf=j+!KiOe`;+l(Fdt7p6TV<AubYjM5~87%K~2~YP5UjW%(rc2Q?9>#1uIAf>ncQTm4Rz(*=}8AfR`2OnDWRAn0Pnsj(WFcSctbJILO`so#QdETy&LMZ84mHO^{D2(W=j01wNqGp)Gur1S5yksTN98?r;lw;vYMo;eU5`H#eOTYdU;wEq3g(^Mm%d#lZ4f?1xKZ!@n@}0_~`XXK>_Z;82%gDqkN2H4!XDRX#F(p#o*lenpuo8bZ3q70N1Hh_aTr_rW6r7fX=2V)!j`7YJ#};DjHeQGb|+Gp#E{G~qBsRAX8?I8ah>%^I@iMymqrLtGaD=JE)<)TfTOS~=3rDa6zWlpR?UxP}^B(7@;#k-c763;2Ji)-Z5tYCOj7(kV1L<M;1}@NXHK@^v0f#Yl=}!h4FPCQk8CtBthMgOI4=C~3PHSYIby73$*ajGCq@igWrh#K%HDCJ3-!Y`=(w_tWv6`R;ynGb{yJD{{~ZXaeh4<6|?GM7qA$jeia%RhHp+5vq_}Smw!KPWpF>3v_7b!x;<%5eGvey^?*ldR@g7>wm#{9bYmlWV6}O?DeN}^ZlS4^5oltfG?~9xHFO_V1o=*V1F$UtC|G-J9E7;X;!SaitKMCW<?(kttDG;m=%NDM^uRSC3rH9XD!1{mfsJzX7_%6dwt2!Jq;O*>0kxQ8bOvWGA@R4f0eD!ECcw@+0pGBEEa*N{E%?r`B|Mtx4Cj0OAy4^&8H0yc*e28@2?mq7kuS8OANVUaKJ{Vd$GYT*_4&FI;??FFcJ2=5{1M!Z4r3I*lgg%0KpmuYYfj`F<G9%rdV62A>=D)hFNbs>DL)AB@SsfNPtPlN?9)smjWc#K!z&E%-7=cYHX?+ADQ0TzwncKPwcX>{GM4W=<75RK7)sV(_7aw6!rc7lESVP)4_K=Q|ImA5UX5?ik@^LyH)UQF}@rDL!PNRO+DWxMe)vi26kM=zrf@YC#tIbWF4qENSl#57Manz!G~#g-Z$rC^M2N!UVm3+k#YqOyFF4oBk~L(UfMndlGk;ERG6!%&9Z*ck=RtVln5a#L+1$pQ*+k`t{vHy1IqE1D6t++-QNZ1|4ssL83R*)VDI7(I&T=Vo7s>#)(%yS6b-sM27ZgCeD{OljS1z;n=L7FxWR}wgQR5e(*~~Tmo`<^aX5dAy(4hYjje%-YDGfFUeHQaWg{*@4FdZyj`CArbRICSR5}UPn({^?!t7;HqudN;^XcH-{k&pgtCu<GW@Q;qTO%(}*%)#x&s8A8P+>mXq5Wt(a&0YvF$%23lUTGU9s4z}Ru*sLWQBiOIPnrjq~^kN!*~nLyY-g5o%8s{quKo(+Nf5k?<$Mz4cU@x&VNmwYVNC6@}Pz{6yt&&JrD}y6F^$+Ow>LDRq7rj4_QjK$~AZ$fMtyw#3Xds*~(?rG(dq13DpsbVaB(+^<L1%Mgg~?)CyZ`?g|^6R3+9ZQn%#_*x^1cQIjKrPTtmf;=*qBDdI_H!Vm1N1%A*nu)z#;m<-}yu}6T0#eN%0xgdhWBQEGQXmxm*m=BHQw;>C8#F{SW%Mb?j9S_CIl<P%eIzmG}Z&f&qcjKE{{-QuPRXZIIQ$eqVSp@bNXCVoz6ytojp9}NX<9$e3iG?i)n6*frU!|{_S(k3M4ChO-?9uT+q|lDSBAclt1kB9Iu-oh3^+)qE%T!#tj;iQ_8k(Rb%9DXYvo44QO*kTNTW88~4lIg{%*G3&%nG+^u4XG~D_klmvn-9CW0NL>&P2G_vh_*Rni!F_jF9^l`j$(W{PbyY*>+bvDC8P5ILg`!-|e+d_?&GTl0|O``5+xS#Ok5m6e?|`q6N+@VR<XihxKP~8J8BmBqc#gjFNmrveC00crNOnoEK3Y0;yV&kHP4De@cwcYDGUXlR>Sr+<cJUn0xK>iYeh4ASiDc<&&DYiWp|B8d%Y~RxPkWZ4@b5kPImRgoc>vA?JaD$Ff7h4<42^&15{Cci#>B#jR6hyHwr#O_B(hG)Zc!NJ8*}q>ZRFR;P+s4n1aWbsTQFW||yTbIzBUClEs)fS8PIF4@}Ja^sB{4!0JKsG^FZt~=~^N9Kp=_@g=dI2aCR<x{+T$-^@}l+K_GH6>!&FeEv?)5L%E8pT(Eqr3?NzJ?J5`n&JMKsT&!;)Z&BR}f)6Oh+U(dz7QdBvskFRb_^JT+7N$`yXJ+1%_@iyoU!Tn7VwmIeS+G!8zh!X8}dE+?!0EPp&EVbK#El6hxMV<uD*+(A*c;8`@}wh39K60xt~Z$3<F4S(CG}Mig&LyacKtiGfJlmSka8Ej*oz>!SW4LABz@gSn{84z1TW^e6~@$*d%#=7aAqTOLUpqMBMgVKl}?hj9s*)DLVIW*X665727LDL;v)-ke46Pm;K(0r0!9Lm95pz?wyA8A!8EJZg5^eLt6GlSS6LNFAt*G@FMqE{e(?3{Z)DUBN_AE=HNOWj)|zp~?aGVO&s&^z}7<m|d?B)8DlH8B!gng&6}8@C|%n;0q&(GuP+^lWy-L_*XbJfT>h>I6QJdD6Trw2vEYr5@sHYGcAvt1D&D<+%Ei%A3uVn-y9Qu*B8*m*OXSw{}tOH70$2jdJ`7%;JIY(^l31^HK9ydld1QI-7QLpq`dO9IVcHI<eJxZul6F0DyuW0oryB4yiQq5sdM&9c*@#LetXKmomNegU<wLJ6~OfH;)H;7Z$RmQtra;qw+9i7L<DW=YT=ujWJ!VpjOqF$Cc9Cg!q&Z7)H3+D)-!ia+S5?vLsfSly)k4LW_L)C&5<DLM!8OO|K1;&^YM5%tL{2!xw>5lIWS11{jQXXdzKl?YoxBzBzxg?*TPt5-PIGFtsr(IyEt!F<BCGlr5z(zu2u*;ZH>KfwkByoG+T+v8cT2S#DmHi{;84{`T~K6i&xO85=A+BS~yWOSp3{(lO5Ptx6MYh+M+fC$~`-3(4)#~xdGtMOv<}Np(C8uus7P*?+u4X`16Qe-6(#*0~~-tJIcqrGVXA7*O=&3t}yq>Yg49q5Vg^%^eG~g)|$8``gdTH9gsVu4@#Z3X@A=P+x=iRnD=Xi!}jah_t5ef9A1RP?{Wb&f{Rv*ynqspL>ZQXUD@Zp0))k`d9)!*Xs>pZ2x6)<$YZmKdbHh+l#o(7Cf)fhrbT^%4{;NZn5c=G46LM9Zv;Csc>mc%V#mj4w90a`Qz@{L^$eZ!mExDT&7<v_OFO8Ww5rWZH};mnm%yGE?20FFgFEwPFjb2fG439wIfP?HD=*lp8q24ug23S|7q)AV5LzNjDp%sc5vhtv=@}&|2b}V^PlNnMW_8LO@Jd#D-QI1Vcr8r=mIaR7*mD{a<#^!E)6?L%$BuxXS2KaRY*j$0_ebJzZ0$t|5QN|~elfR?y8M@k__iC>Q-+1*;~vO6`(1}!;=Ceu9eWE_dI`$<Y>Opcc#JFWV$r=?G48tmFz?>wF_G-l)QuB(Dnf}bZCWpL>_s*oY2o=h!wT(X?W7g$6Uu}L84|}8Biz(37MC#LVFf)K6DweBd*sluxlDq<Gz&_2Xc`87ZxC;#$x0vl{fXJX8SF2mr5|T4nf^RAX86=hN+0$YgaBEOK?jSe5>+n3SAwdjg)y-t_QMXA(_8qD<sCtbkYYB>)^c}DkinxdwmvPaBfUM<D@&v7_CDTEsL4vSUK?+yB15pNjXCt#R8l14&Zw%-9LaqVe3-Jg@jQ$=)7F1;9b3Wjh*f{BgM6}OYKS1kh!p1Pc$h@aL^Z<O5G4#zqSo9;9Aog|zB|1+-rdrx%lTV*v6CL6JvV`|qus8vpi$Ihm}>(zO$1ZT7YkYt2zc%?Gb{SO&Ok5|-=W4J9a<aLBej&))BMi(^W|l$aNTv>`)GdZ4(8ZC<IzoNOlPm)k)y-;87*EP#x@a6PPlF}kOJ|`T2|!)H6$?#W7yVq99y;!YhD^erkG7qZ^7qXDVCW+N8)%U&I)(0iurvAqxUj)PTKaN!fM#EOUrh4B4}X1NCBi_USe-CsZjJ8dZTKqXG7-WDel_2?cdxF`zKhDOqF>%LL;g!{aLbz&I3q|_A;$(dgSHzSKs}qeCN03OcGy;qXqRu<cr<jUftalPK7e<V0P#A8Vm{^JKs11YZcH*!lvhf0S@!4v`3_p2>vV_za1GU6S01HBnacHAj)sa6WmVw@2CA)-MxdEZ(hBF@T+iMrLA<<S;27k-5+a>ccPDoJ_U*Z@}M1*^okXtI~*Pw-7<xa9ob&VQUzFLr$W_PannY#K7P$UNMiCx9z3)y;sK`g++p6yQXFtX36EAldvZj<@UPgc3py|ky5bi1UD5G!ducFb2z{mcD}YN51nX>b#|kuRorQ77w-frF;rF!JqHtBBe>dr3I<$FLagso`)R7kOG)`(kvx>9H630S=-xF8W486Y}4i7_vrA~(C7*1+Iv+x`YZs*f>jsz&BQq5OyJRJ6WRU68R%ASnY32YUDCWZ$XL~%!wNdt(vw00S*{+BwzEcix+57JRbkj42gQ7%3<2=_aYIqjP_-Osb~bj)1AV?$f#<FE+H*zRciVNOa&?uJi_L2fNJ$$lI>TT$$t%<nqU>eIKHWY~E1GW%h+O7M8*!6Tj>m5uqqaIm$UddCkm{uSFiYBTW-t!N3NBKDca#;6>I#T0eckOe71mSFZTv2RusPa%_^*NMy}MfWm&RE7IlKFOPM?JO6x1Y9rxUU1w3thN>hAIE_lh(=?y65}bY5z{1wXv0wMG7pnpEawIKPT}$ZepkNH6JFLj$ViByZ}60|?Jt)KUZ|z<e1*#R=Xs?pX$LD@*!D@?{XL#J%DS`OV8GVS&fgR#3gi3ojRo}jaBhy|GKDx{`_<;*I5CP)MED(R*U7IeH#++Hc}Disl8V6_7j_I0<d&rM6`mgMxuh*7jy%<LYr|OJt~+V}Y>?;;ZNuhkXqL$<&L=zVyn-Hmn=U6Sn(FvNc_QQ5j-&$){<kimXh&VblPQ*o_l#ee`6Q~^+t>PJLD~2*w3oK!;yJ~jAT~Y=te3a!KcVYB*>BmC>%BO9x#o;2lzUaSab$@N@FL_JShf?g<~M)-{!gtu4)R1x1;kgbI1d+1-f^mg%ZS}IzsY%D-`5IuX1p6bP{Vid&y|ITX(Y~#YRc~~E0z5uVtb3jj^%d3$X-0{a0^L(=kI~!M$Hwsg8<{qPy)|jN3tS*@4-|`9#Sdkci4Ef!lf3Rc%mZHiIup6Ii$mNI*oL1n}eIj_P8tU9p~nv60HqiJgHE?2@629-wrEwzy)LpH5I0(Im6gh9Oj}LgWku_X79G&`-n$iUtg9-Te2m~#-IYYb@9r(;a3o&5Omsz;#)314ehZ{aW+zj7dmkkX<_gv+Qwhn>=*7h_Rr+e$y6UU=K;)fEhiU^n+&@nvCn4G9rdp-)mgfUp)E>p%Y0L#4KmV}ga2=os<2V8w!NX_u!o!3QGmP?*GNZY$cfGMZ5H}qqUiwhHoAZyf!KsvvHb%DK^Y3OZ>2k;A)OIn-;tHO{4wt@VFiB)X6XKb)k<@3_pS7+1WZsT%#)+?bLKhI0kpHNk~B_nVFee8f&<_S^;*{hLr30E>Vvvs>IGF9SXHa7j>t*sE^<ZpJkj*5BJnflmumTu2YCB73jy5_aGdxz9wokjJ=*$U^?TsoQau(tcJ<jgjF?O4I`-D5BS2{g(42Eowb~u;$59Fn?TW`IXGZ50tmkkOH!2(l9Ns<fzq9d(ExkpILnfmYiX|AKEHZ+4f`+W?tVmSxk`q<GGvYXbM|k#JdWC{Ik35}ASPsk}mOF7~xlBov2N7ogu~$aILIO*Mud{;l8oqPj$s0C~!)+=Ku2G3gy}qI4E-|@ziea9UN>=KyIi8{@bJD~iKI;6NER>R=1VzQ*Spht=0C|OU=}0Nl@fH;GIttrQxKfj)55nWbU9QjIjV`pw`Avr^kQrlHeH0uRl7mzwbDW(O)KfXnp$D4my<p-h1}M*h9nb@JR7~r!xkaxG)!CrxoSp(4>03kclAxI7@ZW*qQ4$pOa8nX9g%toc`O&?;OKfDBBiD12J?aYF8L`D!cxck_;GtSYUEPqB3{lJwoMpRz3HN73{v6Wfkaxuyog#(sShQ7k3*DtbZ!;&5r8|dkuQ&LYV6R+H=Fy2%tqj(#I7-xzyy%`xhR3sF`g$31h!U%Glx0UAexonfXIAU=&~B2?O2-I!VBj%=5{ZBsl`G9Kr}KIc%CZFa<UpVNj#v$RiM%|=M<Op_7gFR8z1lzXDi==I(p*m!stVhz!XAw+5fFz7=?u|S2RvC`!P)rZ0l1++J-D-qUZ~}Ja5vwifH#m+^!aNc|4NbbE(G3qXGgmvJ3pOmFZnvKDA_za-_B0A)riQgCqoe<9+{wc#Uvf%4-YwAL?y5fZu+D7VE);hjE95X=N$Gl!B*adtjA24PUqJt*9}oy1+X=kRtGO8VADy&Elrplpu(KUAcsj??E)T}6azHHJ&3jJGX{4PFPMnPI3itL6l^VV#U&0RGE(~>G(%SXfID%+5~xWP@I+ZUDs22|1nSX~QH{O$QF3k`P&bue8F|XR-+GLzsA`b_Ie63P5M4`TXC|L%P^E^(PHY!Faf%LL6#ps-okX7BW`VulMAWGqzA97MG$urMAIXG{60J?6LK^F-;-&#1c@89TfPWwZsTQk1P#Ooy3BsC!l!7HI5E5&38fB>BJy;r|-(9x#wTD6=<<Z%6g%;T*QT<z}RWL;{s^$;I4?yga!c?t;cuvQk^43>ykjGLoT!PJMyp@3y(qZ-5Ca;6oq%k_;pqW-rCS-xTubb2|Z>eGaDw#Nl&us9|el2_?&t<xk<u74LaADxbA^Yw!U~kzEmy11U@KyqGHx_P+UfEwVL9}K=^Jm`@w}pedh8H=<pv;0OQ$)pZho|G(3pSaCiCMnVUFNrCY9+4S!oA?{2mk07kLo1=y_%tYz%c0MVfQx$QC`af(m;|IV!cfWDemxUwvh2Jcw?tH>~b=dEVDl_2i1&Y7g+AZa!T3oFqw|;#&nCWK<+rm%Gf)WHAL>G<gP%v53q?^+Pdg<=iTA>!&Uhuf$Tber{KlA&+_`!U-7zAy08?lGR20ZD@|P{$^I@cO*Ln<A&53>j906sx>~u@C8w?>E+WKBopYOq9v+f-*uz8V{;BKBhX--@Al;^E;+4{-*$la}YBQ=RXp0v0X>v|5hi!S!p^4syyS~OdNs$v=UbLbpXlh>|sSetMHWQb@GUnkyGj#Upj}<$+5WdExxJ`8LcI&3#?TV#%1Z#?%P9)QB+TucMx|ftLb3`r$T-~LdiHYk?R4y4&#ye=~LvahOb{{u9fM!bW;!c5c<ki{ioAh398*mT!g4@q>=NH~CD(eH3F4%VAgMdPe4$8NUqZr8UOgf`Igb(p_&Df`#VE6O`(Y9AiY7x5ztn~A*@HNAe?Qm#n!kac0MexxBf*up|lz_OBTvXA?+$@`+qSQeU(m1yy^mvv#9hSec*A4xkeE7Y0Vgt5D_KGBN^Nj6?5HCLQR%s@PAk%??%Moiw#Vp|A85E-cTY%TZUgH(w?QE^G(ji6V^k_#Wc2iz~N|`C7DzE*Mq<q`0qNEbQ%0dy@Gh(}=*?>{`4jZ`Qh;LA`WnjI~MecYC6tmcT{`o+i8vrJ7Y_~iHl382gn36M|_1J&0^vlvJq!Rc$LoDo+=Xa?jB41odx3X*}4!B$o60(TMDM-Ycxoo(}XBr_Ub9Ku@xx^x_iEB#f%}Nzgi`bYfDlTkFOoR%S!w~v*YXwhu=2_!V&3KKLnhzeVSJp(A$<n1w@*G5wAL#NIyoaj1M%p7S_5fGc_7P9;mz#x?Br<trN*FH|m<v=<4{}3GnQEJPRb69MSj5KEI)v8qWHh=ZE_KdYoC+fkg|4#KE$fzEH*aXl)MeC5m@$jnvc<L3IMV!z7u`n<8jj^~)j;Ou6a4e{)M5%*$?9t2lDQO>{MZmh#3-hf!8?nceJV0EQ%XU;*I!HHL+{0<;Dwa;HZPaek@Gb4QZD{Og)YlDkoSeBEU3H9^$+AT`ammlP^yq$9VjC!6&H1b)cReHnQw7Spbv3eNIz8foa;s9vxHmu8;TV5i8qO=f$yPiFHdw(A5|$3tOoA?C>XelttxwyCzM>xt-T=CEx(wX`lC{4c^7ulWTi}A|35HE%Ud+G;aR%;+4ka)rAK5k5$91CdZXE(xV`X55Bi5>CcqCvGaxVX7WRWl0!$rDO$oK&^$CIx4{auv712OrQf2^#64z46cO-{!<$>N^CDcKC;7{en$)0Ju3P4jlp^iddc4E5zwke)>GM+YS6eF)teFoIm(&-jY@KX9riAI|`NlPeu<`t<sa<$mtg<8PW{_8ALRB)dsIX$AH7ykz$m)%7', 'ce_install_config': 'z:c-rkf?{nj}a^Lk=Anb>bd9r#po#}M^s!shbPU6;QU(de0zHvM>EkQP8iqw$Q`82Nn_wFx%0Dnlni?7L>>4%&}V6j*%7K_F10ttfPG}-7<&sCaNb&_SeRI?&qq<4pEktKIyrSp$twJM8W^{hU~idmA`&#_upx*V&yUL@<Ro{WA-GhL~q)avs5?WqcHZt7y0W$EqBO*BzQYMEA5n%}7fz^U1NlHUP%Uexzci1k#S>5n=aC974IA~N-$H>$|9je5M-xvKAznnAv;;BQ?6!D$85Lk-|eU<}2bDvL+#{lm=-lQ_D$c?Z8O-8VO<%_olv2)wx|^(sqd8tN8B3E#++ay_flBCjUPVvaRwH7fN2(9YGOES3srDK|{|t%hcrX{;X7)kM8HJvkuaVH8AV!jQ<L^ezYJ`RFmN@1guLDRbn*C<uZPVUFX)x?Yz$j#au`6=kiG9JrMbIU_0hwJLJ+yRfCzreYj(;K(dXstR~1b+%{>wCHTkfUBgwhnX@!@8EM(mz%>8kFs3nb-L6O5tF!B5fuhJ9I3zjE&k8rzl}%g&C%u2>G_ZN>+~c(KRcz03;aHR`|kYg`0O%1J9>MJB|n{CT*gPICr1~}=gIf@^X>8bACKeH6DW|@7sqejA74r*CrrmVkpbUPi%y*O7{}z2I7?>tI-aK>5F+LBfh>`qnZ8SAo7k(CvMv<RP#c6RkP7Hie@d$w<`GKV+GwOd&Gf2PCq&J0Sr+A?QvaazCp}x&Mwn2Dq1l~2c&%=Wq6YCxR!T2#K~5NArsJVGKy>wHr4L24{wQ+-B=<~5m)hTTdT2$cH-wjFC;U0d)|!4sunJ&R9tl;Vzi2VSnpdo==BPksMn{;LyamX*c+mL-mo=(NSk`Ht)^QwGI$MktHaP@PQlxc~X7mxMgMU+JMXsT1g@6-;Q&R%RqV-CbVKlMG7Qqu%ZPgQF*#^<*-|bSD;l0;Yk$u#2K>86!R~@Q(I;*d!_u>|{;WaR(SeG-u4*r1(QBhEn0T;368Ym(q63QkJFOpeZl$$9+L_FZSh^zbJk;Y5o>hy_&Bn>%LSI`e>U)15CFhz0^f<Pv~ZJp0U{C>iJ0w@g*5qtu_##BUugTffKBhCT!J>fB53Fvjiz&u=lCKwsK1tOR&{sW^?r3QtZt0(NVf+qN9tOCQBfH}jxnZjs0LN3q}5V^&b5b94LHnX%oBxS4qho&1ifPZM;P0J#0Pl69d+{D(vo^+uMMwCC4O(Q=-^*guMh+A+k?FI$xX=O_CCJ>W5U5CM&pN`Hi;^VU)PtK0xH|J+RoctL7bpG}@03HO<1PDx5A@T`O8yqxqE(Jw3!SPRkk|dvhOv<WNgq#XZ^C*hcKdOKkH$i&>mXV-qv_RMeLY~VG@3CFVnCmVBT^a?5uui~IDXIgV-=(>BkdxW)lBfxx(*Y}}m+Rnw5C#sXaCvZF%}Sv~awsd4`rw}|VrfOYPd*dCv8varOh=BG(F&l-$Pz}M+!2_SV72ApyqK+*I<Hy6$E2XsPo(@n>_D7`GzB8)(Ob~y3Dzm94%7qOC2A1U(Il<)vI>dRJXxY}gVN+~x05Gmv<+~GT%vSVp$0EQs1T9v4j!o>ghbV3y#kG^Lpw%+!rmgpfjBMn6&54e%pAiitYS`;I+@2P4k1pyGwFR?k!@8BZorm20%}@Sgy(is>nh|`4|T9sld`VR_6%=>Uq0!@FQ0C2;lD+|b4ktN->ZK*1dYs=psMw!nu{lMjoVEatn0<WzrbFj#J>5Er&#elRnzXNl1gc^cL;9^Y<0KU;Eh!!Cucu{-SItW6Py?zeS3&oEr<eJ+6ZrH$%<qSX4BLRd4dI1h$J@Dm^wU<d_|Igr>H(1`C#fC0r|3CtW+>QmJ2wN)b|^+P>rzw=3*wh1N28WhmkF#m?yKOf+Gs-)+`4Ml;VE&8dW$T*7$d$EBphxVe72x%Mzv3Z}tk|772(o{>Tezwpe)We!yxw5TuWXF{?hd$3VJ-C3`ZNTsMl1DqtCuwHXU7bSywZWR$S8!6r3^$-!mp07uf}y`DY9m7W1sT-IWCwN{sK5K!RJ6R@)ttyr<BDJZ83FfEgy8Kecr+FaL<Mfm{Sj&Ilb9Olsl%yhDVi2>kADHKnDZLg!NgV)!Dr!lH0l}^gpeTZ!$B%oV`+G($RaWhxESlt=E6dG)v5KNxKmJzSK-JruNcV{4jDb44^0u)9Xb+6XM+Q_vFL<4^IB6$)k4M)<UA<gSOBp^py>sG3vtq}NID6%ApV890d0G5szC65Uh?jVdsKCc2e+RurW*Xmzo)#8tTe)a0*$+#~HAmeVGlyfFx>Gc1q-GBV*rDzbW>Lt+mg5yp-=_Od#sEV*9>!PlPmYGJ?^MWik!bd$5Q#}pr3O(8upJ5QQMHNN6M~{8a?u&G$gT2E>@yA6!;RaPhE;q`RQyG2LNu$*PcH?fM=}c)BEhwqb0YT$VhJ`x=e%hVkMJ5=HN6_1N@Vs(eBy=*uT4#41t5!h|QP+*s82$qnjJHLMMc<fKQKt=!Y@I*k#UpO_SJZ{u7t@V85DU8ViezB5;2?Z2GtInbQ~zkk{05Y?NudQ4qgCWs!(;W`Slkt|m-o0RS|&5w7-mC5fa^nR!O@~iEAGcV)Zo!V3{SEx7_8bXvowDQzf8c4i6^$|`NdbUP0jHKq@#7BfUen)fhv1QqI163H)xd*YXt0@se1h-R0+C>&u&Oa`w)m#1=vc5yC-V!j7O(0=X~c_V~(wc4ud+)$<*i=gKXSHO=EOExz18jm%d4e3X^|cp|5B%%hDL#{VWeg7LChl5s1rQ0h|pBC^E%p+hR%PMdZ?ouCS?eL=)5;Ny$rAS;x(eK8=!iUYBeV;_=F{4u#<zPO-Js3YGBgXYl}tL|20Si{<_CyVE21{Neri+xUl*)8jtVRhjq?2t|NfWN@g0547#Gg@xbmoNo^FVCiYFB|h@#Wh6~B$+*I31XAp1P6|I&d)VD!@t-+trJfk!)^r5>Sn;Umof)9@Kw^cvj_}cFyXIg>V2*}lrxAK{+IsTuQ8l{S3&$jf{Kl<;$Nf;}aI%M?O^r9AQL0XtR&&|PP*m=?$7?a>{{G|Q{LCqhzP{(cjQ9n72mi0#|3KQ^C?R&j{@<zi-TnSu=y~WKRCZSdQ_rB{zg#(c%rP4J^b1vU&|!5~M=z7|L6>ocSr=80KYyPx{)}~076q<GFD5Wj%h?J&xLCI%K7fAV0{{(3LBJ1R^D_eiEMKi}VLQ1Gh!yA}#2MsK9zG#JQpKyHN<W1WO(w9h0;Nzsg9rn9Kw?Ien4(^CBrZO=OY8U}Xw=&@OY03&7J$mn)^nIlmp+TGMI^iJo<Sl59!Ml!;weZdSNLSgCONRDNsHaPT6gE_-KE;ykkb_!Q-o*U*$||h{iefP5uZo}mk%izynqOv(=p6~n$}M;;6o;EeNt}-!}Tn`B{~8tk^INpL}q#cqOn{79eG_%o)B=$vrM4w1PfDJ)7xE^I{z4x&g*r84#Z*|7ii;nmkk|N5i~Q-3i*uD+2NQ@%u9~7xPevyzj}3T12$$0K#Ux}VK+D`+@OO}oCKyz-YV<T1$2<~!&@KjDk&@8A|&zvO(SFNQI)$rJ==VM&iItiBlUa-jCYu>14%bHppeBMmB=*zsLT5IB9D#sVG@n<`@QIERI<|xshFTHli34Q3=m#@bOo6LNlb1Zv<U+k?JKRIICPePqg$K2AJ5qTErV{G{M{jWF59+G)?M#i58lho$X=E3p!MoN&(pg4-Gqj7FS{Z$D^{C>q)N$B=*AksbRX95Nr|W8PR4_$)Dgzj!A7gkbyW|k--OI$;vAcxK@(aBH4lfRGDN&%i)qYhJ&h9_fL*DT%@<>vtt>2?H)R~ZrX|5nz@R`AnAQpg9uUflB{UJ%DryfvLMmW7$0kI~C##r)NH*dN&4$KBTeBDcz&gw^j!pE>N*o#hF*YOV?_zWyJj8=hNH2zMz?#0TmBF$k0c$lBSm8D41k~2)1Qh)(SQub#di@1ljxzatbOUy*kGN5hzHIP-_R5zH$2lS`O?Md-G$|ww^At73?HUCH1>&{@L+~Dd!H_E`j8`dDRQJiEj;n_>%c@xFf~^y4a&$yrmwrgifkH7JPBX$2OtG%fvI}?FZ+*EmU4zWeeEaLk<xl4yE;;LM<SbP;%;$K=$k24W8^-LlJC})iVYw*yK9l*G8k7`hFTv4hp9$?JYcv*e$(f^)jYip*$~(P^vZQoL^&S6l^{Pp1q>5)HHwviaE5_zpLQk^fh-T7BZViG!z9c>0Tnxah3w4^HLzj=>l&1Jtf;v<>DYFzR0At13x@f>pRZ&fBnxvO8NhFZQkiwx1S=7yg`L-w*vic8Yjge{FlLWgR%+2+X1cD*xM?r~^Yc~O=mE_?C)V>=luo3UzlM;+XLcH{3^bjBjt!Z(gwNk~|KesMRK94dpte=Z~Z;`0TmOE4$xp{^zCf>H>yM2DOZ8>mEQ^ozjc338ckX?C=+=zQ&Wz!Gc>47*h_vL_sxrSDAMmGC3kz`NCZnRcV@d=nej7zK8%CT1Ro5eB3L^HgXeCUIj-Pa^OOEG_rI3beOc{@qi`e|)W0f#0?v-y55&j%H`u3RID*5%lQWH`YKgBM(ecv10$gPGJ)NC)-^^dJR=D9bzCkqI0*5hDU_{1@KviZZ=Ra~_@_j5ZWb`A-vSnc5t1Z_J%RGiq6B)BYtCjh;i36aE=YACC4C`1R-`o(*PBN0yVVnBCW+SZ7Y!yil}P&ie=Tu16A`@sKQjtzmRSCT;u2>!#hyPJ^NUE`~WxTgMrm0zEGpufpb7-HODSP@L?kamN;P9qvP^eSY_D0K-;{*#X{ns_e_#q9i11k-I1C;anX8_ne`&?-22sy+jtjOEc@}PCAiQ>t0S#U#Xv1WKl=^(t;e8f2Gu*-c$T=np{8sD4&bH!cyjC(z&es%yhbjReTJ_HDT@$xzf`!5VIVyjD8KS66<y#@pOF<>~s*8G++br?-6IAVd27WOAZ@m)^<1MFl()9%72VPs${RK`cx8G{CKNv6XVICS|u<mt}#D0=K(NqOh2wk2-fqPVzmL8%8jSiwh;3J%<Q_LTXKMyJUPnt#nyK}OT`wLT6~=wTg+1fH+9V69=DClWiwM2bL+lXBfnk8PFsdMmt#~la3FUw{Gxuf_qkq}!LIB9-*<mRj(T%kE7lg><Lc<?&U4T-ZUy5EiC7P2E!;c(9?$Q^ct&VS95KMP((c*w6j`<3;~DxKBA^ZWnZBeiZ1<U6nPuOZDr6(4db?s0_?{PMaLqaQ%6E6jrGp<o9KHXZoCLwEpkGoO_t2m_sO>lEcMq8z*V;2rd@C{t#_kz;+n!^y)a97i5IDFd=n&uA)0U5O%@P?HFZPT6efP4*V0W}bHJ+=e>DmTY+kNd^&0etD*IVqkGM7<=I67+w5?E<z(18ZuxGEI+EghO01HPxxV}-aIkt0|;aq3KF0`h`OQ2p5}Gy8_q+^u>3h}<@vLAh=N1LxQuwv4XFIxFSk;xvA9{Qi>DS8#P$&=%zT<Nx|_d~taZzd4Hk^5N|JJ>X~O-yg@v|9$!X2peD*7dzoU{2ZShU7q}W9ABO?Wbm5rcH%|#H4d!1Y10UGvYgu6#LW)=t^_l?$&ewA&gI54AMe#YK)@F*!epWA%|WT>>lwcBA(KWsIh;e-K!cuewyF*2q<XH)@`ZMJQaR=f-%0pnZL-4Qgp0uV5p9C`^r^Z0I<)miTMpsbeAzKQ0x*S<v1`TB;$EyYX$V2&P(Z$gh6-s_>Sgg!^VQSvTWR-gw3WwAz-0Y18B5Egp5b#T>}RW*Q3T{JHAIc&!nzy`$#pWcA&iatxo^Rdd(MVOXw&LjV+8h1TLE`iPVA=Zg2K+u^dhrc+})E%Lff6{^Jl-zsN`JqWQXRsi=HcLUovi7x$^=aQ;1=X{Zuh>%Rc{wfW8=q9N?{0K5e`B?PEF8&s6^Q=GOXYvF4Ek^gylgQ3QG*0l9@KO7Kmf^r8h?1oU1-K>p^CYND;L&8=5`H}du?44w9fm-Uo5<p;!LXr=6tnX938*PW%oR2VPrV1K`p@UsuNvz&dRIYAZm9u@DI8wSEjrXSl;AMh%vs$eUZoQq`^gZ;0|B<p#T0Ayw8K>~Zbv<a22IbpytwB*wA01CYRY3-Z+J-Cs`UVL3QkfH4=P=8X$pvkXAnunClH(xJTmE+p)xzL7<uA4-MRx@*&L`I626^uylK0p)v!90QXi!-om|CM55s7NSg_NG{3CLrgd;6{Xs3ZLLgF$R`no??X$R&033A4q5RvzZld{Wh;!HJg=}n*Ak7=}*qB;616!6zy%LEx$n4vi19ra|0*9_5MJoHodx=c|Cju(v3<vo&$?3*N-$MFrHr|6}5YDgT2a0*8e~RrLP9Rl+Yfh!T^&BaM7340W5|k21x~K*SiwU0}>Y6dqv`)O7G}CoE%AsHsBuSsV*Pzl^6b~rkrO?Z#l)q!_=I%1$$ucJ-l{Fw4v>MPA}d~TS~@Z=l+PGS?<zhyk1qhtod#omW|mTZ#t7K0mD7RKIcsh{4)^|47qkpa~L_LT!wXkaFuK@`e52py0H5o2eFSr+cLN92>~S{IB3AgB^sM491X^~I?;@)Yq_P_BkY}YE2D9~;5mV>lySD}8fz<s@|k&sFPTr+rLHfZuzQc%eUHbcnluh#_~JQh%dSk0vqgv$H~R!{zmzQ|Z&}!<EF$~F1y%E_7W@zz5I2#Hj_VGg65(M{R7Q>o5tX1a0*fHM%O#B+Sb?awl<goiZ3CNtL!Fq29dJW`8uR`{@eWLN#m9LFwapj9FIQ*TF4(UyR6Ug=9g}`Vo#BzYA=gXRf(6UN=FV~VX3a$3#-eH(y9tj&ZSO&8(>01kaP>q(-=al8#M+eqXL6!pgiR`E^lbMDN<xGMx3FP6u<b`x&YBZUY$q^tV2-_@jW_0iFLJs?+;jBXxT7iID$}OIVFf2g=65<|>i?u(j~z%NlIUHLrg3N3f8opkc}M=MfGtN`36x0Hbzq`a^B!&z$JtFHSb0TF`Ei(6t<D*GN^7lQ>yRYwV;6H8Hat)SA<#Eg9=rE6ckE1h<FS2M-SyJla1vheDDN$VX1f_o{D?4bBXo}CyV5;8SesukoRbjoQ<mnuGUBKu9$2nMaD1UVV|e7mzvj&mKFpF$hT(NIRIq_>ib*!0G{iayz*Zv#I+G7V<vKT1!69#%;7VwxE5n|{MmxV)i!qedMrH(Gqg;aBf-^}k$4=CH8VNs934??KADQlO2xH@2`spN*20k4o{n4Zci9@&5rkN9}#SH@YpytA`?F|jL`{Gfq4G#JxMos47c+^c0oc7a9vm)+j;~eYBR}Sa~mzPv5-W=zMWsl3|VM|K$fE^Tlqil?Fl9>&yI8M%P<12nl@>=3P#(9L>{nfWn_3ia`${%D>!KVuOo2@Y@h$OIu{fJHG_2oKHoGzsJP(8^n>w#)Kw2`AeUUg^8Cgpb7)Ta@~YX9^MaC4XjU`vYc?lB#pi=mGJX{4LcB)7P`@6;0R4bq-ed)GGRE<3qPz3D!q?lk$c^VyTb4T9n!*uy8V%9%xc&9$?<S(C}CmM0Mia4M;ELLe%tX;&FPV`fJtAle|dZ#B5McTG$W4tdwX#W1YS{gwILlxpUU3C+1470%0P4Iba5B}PWQ)%-p!12}VN_l!LgxlHfSfIE<V$N`R}N><%QS5rJYwfpA>{#eOH`yILsb?lz)l|!N6^~eZhhmSTPN%HKPeWZ)dV&hxW-l)DCs|}_=^BZn<|HA-^u^3uULZgOmev<*vej=I^tn7yi<32Mx_8y%T(*Ta=c}{!PRaj(TJi$Sqy>{k{(s+qJd>J>JqjMFDaYo^D!WKf<I31zV7G5`RaBxS>oX9Fuo<tm)H}zFrP_OQB_SL9ESO@E30PPdB+9JcBpyk%N`mo^~xt%o4%gq58Gb%(cuR1t@Hb@`d+lpEQnn&#K*L9lhq!-!rIUXWLIl)frQtM{6nj2Rx=Rfb9E(1O!HnF=)d;{Lo^mCnQ5HoV|+lT$}rGXeX8FV$Mp10x=jSD5_bN3Z>x~%2`wjZ={E0F<FPt2-4d6{0+GW{XbuZaGr^EQHTxLg|kHjDWczsU?3<5JIbx~jvL^^Y5@xS#LgaIbVSyI17cC~d$x&GFVKN_QgfyaNKjhp&$F|9T-sb2iN~37m>Yx-s8*h{i_u--QqT#onU<Xwe6#O$IQyN~fcTxHUf@(BItCNL?+(2<WMNL13TFXMMCC{V%Hu8g2'}
 # <<< generated: install_catalog
 
 def _catalog_source(module_name: str) -> str:

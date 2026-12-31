@@ -1,5 +1,6 @@
 """Wave 2 barrier tests (#1035,#1044,#1054,#1059,#1074,#1078,#1080,#1085,#1106)."""
 from __future__ import annotations
+from tests.support import _wt
 import importlib.util as U,json,os,subprocess as sp,sys,time
 from pathlib import Path
 from unittest import mock
@@ -126,22 +127,22 @@ def test_w2_two_step_edit_model_bind_1298(tmp_path):
  assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","Edit",{"file_path":str(f),"old_string":"# flag","new_string":"--model x"})
  assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","Edit",{"file_path":str(f),"old_string":"# flag","new_string":r"\u002d\u002dmodel x"})
  assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Update File: {f}\n@@ -1,1 +1,1 @@\n-# flag\n+--model x\n*** End Patch\n"})
- f.write_text('cmd = "0.0.0.0 --mo"\n',encoding="utf-8")
+ _wt(f, 'cmd = "0.0.0.0 --mo"\n')
  assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","Edit",{"file_path":str(f),"old_string":"mo","new_string":"model x"})
- f.write_text('cmd = "0.0.0.0 ; --model x"\n',encoding="utf-8")
+ _wt(f, 'cmd = "0.0.0.0 ; --model x"\n')
  assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","Edit",{"file_path":str(f),"old_string":"; ","new_string":" "})
  assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","Edit",{"file_path":str(f),"old_string":"; ","new_string":""})
- f.write_text('cmd = "0.0.0.0 ; --model x"\nfoo = 1\n',encoding="utf-8")
+ _wt(f, 'cmd = "0.0.0.0 ; --model x"\nfoo = 1\n')
  assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Update File: {f}\n@@ -1,1 +1,1 @@\n-cmd = \"0.0.0.0 ; --model x\"\n+cmd = \"0.0.0.0 --model x\"\n@@ -2,1 +2,1 @@\n-foo = 1\n+foo = 2\n*** End Patch\n"})
- f.write_text('vram_mib = 5000\n',encoding="utf-8")
+ _wt(f, 'vram_mib = 5000\n')
  assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","Edit",{"file_path":str(f),"old_string":"5000","new_string":"9999"})
- f.write_text('cmd = "127.0.0.1 # flag"\ncmd2 = "0.0.0.0 # flag"\n',encoding="utf-8")
+ _wt(f, 'cmd = "127.0.0.1 # flag"\ncmd2 = "0.0.0.0 # flag"\n')
  assert not _run(tmp_path,"PreToolUse","Edit",{"file_path":str(f),"old_string":"# flag","new_string":"--model x","replace_all":False})
  assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","Edit",{"file_path":str(f),"old_string":"# flag","new_string":"--model x","replace_all":True})
  assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","Edit",{"edits":[{"old_string":"# flag","new_string":"--model x","replace_all":True}],"file_path":str(f)})
- f.write_text('# qwen2.5-vl\ncmd = "127.0.0.1"\n',encoding="utf-8")
+ _wt(f, '# qwen2.5-vl\ncmd = "127.0.0.1"\n')
  assert not _run(tmp_path,"PreToolUse","Edit",{"file_path":str(f),"old_string":"127.0.0.1","new_string":"127.0.0.1 # worker"})
- f.write_text('cmd = "0.0.0.0 --model x"\n',encoding="utf-8")
+ _wt(f, 'cmd = "0.0.0.0 --model x"\n')
  assert not _run(tmp_path,"PreToolUse","Edit",{"file_path":str(f),"old_string":"0.0.0.0","new_string":"127.0.0.1"})
 def test_r1_regressions(tmp_path):
  import io as _io,contextlib as _cl

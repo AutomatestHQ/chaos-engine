@@ -1,6 +1,6 @@
 """#495 REQ-5: Unified Anti-Premature-Stop Continuation Engine & Adapters."""
 from __future__ import annotations
-from tests.support import ROOT, load_nr as _load
+from tests.support import ROOT, _mk, _rt, _wt, load_nr as _load
 import json
 import os
 import shutil
@@ -34,7 +34,7 @@ class ContinuationEngine495Test(unittest.TestCase):
   subprocess.run(["git", "init", "-q", str(repo)], check=True)
   subprocess.run(["git", "-C", str(repo), "config", "user.name", "Tester"], check=True)
   subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@example.com"], check=True)
-  (repo / "a.py").write_text("x = 1\n", encoding="utf-8")
+  _wt((repo / "a.py"), "x = 1\n")
   subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
   subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "init"], check=True)
   return repo
@@ -109,23 +109,23 @@ class ContinuationEngine495Test(unittest.TestCase):
    self.assertEqual(0, r.returncode, r.stderr)
    ce_dir = repo / ".chaos-engine"
    hooks_dir = ce_dir / "hooks"
-   hooks_dir.mkdir(parents=True, exist_ok=True)
+   _mk(hooks_dir)
    for sub, target in (("hooks", hooks_root(ROOT)), ("runtime", runtime_root(ROOT)), ("rules", rules_root(ROOT))):
     link = ce_dir / sub
     if sub == "hooks":
      shutil.rmtree(hooks_dir)
     link.symlink_to(target)
    plugin_js = repo / "plugin.mjs"
-   plugin_js.write_text(SURFACES.opencode_plugin_source(), encoding="utf-8")
+   _wt(plugin_js, SURFACES.opencode_plugin_source())
    oc_pkg = repo / "node_modules" / "@opencode" / "plugin"
    oc_pkg.mkdir(parents=True)
    (oc_pkg / "package.json").write_text('{"name":"@opencode/plugin","type":"module","main":"./index.js"}\n', encoding="utf-8")
-   (oc_pkg / "index.js").write_text("export const Plugin = { define: (p) => p };\n", encoding="utf-8")
-   (repo / "package.json").write_text('{"type":"module"}\n', encoding="utf-8")
+   _wt((oc_pkg / "index.js"), "export const Plugin = { define: (p) => p };\n")
+   _wt((repo / "package.json"), '{"type":"module"}\n')
    driver = repo / "driver.mjs"
    driver.write_text(
-     textwrap.dedent(
-     """\
+   textwrap.dedent(
+   """\
                     import plugin from "./plugin.mjs";
                     function domain() {
                       const hooks = {};
@@ -162,8 +162,8 @@ class ContinuationEngine495Test(unittest.TestCase):
                     await subFn({ type: idleType, properties: { sessionID: "oc-1" } });
                     console.log(JSON.stringify({ count: prompts.length, prompts }));
                     """
-     ),
-     encoding="utf-8",
+   ),
+   encoding="utf-8",
    )
    run_node = subprocess.run([node, str(driver)], cwd=repo, env={**env, "CE_OPENCODE_PYTHON": sys.executable, "CE_OPENCODE_IDLE_COOLDOWN_MS": "5000"}, capture_output=True, text=True, check=True)
    parsed = json.loads(run_node.stdout.strip().splitlines()[-1])
@@ -176,8 +176,8 @@ class ContinuationEngine495Test(unittest.TestCase):
    env = self._env(root)
    worker = root / "worker.py"
    worker.write_text(
-     textwrap.dedent(
-     f"""\
+   textwrap.dedent(
+   f"""\
                     import os, subprocess, sys
                     tool = {str(TOOL)!r}
                     ledger_file = {str(Path(env["CHAOS_ENGINE_TASKS_DIR"]) / "t-ok.jsonl")!r}
@@ -189,8 +189,8 @@ class ContinuationEngine495Test(unittest.TestCase):
                     subprocess.run([sys.executable, tool, "checkpoint", "t-ok", "--item", item,
                                     "--status", "done", "--run-check"], check=True)
                     """
-     ),
-     encoding="utf-8",
+   ),
+   encoding="utf-8",
    )
    for idx in (1, 2):
     self.assertEqual(0, self._run_tool("checkpoint", "t-ok", "--item", f"I{idx}", "--files", "a.py", "--goal", f"ok {idx}", "--check", "python3 -c 'pass'", "--workdir", str(repo), cwd=repo, env=env).returncode)
@@ -199,18 +199,18 @@ class ContinuationEngine495Test(unittest.TestCase):
    prog = root / "prog.py"
    prog.write_text("import time; open('a.py', 'a').write(f'# {time.time()}\\n')\n", encoding="utf-8")
    noop = root / "noop.py"
-   noop.write_text("pass\n", encoding="utf-8")
+   _wt(noop, "pass\n")
    abort_w = root / "abort.py"
-   abort_w.write_text("import sys; sys.exit(130)\n", encoding="utf-8")
+   _wt(abort_w, "import sys; sys.exit(130)\n")
    fp_sub = root / "fp_sub.py"
    fp_sub.write_text("import subprocess, sys; r = subprocess.run(['git', 'push', '--force-if-includes', 'origin', 'main']); sys.exit(r.returncode)\n", encoding="utf-8")
    cases = (
-     ("t-cap", "cap", ["--max-iterations", "2", "--", sys.executable, str(prog)], "max_iterations_reached", False),
-     ("t-st", "st", ["--max-iterations", "5", "--", sys.executable, str(noop)], "blocked: stalled", False),
-     ("t-rep", "rep", ["--max-iterations", "5", "--check", "python3 -c \"import sys; print('boom'); sys.exit(1)\"", "--", sys.executable, str(prog)], "blocked: repeated_failure", True),
-     ("t-ab", "ab", ["--", sys.executable, str(abort_w)], "user_aborted", False),
-     ("t-fp", "fp", ["--", "git", "push", "--force", "origin", "main"], "operation_boundary", False),
-     ("t-fp", "fp2", ["--", sys.executable, str(fp_sub)], "operation_boundary", False),
+   ("t-cap", "cap", ["--max-iterations", "2", "--", sys.executable, str(prog)], "max_iterations_reached", False),
+   ("t-st", "st", ["--max-iterations", "5", "--", sys.executable, str(noop)], "blocked: stalled", False),
+   ("t-rep", "rep", ["--max-iterations", "5", "--check", "python3 -c \"import sys; print('boom'); sys.exit(1)\"", "--", sys.executable, str(prog)], "blocked: repeated_failure", True),
+   ("t-ab", "ab", ["--", sys.executable, str(abort_w)], "user_aborted", False),
+   ("t-fp", "fp", ["--", "git", "push", "--force", "origin", "main"], "operation_boundary", False),
+   ("t-fp", "fp2", ["--", sys.executable, str(fp_sub)], "operation_boundary", False),
    )
    for task, goal, loop_args, expected_needle, use_dispatch in cases:
     with self.subTest(task=task, goal=goal):
@@ -226,9 +226,9 @@ class ContinuationEngine495Test(unittest.TestCase):
   with _TD() as td:
    root = Path(td)
    repo = self._init_repo(root)
-   (repo / "a.py").write_text("x = 10\n", encoding="utf-8")
+   _wt((repo / "a.py"), "x = 10\n")
    sig1 = CG.progress_fingerprint(repo, 1)
-   (repo / "a.py").write_text("x = 20\n", encoding="utf-8")
+   _wt((repo / "a.py"), "x = 20\n")
    sig2 = CG.progress_fingerprint(repo, 1)
    self.assertNotEqual(sig1, sig2)
    env = self._env(root)
@@ -266,26 +266,26 @@ class ContinuationEngine495Test(unittest.TestCase):
    self.assertFalse(hb.touch())
    self.assertTrue(hb.touch(force=True))
    rc_hb, out_hb, _ = lr._run_with_heartbeat(
-     [sys.executable, "-c", "print('مرحبا')"],
-     cwd=str(root),
-     env=os.environ.copy(),
-     prompt="X" * 80000,
-     timeout=10,
-     heartbeat=hb,
+   [sys.executable, "-c", "print('مرحبا')"],
+   cwd=str(root),
+   env=os.environ.copy(),
+   prompt="X" * 80000,
+   timeout=10,
+   heartbeat=hb,
    )
    self.assertEqual(0, rc_hb)
    self.assertIn("مرحبا", out_hb)
    echoed: list[str] = []
    rc_e, out_e, _ = lr._run_with_heartbeat(
-     [sys.executable, "-c", "import json; print(json.dumps({'type':'user','message':{'content':'go'}})); print('ok')"],
-     cwd=str(root), env=os.environ.copy(), prompt="go", timeout=10, heartbeat=None, echoed_out=echoed,
+   [sys.executable, "-c", "import json; print(json.dumps({'type':'user','message':{'content':'go'}})); print('ok')"],
+   cwd=str(root), env=os.environ.copy(), prompt="go", timeout=10, heartbeat=None, echoed_out=echoed,
    )
    self.assertEqual((0, 1, "ok\n"), (rc_e, len(echoed), out_e))
    pid_file = root / "gc.pid"
    child_code = (
-     "import subprocess, sys, threading; from pathlib import Path; "
-     "p = subprocess.Popen([sys.executable, '-c', 'import threading; threading.Event().wait(30)']); "
-     f"Path({str(pid_file)!r}).write_text(str(p.pid)); threading.Event().wait(30)"
+   "import subprocess, sys, threading; from pathlib import Path; "
+   "p = subprocess.Popen([sys.executable, '-c', 'import threading; threading.Event().wait(30)']); "
+   f"Path({str(pid_file)!r}).write_text(str(p.pid)); threading.Event().wait(30)"
    )
    with self.assertRaises(subprocess.TimeoutExpired):
     lr._run_with_heartbeat([sys.executable, "-c", child_code], cwd=str(root), env=os.environ.copy(), prompt="", timeout=1.0, heartbeat=None)
@@ -295,7 +295,7 @@ class ContinuationEngine495Test(unittest.TestCase):
     pid_text = ""
     while _t.monotonic() < pid_deadline:
      if pid_file.is_file():
-      pid_text = pid_file.read_text(encoding="utf-8").strip()
+      pid_text = _rt(pid_file).strip()
       if pid_text.isdigit():
        break
      _t.sleep(0.05)  # allow-sleep: wait briefly for grandchild PID file write before reap check
@@ -318,9 +318,9 @@ class ContinuationEngine495Test(unittest.TestCase):
    for slug, val in (("plain-f", "fork"), ("q-f", '"fork"'), ("blk-f", "|\n  fork\n"), ("inline-ok", "inline")):
     d = root / "skills" / slug
     d.mkdir(parents=True)
-    (d / "SKILL.md").write_text(f"---\nname: {slug}\ndescription: ok\ncontext: {val}\n---\n", encoding="utf-8")
+    _wt((d / "SKILL.md"), f"---\nname: {slug}\ndescription: ok\ncontext: {val}\n---\n")
    (root / "addons" / "ad1" / "docs").mkdir(parents=True)
-   (root / "addons" / "ad1" / "docs" / "SKILL.md").write_text("---\nname: doc\ndescription: ok\ncontext: fork\n---\n", encoding="utf-8")
+   _wt((root / "addons" / "ad1" / "docs" / "SKILL.md"), "---\nname: doc\ndescription: ok\ncontext: fork\n---\n")
    if hasattr(os, "symlink") and os.name == "posix":
     (root / "skills" / "loop-link").symlink_to(root / "skills", target_is_directory=True)
     (root / "vendor" / "v1").mkdir(parents=True)
@@ -334,12 +334,12 @@ class ContinuationEngine495Test(unittest.TestCase):
     self.assertIn("symlinked skill root refused", errs)
    repo = self._init_repo(root)
    (repo / "harness" / "skills" / "demo").mkdir(parents=True)
-   (repo / "harness" / "skills" / "demo" / "SKILL.md").write_text("---\nname: demo\ndescription: v1\n---\n", encoding="utf-8")
+   _wt((repo / "harness" / "skills" / "demo" / "SKILL.md"), "---\nname: demo\ndescription: v1\n---\n")
    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
    subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "v1"], check=True)
    rc_same, _ = rs.compare_with_base(repo, "HEAD")
    self.assertEqual(0, rc_same)
-   (repo / "harness" / "skills" / "demo" / "SKILL.md").write_text("---\nname: demo\ndescription: v2\n---\n", encoding="utf-8")
+   _wt((repo / "harness" / "skills" / "demo" / "SKILL.md"), "---\nname: demo\ndescription: v2\n---\n")
    rc_diff, diff_txt = rs.compare_with_base(repo, "HEAD")
    self.assertEqual(3, rc_diff)
    self.assertIn('-      "description": "v1"', diff_txt)
@@ -354,7 +354,7 @@ class ContinuationEngine495Test(unittest.TestCase):
      os.environ.pop("GITHUB_STEP_SUMMARY", None)
     else:
      os.environ["GITHUB_STEP_SUMMARY"] = prev_sum
-   self.assertIn("render_snapshot drift warning", summary.read_text(encoding="utf-8"))
+   self.assertIn("render_snapshot drift warning", _rt(summary))
    self.assertEqual(1, rs.compare_with_base(repo, "no-such-ref-xyz")[0])
    self.assertEqual(1, rs.compare_with_base(repo, "-f")[0])
 if __name__ == "__main__":
