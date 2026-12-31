@@ -101,7 +101,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH" HEAD
-          python3 scripts/ci/ce_version.py sync --version "$TAG" --all-mirrors
+          SYNC_VER="$(python3 -c 'import datetime as dt, os, sys; sys.path.insert(0, "scripts/ci"); import ce_version; print(ce_version.next_version(os.environ["TAG"], dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")))')"
+          python3 scripts/ci/ce_version.py sync --version "$SYNC_VER" --all-mirrors
           python3 scripts/ci/build_bootstrap.py
           python3 scripts/docs/gen_reference.py
           python3 scripts/ci/validate_chaos_engine_readme.py --write

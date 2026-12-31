@@ -15,7 +15,7 @@ DEFAULTS = {
  "startupTimeoutSec": 20,
 }
 SECRET_RE = re.compile(
- r"(?:(?<![A-Za-z0-9_])(?i:Bearer)(?:\s+|\\(?:[tnrf]|u000b|u00a0))+(?!\$\{[A-Za-z_][A-Za-z0-9_]*\}(?:\"|$))\S+|(?<![A-Za-z0-9_])(?:sk-[A-Za-z0-9]|xoxb-|ghp_))"
+ r"(?:(?<![A-Za-z0-9_])(?i:Bearer)(?:\s|\\(?:[tnrf]|u000b|u00a0))+(?!\$\{[A-Za-z_][A-Za-z0-9_]*\}(?:\"|$))\S+|(?<![A-Za-z0-9_])(?:sk-[A-Za-z0-9]|xoxb-|ghp_))"
 )
 SPKI_PIN_RE = re.compile(r"^sha256/[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$")
 ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")

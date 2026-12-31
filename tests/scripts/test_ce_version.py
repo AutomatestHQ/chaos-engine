@@ -213,6 +213,6 @@ class CalVerTagParityAndCodeQL1458Test(unittest.TestCase):
   rel_doc = yaml.safe_load(rel)
   self.assertIs(False, rel_doc["jobs"]["release"]["steps"][0].get("with", {}).get("persist-credentials"))
   self.assertIn("version_lags_tag", rel)
-  self.assertIn("ce_version.py sync --version \"$TAG\" --all-mirrors", rel)
+  self.assertIn("ce_version.py sync --version \"$SYNC_VER\" --all-mirrors", rel)
 if __name__ == "__main__":
  unittest.main()

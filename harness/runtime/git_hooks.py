@@ -725,9 +725,11 @@ def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> in
    result["mempalacePrune"] = {"error": str(exc)}
  if orphan_healed:
   result["healedOrphanHooks"] = orphan_healed
+ id_health: dict[str, object] | None = None
  try:
   from runtime import identity_audit as _id_audit, user_paths as _up
-  result["identityHealthLog"] = _id_audit.rotate_health_log(_up.state_dir())
+  id_health = _id_audit.rotate_health_log(_up.state_dir())
+  result["identityHealthLog"] = id_health
  except Exception:
   pass
  result.setdefault("scope", scope)
@@ -738,12 +740,11 @@ def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> in
  else:
   detail = f" ({result['reason']})" if status in {"skipped", "failed"} and result.get("reason") else ""
   print(f"self-heal ({scope}): git-hooks={status}{detail} project={project}")
-  ihl = result.get("identityHealthLog")
-  if isinstance(ihl, dict):
-   if ihl.get("error"):
-    print(f"self-heal ({scope}): identity-health-log error={ihl['error']}", file=sys.stderr)
-   elif ihl.get("rotated") or int(ihl.get("archiveCount") or 0) > 0:
-    print(f"self-heal ({scope}): identity-health-log rotated={bool(ihl.get('rotated'))} archives={ihl.get('archiveCount', 0)} total_bytes={ihl.get('totalBytes', 0)}")
+  if isinstance(id_health, dict):
+   if id_health.get("error"):
+    print(f"self-heal ({scope}): identity-health-log error={id_health['error']}", file=sys.stderr)
+   elif id_health.get("rotated") or int(id_health.get("archiveCount") or 0) > 0:
+    print(f"self-heal ({scope}): identity-health-log rotated={bool(id_health.get('rotated'))} archives={id_health.get('archiveCount', 0)} total_bytes={id_health.get('totalBytes', 0)}")
  return 1 if status == "failed" else 0
 _HOOKLESS_GIT_HOSTS = frozenset({
  "openbot", "aider", "grok-bot", "muse-cloud", "muse-code", "crush", "goose", "junie", "windsurf", "zed", "cline", "roo",
