@@ -10,21 +10,21 @@ from pathlib import Path
 import sys as _sys; from pathlib import Path as _Path; _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))  # noqa: E402,E702 - self-locating under python3 -I (#7197)
 from tests.support import ROOT, _TD, _rt, _wt  # noqa: E402
 from scripts.ci.watch_upstream_pins import (
-  _VERSION_KINDS,
-  CAVEMAN_OVERLAY,
-  Pin,
-  Stable,
-  apply_linked_pin,
-  apply_release_files,
-  compare_and_suggest,
-  compare_pin,
-  load_pins,
-  main,
-  newest_adoptium_version,
-  newest_node_version,
-  newest_stable_version,
-  unlinked_pin_error,
-  uv_release_from_github_payload,
+ _VERSION_KINDS,
+ CAVEMAN_OVERLAY,
+ Pin,
+ Stable,
+ apply_linked_pin,
+ apply_release_files,
+ compare_and_suggest,
+ compare_pin,
+ load_pins,
+ main,
+ newest_adoptium_version,
+ newest_node_version,
+ newest_stable_version,
+ unlinked_pin_error,
+ uv_release_from_github_payload,
 )
 from runtime.repo_layout import manifest_path  # noqa: E402
 GRAPHIFY_URL = "https://pypi.org/pypi/graphifyy/json"
@@ -60,8 +60,8 @@ class WatchUpstreamPinsTest(unittest.TestCase):
   root = Path(self.temporary.name)
   chaos = root
   spec = {
-    "dependencies": {"mempalace": {"stableChannel": MEMPALACE_URL}, "graphify": {"stableChannel": GRAPHIFY_URL}, "memory": {"stableChannel": "https://registry.npmjs.org/@aictx%2fmemory/latest"}, },
-    "tools": {"mempalace": {"package": f"mempalace=={mempalace}"}, "graphify": {"package": f"graphifyy=={graphify}"}, "memory": {"package": "@aictx/memory@0.2.1"}, "uv": {"package": "uv==0.11.29"}, },
+   "dependencies": {"mempalace": {"stableChannel": MEMPALACE_URL}, "graphify": {"stableChannel": GRAPHIFY_URL}, "memory": {"stableChannel": "https://registry.npmjs.org/@aictx%2fmemory/latest"}, },
+   "tools": {"mempalace": {"package": f"mempalace=={mempalace}"}, "graphify": {"package": f"graphifyy=={graphify}"}, "memory": {"package": "@aictx/memory@0.2.1"}, "uv": {"package": "uv==0.11.29"}, },
   }
   _wt(chaos / "dependencies.json", json.dumps(spec))
   _wt(root / ".chaos-engine-dependencies.json", json.dumps({"components": {"graphify": {"installedVersion": receipt, "version": receipt}}}))
@@ -164,13 +164,13 @@ class WatchUpstreamPinsTest(unittest.TestCase):
   self.assertNotEqual("27.0.1+0", verdict.latest)
  def test_adoptium_build_only_bump_is_behind(self) -> None:
   payload = {
-    "versions": [
-    {"major": 25, "openjdk_version": "25+36"},
-    {"major": 25, "openjdk_version": "25.0.4+7-LTS"},
-    {"major": 25, "openjdk_version": "25.0.4.1+1"},
-    {"major": 25, "openjdk_version": "25.0.4+8-LTS"},
-    {"major": 25, "openjdk_version": "25.0.5+8-LTS"},
-    ]
+   "versions": [
+   {"major": 25, "openjdk_version": "25+36"},
+   {"major": 25, "openjdk_version": "25.0.4+7-LTS"},
+   {"major": 25, "openjdk_version": "25.0.4.1+1"},
+   {"major": 25, "openjdk_version": "25.0.4+8-LTS"},
+   {"major": 25, "openjdk_version": "25.0.5+8-LTS"},
+   ]
   }
   channel = "https://api.adoptium.net/v3/info/release_versions?feature_version=25&release_type=ga"
   latest = newest_adoptium_version(payload, feature=25)
@@ -308,23 +308,23 @@ class LinkedPinSyncTest(unittest.TestCase):
  LINUX_NEW = "d" * 64
  def spec(self) -> dict:
   return {
-    "dependencies": {"python": {"minimumVersion": "3.14.0", "maximumSeries": "3.14"}, "mempalace": {"stableChannel": MEMPALACE_URL}, "graphify": {"stableChannel": GRAPHIFY_URL}, },
-    "runtimes": {
-    "python": {"version": "3.11", "provider": "uv-managed"},
-    "uv": {
-    "version": self.OLD,
-    "artifacts": {
-    "windows-x64": {"url": f"https://github.com/astral-sh/uv/releases/download/{self.OLD}/uv-x86_64-pc-windows-msvc.zip", "sha256": self.WINDOWS_OLD, },
-    "linux-x64": {"url": f"https://github.com/astral-sh/uv/releases/download/{self.OLD}/uv-x86_64-unknown-linux-gnu.tar.gz", "sha256": self.LINUX_OLD, },
-    },
-    },
-    },
-    "tools": {"uv": {"package": f"uv=={self.OLD}"}, "mempalace": {"package": "mempalace==3.10.0"}, "graphify": {"package": "graphifyy==0.9.88"}, },
+   "dependencies": {"python": {"minimumVersion": "3.14.0", "maximumSeries": "3.14"}, "mempalace": {"stableChannel": MEMPALACE_URL}, "graphify": {"stableChannel": GRAPHIFY_URL}, },
+   "runtimes": {
+   "python": {"version": "3.11", "provider": "uv-managed"},
+   "uv": {
+   "version": self.OLD,
+   "artifacts": {
+   "windows-x64": {"url": f"https://github.com/astral-sh/uv/releases/download/{self.OLD}/uv-x86_64-pc-windows-msvc.zip", "sha256": self.WINDOWS_OLD, },
+   "linux-x64": {"url": f"https://github.com/astral-sh/uv/releases/download/{self.OLD}/uv-x86_64-unknown-linux-gnu.tar.gz", "sha256": self.LINUX_OLD, },
+   },
+   },
+   },
+   "tools": {"uv": {"package": f"uv=={self.OLD}"}, "mempalace": {"package": "mempalace==3.10.0"}, "graphify": {"package": "graphifyy==0.9.88"}, },
   }
  def wrappers(self) -> dict[str, str]:
   return {
-    "install.ps1": (f'$digest = "{self.WINDOWS_OLD}"\n' f'Invoke-WebRequest "https://github.com/astral-sh/uv/releases/download/{self.OLD}/uv-win.zip"\n'),
-    "install.sh": (f'uv_sha={self.LINUX_OLD}\n' f'fetch "$uv_archive" "https://github.com/astral-sh/uv/releases/download/{self.OLD}/uv-linux.tar.gz"\n'),
+   "install.ps1": (f'$digest = "{self.WINDOWS_OLD}"\n' f'Invoke-WebRequest "https://github.com/astral-sh/uv/releases/download/{self.OLD}/uv-win.zip"\n'),
+   "install.sh": (f'uv_sha={self.LINUX_OLD}\n' f'fetch "$uv_archive" "https://github.com/astral-sh/uv/releases/download/{self.OLD}/uv-linux.tar.gz"\n'),
   }
  def release(self) -> dict:
   return {"component": "uv", "version": self.NEW, "artifacts": {"windows-x64": {"sha256": self.WINDOWS_NEW}, "linux-x64": {"sha256": self.LINUX_NEW}, }, }
@@ -410,15 +410,15 @@ class LinkedPinSyncTest(unittest.TestCase):
   self.assertEqual(1, code)
  def test_github_payload_requires_every_os_digest(self) -> None:
   assets = [
-    {"name": filename, "digest": "sha256:" + ("ab" * 32)}
-    for filename in (
-    "uv-x86_64-pc-windows-msvc.zip",
-    "uv-aarch64-pc-windows-msvc.zip",
-    "uv-x86_64-unknown-linux-gnu.tar.gz",
-    "uv-aarch64-unknown-linux-gnu.tar.gz",
-    "uv-x86_64-apple-darwin.tar.gz",
-    "uv-aarch64-apple-darwin.tar.gz",
-    )
+   {"name": filename, "digest": "sha256:" + ("ab" * 32)}
+   for filename in (
+   "uv-x86_64-pc-windows-msvc.zip",
+   "uv-aarch64-pc-windows-msvc.zip",
+   "uv-x86_64-unknown-linux-gnu.tar.gz",
+   "uv-aarch64-unknown-linux-gnu.tar.gz",
+   "uv-x86_64-apple-darwin.tar.gz",
+   "uv-aarch64-apple-darwin.tar.gz",
+   )
   ]
   release = uv_release_from_github_payload({"tag_name": "0.12.4", "assets": assets})
   self.assertEqual("uv", release["component"])
@@ -467,10 +467,10 @@ class FullCoverage7738Test(unittest.TestCase):
   self.assertNotIn("ci-python@3.11", wup.HELD_BACK)
   self.assertNotIn("artcraft-suite-skills", wup.HELD_BACK)
   py_pin = Pin(
-    name="python",
-    kind="series-python",
-    current="3.14",
-    upstream_url="https://www.python.org/api/v2/downloads/release/?is_published=true",
+   name="python",
+   kind="series-python",
+   current="3.14",
+   upstream_url="https://www.python.org/api/v2/downloads/release/?is_published=true",
   )
   self.assertFalse(wup.compare_pin(py_pin, Stable(version="3.15.0")).behind)
   self.assertTrue(wup.compare_pin(py_pin, Stable(version="3.16.0")).behind)

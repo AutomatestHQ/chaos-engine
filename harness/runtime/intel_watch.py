@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 Pure stdlib (Python 3.10+, targets 3.14+). Zero pip dependencies.
 """
 from __future__ import annotations
-
 from collections.abc import Iterable
 from dataclasses import dataclass
 import datetime as dt
@@ -17,24 +16,21 @@ import pathlib
 import re
 import socket
 import urllib.parse
-
 UTC = getattr(dt, "UTC", dt.timezone.utc)
 TEST_REF_RE = re.compile(
-    r"\b(test_[A-Za-z0-9_]+|[A-Z][A-Za-z0-9_]*Test(?:#[A-Za-z0-9_]+)?)\b"
+ r"\b(test_[A-Za-z0-9_]+|[A-Z][A-Za-z0-9_]*Test(?:#[A-Za-z0-9_]+)?)\b"
 )
 _BLOCKED_HOSTS = frozenset({"localhost", "metadata.google.internal", "metadata.goog"})
 _BLOCKED_V4 = (
-    ipaddress.ip_network("100.64.0.0/10"),      # RFC 6598 CGNAT
-    ipaddress.ip_network("100.100.100.200/32"), # Alibaba Cloud metadata
-    ipaddress.ip_network("169.254.0.0/16"),     # Link-local & AWS/GCP/Azure metadata
+ ipaddress.ip_network("100.64.0.0/10"),      # RFC 6598 CGNAT
+ ipaddress.ip_network("100.100.100.200/32"), # Alibaba Cloud metadata
+ ipaddress.ip_network("169.254.0.0/16"),     # Link-local & AWS/GCP/Azure metadata
 )
 _BLOCKED_V6 = (
-    ipaddress.ip_network("64:ff9b::/96"),       # NAT64 well-known prefix
-    ipaddress.ip_network("64:ff9b:1::/48"),     # NAT64 local-use prefix
-    ipaddress.ip_network("fd00:ec2::254/128"),  # AWS IPv6 IMDS
+ ipaddress.ip_network("64:ff9b::/96"),       # NAT64 well-known prefix
+ ipaddress.ip_network("64:ff9b:1::/48"),     # NAT64 local-use prefix
+ ipaddress.ip_network("fd00:ec2::254/128"),  # AWS IPv6 IMDS
 )
-
-
 def _is_blocked_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
  if isinstance(ip_obj, ipaddress.IPv6Address):
   if (
@@ -55,12 +51,8 @@ def _is_blocked_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> boo
  or ip_obj.is_reserved
  or ip_obj.is_unspecified
  )
-
-
 def _parse_ip(raw: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
  return ipaddress.ip_address(raw.split("%", 1)[0])
-
-
 def ssrf_guard(url: str, *, allow_http_fixtures: bool = False) -> tuple[str, str]:
  """Fail-closed URL scheme + pre-resolution SSRF guard."""
  if not isinstance(url, str) or not url or any(ord(c) < 32 or ord(c) == 127 for c in url):
@@ -103,8 +95,6 @@ def ssrf_guard(url: str, *, allow_http_fixtures: bool = False) -> tuple[str, str
   if not first_ip:
    first_ip = str(ip_obj)
  return host, first_ip
-
-
 @dataclass(slots=True)
 class DecayStatus:
  source_id: str
@@ -113,14 +103,12 @@ class DecayStatus:
  age_days: float
  confidence_ratio: float
  band: str  # fresh | decaying | decayed
-
-
 def evaluate_half_life(
-    source_id: str,
-    verified_at_utc: str,
-    half_life_days: float = 11.0,
-    *,
-    now_utc: dt.datetime | None = None,
+ source_id: str,
+ verified_at_utc: str,
+ half_life_days: float = 11.0,
+ *,
+ now_utc: dt.datetime | None = None,
 ) -> DecayStatus:
  """Compute exponential half-life decay: ratio = 0.5 ** (age_days / half_life_days)."""
  if not math.isfinite(half_life_days) or half_life_days <= 0:
@@ -142,8 +130,6 @@ def evaluate_half_life(
  confidence_ratio=round(ratio, 4),
  band=band,
  )
-
-
 def verify_cited_security_tests(doc_text: str, discovered_tests: set[str]) -> list[str]:
  """Return sorted test identifiers cited in SECURITY*.md absent from discovery."""
  missing: list[str] = []
@@ -151,10 +137,8 @@ def verify_cited_security_tests(doc_text: str, discovered_tests: set[str]) -> li
   if ref not in discovered_tests and ref.split("#", 1)[0] not in discovered_tests:
    missing.append(ref)
  return missing
-
-
 def find_modified_applied_migrations(
-    changed_paths: Iterable[str], applied_migrations: set[str]
+ changed_paths: Iterable[str], applied_migrations: set[str]
 ) -> list[str]:
  """Fail-closed check: return changed paths matching already-applied migrations."""
  def _norm(p: str) -> str:
@@ -162,7 +146,6 @@ def find_modified_applied_migrations(
   while s.startswith("./"):
    s = s[2:]
   return s
-
  applied = {_norm(m) for m in applied_migrations}
  hits: set[str] = set()
  for raw in changed_paths:
@@ -170,8 +153,6 @@ def find_modified_applied_migrations(
   if norm in applied or os.path.normpath(norm).replace("\\", "/") in applied:
    hits.add(norm)
  return sorted(hits)
-
-
 def _norm_views(path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
  raw = str(path)
  if not raw or "\x00" in raw:
@@ -179,10 +160,8 @@ def _norm_views(path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
  logical = pathlib.Path(os.path.normcase(os.path.abspath(raw)))
  physical = pathlib.Path(os.path.normcase(str(path.resolve(strict=False))))
  return logical, physical
-
-
 def assert_workspace_outside_skill_dir(
-    workspace_dir: pathlib.Path, skill_roots: list[pathlib.Path]
+ workspace_dir: pathlib.Path, skill_roots: list[pathlib.Path]
 ) -> None:
  """Enforce that eval workspaces never resolve inside skill roots (symlink & .. safe)."""
  ws_views = _norm_views(workspace_dir)

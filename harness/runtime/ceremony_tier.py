@@ -18,24 +18,24 @@ _SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", ".chaos-engine"
 _SUFFIXES = {".py", ".js", ".ts", ".tsx", ".jsx", ".java", ".go", ".rs", ".rb", ".c", ".h", ".css", ".html"}
 _INTEGRATIONS = ("postgres", "postgresql", "kafka", "redis", "kubernetes", "graphql", "firebase", "dynamodb")
 _MONEY_PATHS = (
-    "payment", "payments", "billing", "invoice", "invoices", "checkout",
-    "wallet", "refund", "refunds", "payout", "payouts",
+ "payment", "payments", "billing", "invoice", "invoices", "checkout",
+ "wallet", "refund", "refunds", "payout", "payouts",
 )
 _MONEY_WORDS = ("stripe", "paypal", "braintree", "charge_amount", "purchase_order")
 _AUTH_PATHS = (
-    "auth", "oauth", "login", "logins", "signin", "sign-in", "session",
-    "sessions", "jwt", "sso", "saml", "password", "passwords",
+ "auth", "oauth", "login", "logins", "signin", "sign-in", "session",
+ "sessions", "jwt", "sso", "saml", "password", "passwords",
 )
 _AUTH_WORDS = ("oauth", "openid", "jsonwebtoken")
 _SECRET_PATHS = (
-    "secret", "secrets", "secret-guard", "secret_guard", "vault",
-    "credentials", "api-key", "api_key", "apikey",
+ "secret", "secrets", "secret-guard", "secret_guard", "vault",
+ "credentials", "api-key", "api_key", "apikey",
 )
 _SECRET_WORDS = ("api_key", "client_secret", "private_key")
 _RISK = (
-    ("money", _MONEY_PATHS, _MONEY_WORDS),
-    ("auth", _AUTH_PATHS, _AUTH_WORDS),
-    ("secrets", _SECRET_PATHS, _SECRET_WORDS),
+ ("money", _MONEY_PATHS, _MONEY_WORDS),
+ ("auth", _AUTH_PATHS, _AUTH_WORDS),
+ ("secrets", _SECRET_PATHS, _SECRET_WORDS),
 )
 _RISK_SUFFIXES = (".env.local", ".env", ".pem", ".p12", ".key")
 def _whole_word(text: str, token: str) -> bool:
@@ -111,11 +111,11 @@ def _planned_small(planned_files: int | None, planned_lines: int | None) -> bool
  lines = 0 if planned_lines is None else planned_lines
  return files <= SMALL_FILES and lines <= SMALL_LINES
 def classify_task(
-    request: str,
-    root: Path | None = None,
-    paths: list[str] | None = None,
-    planned_files: int | None = None,
-    planned_lines: int | None = None,
+ request: str,
+ root: Path | None = None,
+ paths: list[str] | None = None,
+ planned_files: int | None = None,
+ planned_lines: int | None = None,
 ) -> dict:
  """Return ``{tier, reasons}``. high-risk wins over a near-empty tree."""
  planned = [str(item) for item in (paths or [])]

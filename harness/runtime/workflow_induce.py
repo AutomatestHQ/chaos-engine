@@ -22,13 +22,13 @@ MAX_TRAJECTORIES = 64
 MAX_WORKFLOWS = 32
 MAX_STEP = 80
 PRIVATE = (
-    re.compile(
-        r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
-        r"[A-Za-z0-9_:=./+\-]{8,}"
-    ),
-    re.compile(r"(?i)(?:[A-Z]:\\|/(?:home|users|root|private|opt)/)"),
-    re.compile(r"(?i)https?://"),
-    re.compile(r"`"),
+ re.compile(
+ r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
+ r"[A-Za-z0-9_:=./+\-]{8,}"
+ ),
+ re.compile(r"(?i)(?:[A-Z]:\\|/(?:home|users|root|private|opt)/)"),
+ re.compile(r"(?i)https?://"),
+ re.compile(r"`"),
 )
 def project_root(start: Path | None = None) -> Path:
  here = (start or Path.cwd()).resolve()
@@ -71,11 +71,11 @@ def _slug(step: str) -> str:
  lowered = re.sub(r"[^a-z0-9]+", "-", step.casefold()).strip("-")
  return lowered or "step"
 def record_trajectory(
-    name: str,
-    steps: list[str],
-    *,
-    success: bool = True,
-    project: Path | None = None,
+ name: str,
+ steps: list[str],
+ *,
+ success: bool = True,
+ project: Path | None = None,
 ) -> dict[str, Any]:
  """Record one trajectory. Only successes feed induction."""
  label = _check_text(name, label="name", limit=64)
@@ -157,10 +157,10 @@ def eval_gate_open(manifest: Path | None = None) -> bool:
  for task in tasks
  )
 def materialize_skill(
-    workflow_id: str,
-    *,
-    project: Path | None = None,
-    eval_manifest: Path | None = None,
+ workflow_id: str,
+ *,
+ project: Path | None = None,
+ eval_manifest: Path | None = None,
 ) -> Path:
  """Write one induced workflow as a skill file. Refuses when the eval gate is closed."""
  if not eval_gate_open(eval_manifest):

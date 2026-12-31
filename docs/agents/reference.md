@@ -186,8 +186,8 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_SHAFT_AUTO_TOOLS`|value|`unset`|1=auto-prov…|[owner](../../harness/packs/shaft/sync.py#L1109)|
 |`CHAOS_ENGINE_SHAFT_FORCE`|opt-in|`unset`|When 1, byp…|[owner](../../harness/packs/shaft/provision.py#L172)|
 |`CHAOS_ENGINE_SIGNIFICANCE_CAPTURE`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/runtime/significance.py#L203)|
-|`CHAOS_ENGINE_SKILL_CACHE`|value|`unset`|Override th…|[owner](../../harness/runtime/skill_overlay.py#L73)|
-|`CHAOS_ENGINE_SKILL_OVERLAY_PATH`|value|`unset`|Optional ov…|[owner](../../harness/runtime/skill_overlay.py#L179)|
+|`CHAOS_ENGINE_SKILL_CACHE`|value|`unset`|Override th…|[owner](../../harness/runtime/skill_overlay.py#L59)|
+|`CHAOS_ENGINE_SKILL_OVERLAY_PATH`|value|`unset`|Optional ov…|[owner](../../harness/runtime/skill_overlay.py#L29)|
 |`CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL`|opt-out|`unset`|Set to 1 to…|[owner](../../harness/hooks/entry_gate.py#L355)|
 |`CHAOS_ENGINE_SKIP_UPDATE_CHECK`|opt-out|`unset`|Set to 1 to…|[owner](../../harness/hooks/lifecycle.py#L573)|
 |`CHAOS_ENGINE_SKIP_WORKER_ENTRY`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/hooks/delegation_gate_parts/02.py#L1102)|

@@ -94,16 +94,16 @@ HOST_FILES = {
 SHARED_FILES = ("AGENTS.md", ".mcp.json", ".claude/agents", ".codex/agents")
 CONSUMER_EDITABLE = frozenset(
  {
-  "AGENTS.md",
-  "CLAUDE.md",
-  "GEMINI.md",
-  ".github/copilot-instructions.md",
-  ".gitignore",
-  ".gitattributes",
-  ".mcp.json",
-  ".agents/skills/README.md",
-  ".memory/events.jsonl",
-  "mempalace.yaml",
+ "AGENTS.md",
+ "CLAUDE.md",
+ "GEMINI.md",
+ ".github/copilot-instructions.md",
+ ".gitignore",
+ ".gitattributes",
+ ".mcp.json",
+ ".agents/skills/README.md",
+ ".memory/events.jsonl",
+ "mempalace.yaml",
  }
 )
 AGENT_GLOBS = (
@@ -452,7 +452,7 @@ def _diff_hint(source: Path, destination: Path, *, limit: int = 12) -> str:
  import difflib
  lines = list(
   difflib.unified_diff(
-   dst, src, fromfile=f"session/{destination.name}", tofile=f"primary/{source.name}", n=2
+  dst, src, fromfile=f"session/{destination.name}", tofile=f"primary/{source.name}", n=2
   )
  )
  if not lines:
@@ -541,9 +541,9 @@ def _iter_source_files(source: Path, *, skip_version: bool = False) -> list[Path
   return [source]
  return []
 def _copy(source: Path, destination: Path, *, session: Path, manifest: dict[str, str],
-          upgraded: list[str], copied: list[str], unchanged: list[str],
-          dry_run: bool = False, deferred: list[tuple[Path, Path, str]] | None = None,
-          skip_version: bool = False) -> None:
+ upgraded: list[str], copied: list[str], unchanged: list[str],
+ dry_run: bool = False, deferred: list[tuple[Path, Path, str]] | None = None,
+ skip_version: bool = False) -> None:
  if source.is_dir():
   for item in _iter_source_files(source, skip_version=skip_version):
    target = destination / item.relative_to(source)

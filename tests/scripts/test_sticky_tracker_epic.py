@@ -125,13 +125,13 @@ def test_render_tui_rich_ansi_and_no_color(monkeypatch):
  caps_plain = plan_render.caps_for(_TtyStream())
  assert caps_plain.color == ""
  plan = {
-   "task": "demo-task",
-   "explanation": "Short summary",
-   "steps": [
-   {"id": "s1", "title": "Completed setup step", "status": "done"},
-   {"id": "s2", "title": "Implement extremely verbose step title that definitely overflows narrow pane boxes cleanly", "status": "in_progress", "activeText": "Running unit suite now", },
-   {"id": "s3", "title": "Failing step", "status": "failed", "note": "boom assertion failed"},
-   ],
+  "task": "demo-task",
+  "explanation": "Short summary",
+  "steps": [
+  {"id": "s1", "title": "Completed setup step", "status": "done"},
+  {"id": "s2", "title": "Implement extremely verbose step title that definitely overflows narrow pane boxes cleanly", "status": "in_progress", "activeText": "Running unit suite now", },
+  {"id": "s3", "title": "Failing step", "status": "failed", "note": "boom assertion failed"},
+  ],
  }
  rich = plan_render.render_tui(plan, caps_color, elapsed_seconds=75)
  rich_lines = rich.splitlines()
@@ -176,16 +176,16 @@ def test_watch_task_uses_caps_for_on_tty_and_fast_mtime_sleep(tmp_path, monkeypa
  plan_model = plan_cli.plan_model
  monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tmp_path))
  plan_model.save(
-   {
-   "schema": plan_model.SCHEMA,
-   "task": "tty-job",
-   "goal": "G",
-   "explanation": "E",
-   "revision": 1,
-   "approval": {"required": False, "state": "approved", "revision": 1, "by": "", "at": "", "ref": "", "comments": []},
-   "steps": [{"id": "s1", "title": "First", "status": "in_progress"}],
-   "walkthrough": None,
-   }
+  {
+  "schema": plan_model.SCHEMA,
+  "task": "tty-job",
+  "goal": "G",
+  "explanation": "E",
+  "revision": 1,
+  "approval": {"required": False, "state": "approved", "revision": 1, "by": "", "at": "", "ref": "", "comments": []},
+  "steps": [{"id": "s1", "title": "First", "status": "in_progress"}],
+  "walkthrough": None,
+  }
  )
  called = {"caps_for": False}
  real_caps_for = plan_render.caps_for
@@ -235,12 +235,12 @@ def test_multitab_session_isolation_across_terminals_and_todo_mirroring(tmp_path
  plan_model = plan_cli.plan_model
  import plan_autoseed
  for idx, (tab1_key, tab2_key) in enumerate(
-   (
-   ("tmux:%1", "tmux:%2"),
-   ("wt:guid-1", "wt:guid-2"),
-   ("mux:101", "mux:202"),
-   ("tty:/dev/pts/1", "tty:/dev/pts/2"),
-   )
+  (
+  ("tmux:%1", "tmux:%2"),
+  ("wt:guid-1", "wt:guid-2"),
+  ("mux:101", "mux:202"),
+  ("tty:/dev/pts/1", "tty:/dev/pts/2"),
+  )
  ):
   proj = tmp_path / f"ws-{idx}"
   tasks = proj / ".chaos-engine-state" / "tasks"
@@ -251,10 +251,10 @@ def test_multitab_session_isolation_across_terminals_and_todo_mirroring(tmp_path
   monkeypatch.setenv("CHAOS_ENGINE_PLAN_TERMINAL_KEY", tab1_key)
   guard._clear_stale_session_plan(proj, f"tab1-sid-{idx}")
   t1_steps = [
-    plan_model.blank_step("s1", "Create worktree", "done"),
-    plan_model.blank_step("s2", "Regenerate indexes", "in_progress"),
-    plan_model.blank_step("s3", "Push draft PR", "pending"),
-    plan_model.blank_step("s4", "Verify CI and merge", "pending"),
+   plan_model.blank_step("s1", "Create worktree", "done"),
+   plan_model.blank_step("s2", "Regenerate indexes", "in_progress"),
+   plan_model.blank_step("s3", "Push draft PR", "pending"),
+   plan_model.blank_step("s4", "Verify CI and merge", "pending"),
   ]
   t1_task = f"mega-tab1-{idx}"
   plan_model.save(plan_model.fresh_plan(t1_task, t1_steps, goal="Tab 1 Mega PR", now=10.0))
@@ -271,9 +271,9 @@ def test_multitab_session_isolation_across_terminals_and_todo_mirroring(tmp_path
   assert tab2_sess is not None and tab2_sess["sessionId"] == f"tab2-sid-{idx}" and tab2_sess["task"] == ""
   monkeypatch.setenv("CHAOS_ENGINE_PLAN_TERMINAL_KEY", tab2_key)
   assert kernel.mirror_todo_tool(
-    "set_plan",
-    {"steps": [{"title": "Tab2 step A", "status": "in_progress"}, {"title": "Tab2 step B", "status": "pending"}, {"title": "Tab2 step C", "status": "pending"}]},
-    session_id=f"tab2-sid-{idx}",
+   "set_plan",
+   {"steps": [{"title": "Tab2 step A", "status": "in_progress"}, {"title": "Tab2 step B", "status": "pending"}, {"title": "Tab2 step C", "status": "pending"}]},
+   session_id=f"tab2-sid-{idx}",
   ) is True
   t2_bound = plan_cli.latest_active_task(root=proj, terminal_key=tab2_key)
   assert t2_bound == f"session-tab2-sid-{idx}"[:21]
@@ -383,11 +383,11 @@ def test_adversarial_headless_hook_concurrency_pid_recycling_and_shim_quoting(tm
  monkeypatch.setenv("CHAOS_ENGINE_PLAN_TERMINAL_KEY", "tmux:%1")
  guard._clear_stale_session_plan(proj, "sid-tab-a")
  plan_model.save(
-   plan_model.fresh_plan(
-   "session",
-   [plan_model.blank_step("s1", "Tab A step 1", "done"), plan_model.blank_step("s2", "Tab A step 2", "in_progress")],
-   goal="Tab A Live Session",
-   )
+  plan_model.fresh_plan(
+  "session",
+  [plan_model.blank_step("s1", "Tab A step 1", "done"), plan_model.blank_step("s2", "Tab A step 2", "in_progress")],
+  goal="Tab A Live Session",
+  )
  )
  plan_model.bind_active_task("session", session_id="sid-tab-a", terminal_key="tmux:%1", root=proj)
  monkeypatch.setenv("CHAOS_ENGINE_PLAN_TERMINAL_KEY", "wt:guid-b")
@@ -530,9 +530,9 @@ def test_838_ephemeral_cli_bind_survives_exit_and_resolved_identity_parses_tier(
  monkeypatch.setenv("CHAOS_ENGINE_TASKS_DIR", str(tasks))
  plan_model.save(plan)
  code = (
-   f"import sys; sys.path.insert(0, {str(runtime_root(ROOT))!r}); "
-   f"from pathlib import Path; import plan_model; "
-   f"plan_model.bind_active_task('cli-sub', session_id='sub-sid-1', terminal_key='tmux:%77', root=Path({str(ws)!r}))"
+  f"import sys; sys.path.insert(0, {str(runtime_root(ROOT))!r}); "
+  f"from pathlib import Path; import plan_model; "
+  f"plan_model.bind_active_task('cli-sub', session_id='sub-sid-1', terminal_key='tmux:%77', root=Path({str(ws)!r}))"
  )
  proc = sp.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=False)
  assert proc.returncode == 0, proc.stderr

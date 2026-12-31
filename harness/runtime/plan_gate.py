@@ -84,10 +84,10 @@ def plan_names() -> list[str]:
   return []
  return sorted(path.name[: -len(".plan.json")] for path in root.glob("*.plan.json"))
 def plan_approval_block(
-    task: str | None = None,
-    *,
-    environ: dict | None = None,
-    mutation: bool = True,
+ task: str | None = None,
+ *,
+ environ: dict | None = None,
+ mutation: bool = True,
 ) -> str | None:
  """Denial string before approval, None after, when enforcement is on."""
  if not mutation or not enforcement_on(environ):
@@ -103,13 +103,13 @@ def plan_approval_block(
    return _denial(name)
  return None
 def approve(
-    task: str,
-    *,
-    code: str = "",
-    ref: str = "",
-    comments: list[dict] | None = None,
-    environ: dict | None = None,
-    now: float | None = None,
+ task: str,
+ *,
+ code: str = "",
+ ref: str = "",
+ comments: list[dict] | None = None,
+ environ: dict | None = None,
+ now: float | None = None,
 ) -> tuple[int, str]:
  plan = plan_model.load(task)
  if plan is None:
@@ -206,12 +206,12 @@ def _screenshot_problems(path: Path, root: Path, evidence_root: Path | None, ste
   reasons.append(f"plan evidence: step {step_id} screenshot is outside the project and the task evidence folder")
  return reasons
 def _file_evidence_problems(
-    item: dict,
-    *,
-    step_id: object,
-    task_start: float | None,
-    root: Path,
-    evidence_root: Path | None,
+ item: dict,
+ *,
+ step_id: object,
+ task_start: float | None,
+ root: Path,
+ evidence_root: Path | None,
 ) -> list[str]:
  kind = str(item.get("kind") or "")
  if kind not in plan_model.FILE_EVIDENCE:

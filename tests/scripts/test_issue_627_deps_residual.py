@@ -51,16 +51,16 @@ class ResidualDepsTest(unittest.TestCase):
   with mock.patch.dict(os.environ, {"UV_PYTHON_PREFERENCE": "only-system"}, clear=False):
    os.environ.pop("UV_PYTHON_INSTALL_DIR", None)
    with mock.patch.object(module, "windows_app_control_enforced", return_value=False), \
-     mock.patch.object(module, "_resolve_account_python", return_value=(r"C:\Python314\python.exe", "Valid", "only-system")):
+   mock.patch.object(module, "_resolve_account_python", return_value=(r"C:\Python314\python.exe", "Valid", "only-system")):
     chosen = module._system_python_before_uv_download({"runtimes": {}}, "windows")
    self.assertEqual("", os.environ.get("UV_PYTHON_INSTALL_DIR"))
    self.assertEqual(r"C:\Python314\python.exe", chosen[0])
  def test_darwin_search_path_prefers_homebrew(self):
   module = self.module
   with _TD() as temporary, \
-    mock.patch.object(module.sys, "platform", "darwin"), \
-    mock.patch.object(module.Path, "home", return_value=Path(temporary)), \
-    mock.patch.dict(os.environ, {"PATH": "/usr/bin"}, clear=False):
+  mock.patch.object(module.sys, "platform", "darwin"), \
+  mock.patch.object(module.Path, "home", return_value=Path(temporary)), \
+  mock.patch.dict(os.environ, {"PATH": "/usr/bin"}, clear=False):
    real = Path.is_dir
    def is_dir(self):
     if str(self) in {"/opt/homebrew/bin", "/usr/local/bin"}:
@@ -73,7 +73,7 @@ class ResidualDepsTest(unittest.TestCase):
  def test_clt_stub_is_not_a_real_python(self):
   module = self.module
   with mock.patch.object(module.sys, "platform", "darwin"), \
-    mock.patch.object(Path, "read_bytes", return_value=b"#!/bin/sh\nxcode-select --install\n"):
+  mock.patch.object(Path, "read_bytes", return_value=b"#!/bin/sh\nxcode-select --install\n"):
    self.assertEqual("clt-stub", module.executable_probe_kind("/usr/bin/python3"))
   self.assertEqual("real", module.executable_probe_kind("/usr/local/bin/python3"))
  def test_quarantine_clear_is_best_effort(self):
@@ -82,8 +82,8 @@ class ResidualDepsTest(unittest.TestCase):
    target = Path(temporary) / "uv"
    target.write_bytes(b"")
    with mock.patch.object(module.sys, "platform", "darwin"), \
-     mock.patch.object(module.shutil, "which", return_value="/usr/bin/xattr"), \
-     mock.patch.object(module.subprocess, "run", side_effect=OSError("no xattr")) as run:
+   mock.patch.object(module.shutil, "which", return_value="/usr/bin/xattr"), \
+   mock.patch.object(module.subprocess, "run", side_effect=OSError("no xattr")) as run:
     module.clear_macos_quarantine(target)
   self.assertEqual(1, run.call_count)
   self.assertIn("com.apple.quarantine", run.call_args.args[0])
@@ -101,9 +101,9 @@ class ResidualDepsTest(unittest.TestCase):
    seen["env"] = kwargs.get("env")
    return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
   with _TD() as raw, \
-    mock.patch.object(module.Path, "home", return_value=Path(raw)), \
-    mock.patch.object(module.os, "access", return_value=False), \
-    mock.patch.dict(os.environ, {}, clear=False):
+  mock.patch.object(module.Path, "home", return_value=Path(raw)), \
+  mock.patch.object(module.os, "access", return_value=False), \
+  mock.patch.dict(os.environ, {}, clear=False):
    os.environ.pop("NPM_CONFIG_PREFIX", None)
    prefix = module.require_user_writable_npm_prefix("/usr/bin/npm", Path(raw), runner=runner)
    module._run_account_command(["/usr/bin/npm", "install", "-g", "memory"], Path(raw), runner=runner)
@@ -116,9 +116,9 @@ class ResidualDepsTest(unittest.TestCase):
    d = Path(td); exe = d / "graphify.exe"; py = d / "python.exe"; exe.write_bytes(b""); py.write_bytes(b"")
    probed = {"healthy": True, "version": "0.1", "detail": "ok", "launcherFallback": [str(py), "-m", "graphify"]}
    with mock.patch.object(m, "load_greenlit_commands", return_value={}), \
-     mock.patch.object(m, "publish_user_tool_paths"), \
-     mock.patch.object(m, "_which_account_command", return_value=str(exe)), \
-     mock.patch.object(m, "probe_account_dependency", return_value=probed):
+   mock.patch.object(m, "publish_user_tool_paths"), \
+   mock.patch.object(m, "_which_account_command", return_value=str(exe)), \
+   mock.patch.object(m, "probe_account_dependency", return_value=probed):
     comps, cmds = m.discover_account_commands(spec)
     self.assertEqual(str(exe.with_suffix(".cmd").resolve()), cmds["graphify"])
     self.assertNotEqual(str(py.resolve()), cmds["graphify"])
@@ -183,9 +183,9 @@ class ResidualDepsTest(unittest.TestCase):
    spec = {"schemaVersion": 3, "dependencies": {"graphify": {"executables": ["graphify"], "probe": ["graphify", "--version"]}}}
    bad_fb = {"healthy": False, "version": None, "detail": "exit-1", "launcherFallback": [str(cmd)]}
    with mock.patch.object(m, "load_greenlit_commands", return_value={}), \
-     mock.patch.object(m, "publish_user_tool_paths"), \
-     mock.patch.object(m, "_which_account_command", return_value=str(exe)), \
-     mock.patch.object(m, "probe_account_dependency", return_value=bad_fb):
+   mock.patch.object(m, "publish_user_tool_paths"), \
+   mock.patch.object(m, "_which_account_command", return_value=str(exe)), \
+   mock.patch.object(m, "probe_account_dependency", return_value=bad_fb):
     comps, cmds = m.discover_account_commands(spec)
    self.assertEqual(str(exe.resolve()), cmds["graphify"])
    self.assertEqual(str(exe.resolve()), comps["graphify"]["executable"])
@@ -193,9 +193,9 @@ class ResidualDepsTest(unittest.TestCase):
    _wt(cmd, "@echo off\r\nexit /b 1\r\n")
    ok_fb = {"healthy": True, "version": "0.1", "detail": "passed", "launcherFallback": [str(py), "-m", "graphify"]}
    with mock.patch.object(m, "load_greenlit_commands", return_value={}), \
-     mock.patch.object(m, "publish_user_tool_paths"), \
-     mock.patch.object(m, "_which_account_command", return_value=str(exe)), \
-     mock.patch.object(m, "probe_account_dependency", return_value=ok_fb):
+   mock.patch.object(m, "publish_user_tool_paths"), \
+   mock.patch.object(m, "_which_account_command", return_value=str(exe)), \
+   mock.patch.object(m, "probe_account_dependency", return_value=ok_fb):
     comps2, cmds2 = m.discover_account_commands(spec)
    self.assertEqual(str(cmd.resolve()), cmds2["graphify"])
    self.assertIn("-m graphify", _rt(cmd))

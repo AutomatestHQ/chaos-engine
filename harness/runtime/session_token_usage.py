@@ -25,13 +25,13 @@ TIER_RATES_USD_PER_M: dict[str, tuple[float, float]] = {"frontier": (15.0, 75.0)
 CHANNELS = frozenset({"local", "cloud"})
 RUNTIME_CLASSES = frozenset(
  {
-  "freetoken",
-  "colibri",
-  "openai-compat",
-  "omniroute",
-  "host-session",
-  "other",
-  "unknown",
+ "freetoken",
+ "colibri",
+ "openai-compat",
+ "omniroute",
+ "host-session",
+ "other",
+ "unknown",
  }
 )
 DEFAULT_CLOUD_INPUT_USD_PER_M = 3.0
@@ -206,9 +206,9 @@ def summarize(session_id: str, project: Path | None = None) -> dict[str, object]
  events = ledger.get("events") if isinstance(ledger.get("events"), list) else []
  runtime_classes = sorted(
   {
-   str(event.get("runtimeClass"))
-   for event in events
-   if isinstance(event, dict) and event.get("runtimeClass") in RUNTIME_CLASSES
+  str(event.get("runtimeClass"))
+  for event in events
+  if isinstance(event, dict) and event.get("runtimeClass") in RUNTIME_CLASSES
   }
  )
  return {
@@ -222,10 +222,10 @@ def summarize(session_id: str, project: Path | None = None) -> dict[str, object]
   "runtimeClasses": runtime_classes,
   "modelTiers": sorted({str(e.get("model_tier")) for e in events if isinstance(e, dict) and e.get("model_tier") in MODEL_TIERS}),
   "privacy": {
-   "storesModelIds": record_model_id_enabled(),
-   "storesProviderNames": False,
-   "storesPrompts": False,
-   "storesPaths": False,
+  "storesModelIds": record_model_id_enabled(),
+  "storesProviderNames": False,
+  "storesPrompts": False,
+  "storesPaths": False,
   },
   "normalized_usage": normalized_usage({"input": totals.get("prompt_tokens") or totals.get("promptTokens"), "cache_read": totals.get("cache_read_tokens")}, {"verified": False, "absent_cache_read": "unknown"}),
  }
@@ -335,10 +335,10 @@ def _tokens_and_cost(session_id: str, project: Path | None) -> tuple[dict[str, o
  }
  cost = estimate_cost_usd(
   {
-   "localPromptTokens": values[0],
-   "localCompletionTokens": values[1],
-   "cloudPromptTokens": values[2],
-   "cloudCompletionTokens": values[3],
+  "localPromptTokens": values[0],
+  "localCompletionTokens": values[1],
+  "cloudPromptTokens": values[2],
+  "cloudCompletionTokens": values[3],
   }
  )
  return tokens, cost
@@ -416,22 +416,22 @@ def _render_receipt(payload: dict[str, object]) -> str:
  tool_rows = payload.get("tools")
  lines = [
   (
-   f"Tool receipt {payload.get('sessionId')}: "
-   f"elapsed {payload.get('elapsedSeconds')}s; "
-   f"slowest {payload.get('slowestTool')}; "
-   f"cost {json.dumps(payload.get('cost'), sort_keys=True)}"
+  f"Tool receipt {payload.get('sessionId')}: "
+  f"elapsed {payload.get('elapsedSeconds')}s; "
+  f"slowest {payload.get('slowestTool')}; "
+  f"cost {json.dumps(payload.get('cost'), sort_keys=True)}"
   ),
   "tokens "
   + " ".join(
-   f"{key}={token_map.get(key, 'unknown')}"
-   for key in (
-    "localPrompt",
-    "localCompletion",
-    "cloudPrompt",
-    "cloudCompletion",
-    "cache",
-    "reasoning",
-   )
+  f"{key}={token_map.get(key, 'unknown')}"
+  for key in (
+  "localPrompt",
+  "localCompletion",
+  "cloudPrompt",
+  "cloudCompletion",
+  "cache",
+  "reasoning",
+  )
   ),
  ]
  if isinstance(tool_rows, list):
@@ -548,7 +548,7 @@ def record_task_usage(
   rate_output = rates.get("output")
   rate_cached = rates.get("cached_input")
   if (numeric_input is not None and rate_input is not None
-    and numeric_output is not None and rate_output is not None):
+   and numeric_output is not None and rate_output is not None):
    try:
     cost = 0.0
     cost += (numeric_input / 1_000_000.0) * float(rate_input)
@@ -751,9 +751,9 @@ def waste_digest(
   "contextWaste": _digest_field(context_waste),
   "reworkWaste": _digest_field(rework_waste),
   "wip": {
-   "items": _digest_field(wip_items),
-   "branches": _digest_field(wip_branches),
-   "openPrs": _digest_field(wip_open_prs),
+  "items": _digest_field(wip_items),
+  "branches": _digest_field(wip_branches),
+  "openPrs": _digest_field(wip_open_prs),
   },
   "prSize": _digest_field(pr_size),
   "cycleTimeSeconds": _digest_field(cycle_time_seconds),
@@ -844,8 +844,8 @@ def usage_table(directory: Path | None = None) -> str:
  ]
  lines += [
   (
-   f"| {row['task']} | {row['tokensIn']} | {row['tokensOut']} | {row['estimatedUsd']:.4f} | "
-   f"{row['tokenWaste']} | {row['contextWaste']} | {row['reworkWaste']} |"
+  f"| {row['task']} | {row['tokensIn']} | {row['tokensOut']} | {row['estimatedUsd']:.4f} | "
+  f"{row['tokenWaste']} | {row['contextWaste']} | {row['reworkWaste']} |"
   )
   for row in usage_rows(directory)
  ]

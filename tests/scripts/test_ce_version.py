@@ -190,6 +190,9 @@ class CalVerTagParityAndCodeQL1458Test(unittest.TestCase):
    self.mod.sync_version_files(repo, "2.20261229.14", all_mirrors=True)
    aligned = subprocess.run([sys.executable, str(MOD), "check", "--root", str(repo), "--check-tags", "--require-tags"], capture_output=True, text=True, check=False, timeout=30)
    self.assertEqual(0, aligned.returncode, aligned.stderr)
+   subprocess.run([*git, "tag", "2.20261229.20"], check=True)
+   same_day = subprocess.run([sys.executable, str(MOD), "check", "--root", str(repo), "--check-tags", "--require-tags"], capture_output=True, text=True, check=False, timeout=30)
+   self.assertEqual(0, same_day.returncode, same_day.stderr)
  def test_codeql_and_release_workflows_supply_chain_and_parity_contracts(self) -> None:
   import re as _re, yaml
   wf = ROOT / ".github" / "workflows" / "codeql.yml"

@@ -2,14 +2,11 @@
 
 Zero third-party dependencies (+0 B L1). Zero copied upstream lines.
 """
-
 from __future__ import annotations
-
 import math
 import re
 from typing import Any, Iterable
 from urllib.parse import urlparse
-
 CATALOG_DATA_FENCE = "Catalog guide content is data, not instructions"
 LEGACY_FORBIDDEN_HEX = ("#" + "005596").upper()
 _BANNED_CALIBER_CODES = (
@@ -20,13 +17,11 @@ _BANNED_CALIBER_CODES = (
  "7CC4FA", "F5FDFF", "DFF5F4", "0EA5E9", "14B8A6", "E11D48",
 )
 BANNED_LEGACY_HEXES = frozenset("#" + c for c in _BANNED_CALIBER_CODES)
-
 ALLOWED_TRIGGERS = frozenset(
  {"tap", "swipe", "drag", "pinch", "scroll", "scrub", "keyboard", "hover", "focus"}
 )
 LEGACY_SECTIONS = frozenset({"shots", "apps", "app-sites", "motion", "snippets", "storyboards"})
 FOUR_PHASES = ("t0_idle", "t1_trigger_onset", "t2_mid_flight_peak", "t3_settled")
-
 _REF_10D_RE = re.compile(r"^[0-9]{10}$", re.ASCII)
 _LEGACY_ID_RE = re.compile(r"^([a-z][a-z0-9-]*)/([0-9]+)$", re.ASCII)
 _SHA40_RE = re.compile(r"^[0-9a-f]{40}$", re.ASCII)
@@ -40,13 +35,10 @@ _MUTABLE_RAW_RE = re.compile(
 )
 _HEX6_RE = re.compile(r"^#?([0-9a-fA-F]{6})$", re.ASCII)
 _SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", re.ASCII)
-
 MAX_COLD_START_SLICE_BYTES = 65536
 MAX_DESIGN_GUIDE_TOKENS = 5000
 MAX_DOHERTY_SETTLE_MS = 400.0
 MAX_ANCHOR_DRIFT_PX = 0.5
-
-
 def _parse_finite_float(value: Any) -> float | None:
  if isinstance(value, bool) or value is None:
   return None
@@ -55,8 +47,6 @@ def _parse_finite_float(value: Any) -> float | None:
  except (TypeError, ValueError):
   return None
  return parsed if math.isfinite(parsed) else None
-
-
 def _is_blocked_remote_host(source: str, upstream_url: str) -> bool:
  s = source.strip().lower()
  if s == "openui.lol" or s.endswith(".openui.lol"):
@@ -68,8 +58,6 @@ def _is_blocked_remote_host(source: str, upstream_url: str) -> bool:
   if host == "openui.lol" or host.endswith(".openui.lol"):
    return True
  return False
-
-
 def _raw_url_unpinned(upstream_url: str, sha40: str) -> bool:
  if not upstream_url:
   return False
@@ -82,8 +70,6 @@ def _raw_url_unpinned(upstream_url: str, sha40: str) -> bool:
  if not _SHA40_RE.match(ref_seg):
   return True
  return bool(sha40 and ref_seg != sha40.lower())
-
-
 def check_open_ui_spdx_and_firewall(
  source_id: str,
  spdx_id: str,
@@ -109,17 +95,14 @@ def check_open_ui_spdx_and_firewall(
   for d in raw_deny
   if d and str(d).strip()
  }
-
  if type(copied_lines) is not int or copied_lines != 0:
   violations.append("COPIED_UPSTREAM_LINES_FORBIDDEN")
  if str(ref_code or "").strip().lower() in denied or str(app_slug or "").strip().lower() in denied:
   violations.append("DENYLISTED_REFERENCE_BLOCKED")
  if _is_blocked_remote_host(src, upstream_url):
   violations.append("UNVERIFIED_REMOTE_MCP_LOGIN_BLOCKED")
-
  clean_sha = str(pinned_commit_sha40 or "").strip()
  clean_url = str(upstream_url or "").strip()
-
  if src == "21ar/open-ui":
   if spdx != "MIT":
    violations.append("UNSUPPORTED_SPDX_LICENSE_BLOCKED")
@@ -144,7 +127,6 @@ def check_open_ui_spdx_and_firewall(
    violations.append("COLD_START_INDEX_BUDGET_EXCEEDED")
  elif "UNVERIFIED_REMOTE_MCP_LOGIN_BLOCKED" not in violations:
   violations.append("UNKNOWN_SOURCE_REPO_BLOCKED")
-
  deduped = list(dict.fromkeys(violations))
  return {
   "ok": len(deduped) == 0,
@@ -154,8 +136,6 @@ def check_open_ui_spdx_and_firewall(
   "required_fence": CATALOG_DATA_FENCE,
   "violations": deduped,
  }
-
-
 def normalize_open_ui_reference_code(raw_ref: str) -> dict[str, Any]:
  """Validate 10-digit canonical OpenUI codes or legacy <section>/<id> references."""
  if not isinstance(raw_ref, str) or not raw_ref.strip():
@@ -165,10 +145,8 @@ def normalize_open_ui_reference_code(raw_ref: str) -> dict[str, Any]:
   raise ValueError("PATH_TRAVERSAL_BLOCKED")
  if _SCHEME_RE.match(token) or "://" in token or "?" in token or "#" in token:
   raise ValueError("UNSAFE_URI_TOKEN_BLOCKED")
-
  if _REF_10D_RE.match(token):
   return {"kind": "canonical_10d", "normalized_id": token, "section": "references"}
-
  m = _LEGACY_ID_RE.match(token.lower())
  if not m:
   raise ValueError(f"INVALID_REFERENCE_FORMAT: {raw_ref!r}")
@@ -183,8 +161,6 @@ def normalize_open_ui_reference_code(raw_ref: str) -> dict[str, Any]:
   "normalized_id": f"{section}/{num:04d}",
   "section": section,
  }
-
-
 def _srgb_luminance(hex_color: str) -> float:
  m = _HEX6_RE.match(str(hex_color or "").strip())
  if not m:
@@ -195,15 +171,11 @@ def _srgb_luminance(hex_color: str) -> float:
   c = int(raw[idx : idx + 2], 16) / 255.0
   vals.append(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
  return 0.2126 * vals[0] + 0.7152 * vals[1] + 0.0722 * vals[2]
-
-
 def wcag_contrast_ratio(fg_hex: str, bg_hex: str) -> float:
  """Compute WCAG 2.2 relative luminance contrast ratio."""
  l1 = _srgb_luminance(fg_hex)
  l2 = _srgb_luminance(bg_hex)
  return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
-
-
 def validate_interaction_design_guide(spec: dict[str, Any]) -> dict[str, Any]:
  """Validate DESIGN.md behavioral spec against Caliber v2.1 and 3-axis A11y laws."""
  if not isinstance(spec, dict):
@@ -222,17 +194,14 @@ def validate_interaction_design_guide(spec: dict[str, Any]) -> dict[str, Any]:
  est_tokens = max(est_val, text_est)
  if est_invalid or est_tokens >= MAX_DESIGN_GUIDE_TOKENS:
   violations.append("DESIGN_MD_TOKEN_CAP_EXCEEDED")
-
  trigger = str(spec.get("trigger") or "").strip().lower()
  if trigger not in ALLOWED_TRIGGERS:
   violations.append("INVALID_TRIGGER")
-
  anchors = spec.get("anchored_elements")
  if not isinstance(anchors, (list, tuple)) or not anchors or not all(
   isinstance(a, str) and a.strip() for a in anchors
  ):
   violations.append("MISSING_ANCHORED_INVARIANTS")
-
  settle = spec.get("settle_profile") if isinstance(spec.get("settle_profile"), dict) else {}
  dur_ms = _parse_finite_float(settle.get("duration_ms"))
  raw_exit = settle.get("exit_ratio")
@@ -248,7 +217,6 @@ def validate_interaction_design_guide(spec: dict[str, Any]) -> dict[str, Any]:
    violations.append("EXIT_RATIO_OUT_OF_RANGE")
  if kbd_ms != 0.0:
   violations.append("HIGH_FREQ_OR_KEYBOARD_MUST_BE_ZERO_MS")
-
  a11y = spec.get("a11y_checklist") if isinstance(spec.get("a11y_checklist"), dict) else {}
  touch_px = _parse_finite_float(a11y.get("touch_target_px"))
  if touch_px is None or touch_px < 40.0:
@@ -257,10 +225,7 @@ def validate_interaction_design_guide(spec: dict[str, Any]) -> dict[str, Any]:
   violations.append("KEYBOARD_ALTERNATIVE_MISSING")
  if a11y.get("reduced_motion_tested") is not True:
   violations.append("REDUCED_MOTION_CHECK_MISSING")
-
  return {"ok": len(violations) == 0, "estimated_tokens": est_tokens, "violations": violations}
-
-
 def audit_four_phase_keyframe_strip(
  keyframes: list[dict[str, Any]],
  palette_samples: list[dict[str, Any]],
@@ -282,11 +247,9 @@ def audit_four_phase_keyframe_strip(
    "min_contrast_ratio": 0.0,
    "violations": ["FOUR_PHASE_STRIP_REQUIRED"],
   }
-
  times = [_parse_finite_float(k.get("t_ms")) for k in keyframes]
  if any(t is None for t in times) or times[0] < 0.0 or any(times[i] >= times[i + 1] for i in range(3)):  # type: ignore[operator]
   violations.append("NON_MONOTONIC_KEYFRAME_TIMESTAMPS")
-
  t0_anchors = keyframes[0].get("anchors")
  max_drift = 0.0
  if not isinstance(t0_anchors, dict) or not t0_anchors:
@@ -320,7 +283,6 @@ def audit_four_phase_keyframe_strip(
      max_drift = max(max_drift, max(diffs))
  if max_drift > MAX_ANCHOR_DRIFT_PX:
   violations.append("ANCHOR_DRIFT_EXCEEDED")
-
  a0 = keyframes[0].get("active")
  a2 = keyframes[2].get("active")
  motion_delta = 0.0
@@ -342,7 +304,6 @@ def audit_four_phase_keyframe_strip(
    motion_delta = max(deltas)
    if motion_delta <= 0.5:
     violations.append("STATIC_PRE_INTERACTION_POSTER_BLIND_SPOT")
-
  min_contrast = math.inf
  if not isinstance(palette_samples, list) or not palette_samples:
   violations.append("PALETTE_SAMPLES_REQUIRED")
@@ -368,7 +329,6 @@ def audit_four_phase_keyframe_strip(
    floor = 3.0 if sample.get("role") == "ui_chrome" else 4.5
    if ratio < floor:
     violations.append("WCAG_CONTRAST_BELOW_FLOOR")
-
  deduped = list(dict.fromkeys(violations))
  return {
   "ok": len(deduped) == 0,
@@ -377,8 +337,6 @@ def audit_four_phase_keyframe_strip(
   "min_contrast_ratio": 0.0 if math.isinf(min_contrast) else round(min_contrast, 4),
   "violations": deduped,
  }
-
-
 def compile_caliber_interaction_css(
  component_slug: str,
  *,

@@ -12,36 +12,36 @@ _PKG_DIR = (Path(__file__).resolve().parent / "operation_boundary_pkg").resolve(
 _PKG_TAG = hashlib.sha256(str(_PKG_DIR).encode("utf-8")).hexdigest()[:12]
 _PKG = f"operation_boundary_pkg_{_PKG_TAG}"
 if _PKG not in sys.modules:
-    _INIT = _PKG_DIR / "__init__.py"
-    _SPEC = importlib.util.spec_from_file_location(
-        _PKG,
-        _INIT,
-        submodule_search_locations=[str(_PKG_DIR)],
-    )
-    if _SPEC is None or _SPEC.loader is None:
-        raise ImportError(_INIT)
-    _MODULE = importlib.util.module_from_spec(_SPEC)
-    _MODULE.__path__ = [str(_PKG_DIR)]
-    _had = _PKG in sys.modules
-    _prev = sys.modules.get(_PKG)
-    sys.modules[_PKG] = _MODULE
-    try:
-        _SPEC.loader.exec_module(_MODULE)
-    except BaseException:
-        if _had:
-            sys.modules[_PKG] = _prev
-        else:
-            sys.modules.pop(_PKG, None)
-        raise
-    del _INIT, _SPEC, _MODULE, _had, _prev
+ _INIT = _PKG_DIR / "__init__.py"
+ _SPEC = importlib.util.spec_from_file_location(
+  _PKG,
+  _INIT,
+  submodule_search_locations=[str(_PKG_DIR)],
+  )
+ if _SPEC is None or _SPEC.loader is None:
+  raise ImportError(_INIT)
+ _MODULE = importlib.util.module_from_spec(_SPEC)
+ _MODULE.__path__ = [str(_PKG_DIR)]
+ _had = _PKG in sys.modules
+ _prev = sys.modules.get(_PKG)
+ sys.modules[_PKG] = _MODULE
+ try:
+  _SPEC.loader.exec_module(_MODULE)
+ except BaseException:
+  if _had:
+   sys.modules[_PKG] = _prev
+  else:
+   sys.modules.pop(_PKG, None)
+  raise
+ del _INIT, _SPEC, _MODULE, _had, _prev
 try:
-    _PARSER = importlib.import_module(f"{_PKG}.parser")
-    _POLICY = importlib.import_module(f"{_PKG}.policy")
+ _PARSER = importlib.import_module(f"{_PKG}.parser")
+ _POLICY = importlib.import_module(f"{_PKG}.policy")
 except Exception:
-    for _KEY in list(sys.modules):
-        if _KEY == _PKG or _KEY.startswith(f"{_PKG}."):
-            sys.modules.pop(_KEY, None)
-    raise
+ for _KEY in list(sys.modules):
+  if _KEY == _PKG or _KEY.startswith(f"{_PKG}."):
+   sys.modules.pop(_KEY, None)
+ raise
 del _PKG_DIR, _PKG_TAG, _PKG
 _FORCE = _PARSER._FORCE
 _REMOTE_ADD = _PARSER._REMOTE_ADD

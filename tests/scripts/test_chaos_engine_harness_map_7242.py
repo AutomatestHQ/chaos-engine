@@ -40,7 +40,7 @@ class HarnessMapTests(unittest.TestCase):
     self.assertIn(entry["name"], catalog)
  def test_entry_prints_one_pointer_line_not_the_map(self):
   out = subprocess.run([sys.executable, str(tool_entry(CE)), "entry", "--full"],  # nosec B603
-                             cwd=ROOT, capture_output=True, text=True, timeout=60, check=True).stdout
+   cwd=ROOT, capture_output=True, text=True, timeout=60, check=True).stdout
   lines = [line for line in out.splitlines() if line.startswith("entry: ")]
   self.assertEqual(1, len(lines))
   self.assertIn(f"index={len(self.map.mapped_files(CE))}", lines[0])

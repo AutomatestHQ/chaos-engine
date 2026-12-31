@@ -264,10 +264,10 @@ def write_overlay_handoff(
   lines.extend([f"Detail: {detail}", ""])
  lines.extend(
   [
-   "Copy only these owned paths from `chaos-engine/` → `.chaos-engine/`",
-   "(byte-identical; create parents). Preserve foreign overlay bits.",
-   "Then rewrite `.chaos-engine/manifest.json` `files` digests to match.",
-   "",
+  "Copy only these owned paths from `chaos-engine/` → `.chaos-engine/`",
+  "(byte-identical; create parents). Preserve foreign overlay bits.",
+  "Then rewrite `.chaos-engine/manifest.json` `files` digests to match.",
+  "",
   ]
  )
  if mismatches:
@@ -280,14 +280,14 @@ def write_overlay_handoff(
   lines.extend(["Mismatched owned paths: (see doctor core detail)", ""])
  lines.extend(
   [
-   "Doctor:",
-   "",
-   f"`{doctor}`",
-   "",
-   "Agent prompt:",
-   "",
-   f"`{overlay_handoff_prompt(doctor)}`",
-   "",
+  "Doctor:",
+  "",
+  f"`{doctor}`",
+  "",
+  "Agent prompt:",
+  "",
+  f"`{overlay_handoff_prompt(doctor)}`",
+  "",
   ]
  )
  target.write_text("\n".join(lines), encoding="utf-8")
@@ -444,8 +444,8 @@ def _retrieve_row(store: str, reason: str) -> dict[str, str]:
   "reason": reason,
   "code": "CE_RETRIEVE_DEGRADED",
   "fixNext": (
-   f"python3 .chaos-engine/install.py repair --project . --component {store}. "
-   "Do not auto-migrate ~/.mempalace."
+  f"python3 .chaos-engine/install.py repair --project . --component {store}. "
+  "Do not auto-migrate ~/.mempalace."
   ),
  }
 def apply_policy_hash_doctor(
@@ -479,8 +479,8 @@ def apply_policy_hash_doctor(
     "taskImpact": "required",
     "reason": "checkout behind installed commit",
     "detail": (
-     "overlay matches the installed commit; local SOURCE does not. "
-     "Do not repair from SOURCE."
+    "overlay matches the installed commit; local SOURCE does not. "
+    "Do not repair from SOURCE."
     ),
    }
   elif mismatches or nested:
@@ -491,8 +491,8 @@ def apply_policy_hash_doctor(
     "mismatches": mismatches,
     "nestedDrift": nested,
     "fixNext": (
-     "python3 .chaos-engine/install.py repair --project . --component policy-overlay. "
-     "Do not hand-edit a nested .chaos-engine/.chaos-engine tree."
+    "python3 .chaos-engine/install.py repair --project . --component policy-overlay. "
+    "Do not hand-edit a nested .chaos-engine/.chaos-engine tree."
     ),
    }
    result["status"] = "recovery-required"
@@ -603,8 +603,8 @@ def apply_mempalace_backend_doctor(
    "expected": MEMPALACE_BACKEND,
    "source": ", ".join(hosts),
    "fixNext": (
-    "python3 .chaos-engine/install.py repair --project . --component hosts "
-    "(rewrites host MCP entries to sqlite_exact; the palace is untouched)"
+   "python3 .chaos-engine/install.py repair --project . --component hosts "
+   "(rewrites host MCP entries to sqlite_exact; the palace is untouched)"
    ),
   }
   result["status"] = "recovery-required"
@@ -617,8 +617,8 @@ def apply_mempalace_backend_doctor(
    "selected": selected,
    "expected": MEMPALACE_BACKEND,
    "fixNext": (
-    "unset MEMPALACE_BACKEND and query through "
-    "`python3 .chaos-engine/tool.py mempalace ...` (pins sqlite_exact)"
+   "unset MEMPALACE_BACKEND and query through "
+   "`python3 .chaos-engine/tool.py mempalace ...` (pins sqlite_exact)"
    ),
   }
  apply_mempalace_config_doctor(result, project)
@@ -654,9 +654,9 @@ def apply_mempalace_config_doctor(result: dict[str, object], project: Path) -> N
   "taskImpact": "advisory",
   "reason": gap,
   "fixNext": (
-   "python3 .chaos-engine/install.py repair --project . --component mempalace "
-   "(rewrites chaos-engine/mempalace-config to sqlite_exact and the palace embedder; "
-   "does not re-embed)"
+  "python3 .chaos-engine/install.py repair --project . --component mempalace "
+  "(rewrites chaos-engine/mempalace-config to sqlite_exact and the palace embedder; "
+  "does not re-embed)"
   ),
  }
 def apply_mempalace_owned_excludes_doctor(result: dict[str, object], project: Path) -> None:
@@ -681,8 +681,8 @@ def apply_mempalace_owned_excludes_doctor(result: dict[str, object], project: Pa
   "reason": "owned-excludes-missing",
   "missingCount": len(missing),
   "fixNext": (
-   "python3 .chaos-engine/install.py repair --project . --component mempalace "
-   "(merges missing owned exclude_patterns into mempalace.yaml; user entries stay; removed owned patterns are re-added by design)"
+  "python3 .chaos-engine/install.py repair --project . --component mempalace "
+  "(merges missing owned exclude_patterns into mempalace.yaml; user entries stay; removed owned patterns are re-added by design)"
   ),
  }
 def _probe_degraded_retrieves(project: Path) -> list[dict[str, object]]:

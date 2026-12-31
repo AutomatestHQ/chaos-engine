@@ -10,25 +10,25 @@ from typing import Any
 DEFAULT_Z = 1.959963984540054
 DEFAULT_PI0 = 0.30
 _FREQ_HEDGE_RE = re.compile(
-    r"\b(?:often\s+because|usually\s+when|sometimes\s+if|mostly\s+when|typically\s+because)\b",
-    re.IGNORECASE,
+ r"\b(?:often\s+because|usually\s+when|sometimes\s+if|mostly\s+when|typically\s+because)\b",
+ re.IGNORECASE,
 )
 _CLAIM_STRIP_HEDGE_RE = re.compile(
-    r"\b(?:often\s+because|usually\s+when|mostly\s+when|typically\s+because)\b",
-    re.IGNORECASE,
+ r"\b(?:often\s+because|usually\s+when|mostly\s+when|typically\s+because)\b",
+ re.IGNORECASE,
 )
 _EG_START_RE = re.compile(
-    r"\(\s*(?:e\.g\.|for\s+example|such\s+as)(?=\s|,|$)",
-    re.IGNORECASE,
+ r"\(\s*(?:e\.g\.|for\s+example|such\s+as)(?=\s|,|$)",
+ re.IGNORECASE,
 )
 _MAX_FISHER_SPAN = 50_000
 _PROXY_ONLY_RE = re.compile(
-    r"\b(?:char(?:acter)?\s*length|line\s*count|step\s*count|token\s*count|byte\s*length|word\s*count)\b",
-    re.IGNORECASE,
+ r"\b(?:char(?:acter)?\s*length|line\s*count|step\s*count|token\s*count|byte\s*length|word\s*count)\b",
+ re.IGNORECASE,
 )
 _BEHAVIORAL_ANCHOR_RE = re.compile(
-    r"\b(?:assert|exit\s*code|exception|error|timeout|schema|hash|invariant|status\s*code|return\s*value|stderr|stdout)\b",
-    re.IGNORECASE,
+ r"\b(?:assert|exit\s*code|exception|error|timeout|schema|hash|invariant|status\s*code|return\s*value|stderr|stdout)\b",
+ re.IGNORECASE,
 )
 _WS_RE = re.compile(r"\s+")
 @dataclasses.dataclass(frozen=True)
@@ -170,12 +170,12 @@ def ppv_at_pi0(tp: int, fp: int, fn: int, tn: int, pi0: float = DEFAULT_PI0) -> 
   return None
  return (pi0_f * recall) / denom
 def evaluate_yield(
-    tp: int,
-    fp: int,
-    fn: int,
-    tn: int,
-    distinct_failed_tasks: int = 0,
-    pi0: float = DEFAULT_PI0,
+ tp: int,
+ fp: int,
+ fn: int,
+ tn: int,
+ distinct_failed_tasks: int = 0,
+ pi0: float = DEFAULT_PI0,
 ) -> dict[str, Any]:
  """Evaluate a 2x2 verification table and return a dict (never fabricates 0.0 on empty arms)."""
  tp_i = _check_non_negative_int("tp", tp)

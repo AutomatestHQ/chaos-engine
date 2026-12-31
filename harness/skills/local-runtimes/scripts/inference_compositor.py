@@ -10,9 +10,7 @@ Implements:
   4. Lock-free single-writer Seqlock snapshot buffer (<=5-load reader).
   5. Anti-placebo ABBA benchmark receipt auditor.
 """
-
 from __future__ import annotations
-
 from collections import deque
 from dataclasses import dataclass, field
 import hashlib
@@ -20,7 +18,6 @@ import math
 import struct
 import zlib
 from typing import Mapping, Sequence
-
 EXIT_YIELD_NATIVE = 75
 DEFAULT_VRAM_CAP_MIB = 4740
 MAX_HOST_PREFIX_MIB = 2048
@@ -35,14 +32,11 @@ XKV_FRAME_DESC, XKV_FRAME_TOKENS, XKV_FRAME_CHUNK, XKV_FRAME_STATE, XKV_FRAME_EN
 )
 CACHE_LINE_BYTES = 64
 PAGE_BYTES = 4096
-
 CANONICAL_MULTILINGUAL_PROBE: tuple[str, ...] = (
  "hello world",
  "azayak ya basha",
  "def f(x): return {'ok': True}",
 )
-
-
 @dataclass(frozen=True)
 class CompositorDecision:
  mode: str
@@ -51,8 +45,6 @@ class CompositorDecision:
  draft_k: int = 0
  speedup: float = 1.0
  cost_ratio: float = 1.0
-
-
 @dataclass(frozen=True)
 class ReflexFeatures:
  context_pos: int
@@ -63,7 +55,6 @@ class ReflexFeatures:
  load_permille: int
  fast_slow_ratio_permille: int
  low_margin_risk_permille: int
-
  def as_tuple(self) -> tuple[int, ...]:
   return (
    self.context_pos,
@@ -75,12 +66,8 @@ class ReflexFeatures:
    self.fast_slow_ratio_permille,
    self.low_margin_risk_permille,
   )
-
-
 def _finite_num(v: object) -> bool:
  return not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(float(v))
-
-
 def arbitrate_speculative_mode(
  *,
  plain_step_ms: float,
@@ -108,7 +95,6 @@ def arbitrate_speculative_mode(
   return CompositorDecision("native", EXIT_YIELD_NATIVE, "INVALID_DRAFT_OVERHEAD")
  if not _finite_num(regression_tolerance) or regression_tolerance < 0:
   return CompositorDecision("native", EXIT_YIELD_NATIVE, "INVALID_REGRESSION_TOLERANCE")
-
  best_k = 0
  best_speedup = 1.0
  best_cw = 1.0
@@ -128,12 +114,9 @@ def arbitrate_speculative_mode(
   speedup = n_tok / denom if denom > 0 else 0.0
   if speedup > best_speedup:
    best_k, best_speedup, best_cw = k, speedup, c_w
-
  if best_k == 0 or best_speedup <= 1.0 + regression_tolerance:
   return CompositorDecision("native", EXIT_YIELD_NATIVE, "NO_PROFITABLE_DRAFT_WIDTH", 0, best_speedup, best_cw)
  return CompositorDecision("splice", 0, "DRAFT_PROFITABLE", best_k, best_speedup, best_cw)
-
-
 def detect_repetition_loop(tokens: Sequence[int], min_period: int = 1, max_period: int = 8) -> bool:
  """Return True if the tail ends with 2 consecutive repeats of an n-gram (1..8)."""
  n = len(tokens)
@@ -141,12 +124,9 @@ def detect_repetition_loop(tokens: Sequence[int], min_period: int = 1, max_perio
   if n >= 2 * p and list(tokens[n - p : n]) == list(tokens[n - 2 * p : n - p]):
    return True
  return False
-
-
 @dataclass
 class NeuralReflex:
  """Rational 9/10 EMA bandit with absorbing-refusal probe and loop veto."""
-
  accept_num: int = 500
  accept_den: int = 1000
  margin_ema_permille: int = 500
@@ -161,11 +141,9 @@ class NeuralReflex:
  max_suffix_entries: int = 1024
  suffix_history: dict[tuple[int, int, int], list[int]] = field(default_factory=dict)
  recent_tokens: deque[int] = field(default_factory=lambda: deque(maxlen=32))
-
  @property
  def accept_ema_permille(self) -> int:
   return (self.accept_num * 1000) // self.accept_den if self.accept_den else 0
-
  def features(self) -> ReflexFeatures:
   return ReflexFeatures(
    context_pos=self.context_pos,
@@ -177,14 +155,12 @@ class NeuralReflex:
    fast_slow_ratio_permille=self.fast_slow_ratio_permille,
    low_margin_risk_permille=self.low_margin_risk_permille,
   )
-
  def _update_ema910(self, reward_scaled: int, scale: int) -> None:
   if scale <= 0:
    return
   rate = (reward_scaled * 1000) // scale
   self.accept_num = (9 * self.accept_num + rate) // 10
   self.accept_den = 1000
-
  def observe(
   self,
   *,
@@ -199,7 +175,6 @@ class NeuralReflex:
    self.margin_ema_permille = (9 * self.margin_ema_permille + margin_permille) // 10
   if entropy_permille is not None:
    self.topk_entropy_permille = (9 * self.topk_entropy_permille + entropy_permille) // 10
-
   if len(self.recent_tokens) >= 3 and offered > 0:
    key = (self.recent_tokens[-3], self.recent_tokens[-2], self.recent_tokens[-1])
    if key in self.suffix_history:
@@ -212,7 +187,6 @@ class NeuralReflex:
    hist[1] += offered
    if self.max_suffix_entries > 0:
     self.suffix_history[key] = hist
-
   self.recent_tokens.extend(emitted_tokens)
   if offered <= 0:
    # Absorbing-refusal guard: skip accept_ema decay when no draft was offered.
@@ -225,7 +199,6 @@ class NeuralReflex:
    self.probe_interval = min(64, self.probe_interval * 2)
   else:
    self.probe_interval = 1
-
  def choose_k(self, max_k: int = 4) -> int:
   if max_k <= 0 or detect_repetition_loop(list(self.recent_tokens)):
    self.prev_k = 0
@@ -251,8 +224,6 @@ class NeuralReflex:
   k = 0 if ema < 250 else (1 if ema < 500 else (2 if ema < 750 else min(max_k, 4)))
   self.prev_k = k
   return k
-
-
 def compute_oecp_fingerprint(
  *,
  probe_token_ids: Sequence[int],
@@ -275,8 +246,6 @@ def compute_oecp_fingerprint(
  meta = f"{quant_codec}|{rope_style}|{n_layers}|{n_kv_heads}|{head_dim}|{gdn_recurrent_layers}"
  h.update(meta.encode("utf-8"))
  return h.hexdigest()
-
-
 def evaluate_xkv_admission(
  *,
  t_prefill_src_s: float,
@@ -299,8 +268,6 @@ def evaluate_xkv_admission(
  if total_disagg < t_standalone_dst_s:
   return True, "ADMITTED"
  return False, "SLOWER_THAN_STANDALONE"
-
-
 def validate_xkv_stream(
  data: bytes,
  *,
@@ -359,24 +326,18 @@ def validate_xkv_stream(
  if not seen_end:
   return False, "MISSING_END"
  return True, "OK"
-
-
 class SeqlockSnapshot:
  """Lock-free single-writer snapshot buffer with <=5-load non-blocking reader."""
-
  def __init__(self, initial: tuple[int, ...] = ()) -> None:
   self._seq = 0
   self._value = initial
-
  def write(self, value: tuple[int, ...]) -> None:
   self._seq += 1  # odd = writer active
   self._value = value
   self._seq += 1  # even = stable
-
  def simulate_mid_write(self) -> None:
   if self._seq % 2 == 0:
    self._seq += 1
-
  def read(self, max_loads: int = 5) -> tuple[int, ...] | None:
   loads = 0
   while loads + 3 <= max_loads:
@@ -391,8 +352,6 @@ class SeqlockSnapshot:
    if s1 == s2:
     return val
   return None
-
-
 def audit_benchmark_receipt(receipt: Mapping[str, object]) -> tuple[bool, str]:
  """Reject proxy-only, mismatched, degenerate, or non-ABBA benchmark receipts."""
  if receipt.get("proxy_only") is True:

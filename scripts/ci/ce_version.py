@@ -423,7 +423,8 @@ def version_tag_parity_error(
    return "no published CalVer git tags found; fetch tags before running VERSION parity check"
   return None
  norm = latest[1:] if latest.startswith("v") else latest
- if val_key < version_key(norm):
+ # Per-merge tag-only workflow (#1511) advances same-day tags ahead of nightly VERSION sync.
+ if val_key[:2] < version_key(norm)[:2]:
   return (
    f"VERSION {val!r} lags latest published CalVer tag {latest!r}; "
    f"run 'python3 scripts/ci/ce_version.py sync --version {norm} --all-mirrors'"

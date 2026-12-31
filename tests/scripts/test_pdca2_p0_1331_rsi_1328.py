@@ -1,7 +1,6 @@
 """Regression tests for #1331 (user upgrade source/commit pin) and #1328 (PDCA-1 RSI fixes)."""
 from __future__ import annotations
 from tests.support import HARNESS, ROOT, load_mod, _mk, _rt, _wt
-
 import argparse
 import io
 import json
@@ -10,23 +9,15 @@ import sys
 from contextlib import redirect_stderr
 from pathlib import Path
 from unittest import mock
-
 import pytest
-
-
-
 from runtime import liveness  # noqa: E402
-
 INSTALL = load_mod("ce_install_1331", ROOT / "installer" / "install.py")
 USER_LAYER = load_mod("ce_user_layer_1331", HARNESS / "runtime" / "user_layer.py")
 WPC = load_mod("ce_wpc_1328", ROOT / "scripts" / "agents" / "watch_pr_checks.py", register=False)
 BRAIN_CLI = load_mod("ce_brain_cli_1328", HARNESS / "runtime" / "brain_cli.py", register=False)
 LIFECYCLE = load_mod("ce_lifecycle_1328", HARNESS / "hooks" / "lifecycle.py", register=False)
-
 SHA_A = "a" * 40
 SHA_B = "b" * 40
-
-
 def _make_minimal_tree(dest: Path, marker: str) -> Path:
  _mk(dest)
  _wt(dest / "tool.py", f"# marker={marker}\n")
@@ -42,8 +33,6 @@ def _make_minimal_tree(dest: Path, marker: str) -> Path:
  _mk(dest / "skills" / "chaos-engine")
  _wt(dest / "skills" / "chaos-engine" / "SKILL.md", "---\nname: chaos-engine\ndescription: x\n---\n")
  return dest
-
-
 def test_1331_upgrade_without_source_and_mismatched_payload_fail_closed(tmp_path: Path) -> None:
  proj = tmp_path / "proj"
  proj.mkdir()
@@ -128,8 +117,6 @@ def test_1331_upgrade_without_source_and_mismatched_payload_fail_closed(tmp_path
   res = INSTALL._install_user_scope(args_ok)
  assert res["status"] == "installed" and res["commit"] == SHA_B
  assert "marker=fresh-B" in _rt(data / "payload" / SHA_B / "tool.py")
-
-
 def test_1331_doctor_user_scope_detects_receipt_source_commit_mismatch(tmp_path: Path) -> None:
  data = tmp_path / "data"
  pay = data / "payload" / SHA_B
@@ -159,8 +146,6 @@ def test_1331_doctor_user_scope_detects_receipt_source_commit_mismatch(tmp_path:
   _wt(receipt, json.dumps({"commit": SHA_B, "source": str(tmp_path / "tree-at-B"), "files": []}))
   doc_ok = USER_LAYER.doctor_user_scope(probe_hooks=False)
   assert doc_ok["components"]["core"]["status"] == "healthy"
-
-
 def test_1328_watch_pr_checks_repo_passthrough_and_adaptive_deadline() -> None:
  calls: list[list[str]] = []
  def fake_run_repo(cmd, **_kwargs):
@@ -217,8 +202,6 @@ def test_1328_watch_pr_checks_repo_passthrough_and_adaptive_deadline() -> None:
  ):
   assert WPC.main(["--pr", "42", "--adaptive"], _sleep=slept_mix.append) == 1
  assert sum(slept_mix) == WPC.SLOWEST_REQUIRED_CHECK_MINUTES * 60
-
-
 def test_1328_pre_pr_includes_readme_and_skill_doc_checks_and_warns_when_absent(tmp_path: Path) -> None:
  assert ("scripts/ci/validate_chaos_engine_readme.py", "--check") in BRAIN_CLI._PRE_PR_CHECKS
  assert ("scripts/ci/overlay_pre_push.py", "--skill-doc") in BRAIN_CLI._PRE_PR_CHECKS
@@ -258,8 +241,6 @@ def test_1328_pre_pr_includes_readme_and_skill_doc_checks_and_warns_when_absent(
   _wt(sk,f"---\nname: chaos-engine\ndescription: {d}\n---\n");e5=io.StringIO()
   with redirect_stderr(e5):assert BRAIN_CLI.pre_pr_command(HARNESS,[],lambda _r,_a:(tmp_path,[]),lambda p:p)==0
   assert ("SKILL.md description" in e5.getvalue()) is w,d
-
-
 def test_1328_keywords_code_refs_match_live_lifecycle_lines() -> None:
  data = json.loads(_rt(HARNESS / "references" / "keywords.json"))
  by_id = {row["id"]: row for row in data["keywords"]}
@@ -276,8 +257,6 @@ def test_1328_keywords_code_refs_match_live_lifecycle_lines() -> None:
   assert by_id[kid]["code_refs"] == expected_refs, kid
   for ln, needle in checks:
    assert needle in lines[ln - 1], f"{kid} line {ln}: {lines[ln - 1]!r}"
-
-
 def test_1328_work_github_re_residuals_and_companions_main_guard() -> None:
  for hit in ("work github", "Work-GitHub", "should we work github?", "do not merge, work github instead", "do not work github, work github now", "why not work github?", "not only work github"):
   assert LIFECYCLE.work_github_directive(hit) != "", hit
@@ -301,8 +280,6 @@ def test_1328_work_github_re_residuals_and_companions_main_guard() -> None:
   assert LIFECYCLE.work_github_directive(miss) == "", miss
  src = _rt(ROOT / "tests" / "scripts" / "test_chaos_engine_identity_companions_5803.py")
  assert src.index("class CompanionHealTests") < src.index('if __name__ == "__main__":')
-
-
 def test_1328_stall_alert_expired_sibling_deduped_by_tree_root(tmp_path: Path) -> None:
  liveness.record_heartbeat(tmp_path, "p1:agent:orph", parent_session_id="p1", host="antigravity", event="PreToolUse", in_flight_tool="PowerShell", status="running", now=100.0)
  first = liveness.stall_alerts(tmp_path, stale_seconds=300.0, orphan_ttl_s=3600.0, viewer_session="p1:agent:sib1", exclude_session="p1:agent:sib1", cooldown_s=60.0, now=5000.0)
@@ -318,8 +295,6 @@ def test_1328_stall_alert_expired_sibling_deduped_by_tree_root(tmp_path: Path) -
  liveness.record_heartbeat(tmp_path, "p1:agent:orph", parent_session_id="p1", host="antigravity", event="PreToolUse", in_flight_tool="PowerShell", status="running", now=9100.0)
  again = liveness.stall_alerts(tmp_path, stale_seconds=300.0, orphan_ttl_s=3600.0, viewer_session="p1:agent:sib3", exclude_session="p1:agent:sib3", cooldown_s=60.0, now=13000.0)
  assert len(again) == 1 and "status=expired" in again[0]
-
-
 def test_1362_upgrade_manifest_user_layer_delete_guard_and_stall_ttl(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
  import os, stat
  from runtime import delete_guard, upgrade_manifest as um
@@ -408,8 +383,6 @@ def test_1362_upgrade_manifest_user_layer_delete_guard_and_stall_ttl(tmp_path: P
  # 6. guard_parts/04.py expires passive sibling [ce-stall-alert] rows at 600s TTL.
  gp4 = _rt(HARNESS / "hooks" / "guard_parts" / "04.py")
  assert "orphan_ttl_s=600.0" in gp4
-
-
 def test_1377_cross_repo_recorded_after_denies_and_resolve_oserror(tmp_path: Path) -> None:
  guard = load_mod("ce_pdca2_guard_1377", HARNESS / "hooks" / "guard.py", register=False)
  ws, sib = tmp_path / "ws", tmp_path / "sib"

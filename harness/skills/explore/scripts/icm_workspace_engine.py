@@ -8,7 +8,6 @@ graph auditing, paged _index.md generation, Unicode/Arabic-safe quote checking,
 deterministic check.md branch walker. Zero lines copied from upstream.
 """
 from __future__ import annotations
-
 import argparse
 from collections import deque
 import hashlib
@@ -24,7 +23,6 @@ import sys
 import tempfile
 import unicodedata
 import urllib.parse
-
 _AR_STRIP = re.compile(r"[\u0640\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed]")
 _MD_LINK_RE = re.compile(r'\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)')
 _INLINE_CODE_RE = re.compile(r"`[^`]*`")
@@ -47,25 +45,17 @@ _AR_NEG = frozenset({
  "فما", "فلم", "فلن",
 })
 _MAX_READ_BYTES = 32 * 1024 * 1024
-
-
 def _is_link_or_junction(path: Path) -> bool:
  return path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction())
-
-
 def _est_tokens(text_or_bytes: str | int) -> int:
  n = text_or_bytes if isinstance(text_or_bytes, int) else len(text_or_bytes.encode("utf-8"))
  return max(1, math.ceil(n / 4)) if n else 0
-
-
 def _is_within(child: Path, parent: Path) -> bool:
  try:
   child.relative_to(parent)
   return True
  except ValueError:
   return False
-
-
 def _resolve_no_symlink_escape(base: Path, raw_rel: str, root_real: Path) -> tuple[Path | None, str]:
  """Walk base + raw_rel segment-by-segment rejecting symlinks/junctions before '..'."""
  if "\x00" in raw_rel:
@@ -98,8 +88,6 @@ def _resolve_no_symlink_escape(base: Path, raw_rel: str, root_real: Path) -> tup
  if not _is_within(resolved, root_real):
   return None, "escapes root"
  return cur, ""
-
-
 def _read_fd_all(fd: int, limit: int = _MAX_READ_BYTES) -> bytes:
  chunks: list[bytes] = []
  total = 0
@@ -112,8 +100,6 @@ def _read_fd_all(fd: int, limit: int = _MAX_READ_BYTES) -> bytes:
    raise PermissionError(f"file exceeds size limit ({limit} B)")
   chunks.append(chunk)
  return b"".join(chunks)
-
-
 def _safe_open_bytes_nofollow(path: Path, root: Path) -> bytes:
  """Read a regular file strictly inside root without following symlinks (CWE-59)."""
  root_real = Path(os.path.realpath(root))
@@ -143,12 +129,8 @@ def _safe_open_bytes_nofollow(path: Path, root: Path) -> bytes:
   return _read_fd_all(fd)
  finally:
   os.close(fd)
-
-
 def _safe_open_nofollow(path: Path, root: Path) -> str:
  return _safe_open_bytes_nofollow(path, root).decode("utf-8-sig", errors="replace")
-
-
 def _safe_write_nofollow(path: Path, data: bytes, *, root: Path | None = None) -> None:
  """Write atomically via O_CREAT|O_EXCL temp file and os.replace without symlink traversal."""
  if _is_link_or_junction(path):
@@ -198,8 +180,6 @@ def _safe_write_nofollow(path: Path, data: bytes, *, root: Path | None = None) -
   except OSError:
    pass
   raise
-
-
 def _load_gitignore(root: Path) -> list[str]:
  patterns: list[str] = []
  for rel in (".gitignore", ".git/info/exclude"):
@@ -214,8 +194,6 @@ def _load_gitignore(root: Path) -> list[str]:
     if s and not s.startswith("#"):
      patterns.append(s)
  return patterns
-
-
 def _glob_to_regex(pat: str) -> re.Pattern[str]:
  out: list[str] = []
  i = 0
@@ -239,8 +217,6 @@ def _glob_to_regex(pat: str) -> re.Pattern[str]:
    out.append(re.escape(ch))
    i += 1
  return re.compile("^" + "".join(out) + "$")
-
-
 def _is_ignored(rel_posix: str, patterns: list[str]) -> bool:
  is_dir = rel_posix.endswith("/")
  rel = rel_posix.rstrip("/")
@@ -270,8 +246,6 @@ def _is_ignored(rel_posix: str, patterns: list[str]) -> bool:
   if matched:
    ignored = not neg
  return ignored
-
-
 def _iter_safe_files(root: Path, suffix: str = ".md", skip: set[str] | None = None) -> list[Path]:
  """Walk root without following symlinks, honoring .gitignore and skip names."""
  root_real = Path(os.path.realpath(root))
@@ -301,8 +275,6 @@ def _iter_safe_files(root: Path, suffix: str = ".md", skip: set[str] | None = No
     continue
    out.append(cand)
  return out
-
-
 def strip_fences(text: str) -> list[tuple[int, str]]:
  """Return (lineno, line) pairs outside CommonMark fenced code blocks."""
  out: list[tuple[int, str]] = []
@@ -326,8 +298,6 @@ def strip_fences(text: str) -> list[tuple[int, str]]:
   if fence_char is None:
    out.append((idx, line))
  return out
-
-
 def _slugify(heading: str) -> str:
  cleaned = _AR_STRIP.sub("", unicodedata.normalize("NFKC", heading)).strip().lower()
  out = []
@@ -338,8 +308,6 @@ def _slugify(heading: str) -> str:
   elif ch in (" ", "-", "_"):
    out.append("-")
  return re.sub(r"-+", "-", "".join(out)).strip("-")
-
-
 def _extract_sections(text: str) -> dict[str, list[str]]:
  sections: dict[str, list[str]] = {}
  cur = ""
@@ -351,12 +319,8 @@ def _extract_sections(text: str) -> dict[str, list[str]]:
   else:
    sections.setdefault(cur, []).append(line)
  return sections
-
-
 def _headings_slugs(text: str) -> set[str]:
  return {_slugify(hm.group(2)) for _, line in strip_fences(text) if (hm := _HEADING_RE.match(line))}
-
-
 def _bucket_prefix(line_low: str) -> str | None:
  m = re.match(r"^\s*(?:[-*]\s*)?(do\s+not\s+load|working|reference)\s*:", line_low)
  if not m:
@@ -365,8 +329,6 @@ def _bucket_prefix(line_low: str) -> str | None:
  if label.startswith("do"):
   return "dnl"
  return "work" if label == "working" else "ref"
-
-
 def _is_section_kind(key: str, kind: str) -> bool:
  if kind == "inputs":
   return bool(re.match(r"^(?:inputs?|working\s+inputs?)\b", key))
@@ -381,8 +343,6 @@ def _is_section_kind(key: str, kind: str) -> bool:
  if kind == "override":
   return bool(re.match(r"^(?:overrides?|invariants?)\b", key))
  return False
-
-
 def verify_stage_contract(
  stage_dir: Path,
  root: Path,
@@ -394,7 +354,6 @@ def verify_stage_contract(
  root_real = Path(os.path.realpath(root))
  errors: list[str] = []
  warnings: list[str] = []
-
  agents = root_real / "AGENTS.md"
  if _is_link_or_junction(agents) or agents.is_file():
   try:
@@ -412,7 +371,6 @@ def verify_stage_contract(
      warnings.append("CLAUDE.md does not point to @AGENTS.md")
    except PermissionError as exc:
     errors.append(str(exc))
-
  ctx_path = stage_dir / "CONTEXT.md"
  if not (ctx_path.is_file() or _is_link_or_junction(ctx_path)):
   return {"ok": False, "errors": errors + [f"missing stage contract: {ctx_path}"], "warnings": warnings, "tokens": 0}
@@ -420,18 +378,15 @@ def verify_stage_contract(
   ctext = _safe_open_nofollow(ctx_path, root_real)
  except PermissionError as exc:
   return {"ok": False, "errors": errors + [str(exc)], "warnings": warnings, "tokens": 0}
-
  secs = _extract_sections(ctext)
  for req in ("inputs", "outputs", "check"):
   if not any(_is_section_kind(k, req) for k in secs):
    errors.append(f"missing required section: {req}")
-
  working: list[str] = []
  reference: list[str] = []
  do_not_load: list[str] = []
  write_scope: list[str] = []
  override_count = 0
-
  for key, lines in secs.items():
   if _is_section_kind(key, "inputs"):
    bucket = "work"
@@ -456,7 +411,6 @@ def verify_stage_contract(
     write_scope.extend(_BACKTICK_RE.findall(line))
   elif _is_section_kind(key, "override"):
    override_count += sum(1 for ln in lines if ln.strip().startswith("-"))
-
  for wp in write_scope:
   wp_s = wp.strip()
   if not wp_s or wp_s in ("/", "\\") or wp_s.startswith(("/", "\\")) or _DRIVE_RE.match(wp_s):
@@ -466,7 +420,6 @@ def verify_stage_contract(
   if resolved_wp is None:
    reason = "write_scope symlink rejected" if "symlink" in wp_err else "write_scope escapes root"
    errors.append(f"{reason}: {wp}")
-
  total_bytes = len(ctext.encode("utf-8"))
  stage_real = Path(os.path.realpath(stage_dir))
  for rel in working + reference:
@@ -498,7 +451,6 @@ def verify_stage_contract(
  tokens = _est_tokens(total_bytes)
  if tokens > max_step_tokens:
   errors.append(f"step token load {tokens} exceeds ceiling {max_step_tokens}")
-
  return {
   "ok": not errors,
   "errors": errors,
@@ -510,16 +462,12 @@ def verify_stage_contract(
   "write_scope": write_scope,
   "overrides": override_count,
  }
-
-
 def _norm_scope(raw: str) -> str:
  s = raw.strip().replace("\\", "/")
  if s in ("", "/", "./", "."):
   return ""
  norm = posixpath.normpath(s).strip("/")
  return "" if norm == "." else norm
-
-
 def check_write_scope_overlaps(scopes: dict[str, list[str]]) -> list[tuple[str, str, str]]:
  """Detect pairwise Write Scope prefix collisions across parallel stages."""
  overlaps: list[tuple[str, str, str]] = []
@@ -533,8 +481,6 @@ def check_write_scope_overlaps(scopes: dict[str, list[str]]) -> list[tuple[str, 
      if na == "" or nb == "" or na == nb or na.startswith(nb + "/") or nb.startswith(na + "/"):
       overlaps.append((a, b, f"{pa} <-> {pb}"))
  return overlaps
-
-
 def run_cold_walk_test(root: Path, *, max_hops: int = 2) -> dict:
  """Verify every stage CONTEXT.md is reachable in <= max_hops from AGENTS.md."""
  root_real = Path(os.path.realpath(root))
@@ -574,8 +520,6 @@ def run_cold_walk_test(root: Path, *, max_hops: int = 2) -> dict:
   if p.relative_to(root_real).as_posix() not in hops
  ]
  return {"ok": not unreachable, "unreachable": unreachable, "hops": hops}
-
-
 def audit_links_and_inputs(root: Path, *, skip: set[str] | None = None) -> dict:
  """Audit Markdown links (incl. headings & Unicode spaces) and Inputs paths safely."""
  root_real = Path(os.path.realpath(root))
@@ -584,7 +528,6 @@ def audit_links_and_inputs(root: Path, *, skip: set[str] | None = None) -> dict:
  edges: list[dict] = []
  broken: list[dict] = []
  slug_cache: dict[Path, set[str]] = {}
-
  for f in files:
   rel_f = f.relative_to(root_real).as_posix()
   nodes.append(rel_f)
@@ -644,8 +587,6 @@ def audit_links_and_inputs(root: Path, *, skip: set[str] | None = None) -> dict:
      if not valid:
       broken.append({"file": rel_f, "line": 0, "target": bp, "reason": "missing input path"})
  return {"ok": not broken, "files": len(files), "nodes": nodes, "edges": edges, "broken": broken}
-
-
 def build_paged_index(root: Path, folder: Path, *, max_tokens_per_page: int = 2000) -> list[Path]:
  """Generate token-budgeted _index.md (and _index-pN.md continuation pages)."""
  root_real = Path(os.path.realpath(root))
@@ -692,8 +633,6 @@ def build_paged_index(root: Path, folder: Path, *, max_tokens_per_page: int = 20
   _safe_write_nofollow(out, ("\n".join(header + rows) + "\n").encode("utf-8"), root=root_real)
   written.append(out)
  return written
-
-
 def export_offline_graph_html(graph: dict, out_path: Path, *, root: Path | None = None) -> Path:
  """Export a zero-CDN, HTML-escaped (CWE-79-safe) offline SVG topology viewer."""
  nodes = list(dict.fromkeys(graph.get("nodes", [])))
@@ -732,8 +671,6 @@ def export_offline_graph_html(graph: dict, out_path: Path, *, root: Path | None 
  parts.append("</svg></body></html>")
  _safe_write_nofollow(out_path, "".join(parts).encode("utf-8"), root=root)
  return out_path
-
-
 def normalize_unicode(text: str) -> str:
  """NFKC-normalize and tokenize Unicode letters/digits (preserving Arabic/CJK/Latin and contractions)."""
  s = _AR_STRIP.sub("", unicodedata.normalize("NFKC", text))
@@ -749,8 +686,6 @@ def normalize_unicode(text: str) -> str:
  if cur:
   tokens.append("".join(cur))
  return " ".join(tokens)
-
-
 def _parse_pos_value(tok: str) -> int:
  t = tok.strip().lower().lstrip("p")
  if ":" in t:
@@ -768,15 +703,11 @@ def _parse_pos_value(tok: str) -> int:
  if val < 0:
   raise ValueError(f"negative position: {tok}")
  return val
-
-
 def _has_negation(gap_text: str) -> bool:
  for tok in normalize_unicode(gap_text).split():
   if tok in _EN_NEG or tok in _AR_NEG or tok in _EN_NEG_NT:
    return True
  return False
-
-
 def verify_source_quotes(
  quotes: list[dict],
  sources: dict[str, str],
@@ -827,8 +758,6 @@ def verify_source_quotes(
    prev_end = hit_end
    cursor = hit_end
  return {"ok": not problems, "problems": problems}
-
-
 def classify_system_map(
  declared: set[str],
  live_edges: dict[str, set[str]],
@@ -845,8 +774,6 @@ def classify_system_map(
   "ghost": sorted(live_nodes - declared),
   "cross_repo_referrers": {k: sorted(v) for k, v in sorted(brain.items()) if v},
  }
-
-
 def plan_restructure(root: Path, *, backup_confirmed: bool = False) -> dict:
  """Plan non-destructive restructure with mandatory Step-1 backup & case-fold checks."""
  if not backup_confirmed:
@@ -879,8 +806,6 @@ def plan_restructure(root: Path, *, backup_confirmed: bool = False) -> dict:
   digest = hashlib.sha256(data).hexdigest()
   actions.append({"path": rel, "role": role, "sha256": digest, "archive_target": f"_archive/{rel}"})
  return {"ok": not collisions, "status": "planned", "collisions": collisions, "actions": actions}
-
-
 def parse_check_verdict(check_md_path: Path, root: Path) -> tuple[bool, str]:
  """Parse deterministic first-line verdict: 'pass' or 'fail: <why>'."""
  text = _safe_open_nofollow(check_md_path, Path(os.path.realpath(root)))
@@ -890,8 +815,6 @@ def parse_check_verdict(check_md_path: Path, root: Path) -> tuple[bool, str]:
  if first.lower().startswith("fail:"):
   return False, first[5:].strip() or "unspecified"
  return False, f"invalid verdict line: {first[:60]}"
-
-
 def walk_stage_branches(
  root: Path,
  start_stage: str,
@@ -927,8 +850,6 @@ def walk_stage_branches(
    return {"ok": passed, "terminal": canon, "path": visited, "reason": reason}
   cur = nxt
  return {"ok": False, "error": "max_steps exceeded", "path": visited}
-
-
 def main(argv: list[str] | None = None) -> int:
  parser = argparse.ArgumentParser(description="Hardened clean-room ICM workspace engine")
  sub = parser.add_subparsers(dest="cmd", required=True)
@@ -961,7 +882,5 @@ def main(argv: list[str] | None = None) -> int:
   print(json.dumps(res))
   return 0 if res["ok"] else 1
  return 2
-
-
 if __name__ == "__main__":
  raise SystemExit(main())

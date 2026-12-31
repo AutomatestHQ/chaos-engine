@@ -4,9 +4,7 @@
 Backends are an in-process lexical fixture. This is not a live Graphify or
 MemPalace run, and it is not the #45 model rig. P7 stays not run.
 """
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import re
@@ -15,7 +13,6 @@ import tempfile
 import time
 from pathlib import Path
 from unittest import mock
-
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 ROOT = PROJECT_ROOT
 QUESTIONS = Path(__file__).with_name("questions.json")
@@ -24,7 +21,6 @@ REPORT = Path(__file__).with_name("REPORT.md")
 STOP = frozenset(
  "the a an of to and or for with from that this what when why where who how does did has have been into about must never not".split()
 )
-
 def _load(name: str, relative: str):
  path = ROOT / "harness" / relative
  if not path.is_file():
@@ -36,10 +32,8 @@ def _load(name: str, relative: str):
  sys.modules[name] = module
  spec.loader.exec_module(module)
  return module
-
 RETRIEVE = _load("ce_retrieve_router_score", "runtime/retrieve.py")
 SPLIT = _load("ce_corpus_split_score", "runtime/corpus_split.py")
-
 def _corpus() -> list[tuple[str, int, str]]:
  rows: list[tuple[str, int, str]] = []
  harness = ROOT / "harness"
@@ -49,7 +43,6 @@ def _corpus() -> list[tuple[str, int, str]]:
   sys.path.insert(0, str(ROOT))
  from runtime.repo_layout import harness_root, references_root, runtime_root  # noqa: E402
  files = list(runtime_root(ROOT).glob("*.py"))
-
  files.append(harness_root(ROOT) / "identity.md")
  files.append(references_root(ROOT) / "retrieve-first.md")
  for path in files:
@@ -60,13 +53,10 @@ def _corpus() -> list[tuple[str, int, str]]:
   for number, line in enumerate(text.splitlines(), start=1):
    rows.append((relative, number, line))
  return rows
-
 CORPUS = _corpus()
-
 def _tokens(query: str) -> list[str]:
  found = re.findall(r"[A-Za-z0-9_./-]{3,}", query)
  return [token.casefold() for token in found if token.casefold() not in STOP]
-
 def lexical_hits(query: str, limit: int = 8) -> list[tuple[str, int, str]]:
  tokens = _tokens(query)
  if not tokens:
@@ -79,7 +69,6 @@ def lexical_hits(query: str, limit: int = 8) -> list[tuple[str, int, str]]:
    scored.append((score, path, number, line))
  scored.sort(key=lambda item: (-item[0], item[1], item[2]))
  return [(path, number, line) for score, path, number, line in scored[:limit]]
-
 def _format_hits(hits: list[tuple[str, int, str]]) -> str:
  lines = []
  for path, number, line in hits:
@@ -87,7 +76,6 @@ def _format_hits(hits: list[tuple[str, int, str]]) -> str:
   lines.append(f"{path}:{number}:{line}")
   lines.append(f"NODE {label} [src={path} loc=L{number}")
  return "\n".join(lines)
-
 def _fake_run(calls: list[list[str]]):
  def run(args, **kwargs):
   calls.append(list(args))
@@ -100,9 +88,7 @@ def _fake_run(calls: list[list[str]]):
     return mock.Mock(returncode=4, stdout="", stderr="No unique node match")
    return mock.Mock(returncode=0, stdout="No results\n", stderr="")
   return mock.Mock(returncode=0, stdout=_format_hits(hits), stderr="")
-
  return run
-
 def _project() -> Path:
  root = Path(tempfile.mkdtemp())
  package = root / "chaos-engine"
@@ -118,7 +104,6 @@ def _project() -> Path:
   target.write_text("\n", encoding="utf-8")
   del number, line
  return root
-
 def _gold_file(relative: str) -> Path:
  """Gold paths are harness-relative after the overlay move."""
  direct = ROOT / relative
@@ -128,12 +113,10 @@ def _gold_file(relative: str) -> Path:
  if under.is_file():
   return under
  return direct
-
 def _same_path(hit_path: str, gold_path: str) -> bool:
  if hit_path == gold_path:
   return True
  return hit_path.removeprefix("harness/") == gold_path.removeprefix("harness/")
-
 def _resolve_gold_line_number(gold: dict) -> int | None:
  gold_line = gold.get("line")
  if gold_line is not None:
@@ -151,7 +134,6 @@ def _resolve_gold_line_number(gold: dict) -> int | None:
    if hit == occurrence:
     return number
  return None
-
 def _hit_matches(hit: dict, gold: dict) -> bool:
  if not _same_path(str(hit.get("path") or ""), str(gold.get("path") or "")):
   return False
@@ -162,7 +144,6 @@ def _hit_matches(hit: dict, gold: dict) -> bool:
  if hit_line is not None:
   return hit_line == expected_line
  return _resolve_gold_line_number(hit) == expected_line
-
 def recall_at_5(question: dict, hits: list[dict]) -> float:
  gold = question["gold"]
  if not gold:
@@ -170,17 +151,14 @@ def recall_at_5(question: dict, hits: list[dict]) -> float:
  top = hits[:5]
  found = sum(1 for item in gold if any(_hit_matches(hit, item) for hit in top))
  return found / len(gold)
-
 def _mean(values: list[float]) -> float:
  return sum(values) / len(values) if values else 0.0
-
 def _p95(samples: list[float]) -> float:
  if not samples:
   return 0.0
  ordered = sorted(samples)
  index = int(round(0.95 * (len(ordered) - 1)))
  return ordered[index]
-
 def _ask(query: str, project: Path, mode: str):
  """retrieve_py is the explicit-store path. router_v2 is classify_scope."""
  if mode == "retrieve_py":
@@ -189,7 +167,6 @@ def _ask(query: str, project: Path, mode: str):
  if mode != "router_v2":
   raise ValueError(mode)
  return RETRIEVE.retrieve(query, project=project, account=False)
-
 def _scale(retrieve_module, project: Path, mode: str) -> dict:
  """N, 4N, 16N padded store bodies. Bytes must not grow with N."""
  base = 8
@@ -206,14 +183,12 @@ def _scale(retrieve_module, project: Path, mode: str) -> dict:
    body = anchor + ("item\n" * count)
    samples: list[float] = []
    sizes: list[int] = []
-
    def run(args, **kwargs):
     if store == "memory" and "memory" not in args:
      return mock.Mock(returncode=0, stdout="No results\n", stderr="")
     if store == "mempalace" and "mempalace" not in args:
      return mock.Mock(returncode=4, stdout="", stderr="No unique node match")
     return mock.Mock(returncode=0, stdout=body, stderr="")
-
    for _ in range(21):
     started = time.perf_counter()
     with (
@@ -236,10 +211,8 @@ def _scale(retrieve_module, project: Path, mode: str) -> dict:
     "within_budget": size <= 800,
    }
  return report
-
 def _no_rare(question: dict) -> bool:
  return not RETRIEVE.question_rare_tokens(question["question"])
-
 def evaluate() -> dict:
  """Score the frozen file. Does not rewrite it."""
  payload = json.loads(QUESTIONS.read_text(encoding="utf-8"))
@@ -293,10 +266,10 @@ def evaluate() -> dict:
   "implicit_questions": len(implicit_ids),
   "p7": "not run",
   "recall_at_5": {
-   "no_retrieve": no_recall,
-   "oracle": oracle_recall,
-   "router": v2["recall_at_5"],
-   "implicit": v2["implicit_recall_at_5"],
+  "no_retrieve": no_recall,
+  "oracle": oracle_recall,
+  "router": v2["recall_at_5"],
+  "implicit": v2["implicit_recall_at_5"],
   },
   "gap_closed": v2["gap_closed"],
   "routing_accuracy": v2["routing_accuracy"],
@@ -306,7 +279,6 @@ def evaluate() -> dict:
   "scale": v2["scale"],
   "store_calls": len(calls),
  }
-
 def _report(result: dict) -> str:
  recall = result["recall_at_5"]
  lines = [
@@ -343,15 +315,15 @@ def _report(result: dict) -> str:
  v2 = result["arms"]["router_v2"]
  lines.extend(
   [
-   "",
-   f"router_v2 routing accuracy against the frozen labels: {v2['routing_accuracy']}. The labels were written to the same first-match table the classifier implements. This is agreement with those labels, not a second human labeling.",
-   "",
-   "## K3",
-   "",
-   "Synthetic padded MemPalace and Memory bodies at N=8, 4N=32, and 16N=128. Bytes are the receipt `bytes` field. They stay inside the 800-byte cap and do not grow with N.",
-   "",
-   "| Arm | Store | N bytes | 4N bytes | 16N bytes | N p95 s | 4N p95 s | 16N p95 s |",
-   "| --- | --- | --- | --- | --- | --- | --- | --- |",
+  "",
+  f"router_v2 routing accuracy against the frozen labels: {v2['routing_accuracy']}. The labels were written to the same first-match table the classifier implements. This is agreement with those labels, not a second human labeling.",
+  "",
+  "## K3",
+  "",
+  "Synthetic padded MemPalace and Memory bodies at N=8, 4N=32, and 16N=128. Bytes are the receipt `bytes` field. They stay inside the 800-byte cap and do not grow with N.",
+  "",
+  "| Arm | Store | N bytes | 4N bytes | 16N bytes | N p95 s | 4N p95 s | 16N p95 s |",
+  "| --- | --- | --- | --- | --- | --- | --- | --- |",
   ]
  )
  for name in ("retrieve_py", "router_v2"):
@@ -359,31 +331,29 @@ def _report(result: dict) -> str:
    scale = result["arms"][name]["scale"][store]
    lines.append(
     "| {name} | {store} | {n} | {four} | {sixteen} | {pn} | {p4} | {p16} |".format(
-     name=name,
-     store=store,
-     n=scale["N"]["bytes"],
-     four=scale["4N"]["bytes"],
-     sixteen=scale["16N"]["bytes"],
-     pn=scale["N"]["p95_seconds"],
-     p4=scale["4N"]["p95_seconds"],
-     p16=scale["16N"]["p95_seconds"],
+    name=name,
+    store=store,
+    n=scale["N"]["bytes"],
+    four=scale["4N"]["bytes"],
+    sixteen=scale["16N"]["bytes"],
+    pn=scale["N"]["p95_seconds"],
+    p4=scale["4N"]["p95_seconds"],
+    p16=scale["16N"]["p95_seconds"],
     )
    )
  lines.extend(
   [
-   "",
-   "p95 is the in-process timer around `retrieve()`, 21 samples. Latency is not required to be flat.",
-   "",
+  "",
+  "p95 is the in-process timer around `retrieve()`, 21 samples. Latency is not required to be flat.",
+  "",
   ]
  )
  return "\n".join(lines)
-
 def main() -> int:
  result = evaluate()
  OUT.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
  REPORT.write_text(_report(result), encoding="utf-8")
  print(json.dumps(result, indent=2, sort_keys=True))
  return 0
-
 if __name__ == "__main__":
  raise SystemExit(main())

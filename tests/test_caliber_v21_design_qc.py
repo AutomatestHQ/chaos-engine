@@ -2,23 +2,19 @@
 """Real CLI/subprocess E2E tests for Caliber v2.1 Design-QC addon enforcement (#1456)."""
 from __future__ import annotations
 from tests.support import _TD, _wt
-
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[1]
 DESIGN_QC = ROOT / "addons" / "design-qc" / "scripts" / "design_qc.py"
 CALIBER_CLI = ROOT / "addons" / "design-qc" / "scripts" / "caliber_v21_qc.py"
-
 sys.path.insert(0, str(ROOT / "addons" / "design-qc" / "scripts"))
 sys.path.insert(0, str(ROOT / "addons" / "design-skills" / "scripts"))
 import caliber_v21_qc as qc_mod
 import caliber_v2_motion_and_component_governor as gov_mod
-
 COMPLIANT_HTML = """<!doctype html>
 <html lang="en">
 <head>
@@ -50,7 +46,6 @@ body { background: var(--bg); font-family: var(--font-sans); min-height: 100svh;
 </body>
 </html>
 """
-
 COMPLIANT_SVG = (
  '<svg xmlns="http://www.w3.org/2000/svg" data-geometry="caliber-v1" '
  'viewBox="0 0 240 240" width="240" height="240">'
@@ -58,7 +53,6 @@ COMPLIANT_SVG = (
  '<path d="M40 40 H200 V200 H40 Z" fill="#C4162A"/>'
  "</svg>\n"
 )
-
 COMPLIANT_KOTLIN = """package com.automatest.chaoscontrol.ui
 val darkCanvas = Color(0xFF0F172A)
 val darkFocusBorder = Color(0xFF64748B)
@@ -68,27 +62,22 @@ fun PulseButton(reducedMotion: Boolean) {
  val alpha = animateFloatAsState(if (reducedMotion) 1f else 0.92f)
 }
 """
-
 COMPLIANT_SPEC = {
  "brand": "Chaos Control",
  "tokens": {
-  "dark": {"canvas": "#0F172A", "border": "#64748B"},
-  "light": {"canvas": "#FFFFFF", "border": "#526378"},
+ "dark": {"canvas": "#0F172A", "border": "#64748B"},
+ "light": {"canvas": "#FFFFFF", "border": "#526378"},
  },
  "motion_primitives": [
-  {"name": "ConfirmPulse", "duration_ms": 220, "sync_feedback_ms": 60, "reduced_motion_ms": 0, "rtl_logical": True},
-  {"name": "SharedElementMorph", "duration_ms": 320, "sync_feedback_ms": 80, "reduced_motion_ms": 0, "rtl_logical": True},
-  {"name": "OpticalIconSwap", "duration_ms": 180, "sync_feedback_ms": 50, "reduced_motion_ms": 0, "rtl_logical": True},
+ {"name": "ConfirmPulse", "duration_ms": 220, "sync_feedback_ms": 60, "reduced_motion_ms": 0, "rtl_logical": True},
+ {"name": "SharedElementMorph", "duration_ms": 320, "sync_feedback_ms": 80, "reduced_motion_ms": 0, "rtl_logical": True},
+ {"name": "OpticalIconSwap", "duration_ms": 180, "sync_feedback_ms": 50, "reduced_motion_ms": 0, "rtl_logical": True},
  ],
 }
-
-
 def _run_cli(script: Path, args: list[str]) -> tuple[int, dict]:
  proc = subprocess.run([sys.executable, str(script), *args], capture_output=True, text=True, check=False)
  payload = json.loads(proc.stdout) if proc.stdout.strip() else {}
  return proc.returncode, payload
-
-
 class TestCaliberV21DesignQcE2E(unittest.TestCase):
  def test_canonical_constants(self) -> None:
   self.assertEqual(len(qc_mod.LEGACY_33_HEXES), 33)
@@ -102,7 +91,6 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
   self.assertGreaterEqual(qc_mod.contrast_ratio("#64748B", "#0F172A"), 3.0)
   self.assertLess(qc_mod.contrast_ratio("#526378", "#0F172A"), 3.0)
   self.assertGreaterEqual(qc_mod.contrast_ratio("#526378", "#FFFFFF"), 3.0)
-
  def test_e2e_compliant_caliber_v21_fixtures_exit_zero(self) -> None:
   with _TD() as td:
    d = Path(td)
@@ -111,16 +99,13 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
    _wt((d / "ChaosScreen.kt"), COMPLIANT_KOTLIN)
    spec = d / "motion-spec.json"
    _wt(spec, json.dumps(COMPLIANT_SPEC))
-
    code, data = _run_cli(DESIGN_QC, ["caliber", str(d), "--brand", "chaos", "--spec", str(spec)])
    self.assertEqual(code, 0, data)
    self.assertEqual(data["status"], "pass")
    self.assertEqual(data["hits"], [])
-
    code2, data2 = _run_cli(CALIBER_CLI, [str(d), "--brand", "chaos", "--spec", str(spec)])
    self.assertEqual(code2, 0, data2)
    self.assertEqual(data2["status"], "pass")
-
  def test_e2e_all_33_banned_hexes_and_scoped_e11d48(self) -> None:
   with _TD() as td:
    d = Path(td)
@@ -130,7 +115,6 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
     code, data = _run_cli(DESIGN_QC, ["caliber", str(f), "--brand", "chaos"])
     self.assertEqual(code, 1, (hx, data))
     self.assertIn(f"banned-legacy-hex:{hx}", data["rules_triggered"])
-
    # rgb(), hsl(), and Kotlin 0xFF forms caught
    f_enc = d / "encoded.css"
    f_enc.write_text(".x { color: rgb(6, 8, 13); background: hsl(36, 100%, 64%); }\n", encoding="utf-8")
@@ -138,31 +122,26 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
    self.assertEqual(code, 1)
    self.assertIn("banned-legacy-hex:#06080D", data["rules_triggered"])
    self.assertIn("banned-legacy-hex:#FFB547", data["rules_triggered"])
-
    # Scoped #E11D48 rejected in SVG, XML, Shaft Kotlin, and ChaosHub Kotlin
    svg_e11 = d / "mark.svg"
    svg_e11.write_text(COMPLIANT_SVG.replace("#C4162A", "#" + "E11D48"), encoding="utf-8")
    c_svg, d_svg = _run_cli(DESIGN_QC, ["caliber", str(svg_e11), "--brand", "chaos"])
    self.assertEqual(c_svg, 1)
    self.assertIn("banned-legacy-hex:#" + "E11D48", d_svg["rules_triggered"])
-
    xml_e11 = d / "ic_launcher.xml"
    _wt(xml_e11, '<vector><path android:fillColor="#' + 'E11D48"/></vector>\n')
    c_xml, _ = _run_cli(DESIGN_QC, ["caliber", str(xml_e11), "--brand", "chaos"])
    self.assertEqual(c_xml, 1)
-
    shaft_kt = d / "ShaftCta.kt"
    _wt(shaft_kt, COMPLIANT_KOTLIN)
    c_sh, d_sh = _run_cli(DESIGN_QC, ["caliber", str(shaft_kt), "--brand", "shaft"])
    self.assertEqual(c_sh, 1)
    self.assertIn("banned-legacy-hex:#" + "E11D48", d_sh["rules_triggered"])
-
    hub_kt = d / "chaos-hub-cta.kt"
    _wt(hub_kt, COMPLIANT_KOTLIN)
    c_hub, d_hub = _run_cli(DESIGN_QC, ["caliber", str(hub_kt), "--brand", "chaos"])
    self.assertEqual(c_hub, 1)
    self.assertIn("banned-legacy-hex:#" + "E11D48", d_hub["rules_triggered"])
-
  def test_e2e_brand_partition_and_obsidian_dark_slab(self) -> None:
   with _TD() as td:
    d = Path(td)
@@ -172,7 +151,6 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
    self.assertEqual(code, 1)
    self.assertIn("partition-chaos-sapphire", data["rules_triggered"])
    self.assertIn("obsidian-first-dark-slab", data["rules_triggered"])
-
    shaft_svg = d / "shaft-symbol-dark.svg"
    shaft_svg.write_text(
    '<svg xmlns="http://www.w3.org/2000/svg" data-geometry="caliber-v1" viewBox="0 0 100 100" width="100" height="100">'
@@ -185,13 +163,11 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
    self.assertIn("partition-shaft-garnet", data["rules_triggered"])
    self.assertIn("partition-shaft-titanium", data["rules_triggered"])
    self.assertIn("obsidian-first-dark-slab", data["rules_triggered"])
-
    auto_css = d / "automatest.css"
    _wt(auto_css, ".badge { color: #526378; }\n")
    code, data = _run_cli(DESIGN_QC, ["caliber", str(auto_css), "--brand", "automatest"])
    self.assertEqual(code, 1)
    self.assertIn("partition-automatest-titanium", data["rules_triggered"])
-
  def test_e2e_wcag_sc_1411_and_focus_visible(self) -> None:
   with _TD() as td:
    d = Path(td)
@@ -205,19 +181,16 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
    self.assertEqual(code, 1)
    self.assertIn("wcag-sc-1-4-11-focus-contrast", data["rules_triggered"])
    self.assertIn("wcag-focus-visible-missing", data["rules_triggered"])
-
    light_bad = d / "light-focus.css"
    _wt(light_bad, ":root { --bg: #FFFFFF; } .btn:focus-visible { outline: 2px solid #CBD5E1; }\n")
    code, data = _run_cli(DESIGN_QC, ["caliber", str(light_bad)])
    self.assertEqual(code, 1)
    self.assertIn("wcag-sc-1-4-11-focus-contrast", data["rules_triggered"])
-
    kt_bad = d / "DarkTheme.kt"
    _wt(kt_bad, "val darkFocusBorder = Color(0xFF526378)\n")
    code, data = _run_cli(DESIGN_QC, ["caliber", str(kt_bad)])
    self.assertEqual(code, 1)
    self.assertIn("wcag-sc-1-4-11-focus-contrast", data["rules_triggered"])
-
  def test_e2e_disney12_motion_reduced_motion_and_typography(self) -> None:
   with _TD() as td:
    d = Path(td)
@@ -239,13 +212,11 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
    "typography-missing-ibm-plex",
    ):
     self.assertIn(rule, data["rules_triggered"], (rule, data))
-
    bad_kt = d / "NoReduced.kt"
    _wt(bad_kt, "val alpha = animateFloatAsState(1f)\n")
    code, data = _run_cli(DESIGN_QC, ["caliber", str(bad_kt)])
    self.assertEqual(code, 1)
    self.assertIn("missing-prefers-reduced-motion", data["rules_triggered"])
-
    bad_spec = d / "bad-motion.json"
    bad_spec.write_text(
    json.dumps({
@@ -267,7 +238,6 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
    "wcag-sc-1-4-11-focus-contrast",
    ):
     self.assertIn(rule, data["rules_triggered"], (rule, data))
-
  def test_e2e_zero_cls_picture_and_svg_dimensions(self) -> None:
   with _TD() as td:
    d = Path(td)
@@ -283,7 +253,6 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
    self.assertIn("zero-cls-picture-missing-dims", data["rules_triggered"])
    self.assertIn("zero-cls-dual-theme-incomplete", data["rules_triggered"])
    self.assertIn("zero-cls-svg-missing-dims", data["rules_triggered"])
-
    unsized_svg = d / "chaos-lockup-light.svg"
    _wt(unsized_svg, '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>\n')
    code, data = _run_cli(DESIGN_QC, ["caliber", str(unsized_svg)])
@@ -292,36 +261,30 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
    self.assertIn("zero-cls-svg-missing-viewbox", data["rules_triggered"])
    self.assertIn("svg-missing-caliber-geometry", data["rules_triggered"])
    self.assertIn("svg-unsafe-content", data["rules_triggered"])
-
  def test_e2e_usage_errors_waivers_and_unslop_33_hex(self) -> None:
   with _TD() as td:
    d = Path(td)
    code, data = _run_cli(DESIGN_QC, ["caliber", str(d / "does-not-exist.css")])
    self.assertEqual(code, 2)
    self.assertEqual(data["status"], "error")
-
    real = d / "ok.css"
    _wt(real, ":root { --bg: #0F172A; }\n")
    sym = d / "escape.css"
    sym.symlink_to(real)
    code, _ = _run_cli(DESIGN_QC, ["caliber", str(sym)])
    self.assertEqual(code, 2)
-
    waived = d / "waived.css"
    waived.write_text("body { font-family: Arial, sans-serif; } /* design-qc: allow */\n", encoding="utf-8")
    code, data = _run_cli(DESIGN_QC, ["caliber", str(waived)])
    self.assertEqual(code, 0, data)
-
    # Verify design_qc.py unslop and design-skills governor also enforce the 33-hex blocklist
    hex_css = d / "legacy.css"
    _wt(hex_css, ".x { color: #" + "06080D; border-color: #" + "E11D48; }\n")
    c_un, d_un = _run_cli(DESIGN_QC, ["unslop", str(hex_css)])
    self.assertEqual(c_un, 1, d_un)
    self.assertTrue(any("legacy-caliber-palette" in h for h in d_un["hits"]), d_un)
-
    self.assertIn("NO_LEGACY_HEX:#" + "06080D", gov_mod.audit_design_md_taste("# App\n#" + "06080D"))
    self.assertIn("NO_LEGACY_HEX:#" + "E11D48", gov_mod.audit_design_md_taste("# App\n#" + "E11D48"))
-
  def test_e2e_r1_adversarial_regressions(self) -> None:
   e11 = "#" + "E11D48"
   with _TD() as td:
@@ -343,7 +306,6 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
    c, dat = _run_cli(DESIGN_QC, ["caliber", str(ktl)])
    self.assertEqual(c, 1)
    self.assertIn("banned-legacy-hex:#06080D", dat["rules_triggered"])
-
    # 2. Dual-theme dark-default CSS still catches #526378 dark border + rgb(0,0,0) focus-visible pass
    dual = d / "dual.css"
    dual.write_text(
@@ -356,7 +318,6 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
    self.assertEqual(c, 1)
    self.assertIn("wcag-sc-1-4-11-focus-contrast", dat["rules_triggered"])
    self.assertNotIn("wcag-focus-visible-missing", dat["rules_triggered"])
-
    # 3. Symlink inside .venv skipped + spec inside target deduplicated & malformed JSON exits 1
    proj = d / "proj"
    (proj / ".venv" / "bin").mkdir(parents=True)
@@ -372,7 +333,6 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
    c, dat = _run_cli(DESIGN_QC, ["caliber", str(proj / "ok.css"), "--spec", str(bad_sp)])
    self.assertEqual(c, 1)
    self.assertIn("invalid-json", dat["rules_triggered"])
-
    # 4. Inline SVG security + JSX numeric dims + DOCTYPE + malformed viewBox
    jsx = d / "Hero.tsx"
    jsx.write_text("\n".join([
@@ -409,7 +369,6 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
    c, dat = _run_cli(DESIGN_QC, ["caliber", str(bad_vb)])
    self.assertEqual(c, 1)
    self.assertIn("svg-invalid-xml", dat["rules_triggered"])
-
    # 5. Disney 12 / RTL / JSON null / parent-dir brand path / Kotlin comment bypass
    dis = d / "dis.css"
    dis.write_text(".a { transform: scale(1, 0); transition: 200ms ease-out; left: 0; font-family: 'Not IBM Plex Sans Fake'; }\n", encoding="utf-8")
@@ -434,7 +393,6 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
    self.assertEqual(c, 1)
    self.assertIn("missing-prefers-reduced-motion", dat["rules_triggered"])
    self.assertIn("wcag-sc-1-4-11-focus-contrast", dat["rules_triggered"])
-
  def test_e2e_r2_adversarial_regressions(self) -> None:
   e11 = "#" + "E11D48"
   with _TD() as td:
@@ -463,7 +421,6 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
    c, dat = _run_cli(DESIGN_QC, ["caliber", str(pi_svg)])
    self.assertEqual(c, 1)
    self.assertIn("svg-unsafe-content", dat["rules_triggered"])
-
    # 2. Light-default + dark-media SC 1.4.11 + class-only dual-theme + double-ring box-shadow pass + hyphenated .dark-btn pass
    ld = d / "ld.css"
    ld.write_text(
@@ -488,7 +445,6 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
    )
    c, dat = _run_cli(DESIGN_QC, ["caliber", str(ok_ring)])
    self.assertEqual(c, 0, dat)
-
    # 3. Scoped #E11D48 CamelCase ChaosHubCta.kt + light block + Python // floor div + # comment
    for nm, body in (
    ("ChaosHubCta.kt", COMPLIANT_KOTLIN),
@@ -505,7 +461,6 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
    self.assertEqual(c, 1)
    self.assertIn("wcag-sc-1-4-11-focus-contrast", dat["rules_triggered"])
    self.assertIn("missing-prefers-reduced-motion", dat["rules_triggered"])
-
    # 4. :not(:focus-visible) bypass, transitive var() typography, Kotlin UL + governor UL
    not_css = d / "notfv.css"
    not_css.write_text(
@@ -520,7 +475,6 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
    self.assertIn("wcag-focus-visible-missing", dat["rules_triggered"])
    self.assertIn("typography-missing-ibm-plex", dat["rules_triggered"])
    self.assertIn("NO_LEGACY_HEX:#06080D", gov_mod.audit_design_md_taste("# App\n0xFF06_080DUL"))
-
    # 5. Media `, all` bypass + non-dict --spec + auto brand under unrelated parent dir
    m_all = d / "mall.css"
    m_all.write_text(".x { transition: transform 180ms ease-out; }\n@media screen and (prefers-reduced-motion: reduce), all { .x { transition-duration: 0ms; } }\n", encoding="utf-8")
@@ -538,7 +492,5 @@ class TestCaliberV21DesignQcE2E(unittest.TestCase):
    _wt(auto_kt, COMPLIANT_KOTLIN)
    c, dat = _run_cli(DESIGN_QC, ["caliber", str(auto_kt)])
    self.assertEqual(c, 0, dat)
-
-
 if __name__ == "__main__":
  unittest.main()

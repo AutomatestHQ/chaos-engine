@@ -122,97 +122,97 @@ def reviewer_or_ci_tier(*, quota_miss: bool = False) -> str:
  return REVIEWER_TIER
 OVERLAY_TEMPLATES: dict[str, dict[str, Any]] = {
  "strong-plus-free": {
-  "plan": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "priority", "data_use": "no-training",
-             "max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
-  ],
-  "review": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "priority", "data_use": "no-training",
-             "max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
-  ],
-  "execute": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
-   {"alias": "<free-model>", "transport": "openai-compat", "model": "<free-model>",
-             "service_tier": "standard", "data_use": "may-train",
-             "max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "free"},
-  ],
-  "routine": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
-   {"alias": "<free-model>", "transport": "openai-compat", "model": "<free-model>",
-             "service_tier": "standard", "data_use": "may-train",
-             "max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "free"},
-  ],
-  "bulk": [
-   {"alias": "<free-model>", "transport": "api", "model": "<free-model>",
-             "service_tier": "batch", "data_use": "may-train",
-             "max_concurrency": 16, "cache_min_tokens": 0, "cost_class": "free"},
-  ],
+ "plan": [
+ {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+ "service_tier": "priority", "data_use": "no-training",
+ "max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
+ ],
+ "review": [
+ {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+ "service_tier": "priority", "data_use": "no-training",
+ "max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
+ ],
+ "execute": [
+ {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+ "service_tier": "standard", "data_use": "no-training",
+ "max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
+ {"alias": "<free-model>", "transport": "openai-compat", "model": "<free-model>",
+ "service_tier": "standard", "data_use": "may-train",
+ "max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "free"},
+ ],
+ "routine": [
+ {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+ "service_tier": "standard", "data_use": "no-training",
+ "max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
+ {"alias": "<free-model>", "transport": "openai-compat", "model": "<free-model>",
+ "service_tier": "standard", "data_use": "may-train",
+ "max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "free"},
+ ],
+ "bulk": [
+ {"alias": "<free-model>", "transport": "api", "model": "<free-model>",
+ "service_tier": "batch", "data_use": "may-train",
+ "max_concurrency": 16, "cache_min_tokens": 0, "cost_class": "free"},
+ ],
  },
  "strong-plus-local": {
-  "plan": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "priority", "data_use": "no-training",
-             "max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
-  ],
-  "review": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "priority", "data_use": "no-training",
-             "max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
-  ],
-  "execute": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
-   {"alias": "<local-model>", "transport": "host", "model": "<local-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "free"},
-  ],
-  "routine": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
-   {"alias": "<local-model>", "transport": "host", "model": "<local-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "free"},
-  ],
-  "bulk": [
-   {"alias": "<local-model>", "transport": "host", "model": "<local-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 16, "cache_min_tokens": 0, "cost_class": "free"},
-  ],
+ "plan": [
+ {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+ "service_tier": "priority", "data_use": "no-training",
+ "max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
+ ],
+ "review": [
+ {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+ "service_tier": "priority", "data_use": "no-training",
+ "max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
+ ],
+ "execute": [
+ {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+ "service_tier": "standard", "data_use": "no-training",
+ "max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
+ {"alias": "<local-model>", "transport": "host", "model": "<local-model>",
+ "service_tier": "standard", "data_use": "no-training",
+ "max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "free"},
+ ],
+ "routine": [
+ {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+ "service_tier": "standard", "data_use": "no-training",
+ "max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
+ {"alias": "<local-model>", "transport": "host", "model": "<local-model>",
+ "service_tier": "standard", "data_use": "no-training",
+ "max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "free"},
+ ],
+ "bulk": [
+ {"alias": "<local-model>", "transport": "host", "model": "<local-model>",
+ "service_tier": "standard", "data_use": "no-training",
+ "max_concurrency": 16, "cache_min_tokens": 0, "cost_class": "free"},
+ ],
  },
  "single-model": {
-  "plan": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "priority", "data_use": "no-training",
-             "max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
-  ],
-  "review": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "priority", "data_use": "no-training",
-             "max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
-  ],
-  "execute": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
-  ],
-  "routine": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
-  ],
-  "bulk": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "strong"},
-  ],
+ "plan": [
+ {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+ "service_tier": "priority", "data_use": "no-training",
+ "max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
+ ],
+ "review": [
+ {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+ "service_tier": "priority", "data_use": "no-training",
+ "max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
+ ],
+ "execute": [
+ {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+ "service_tier": "standard", "data_use": "no-training",
+ "max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
+ ],
+ "routine": [
+ {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+ "service_tier": "standard", "data_use": "no-training",
+ "max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
+ ],
+ "bulk": [
+ {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+ "service_tier": "standard", "data_use": "no-training",
+ "max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "strong"},
+ ],
  },
 }
 def _validate_candidate(candidate: dict[str, Any], tier_name: str) -> list[str]:

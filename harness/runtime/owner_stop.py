@@ -2,15 +2,15 @@
 from __future__ import annotations
 import re
 _END_SESSION = re.compile(
-    r"(?i)(?:"
-    r"\bend(?:s|ing)? (?:the|this) session\b"
-    r"|\bstop the session\b"
-    r"|\bsession is over\b"
-    r"|\bdo not continue\b"
-    r"|\bdon't continue\b"
-    r"|\bstop now\b"
-    r"|\bwe(?:'re| are) done\b"
-    r")"
+ r"(?i)(?:"
+ r"\bend(?:s|ing)? (?:the|this) session\b"
+ r"|\bstop the session\b"
+ r"|\bsession is over\b"
+ r"|\bdo not continue\b"
+ r"|\bdon't continue\b"
+ r"|\bstop now\b"
+ r"|\bwe(?:'re| are) done\b"
+ r")"
 )
 _BARE_STOP = re.compile(r"(?i)^\s*stop[.!]?\s*$")
 _NEGATED = re.compile(r"(?i)\b(?:do not|don't|never)\s+(?:stop|end|halt)\b")

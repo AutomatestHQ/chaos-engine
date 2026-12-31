@@ -5,34 +5,28 @@ SPDX-License-Identifier: MIT
 Zero external dependencies. Cross-OS safe POSIX URI normalization.
 """
 from __future__ import annotations
-
 from collections.abc import Iterable, Mapping
 from typing import Any
 import xml.etree.ElementTree as ET
-
 SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
 _LEVEL_MAP = {
-    "p0": "error",
-    "p1": "error",
-    "critical": "error",
-    "high": "error",
-    "error": "error",
-    "p2": "warning",
-    "medium": "warning",
-    "warn": "warning",
-    "warning": "warning",
-    "p3": "note",
-    "low": "note",
-    "info": "note",
-    "note": "note",
-    "none": "none",
+ "p0": "error",
+ "p1": "error",
+ "critical": "error",
+ "high": "error",
+ "error": "error",
+ "p2": "warning",
+ "medium": "warning",
+ "warn": "warning",
+ "warning": "warning",
+ "p3": "note",
+ "low": "note",
+ "info": "note",
+ "note": "note",
+ "none": "none",
 }
-
-
 def _norm_level(raw: Any) -> str:
  return _LEVEL_MAP.get(str(raw or "warning").strip().lower(), "warning")
-
-
 def _pos_int(raw: Any) -> int | None:
  if isinstance(raw, bool) or raw is None:
   return None
@@ -41,12 +35,10 @@ def _pos_int(raw: Any) -> int | None:
  except (TypeError, ValueError):
   return None
  return val if val >= 1 else None
-
-
 def emit_sarif(
-    findings: Iterable[Mapping[str, Any]],
-    tool_name: str = "chaos-engine",
-    version: str = "0.1.0",
+ findings: Iterable[Mapping[str, Any]],
+ tool_name: str = "chaos-engine",
+ version: str = "0.1.0",
 ) -> dict[str, Any]:
  """Emit a deterministic SARIF 2.1.0 report dict from generic finding mappings."""
  rules: list[dict[str, Any]] = []
@@ -92,11 +84,9 @@ def emit_sarif(
  }
  ],
  }
-
-
 def emit_junit_xml(
-    findings: Iterable[Mapping[str, Any]],
-    suite_name: str = "chaos-engine",
+ findings: Iterable[Mapping[str, Any]],
+ suite_name: str = "chaos-engine",
 ) -> str:
  """Emit XML-escaped JUnit report text where error-level findings become failures."""
  items = list(findings)

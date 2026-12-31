@@ -3,7 +3,6 @@
 from __future__ import annotations
 import contextlib, errno, json, math, os, re, stat, subprocess, sys, threading, time
 from pathlib import Path
-
 OWNER_TAG = "tool.py-run"
 DEFAULT_STALE_SECONDS = 300.0
 DEFAULT_ORPHAN_TTL_SECONDS = 3600.0
@@ -13,15 +12,11 @@ _DONE_STATUSES = frozenset({"done", "timeout", "idle_timeout", "reaped", "expire
 _SAFE_SID_RE = re.compile(r"[^A-Za-z0-9_.:-]+")
 _NONCE = 0
 _NONCE_LOCK = threading.Lock()
-
-
 def _next_nonce() -> int:
  global _NONCE
  with _NONCE_LOCK:
   _NONCE += 1
   return _NONCE
-
-
 def _is_link(path: Path) -> bool:
  try:
   if path.is_symlink():
@@ -30,8 +25,6 @@ def _is_link(path: Path) -> bool:
   return bool(callable(is_j) and is_j())
  except OSError:
   return True
-
-
 def _has_link_in_chain(path: Path, stop_at: Path) -> bool:
  raw_stop = Path(os.path.abspath(str(stop_at)))
  res_stop = stop_at.resolve() if stop_at.exists() else raw_stop
@@ -51,48 +44,32 @@ def _has_link_in_chain(path: Path, stop_at: Path) -> bool:
    break
   cur = cur.parent
  return False
-
-
 def safe_session_id(raw: object) -> str:
  text = str(raw or "").strip()
  if not text:
   return ""
  cleaned = _SAFE_SID_RE.sub("_", text.replace("/", "_").replace("\\", "_")).strip(".")[:80]
  return cleaned if cleaned and cleaned.strip("._-") else ""
-
-
 def sessions_dir(project: Path | str) -> Path:
  return Path(project) / ".chaos-engine-state" / "sessions"
-
-
 def liveness_path(project: Path | str, session_id: str) -> Path | None:
  sid = safe_session_id(session_id)
  return sessions_dir(project) / f"{sid}.liveness.json" if sid else None
-
-
 def _reject_const(val: str) -> None:
  raise ValueError(f"non-finite JSON constant: {val}")
-
-
 def _finite_float(val: object) -> float | None:
  if isinstance(val, bool) or not isinstance(val, (int, float)):
   return None
  f = float(val)
  return f if math.isfinite(f) else None
-
-
 def _is_trusted_stat(st: os.stat_result) -> bool:
  if os.name == "nt" or not hasattr(os, "getuid"):
   return True
  return st.st_uid == os.getuid() and (st.st_mode & 0o022) == 0
-
-
 _ANSI_RE = re.compile(r"\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|.)")
 _URL_AUTH_RE = re.compile(r"(?i)([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@")
 _EXTRA_SECRET_RE = re.compile(r"(?i)(--?(?:password|passwd|api[-_]?key|access[-_]?token|secret|token)[= ]+)\S+|(?:gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{12,}|sk-[A-Za-z0-9_-]{12,})")
 DEFAULT_ALERT_COOLDOWN_S = 60.0
-
-
 def _sanitize_preview(raw: object, max_chars: int = 120) -> str:
  text = _ANSI_RE.sub("", str(raw or ""))
  text = "".join(" " if (ch in "\r\n\t" or ord(ch) < 32 or 0x7F <= ord(ch) <= 0x9F) else ch for ch in text)
@@ -110,8 +87,6 @@ def _sanitize_preview(raw: object, max_chars: int = 120) -> str:
   pass
  text = _EXTRA_SECRET_RE.sub(lambda m: f"{m.group(1)}<redacted>" if m.group(1) else "<redacted>", text)
  return text[:max_chars]
-
-
 def _read_json(path: Path, root: Path) -> dict | None:
  if _has_link_in_chain(path, root):
   return None
@@ -141,8 +116,6 @@ def _read_json(path: Path, root: Path) -> dict | None:
  finally:
   with contextlib.suppress(OSError):
    os.close(fd)
-
-
 @contextlib.contextmanager
 def _try_lock(lock_path: Path, root: Path):
  if _has_link_in_chain(lock_path, root):
@@ -191,8 +164,6 @@ def _try_lock(lock_path: Path, root: Path):
      fcntl.flock(fd, fcntl.LOCK_UN)
   with contextlib.suppress(OSError):
    os.close(fd)
-
-
 def _atomic_write_json(path: Path, payload: dict, root: Path) -> bool:
  if _has_link_in_chain(path, root):
   return False
@@ -203,8 +174,6 @@ def _atomic_write_json(path: Path, payload: dict, root: Path) -> bool:
   return True
  except (TypeError, ValueError, OSError):
   return False
-
-
 def _proc_utils():
  try:
   from runtime import proc_utils
@@ -215,8 +184,6 @@ def _proc_utils():
    sys.path.insert(0, rt_dir)
   import proc_utils
   return proc_utils
-
-
 def pid_start_token(pid: object) -> str:
  """Kernel process start timestamp token across Linux/Windows/macOS (PID-reuse guard)."""
  pu = _proc_utils()
@@ -234,8 +201,6 @@ def pid_start_token(pid: object) -> str:
    if res.returncode == 0 and stamp:
     return f"ps:{stamp}"
  return ""
-
-
 def record_heartbeat(
  project: Path | str,
  session_id: str,
@@ -334,8 +299,6 @@ def record_heartbeat(
   if status is not None:
    rec["status"] = str(status)[:24]
   return rec if _atomic_write_json(path, rec, root) else None
-
-
 def list_sessions(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_SECONDS, now: float | None = None) -> list[dict]:
  root = Path(project)
  sdir = sessions_dir(root)
@@ -369,8 +332,6 @@ def list_sessions(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_S
   stale = (status_s not in _DONE_STATUSES) and (status_s != "idle" or bool(in_tool)) and (age_s >= eff_thr or over_to)
   items.append({**rec, "age_s": round(age_s, 1), "in_flight_age_s": round(in_age, 1) if in_age is not None else None, "stale": stale})
  return items
-
-
 def _row_has_live_pid(row: dict) -> bool:
  """True only when row carries an owned, alive, start-token-verified process group."""
  pgid = row.get("pgid")
@@ -384,8 +345,6 @@ def _row_has_live_pid(row: dict) -> bool:
   return False
  ok, _ = _verify_pgid_owner(pgid, exp, pu, cookie)
  return ok
-
-
 def format_stall_alert(row: dict) -> str:
  age_val = row.get("in_flight_age_s") if row.get("in_flight_age_s") is not None else row.get("age_s", 0)
  age_f = _finite_float(age_val)
@@ -401,8 +360,6 @@ def format_stall_alert(row: dict) -> str:
  if cmd:
   parts.append(f'cmd="{cmd}"')
  return " ".join(parts)
-
-
 _MAX_ALERT_VIEWERS = 32
 _MAX_ALERTS_PER_VIEWER = 128
 def _entry_at(val: object) -> float:
@@ -490,8 +447,6 @@ def _filter_cooldown(root: Path, viewer: str, rows: list[dict], *, cooldown_s: f
   if changed:
    _atomic_write_json(cpath, _bound_alert_state(cleaned), root)
   return emit
-
-
 def _row_has_dead_pid(row: dict) -> bool:
  """True when row records >=1 positive child/owner PID/PGID and NONE of them are alive."""
  pids = [v for v in (row.get("pid"), row.get("pgid")) if type(v) is int and v > 1]
@@ -499,8 +454,6 @@ def _row_has_dead_pid(row: dict) -> bool:
   return False
  pu = _proc_utils()
  return all(not pu.pid_alive(p) for p in pids)
-
-
 def _retire_expired_liveness(root: Path, sid: str, *, expected_last_at: float | None = None) -> None:
  """Auto-prune an expired/dead-subagent .liveness.json record under lock after one final display (#1482)."""
  if not sid:
@@ -522,8 +475,6 @@ def _retire_expired_liveness(root: Path, sid: str, *, expected_last_at: float | 
     p.unlink(missing_ok=True)
  except OSError:
   return
-
-
 def stall_alerts(
  project: Path | str,
  *,
@@ -582,8 +533,6 @@ def stall_alerts(
  for rsid, last_at in retired:
   _retire_expired_liveness(root, rsid, expected_last_at=last_at)
  return [format_stall_alert(r) for r in stale_rows]
-
-
 def _pid_uid(pid: int) -> int | None:
  if os.name == "nt":
   return None
@@ -602,8 +551,6 @@ def _pid_uid(pid: int) -> int | None:
   if res.returncode == 0 and raw.isdigit():
    return int(raw)
  return None
-
-
 def _pid_has_cookie(pid: int, cookie: str) -> bool | None:
  if os.name == "nt":
   return None
@@ -617,8 +564,6 @@ def _pid_has_cookie(pid: int, cookie: str) -> bool | None:
  except OSError:
   return False
  return needle in raw.split(b"\x00")
-
-
 def _verify_pgid_owner(pgid: int, exp_token: str, pu, run_cookie: str = "") -> tuple[bool, str]:
  if not run_cookie:
   return False, "missing-run-cookie"
@@ -643,8 +588,6 @@ def _verify_pgid_owner(pgid: int, exp_token: str, pu, run_cookie: str = "") -> t
  if cookie_ok is False:
   return False, "cookie-mismatch"
  return True, ""
-
-
 def _safe_terminate_pgid(pgid: int, exp_token: str, pu, run_cookie: str = "") -> tuple[bool, str]:
  import signal
  if os.name == "nt":
@@ -680,14 +623,10 @@ def _safe_terminate_pgid(pgid: int, exp_token: str, pu, run_cookie: str = "") ->
  while time.monotonic() < end2 and pu.pid_alive(pgid):
   wait_ev.wait(0.02)
  return (not pu.pid_alive(pgid)), ""
-
-
 def _record_transition(root: Path, sid: str, *, event: str, status: str, now: float | None, ok_entry: dict, fail_reason: str = "write-failed") -> dict:
  if record_heartbeat(root, sid, event=event, in_flight_tool="", clear_timeout=True, clear_pgid=True, status=status, now=now) is None:
   return {"session_id": sid, "action": "skipped", "reason": fail_reason}
  return ok_entry
-
-
 def reap_stale(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_SECONDS, orphan_ttl_s: float = DEFAULT_ORPHAN_TTL_SECONDS, now: float | None = None) -> list[dict]:
  """Kill ONLY confirmed stale PGIDs owned by `tool.py run` with matching leader, UID, start token, and cookie."""
  root = Path(project)
@@ -722,8 +661,6 @@ def reap_stale(project: Path | str, *, stale_seconds: float = DEFAULT_STALE_SECO
     else:
      results.append(_record_transition(root, sid, event="reap", status="reaped", now=now, ok_entry={"session_id": sid, "pgid": pgid, "action": "reaped", "killed": bool(killed)}))
  return results
-
-
 def resolve_project(explicit: Path | None = None) -> Path:
  if explicit is not None:
   return Path(explicit).expanduser().resolve()
@@ -735,8 +672,6 @@ def resolve_project(explicit: Path | None = None) -> Path:
   if (cand / ".chaos-engine").is_dir() or (cand / ".chaos-engine-state").is_dir() or (cand / ".git").exists():
    return cand
  return cwd
-
-
 def main(argv: list[str] | None = None) -> int:
  import argparse
  args = list(sys.argv[1:] if argv is None else argv)
@@ -773,7 +708,5 @@ def main(argv: list[str] | None = None) -> int:
  for item in reaped:
   print(f"reap {item.get('session_id')}: {item.get('action')} ({item.get('reason', 'ok')})")
  return 0
-
-
 if __name__ == "__main__":
  raise SystemExit(main())

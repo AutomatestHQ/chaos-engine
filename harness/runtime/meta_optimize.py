@@ -67,9 +67,9 @@ def _significance_slice(project: Path) -> dict[str, Any]:
   if len(samples) < 5:
    samples.append(
     {
-     "kind": kind,
-     "note": _clip(str(mark.get("note") or "")),
-     "source": mark.get("source"),
+    "kind": kind,
+    "note": _clip(str(mark.get("note") or "")),
+    "source": mark.get("source"),
     }
    )
  return {
@@ -101,10 +101,10 @@ def _compress_slice(project: Path) -> dict[str, Any]:
    continue
   proposals.append(
    {
-    "skill": skill.get("name"),
-    "proposalCount": len(skill.get("proposals") or []),
-    "overBudget": bool((skill.get("score") or {}).get("overBudget")),
-    "score": skill.get("score"),
+   "skill": skill.get("name"),
+   "proposalCount": len(skill.get("proposals") or []),
+   "overBudget": bool((skill.get("score") or {}).get("overBudget")),
+   "score": skill.get("score"),
    }
   )
   if len(proposals) >= MAX_ISSUE_CANDIDATES:
@@ -148,11 +148,11 @@ def _issue_candidates(
   kind, _, tool = key.partition(":")
   candidates.append(
    {
-    "track": "infra",
-    "source": "env-blockers",
-    "title": _clip(f"[CE] Env blocker: {kind} ({tool})", 72),
-    "bodyStub": _clip(f"count={count} kind={kind} tool={tool}. Fix plumbing before prompt edits."),
-    "proposeOnly": True,
+   "track": "infra",
+   "source": "env-blockers",
+   "title": _clip(f"[CE] Env blocker: {kind} ({tool})", 72),
+   "bodyStub": _clip(f"count={count} kind={kind} tool={tool}. Fix plumbing before prompt edits."),
+   "proposeOnly": True,
    }
   )
  for sample in significance.get("samples") or []:
@@ -160,14 +160,14 @@ def _issue_candidates(
    break
   candidates.append(
    {
-    "track": "harness",
-    "source": "significance",
-    "title": _clip(f"[CE] Significance: {sample.get('kind')}", 72),
-    "bodyStub": _clip(
-     f"From periodic meta-optimize. kind={sample.get('kind')}; "
-     f"note={sample.get('note')}. Propose-only — no auto-mutate."
-    ),
-    "proposeOnly": True,
+   "track": "harness",
+   "source": "significance",
+   "title": _clip(f"[CE] Significance: {sample.get('kind')}", 72),
+   "bodyStub": _clip(
+   f"From periodic meta-optimize. kind={sample.get('kind')}; "
+   f"note={sample.get('note')}. Propose-only — no auto-mutate."
+   ),
+   "proposeOnly": True,
    }
   )
  queued = int(learning.get("queued") or 0)
@@ -175,14 +175,14 @@ def _issue_candidates(
  if queued > submitted and queued - submitted >= 3:
   candidates.append(
    {
-    "track": "harness",
-    "source": "learning-metrics",
-    "title": "[CE] Learning queue backlog review",
-    "bodyStub": _clip(
-     f"queued={queued} submitted={submitted} "
-     f"rate={learning.get('submittedRate')}. Review adopt/drop."
-    ),
-    "proposeOnly": True,
+   "track": "harness",
+   "source": "learning-metrics",
+   "title": "[CE] Learning queue backlog review",
+   "bodyStub": _clip(
+   f"queued={queued} submitted={submitted} "
+   f"rate={learning.get('submittedRate')}. Review adopt/drop."
+   ),
+   "proposeOnly": True,
    }
   )
  for item in compress.get("proposals") or []:
@@ -190,16 +190,16 @@ def _issue_candidates(
    break
   candidates.append(
    {
-    "track": "harness",
-    "source": "skill-compress-audit",
-    "title": _clip(f"[CE] Skill compress proposal: {item.get('skill')}", 72),
-    "bodyStub": _clip(
-     f"proposals={item.get('proposalCount')} "
-     f"overBudget={item.get('overBudget')}. "
-     "Apply only via opt-in draft-skill-pr gate (#5665 / #8)."
-    ),
-    "proposeOnly": True,
-    "skill": item.get("skill"),
+   "track": "harness",
+   "source": "skill-compress-audit",
+   "title": _clip(f"[CE] Skill compress proposal: {item.get('skill')}", 72),
+   "bodyStub": _clip(
+   f"proposals={item.get('proposalCount')} "
+   f"overBudget={item.get('overBudget')}. "
+   "Apply only via opt-in draft-skill-pr gate (#5665 / #8)."
+   ),
+   "proposeOnly": True,
+   "skill": item.get("skill"),
    }
   )
  return candidates[:MAX_ISSUE_CANDIDATES]
@@ -224,8 +224,8 @@ def review(project: Path | None = None) -> dict[str, Any]:
  awaiting_reval = sum(
   1 for it in heur_items
   if "claimHash" in it and (it.get("revalidationRequired") or not (
-   isinstance(it.get("freshConfirmations"), int) and not isinstance(it.get("freshConfirmations"), bool)
-   and it["freshConfirmations"] >= 1
+  isinstance(it.get("freshConfirmations"), int) and not isinstance(it.get("freshConfirmations"), bool)
+  and it["freshConfirmations"] >= 1
   ))
  )
  yield_summary = yield_mod.evaluate_yield(0, 0, 0, 0)
@@ -237,8 +237,8 @@ def review(project: Path | None = None) -> dict[str, Any]:
   candidates = sorted(
    candidates,
    key=lambda c: (
-    0 if isinstance(c, dict) and c.get("yieldTier") == "GOOD"
-    else (1 if isinstance(c, dict) and c.get("yieldTier") == "OK" else 2)
+   0 if isinstance(c, dict) and c.get("yieldTier") == "GOOD"
+   else (1 if isinstance(c, dict) and c.get("yieldTier") == "OK" else 2)
    ),
   )
  return {
@@ -258,9 +258,9 @@ def review(project: Path | None = None) -> dict[str, Any]:
   "issueCandidateCount": len(candidates),
   "yieldSummary": yield_summary,
   "policy": (
-   "offline/periodic aggregation; propose issue candidates only; "
-   "never Task Observer; never always-on SessionStart; "
-   "skill mutations remain S4/#8 opt-in draft PRs"
+  "offline/periodic aggregation; propose issue candidates only; "
+  "never Task Observer; never always-on SessionStart; "
+  "skill mutations remain S4/#8 opt-in draft PRs"
   ),
   "mutate": False,
   "autoMerge": False,

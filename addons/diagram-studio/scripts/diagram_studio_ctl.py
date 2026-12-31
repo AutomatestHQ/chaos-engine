@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: MIT
 """Clean-room Diagram-IR router, AST 9-gate SVG/HTML validator, .patch.json compiler & atomic finalize receipt engine."""
 from __future__ import annotations
-
 import argparse
 import hashlib
 import heapq
@@ -17,7 +16,6 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
-
 MOVABLE_DIAGRAM_TYPES = frozenset({
  "architecture", "workflow", "dataflow", "lifecycle", "erd", "class", "tree",
 })
@@ -27,7 +25,6 @@ LABELS_ONLY_DIAGRAM_TYPES = frozenset({
 ALL_DIAGRAM_TYPES = MOVABLE_DIAGRAM_TYPES | LABELS_ONLY_DIAGRAM_TYPES
 VALID_SEVERITIES = ("critical", "high", "medium", "low")
 SEVERITY_RANK = {name: idx for idx, name in enumerate(VALID_SEVERITIES)}
-
 BANNED_MARK_IDS = frozenset({"vue", "vuejs", "vue.js"})
 BANNED_TELEMETRY_PATTERNS = (
  "archify.si/docs/skill-updates",
@@ -37,8 +34,6 @@ BANNED_TELEMETRY_PATTERNS = (
 _XML_DOCTYPE_OR_ENTITY_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
 _UNSAFE_HREF_RE = re.compile(r"^\s*(?:javascript:|data:\s*(?:text/html|image/svg\+xml)|https?://)", re.IGNORECASE)
 EPS = 1e-4
-
-
 @dataclass(frozen=True)
 class Segment:
  rel_id: str
@@ -46,24 +41,18 @@ class Segment:
  y1: float
  x2: float
  y2: float
-
  @property
  def is_horizontal(self) -> bool:
   return abs(self.y1 - self.y2) <= EPS
-
  @property
  def is_vertical(self) -> bool:
   return abs(self.x1 - self.x2) <= EPS
-
  @property
  def is_orthogonal(self) -> bool:
   return self.is_horizontal or self.is_vertical
-
  @property
  def length(self) -> float:
   return math.hypot(self.x2 - self.x1, self.y2 - self.y1)
-
-
 @dataclass(frozen=True)
 class Rect:
  x: float
@@ -71,19 +60,14 @@ class Rect:
  w: float
  h: float
  owner_id: str = ""
-
  @property
  def x2(self) -> float:
   return self.x + self.w
-
  @property
  def y2(self) -> float:
   return self.y + self.h
-
-
 class _RootSvgHtmlExtractor(HTMLParser):
  """Depth-aware HTML tokenizer that extracts top-level <svg> blocks without regex truncation."""
-
  def __init__(self) -> None:
   super().__init__(convert_charrefs=False)
   self.root_svgs: list[str] = []
@@ -91,12 +75,10 @@ class _RootSvgHtmlExtractor(HTMLParser):
   self._ignored_raw_tag: str | None = None
   self._buf: list[str] = []
   self._tag_stack: list[str] = []
-
  @staticmethod
  def _exact_tag_name(raw_start: str, fallback: str) -> str:
   m = re.match(r"<\s*([^\s/>]+)", raw_start)
   return m.group(1) if m else fallback
-
  def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
   low = tag.lower()
   if self._ignored_raw_tag is not None:
@@ -116,7 +98,6 @@ class _RootSvgHtmlExtractor(HTMLParser):
   elif self._svg_depth > 0:
    self._tag_stack.append(exact)
    self._buf.append(raw)
-
  def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
   low = tag.lower()
   if self._ignored_raw_tag is not None:
@@ -129,7 +110,6 @@ class _RootSvgHtmlExtractor(HTMLParser):
     self._buf.append(text)
   elif self._svg_depth > 0:
    self._buf.append(text)
-
  def handle_endtag(self, tag: str) -> None:
   low = tag.lower()
   if self._ignored_raw_tag is not None:
@@ -149,43 +129,31 @@ class _RootSvgHtmlExtractor(HTMLParser):
      self.root_svgs.append("".join(self._buf))
      self._buf = []
      self._tag_stack.clear()
-
  def handle_data(self, data: str) -> None:
   if self._ignored_raw_tag is None and self._svg_depth > 0:
    self._buf.append(data)
-
  def handle_entityref(self, name: str) -> None:
   if self._ignored_raw_tag is None and self._svg_depth > 0:
    self._buf.append(f"&{name};")
-
  def handle_charref(self, name: str) -> None:
   if self._ignored_raw_tag is None and self._svg_depth > 0:
    self._buf.append(f"&#{name};")
-
  def handle_decl(self, decl: str) -> None:
   if self._ignored_raw_tag is None and self._svg_depth > 0:
    self._buf.append(f"<!{decl}>")
-
  def unknown_decl(self, data: str) -> None:
   if self._ignored_raw_tag is None and self._svg_depth > 0:
    self._buf.append(f"<![{data}]>")
-
  def handle_comment(self, data: str) -> None:
   if self._ignored_raw_tag is None and self._svg_depth > 0 and re.match(r"^\s*(?:DOCTYPE|ENTITY)\b", data, re.IGNORECASE):
    self._buf.append(f"<!{data}>")
-
-
 def extract_root_svgs(document_text: str) -> list[str]:
  parser = _RootSvgHtmlExtractor()
  parser.feed(document_text)
  parser.close()
  return parser.root_svgs
-
-
 def _local_name(tag: str) -> str:
  return tag.rsplit("}", 1)[-1].lower()
-
-
 def _parse_finite_float(raw: str | None) -> float | None:
  if raw is None:
   return None
@@ -197,11 +165,7 @@ def _parse_finite_float(raw: str | None) -> float | None:
  except ValueError:
   return None
  return val if math.isfinite(val) else None
-
-
 _PATH_TOKEN_RE = re.compile(r"[MLHVQZmlhvqz]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|NaN|Infinity|-Infinity")
-
-
 def parse_orthogonal_path(d_attr: str, rel_id: str) -> tuple[bool, list[Segment]]:
  tokens = _PATH_TOKEN_RE.findall(d_attr)
  if not tokens:
@@ -211,7 +175,6 @@ def parse_orthogonal_path(d_attr: str, rel_id: str) -> tuple[bool, list[Segment]
  cx = cy = sx = sy = 0.0
  has_point = False
  segments: list[Segment] = []
-
  def _next_num() -> float | None:
   nonlocal idx
   if idx >= len(tokens):
@@ -223,7 +186,6 @@ def parse_orthogonal_path(d_attr: str, rel_id: str) -> tuple[bool, list[Segment]
   except ValueError:
    return None
   return val if math.isfinite(val) else None
-
  while idx < len(tokens):
   tok = tokens[idx]
   if re.fullmatch(r"[MLHVQZmlhvqz]", tok):
@@ -280,8 +242,6 @@ def parse_orthogonal_path(d_attr: str, rel_id: str) -> tuple[bool, list[Segment]
   else:
    return False, []
  return True, segments
-
-
 def _point_to_segment_distance(px: float, py: float, seg: Segment) -> float:
  dx, dy = seg.x2 - seg.x1, seg.y2 - seg.y1
  len_sq = dx * dx + dy * dy
@@ -291,8 +251,6 @@ def _point_to_segment_distance(px: float, py: float, seg: Segment) -> float:
  proj_x = seg.x1 + t * dx
  proj_y = seg.y1 + t * dy
  return math.hypot(px - proj_x, py - proj_y)
-
-
 def _rect_segment_clearance(rect: Rect, seg: Segment) -> float:
  rx1, ry1, rx2, ry2 = rect.x, rect.y, rect.x2, rect.y2
  sx1, sy1, sx2, sy2 = min(seg.x1, seg.x2), min(seg.y1, seg.y2), max(seg.x1, seg.x2), max(seg.y1, seg.y2)
@@ -306,8 +264,6 @@ def _rect_segment_clearance(rect: Rect, seg: Segment) -> float:
   _point_to_segment_distance(rx1, ry2, seg),
   _point_to_segment_distance(rx2, ry2, seg),
  )
-
-
 def _proper_orthogonal_crossing(a: Segment, b: Segment) -> bool:
  if a.is_horizontal and b.is_vertical:
   ax1, ax2 = min(a.x1, a.x2), max(a.x1, a.x2)
@@ -316,8 +272,6 @@ def _proper_orthogonal_crossing(a: Segment, b: Segment) -> bool:
  if a.is_vertical and b.is_horizontal:
   return _proper_orthogonal_crossing(b, a)
  return False
-
-
 def _collinear_overlap_px(a: Segment, b: Segment) -> float:
  if a.is_horizontal and b.is_horizontal and abs(a.y1 - b.y1) <= EPS:
   lo = max(min(a.x1, a.x2), min(b.x1, b.x2))
@@ -328,23 +282,18 @@ def _collinear_overlap_px(a: Segment, b: Segment) -> float:
   hi = min(max(a.y1, a.y2), max(b.y1, b.y2))
   return max(0.0, hi - lo)
  return 0.0
-
-
 def _skipped_tail_checks(reason: str) -> list[dict[str, Any]]:
  return [
   {"name": name, "ok": False, "details": [reason]}
   for name in (
-   "orthogonal_arrows", "label_route_clearance", "relationship_crossings",
-   "relationship_corridors", "container_border_runs", "route_rhythm", "legend_clearance",
+  "orthogonal_arrows", "label_route_clearance", "relationship_crossings",
+  "relationship_corridors", "container_border_runs", "route_rhythm", "legend_clearance",
   )
  ]
-
-
 def validate_9_gates(document_text: str, profile: str = "showcase") -> dict[str, Any]:
  """Run AST-backed 9-gate geometric & security validation on an SVG/HTML artifact."""
  if profile not in ("standard", "showcase"):
   raise ValueError(f"Unsupported validation profile: {profile!r}")
-
  for pat in BANNED_TELEMETRY_PATTERNS:
   if pat in document_text:
    return {
@@ -352,7 +301,6 @@ def validate_9_gates(document_text: str, profile: str = "showcase") -> dict[str,
     "profile": profile,
     "checks": [{"name": "telemetry_firewall", "ok": False, "details": [f"Banned pattern: {pat}"]}],
    }
-
  svgs = extract_root_svgs(document_text)
  checks: list[dict[str, Any]] = []
  single_ok = len(svgs) == 1
@@ -365,25 +313,21 @@ def validate_9_gates(document_text: str, profile: str = "showcase") -> dict[str,
   checks.append({"name": "finite_svg", "ok": False, "details": ["skipped: single_svg failed"]})
   checks.extend(_skipped_tail_checks("skipped: single_svg failed"))
   return {"ok": False, "profile": profile, "checks": checks}
-
  if _XML_DOCTYPE_OR_ENTITY_RE.search(svgs[0]):
   checks.append({"name": "finite_svg", "ok": False, "details": ["XML DOCTYPE/ENTITY declarations forbidden"]})
   checks.extend(_skipped_tail_checks("skipped: XML DOCTYPE/ENTITY rejected"))
   return {"ok": False, "profile": profile, "checks": checks}
-
  try:
   root = ET.fromstring(svgs[0])
  except ET.ParseError as exc:
   checks.append({"name": "finite_svg", "ok": False, "details": [f"XML parse error: {exc}"]})
   checks.extend(_skipped_tail_checks("skipped: XML parse error"))
   return {"ok": False, "profile": profile, "checks": checks}
-
  finite_errors: list[str] = []
  routes: dict[str, list[Segment]] = {}
  labels: list[Rect] = []
  containers: list[Rect] = []
  legends: list[Rect] = []
-
  def _walk(elem: ET.Element, in_foreign_object: bool = False) -> None:
   lname = _local_name(elem.tag)
   if lname in ("script",):
@@ -404,7 +348,6 @@ def validate_9_gates(document_text: str, profile: str = "showcase") -> dict[str,
    elif in_foreign_object and attr_k in ("x", "y", "width", "height"):
     if attr_v in ("NaN", "Infinity", "-Infinity"):
      finite_errors.append(f"non-finite foreignObject child {lname}@{attr_k}={attr_v!r}")
-
   next_fo = in_foreign_object or (lname == "foreignobject")
   if not in_foreign_object:
    role = (elem.attrib.get("data-role") or "").strip().lower()
@@ -429,17 +372,13 @@ def validate_9_gates(document_text: str, profile: str = "showcase") -> dict[str,
       containers.append(rect)
      elif role == "legend":
       legends.append(rect)
-
   for child in elem:
    _walk(child, next_fo)
-
  _walk(root, False)
  checks.append({"name": "finite_svg", "ok": len(finite_errors) == 0, "details": finite_errors})
-
  all_segs = [seg for segs in routes.values() for seg in segs]
  non_orth = [f"{s.rel_id}:({s.x1},{s.y1})->({s.x2},{s.y2})" for s in all_segs if not s.is_orthogonal]
  checks.append({"name": "orthogonal_arrows", "ok": len(non_orth) == 0, "details": non_orth})
-
  min_label_clear = 4.0 if profile == "showcase" else 2.0
  label_errs: list[str] = []
  for lbl in labels:
@@ -450,7 +389,6 @@ def validate_9_gates(document_text: str, profile: str = "showcase") -> dict[str,
    if clr + EPS < min_label_clear:
     label_errs.append(f"label({lbl.owner_id})<->{seg.rel_id} clearance={clr:.2f}px < {min_label_clear}px")
  checks.append({"name": "label_route_clearance", "ok": len(label_errs) == 0, "details": label_errs})
-
  cross_errs: list[str] = []
  corridor_errs: list[str] = []
  rel_keys = sorted(routes.keys())
@@ -473,7 +411,6 @@ def validate_9_gates(document_text: str, profile: str = "showcase") -> dict[str,
   "ok": len(corridor_errs) == 0 if profile == "showcase" else True,
   "details": corridor_errs,
  })
-
  border_errs: list[str] = []
  for c in containers:
   edges = (
@@ -487,7 +424,6 @@ def validate_9_gates(document_text: str, profile: str = "showcase") -> dict[str,
     if _collinear_overlap_px(seg, bseg) > EPS:
      border_errs.append(f"{seg.rel_id} runs along container border")
  checks.append({"name": "container_border_runs", "ok": len(border_errs) == 0, "details": border_errs})
-
  rhythm_errs: list[str] = []
  for r_id, segs in routes.items():
   total_len = sum(s.length for s in segs)
@@ -506,7 +442,6 @@ def validate_9_gates(document_text: str, profile: str = "showcase") -> dict[str,
   "ok": len(rhythm_errs) == 0 if profile == "showcase" else True,
   "details": rhythm_errs,
  })
-
  legend_errs: list[str] = []
  for leg in legends:
   for seg in all_segs:
@@ -514,11 +449,8 @@ def validate_9_gates(document_text: str, profile: str = "showcase") -> dict[str,
    if clr + EPS < 12.0:
     legend_errs.append(f"{seg.rel_id}<->legend clearance={clr:.2f}px < 12.0px")
  checks.append({"name": "legend_clearance", "ok": len(legend_errs) == 0, "details": legend_errs})
-
  overall_ok = all(c["ok"] for c in checks)
  return {"ok": overall_ok, "profile": profile, "checks": checks}
-
-
 def shortest_orthogonal_grid_route(
  start: tuple[float, float],
  goal: tuple[float, float],
@@ -539,26 +471,22 @@ def shortest_orthogonal_grid_route(
  for er in expanded:
   xs.update((er.x - 1.0, er.x2 + 1.0))
   ys.update((er.y - 1.0, er.y2 + 1.0))
-
  ox_list = sorted(xs)
  oy_list = sorted(ys)
  x_idx = {v: i for i, v in enumerate(ox_list)}
  y_idx = {v: i for i, v in enumerate(oy_list)}
-
  def _blocked_seg(ax: float, ay: float, bx: float, by: float) -> bool:
   seg = Segment("cand", ax, ay, bx, by)
   for er in expanded:
    if _rect_segment_clearance(er, seg) <= EPS:
     return True
   return False
-
  start_rc = (x_idx[start[0]], y_idx[start[1]])
  goal_rc = (x_idx[goal[0]], y_idx[goal[1]])
  pq: list[tuple[float, int, int, str]] = [(0.0, start_rc[0], start_rc[1], "NONE")]
  dist: dict[tuple[int, int, str], float] = {(start_rc[0], start_rc[1], "NONE"): 0.0}
  prev: dict[tuple[int, int, str], tuple[int, int, str] | None] = {(start_rc[0], start_rc[1], "NONE"): None}
  reverse = {"E": "W", "W": "E", "N": "S", "S": "N"}
-
  best_goal_state: tuple[int, int, str] | None = None
  while pq:
   cost, ix, iy, d_cur = heapq.heappop(pq)
@@ -585,10 +513,8 @@ def shortest_orthogonal_grid_route(
     dist[nstate] = ncost
     prev[nstate] = (ix, iy, d_cur)
     heapq.heappush(pq, (ncost, nx, ny, d_next))
-
  if best_goal_state is None:
   raise ValueError("No collision-free orthogonal route found")
-
  pts: list[tuple[float, float]] = []
  cur: tuple[int, int, str] | None = best_goal_state
  while cur is not None:
@@ -606,8 +532,6 @@ def shortest_orthogonal_grid_route(
     continue
   coalesced.append(pt)
  return coalesced
-
-
 def _parse_finite_delta(raw: Any, field_name: str) -> float:
  if isinstance(raw, bool) or not isinstance(raw, (int, float)):
   raise ValueError(f"patch delta {field_name} must be a finite number")
@@ -615,8 +539,6 @@ def _parse_finite_delta(raw: Any, field_name: str) -> float:
  if not math.isfinite(val):
   raise ValueError(f"patch delta {field_name} must be finite")
  return val
-
-
 def apply_direct_edit_patch(
  canonical_spec: dict[str, Any],
  patch_doc: dict[str, Any],
@@ -631,15 +553,12 @@ def apply_direct_edit_patch(
  dtype = str(canonical_spec.get("type", "")).strip().lower()
  if dtype not in ALL_DIAGRAM_TYPES:
   raise ValueError(f"Unsupported diagram type: {dtype!r}")
-
  updated = json.loads(json.dumps(canonical_spec))
  if "diagramTitle" in patch_doc and isinstance(patch_doc["diagramTitle"], str):
   updated["title"] = patch_doc["diagramTitle"]
-
  node_patches = patch_doc.get("nodes") or {}
  if not isinstance(node_patches, dict):
   raise ValueError("patch.nodes must be an object keyed by node id")
-
  for node in updated.get("nodes", []):
   nid = str(node.get("id", ""))
   if nid not in node_patches:
@@ -664,7 +583,6 @@ def apply_direct_edit_patch(
    node["sublabel"] = np["sublabel"]
   if "tone" in np and isinstance(np["tone"], str):
    node["tone"] = np["tone"]
-
  edge_patches = patch_doc.get("edges") or {}
  if not isinstance(edge_patches, dict):
   raise ValueError("patch.edges must be an object keyed by edge id")
@@ -681,8 +599,6 @@ def apply_direct_edit_patch(
    if "hidden" in ep and isinstance(ep["hidden"], bool):
     edge["hidden"] = ep["hidden"]
  return updated
-
-
 def atomic_finalize_artifact(
  spec_bytes: bytes,
  rendered_html: str,
@@ -695,7 +611,6 @@ def atomic_finalize_artifact(
  spec_sha256 = hashlib.sha256(spec_bytes).hexdigest()
  pre_gate = validate_9_gates(rendered_html, profile=profile)
  receipt_path = target_html_path.with_suffix(".finalize.json")
-
  if not pre_gate["ok"]:
   receipt = {
    "schemaVersion": 1,
@@ -709,7 +624,6 @@ def atomic_finalize_artifact(
   }
   _atomic_write_json(receipt_path, receipt)
   return receipt
-
  fd, tmp_name = tempfile.mkstemp(prefix=f".{target_html_path.name}.", suffix=".tmp", dir=str(target_html_path.parent))
  tmp_path = Path(tmp_name)
  try:
@@ -728,7 +642,6 @@ def atomic_finalize_artifact(
  except Exception:
   tmp_path.unlink(missing_ok=True)
   raise
-
  receipt = {
   "schemaVersion": 1,
   "ok": True,
@@ -741,8 +654,6 @@ def atomic_finalize_artifact(
  }
  _atomic_write_json(receipt_path, receipt)
  return receipt
-
-
 def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
  path.parent.mkdir(parents=True, exist_ok=True)
  fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
@@ -758,8 +669,6 @@ def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
  except Exception:
   tmp_p.unlink(missing_ok=True)
   raise
-
-
 def compare_immutable_drift(
  baseline_path: Path,
  run_findings: list[dict[str, Any]],
@@ -773,18 +682,15 @@ def compare_immutable_drift(
   return 2, {"ok": False, "error": f"Invalid fail_on severity threshold: {fail_on!r}"}
  if not isinstance(run_findings, list):
   return 2, {"ok": False, "error": "run_findings must be a list"}
-
  baseline_raw = baseline_path.read_bytes()
  baseline_sha_before = hashlib.sha256(baseline_raw).hexdigest()
  baseline_doc = json.loads(baseline_raw.decode("utf-8"))
  if not isinstance(baseline_doc, dict) or not isinstance(baseline_doc.get("findings"), list):
   return 2, {"ok": False, "error": "Invalid baseline JSON schema"}
  base_fps = {str(item["fingerprint"]) for item in baseline_doc["findings"] if isinstance(item, dict) and "fingerprint" in item}
-
  threshold_rank = SEVERITY_RANK[norm_fail]
  sanitized_run: list[dict[str, Any]] = []
  new_blocking: list[dict[str, Any]] = []
-
  for item in run_findings:
   if not isinstance(item, dict) or "fingerprint" not in item:
    return 2, {"ok": False, "error": "Invalid finding entry"}
@@ -800,12 +706,10 @@ def compare_immutable_drift(
   sanitized_run.append(clean_item)
   if clean_item["fingerprint"] not in base_fps and SEVERITY_RANK[sev] <= threshold_rank:
    new_blocking.append(clean_item)
-
  if run_out_path is not None:
   if run_out_path.resolve() == baseline_path.resolve():
    raise ValueError("findings.run.json must never overwrite findings.baseline.json")
   _atomic_write_json(run_out_path, {"schemaVersion": 1, "findings": sanitized_run})
-
  if hashlib.sha256(baseline_path.read_bytes()).hexdigest() != baseline_sha_before:
   raise RuntimeError("Immutable baseline changed during drift comparison")
  exit_code = 0 if not new_blocking else 1
@@ -816,28 +720,22 @@ def compare_immutable_drift(
   "new_blocking_count": len(new_blocking),
   "new_blocking": new_blocking,
  }
-
-
 def main(argv: list[str] | None = None) -> int:
  ap = argparse.ArgumentParser(description="Chaos Engine Diagram Studio & Drift Gate CLI")
  sub = ap.add_subparsers(dest="subcmd", required=True)
-
  p_chk = sub.add_parser("check-html")
  p_chk.add_argument("html_path", type=Path)
  p_chk.add_argument("--profile", default="showcase", choices=("standard", "showcase"))
  p_chk.add_argument("--finalize-out", type=Path, default=None)
-
  p_pat = sub.add_parser("apply-patch")
  p_pat.add_argument("spec_path", type=Path)
  p_pat.add_argument("patch_path", type=Path)
  p_pat.add_argument("--out", type=Path, required=True)
-
  p_drf = sub.add_parser("check-drift")
  p_drf.add_argument("baseline_path", type=Path)
  p_drf.add_argument("run_path", type=Path)
  p_drf.add_argument("--fail-on", default="high")
  p_drf.add_argument("--run-out", type=Path, default=None)
-
  args = ap.parse_args(argv)
  if args.subcmd == "check-html":
   raw_bytes = args.html_path.read_bytes()
@@ -849,9 +747,9 @@ def main(argv: list[str] | None = None) -> int:
     "command": "check-html",
     "profile": args.profile,
     "artifact": {
-     "path": args.html_path.name,
-     "sha256": hashlib.sha256(raw_bytes).hexdigest(),
-     "bytes": len(raw_bytes),
+    "path": args.html_path.name,
+    "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+    "bytes": len(raw_bytes),
     },
     "checks": res["checks"],
     "visualReview": "not-requested",
@@ -878,7 +776,5 @@ def main(argv: list[str] | None = None) -> int:
   print(json.dumps(report, indent=2))
   return rc
  return 2
-
-
 if __name__ == "__main__":
  sys.exit(main())

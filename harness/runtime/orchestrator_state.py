@@ -5,14 +5,14 @@ from pathlib import Path
 def _path(root: Path) -> Path:
  return Path(root) / ".chaos-engine-state" / "orchestrator.json"
 def save(
-    root: Path,
-    *,
-    pull_requests: list[int],
-    shas: list[str],
-    open_slices: list[str],
-    review1: list[str] | None = None,
-    ci: list[str] | None = None,
-    ci_analyst: list[str] | None = None,
+ root: Path,
+ *,
+ pull_requests: list[int],
+ shas: list[str],
+ open_slices: list[str],
+ review1: list[str] | None = None,
+ ci: list[str] | None = None,
+ ci_analyst: list[str] | None = None,
 ) -> dict[str, list]:
  payload = {
  "pull_requests": [int(number) for number in pull_requests],
@@ -47,12 +47,12 @@ def default_ci_analyst_report(sha: str) -> str:
  short = str(sha or "").strip()[:12] or "head"
  return f".chaos-engine-state/ci-analyst-{short}.md"
 def record_head_ci_status(
-    root: Path,
-    *,
-    sha: str,
-    status: str,
-    red_checks: list[str] | tuple[str, ...] = (),
-    report_path: str | None = None,
+ root: Path,
+ *,
+ sha: str,
+ status: str,
+ red_checks: list[str] | tuple[str, ...] = (),
+ report_path: str | None = None,
 ) -> dict[str, object]:
  """Persist watched-head CI status for the red-head analyst edit gate (#653/#665)."""
  normalized = str(status or "").strip().casefold()
