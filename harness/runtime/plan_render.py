@@ -23,36 +23,36 @@ import ce_ui  # noqa: E402
 import plan_model  # noqa: E402
 MAX_TUI_WIDTH = 240
 _UNI = {
-    "done": "✓",
-    "in_progress": "◉",
-    "pending": "·",
-    "failed": "✗",
-    "skipped": "⊘",
-    "blocked": "⏸",
+"done": "✓",
+"in_progress": "◉",
+"pending": "·",
+"failed": "✗",
+"skipped": "⊘",
+"blocked": "⏸",
 }
 _ASCII = {
-    "done": "[x]",
-    "in_progress": "[>]",
-    "pending": "[ ]",
-    "failed": "[!]",
-    "skipped": "[-]",
-    "blocked": "[=]",
+"done": "[x]",
+"in_progress": "[>]",
+"pending": "[ ]",
+"failed": "[!]",
+"skipped": "[-]",
+"blocked": "[=]",
 }
 _IMAGE = (".png", ".jpg", ".jpeg", ".webp", ".gif")
 _CLASS = {
-    "pending": "fill:#eee,stroke:#333",
-    "in_progress": "fill:#adf,stroke:#333",
-    "done": "fill:#ada,stroke:#333",
-    "failed": "fill:#faa,stroke:#333",
-    "skipped": "fill:#ddd,stroke:#333",
-    "blocked": "fill:#fda,stroke:#333",
+"pending": "fill:#eee,stroke:#333",
+"in_progress": "fill:#adf,stroke:#333",
+"done": "fill:#ada,stroke:#333",
+"failed": "fill:#faa,stroke:#333",
+"skipped": "fill:#ddd,stroke:#333",
+"blocked": "fill:#fda,stroke:#333",
 }
 _ANSI_RE = re.compile(
-    r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\|\Z)"
-    r"|\x1b[PX^_][^\x1b]*(?:\x1b\\|\Z)"
-    r"|\x1b\[[0-9;:?<=>! -/]*[@-~]"
-    r"|\x1b[()*+-./].?"
-    r"|\x1b[@-_]?"
+r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\|\Z)"
+r"|\x1b[PX^_][^\x1b]*(?:\x1b\\|\Z)"
+r"|\x1b\[[0-9;:?<=>! -/]*[@-~]"
+r"|\x1b[()*+-./].?"
+r"|\x1b[@-_]?"
 )
 def _strip_ansi(text: str) -> str:
  return _ANSI_RE.sub("", text)
@@ -235,12 +235,12 @@ def live_terminal_size(stream=None, fallback: tuple[int, int] = (80, 24)) -> tup
  return max(16, int(sz.columns)), max(4, int(sz.lines))
 def fixed_caps(*, unicode: bool, width: int = 80, tty: bool = True, color: str = "") -> ce_ui.Capabilities:
  return ce_ui.Capabilities(
-     tty=tty,
-     cursor=False,
-     color=color,
-     unicode=unicode,
-     hyperlinks=False,
-     width=width,
+ tty=tty,
+ cursor=False,
+ color=color,
+ unicode=unicode,
+ hyperlinks=False,
+ width=width,
  )
 def caps_for(stream=None) -> ce_ui.Capabilities:
  target = sys.stdout if stream is None else stream
@@ -248,12 +248,12 @@ def caps_for(stream=None) -> ce_ui.Capabilities:
  color = "" if detected.color in ("", "none") or not detected.tty else detected.color
  width = max(20, live_terminal_size(target, (int(detected.width or 80), 24))[0]) if detected.tty else 80
  return ce_ui.Capabilities(
-     tty=bool(detected.tty),
-     cursor=bool(detected.cursor),
-     color=color,
-     unicode=bool(detected.unicode and detected.tty),
-     hyperlinks=bool(detected.hyperlinks),
-     width=width,
+ tty=bool(detected.tty),
+ cursor=bool(detected.cursor),
+ color=color,
+ unicode=bool(detected.unicode and detected.tty),
+ hyperlinks=bool(detected.hyperlinks),
+ width=width,
  )
 def display_title(plan: dict, *, ascii_only: bool = False) -> str:
  explanation = _sanitize_inline(plan.get("explanation") or "", ascii_only=ascii_only).strip()
@@ -322,10 +322,10 @@ def _wrap_visible(text: str, width: int, *, ascii_only: bool = False) -> list[st
  limit = max(4, int(width))
  if all(_char_width(ch) == 1 for ch in clean) and "\u200d" not in clean:
   wrapped = textwrap.wrap(
-      clean,
-      width=limit,
-      break_long_words=True,
-      break_on_hyphens=False,
+  clean,
+  width=limit,
+  break_long_words=True,
+  break_on_hyphens=False,
   )
   return wrapped or [clean[:limit]]
  lines: list[str] = []
@@ -362,20 +362,20 @@ def _step_elapsed(step: dict, elapsed_seconds: float, now: float) -> str:
   return _clock(max(0.0, now - float(started)))
  return _clock(elapsed_seconds)
 def _render_step_rows(
-    steps: list[dict],
-    *,
-    inner: int,
-    width: int,
-    use_color: bool,
-    uni: bool,
-    marks: dict[str, str],
-    arrow: str,
-    elapsed_seconds: float,
-    now_ts: float,
-    frame_row,
-    clip,
-    folded_done: int = 0,
-    active_span: list[int] | None = None,
+steps: list[dict],
+*,
+inner: int,
+width: int,
+use_color: bool,
+uni: bool,
+marks: dict[str, str],
+arrow: str,
+elapsed_seconds: float,
+now_ts: float,
+frame_row,
+clip,
+folded_done: int = 0,
+active_span: list[int] | None = None,
 ) -> list[str]:
  if active_span is not None:
   active_span.clear()
@@ -450,13 +450,13 @@ def compute_scroll_window(total_rows: int, budget: int, scroll_offset: int | Non
 def _clamp_plain_lines(lines: list[str], width: int, *, unicode: bool) -> list[str]:
  return [line if _visible_len(line) <= width else _clip_visible(line, width, unicode=unicode) for line in lines]
 def render_tui(
-    plan: dict,
-    caps: ce_ui.Capabilities | None = None,
-    *,
-    elapsed_seconds: float = 0.0,
-    max_rows: int | None = None,
-    scroll_offset: int | None = None,
-    auto_follow: bool = True,
+plan: dict,
+caps: ce_ui.Capabilities | None = None,
+*,
+elapsed_seconds: float = 0.0,
+max_rows: int | None = None,
+scroll_offset: int | None = None,
+auto_follow: bool = True,
 ) -> str:
  """Boxed checklist with ANSI color support, multi-line wrapping, progress bar, and height budget."""
  chosen = caps or fixed_caps(unicode=True, width=80, tty=True)
@@ -498,9 +498,9 @@ def render_tui(
   fill_dash = max(0, inner - 1 - _visible_len(header_tag))
   top_raw = f"{tl}{h}{header_tag}{h * fill_dash}{tr}"
   top_line = (
-      _paint(f"{tl}{h}", border_code, enabled=True)
-      + _paint(header_tag, "1", "96", enabled=True)
-      + _paint(f"{h * fill_dash}{tr}", border_code, enabled=True)
+  _paint(f"{tl}{h}", border_code, enabled=True)
+  + _paint(header_tag, "1", "96", enabled=True)
+  + _paint(f"{h * fill_dash}{tr}", border_code, enabled=True)
   )
   if _visible_len(top_raw) > width:
    top_line = _paint(tl + (h * inner) + tr, border_code, enabled=True)
@@ -509,9 +509,9 @@ def render_tui(
   bar_w = max(6, content_w - len(pct_text))
   filled_w = 0 if total == 0 else min(bar_w, int(round((done / total) * bar_w)))
   bar_row = (
-      _paint(fill_ch * filled_w, "32", enabled=True)
-      + _paint(empty_ch * (bar_w - filled_w), "2", "37", enabled=True)
-      + _paint(pct_text, "1", "97", enabled=True)
+  _paint(fill_ch * filled_w, "32", enabled=True)
+  + _paint(empty_ch * (bar_w - filled_w), "2", "37", enabled=True)
+  + _paint(pct_text, "1", "97", enabled=True)
   )
   skip_seg = f"{sep}Skipped: {skipped}" if skipped > 0 else ""
   summary = f"{done}/{total} done{sep}{pct}%{skip_seg}{sep}Active: {n_active}{sep}Failed: {n_fail}{sep}{clock_str}"
@@ -570,18 +570,18 @@ def render_tui(
   else:
    break
  step_rows = _render_step_rows(
-     steps,
-     inner=content_w,
-     width=width,
-     use_color=use_color,
-     uni=uni,
-     marks=marks,
-     arrow=arrow,
-     elapsed_seconds=elapsed_seconds,
-     now_ts=now_ts,
-     frame_row=frame_row,
-     clip=clip,
-     folded_done=0,
+ steps,
+ inner=content_w,
+ width=width,
+ use_color=use_color,
+ uni=uni,
+ marks=marks,
+ arrow=arrow,
+ elapsed_seconds=elapsed_seconds,
+ now_ts=now_ts,
+ frame_row=frame_row,
+ clip=clip,
+ folded_done=0,
  )
  if max_rows is not None and max_rows > 0:
   overhead = len(head_lines) + len(footer_lines) + 1
@@ -591,18 +591,18 @@ def render_tui(
    while lo <= hi:
     mid = (lo + hi) // 2
     candidate = _render_step_rows(
-        steps,
-        inner=content_w,
-        width=width,
-        use_color=use_color,
-        uni=uni,
-        marks=marks,
-        arrow=arrow,
-        elapsed_seconds=elapsed_seconds,
-        now_ts=now_ts,
-        frame_row=frame_row,
-        clip=clip,
-        folded_done=mid,
+    steps,
+    inner=content_w,
+    width=width,
+    use_color=use_color,
+    uni=uni,
+    marks=marks,
+    arrow=arrow,
+    elapsed_seconds=elapsed_seconds,
+    now_ts=now_ts,
+    frame_row=frame_row,
+    clip=clip,
+    folded_done=mid,
     )
     last_cand = candidate
     if len(candidate) <= budget:
@@ -614,18 +614,18 @@ def render_tui(
     step_rows = best
    else:
     step_rows = last_cand if len(last_cand) <= len(step_rows) else _render_step_rows(
-        steps,
-        inner=content_w,
-        width=width,
-        use_color=use_color,
-        uni=uni,
-        marks=marks,
-        arrow=arrow,
-        elapsed_seconds=elapsed_seconds,
-        now_ts=now_ts,
-        frame_row=frame_row,
-        clip=clip,
-        folded_done=leading_done,
+    steps,
+    inner=content_w,
+    width=width,
+    use_color=use_color,
+    uni=uni,
+    marks=marks,
+    arrow=arrow,
+    elapsed_seconds=elapsed_seconds,
+    now_ts=now_ts,
+    frame_row=frame_row,
+    clip=clip,
+    folded_done=leading_done,
     )
   if len(step_rows) > budget:
    step_rows = step_rows[: max(1, budget - 1)]
@@ -644,10 +644,10 @@ def estimate_geometry(plan: dict | None, *, default_cols: int = 96) -> tuple[int
  row_count = len(rendered.splitlines())
  return cols, max(20, min(row_count + 4, 42))
 def render_empty_tui(
-    caps: ce_ui.Capabilities | None = None,
-    *,
-    session_id: str = "",
-    elapsed_seconds: float = 0.0,
+caps: ce_ui.Capabilities | None = None,
+*,
+session_id: str = "",
+elapsed_seconds: float = 0.0,
 ) -> str:
  """Polished empty-state ChaosEngine Plan box when waiting for a new session plan."""
  chosen = caps or fixed_caps(unicode=True, width=80, tty=True)
@@ -678,9 +678,9 @@ def render_empty_tui(
   fill_dash = max(0, inner - 1 - _visible_len(header_tag))
   top_raw = f"{tl}{h}{header_tag}{h * fill_dash}{tr}"
   top_line = (
-      _paint(f"{tl}{h}", border_code, enabled=True)
-      + _paint(header_tag, "1", "96", enabled=True)
-      + _paint(f"{h * fill_dash}{tr}", border_code, enabled=True)
+  _paint(f"{tl}{h}", border_code, enabled=True)
+  + _paint(header_tag, "1", "96", enabled=True)
+  + _paint(f"{h * fill_dash}{tr}", border_code, enabled=True)
   )
   if _visible_len(top_raw) > width:
    top_line = _paint(tl + (h * inner) + tr, border_code, enabled=True)
@@ -749,12 +749,12 @@ def _mermaid_id(step_id: str) -> str:
  return cleaned
 def _mermaid_label(text: str) -> str:
  return (
-     text.replace("&", "#amp;")
-     .replace('"', "#quot;")
-     .replace("<", "#lt;")
-     .replace(">", "#gt;")
-     .replace("[", "#lbrack;")
-     .replace("]", "#rbrack;")
+ text.replace("&", "#amp;")
+ .replace('"', "#quot;")
+ .replace("<", "#lt;")
+ .replace(">", "#gt;")
+ .replace("[", "#lbrack;")
+ .replace("]", "#rbrack;")
  )
 def render_mermaid(plan: dict) -> str:
  lines = ["flowchart TD"]
@@ -788,35 +788,35 @@ def _html_evidence(item: dict) -> str:
 def _html_shell(title: str, body: str) -> str:
  safe = html.escape(title)
  return (
-     "<!DOCTYPE html>\n"
-     '<html lang="en">\n'
-     "<head>\n"
-     '<meta charset="utf-8">\n'
-     f"<title>{safe}</title>\n"
-     "<style>\n"
-     "body{font-family:sans-serif;margin:1rem}\n"
-     ".bar{background:#ddd;height:8px}\n"
-     ".fill{background:#333;height:8px}\n"
-     "</style>\n"
-     "</head>\n"
-     "<body>\n"
-     f"{body}\n"
-     "</body>\n"
-     "</html>\n"
+ "<!DOCTYPE html>\n"
+ '<html lang="en">\n'
+ "<head>\n"
+ '<meta charset="utf-8">\n'
+ f"<title>{safe}</title>\n"
+ "<style>\n"
+ "body{font-family:sans-serif;margin:1rem}\n"
+ ".bar{background:#ddd;height:8px}\n"
+ ".fill{background:#333;height:8px}\n"
+ "</style>\n"
+ "</head>\n"
+ "<body>\n"
+ f"{body}\n"
+ "</body>\n"
+ "</html>\n"
  )
 def render_html(plan: dict) -> str:
  done, total = plan_model.progress(plan)
  percent = 0 if not total else round(100 * done / total)
  title = display_title(plan)
  chunks = [
-     f"<h1>{html.escape(title)}</h1>",
-     f"<p>{done}/{total} done</p>",
-     f'<div class="bar"><div class="fill" style="width:{percent}%"></div></div>',
-     "<ol>",
+ f"<h1>{html.escape(title)}</h1>",
+ f"<p>{done}/{total} done</p>",
+ f'<div class="bar"><div class="fill" style="width:{percent}%"></div></div>',
+ "<ol>",
  ]
  for step in plan.get("steps") or []:
   chunks.append(
-      f'<li data-status="{html.escape(str(step.get("status") or ""), quote=True)}">{html.escape(step.get("title") or "")}'
+  f'<li data-status="{html.escape(str(step.get("status") or ""), quote=True)}">{html.escape(step.get("title") or "")}'
   )
   if step.get("status") == "in_progress" and step.get("activeText"):
    chunks.append(f"<em>{html.escape(step['activeText'])}</em>")

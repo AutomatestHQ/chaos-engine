@@ -6,14 +6,25 @@ DUMP_SUFFIXES=frozenset({".html",".xml",".log",".har"})
 IMAGE_SUFFIXES=frozenset({".png",".jpg",".jpeg",".webp"})
 _JPEG_MARKERS=frozenset({0xDB,0xDD,0xFE,*range(0xC0,0xC5),*range(0xE0,0xF0)})
 READ_NAMES=frozenset({"read","view","readfile","readmanyfiles"})
-PATH_KEYS=("file_path","filePath","path","target_file")
-RANGE_KEYS=frozenset({"offset","limit","start_line","end_line","startLine","endLine","line_offset","line_limit","head_limit","view_range","range"})
+PATH_KEYS=("file_path","filePath","path","Path","AbsolutePath","target_file","TargetFile")
+RANGE_KEYS=frozenset({"offset","limit","start_line","end_line","startLine","endLine","StartLine","EndLine","line_offset","line_limit","head_limit","view_range","range"})
+_MEDIA_RANGE_SPECS=(
+ (("VideoOptions","video_options"),("StartTime","EndTime","start_time","end_time","startTime","endTime")),
+ (("AudioOptions","audio_options"),("StartTime","EndTime","start_time","end_time","startTime","endTime")),
+ (("DocumentOptions","document_options"),("StartPage","EndPage","start_page","end_page","startPage","endPage")),
+)
 def _read_tool(n):return "".join(c for c in str(n or "").casefold() if c.isalpha()) in READ_NAMES
 def _present(v):
     if v is None or v is False:return False
     if isinstance(v,str):return bool(v.strip())
     return bool(v) if isinstance(v,(list,tuple,dict)) else True
-def _ranged(ti):return any(_present(ti.get(k)) for k in RANGE_KEYS if k in ti)
+def _ranged(ti):
+    if any(_present(ti.get(k)) for k in RANGE_KEYS if k in ti):return True
+    for opt_keys,bound_keys in _MEDIA_RANGE_SPECS:
+        for ok in opt_keys:
+            opts=ti.get(ok)
+            if isinstance(opts,dict) and any(_present(opts.get(bk)) for bk in bound_keys if bk in opts):return True
+    return False
 def _absolute(p):return p.startswith(("/","\\")) or (len(p)>2 and p[1]==":")
 def _join(cwd,p):return p if _absolute(p) or not cwd else cwd.rstrip("/\\")+"/"+p
 def _file(ti,cwd):

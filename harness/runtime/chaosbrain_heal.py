@@ -65,9 +65,9 @@ def _sibling_module(name: str) -> Any | None:
  if not path.is_file():
   return None
  mod_name = (
-     f"_ce_heal_common_{hashlib.sha256(str(path).encode('utf-8')).hexdigest()[:12]}"
-     if name == "common"
-     else f"_ce_heal_{name}"
+ f"_ce_heal_common_{hashlib.sha256(str(path).encode('utf-8')).hexdigest()[:12]}"
+ if name == "common"
+ else f"_ce_heal_{name}"
  )
  spec = importlib.util.spec_from_file_location(mod_name, path)
  if spec is None or spec.loader is None:
@@ -159,39 +159,39 @@ def _arm_states(project: Path, wiki_dir: Path) -> dict[str, Any]:
   tech_stale = False
   fp = ""
  return {
-     "product": product_ok,
-     "business": business_ok,
-     "technology": tech_ok and not tech_stale,
-     "technology_stale": tech_stale,
-     "manifest_fingerprint": fp,
+ "product": product_ok,
+ "business": business_ok,
+ "technology": tech_ok and not tech_stale,
+ "technology_stale": tech_stale,
+ "manifest_fingerprint": fp,
  }
 def _pillar_paths(project: Path) -> dict[str, Path]:
  wiki_dir = _resolve_wiki_dir(project)
  palace_dir = _resolve_palace_dir(project)
  graph_dir = _resolve_graph_dir(project)
  return {
-     "memory": project / ".memory" / "config.json",
-     "mempalace": palace_dir / "sqlite_exact.sqlite3",
-     "graphify": graph_dir / "graph.json",
-     "wiki_index": wiki_dir / "index.md",
-     "tech_index": wiki_dir / "technology" / "INDEX.md",
-     "tech_json": wiki_dir / "technology" / "index.json",
+ "memory": project / ".memory" / "config.json",
+ "mempalace": palace_dir / "sqlite_exact.sqlite3",
+ "graphify": graph_dir / "graph.json",
+ "wiki_index": wiki_dir / "index.md",
+ "tech_index": wiki_dir / "technology" / "INDEX.md",
+ "tech_json": wiki_dir / "technology" / "index.json",
  }
 def _pillar_states(project: Path) -> tuple[dict[str, bool], dict[str, Any]]:
  wiki_dir = _resolve_wiki_dir(project)
  paths = _pillar_paths(project)
  arms = _arm_states(project, wiki_dir)
  dsl_ok = (
-     paths["wiki_index"].is_file()
-     and bool(arms["product"])
-     and bool(arms["business"])
-     and bool(arms["technology"])
+ paths["wiki_index"].is_file()
+ and bool(arms["product"])
+ and bool(arms["business"])
+ and bool(arms["technology"])
  )
  states = {
-     "memory": paths["memory"].is_file(),
-     "mempalace": paths["mempalace"].is_file() or (project / ".chaos-engine-state" / "mempalace" / "sqlite_exact.sqlite3").is_file(),
-     "graphify": paths["graphify"].is_file() or (project / "graphify-out" / "graph.json").is_file(),
-     "dsl": dsl_ok,
+ "memory": paths["memory"].is_file(),
+ "mempalace": paths["mempalace"].is_file() or (project / ".chaos-engine-state" / "mempalace" / "sqlite_exact.sqlite3").is_file(),
+ "graphify": paths["graphify"].is_file() or (project / "graphify-out" / "graph.json").is_file(),
+ "dsl": dsl_ok,
  }
  return states, arms
 def _heal_memory_pillar(project: Path) -> bool:
@@ -218,9 +218,9 @@ def _heal_memory_pillar(project: Path) -> bool:
      shutil.copy2(src, dst)
   if not cfg.is_file():
    payload = {
-       "version": 5,
-       "project": project.name or "workspace",
-       "memory": {"autoIndex": True, "defaultTokenBudget": 4000},
+   "version": 5,
+   "project": project.name or "workspace",
+   "memory": {"autoIndex": True, "defaultTokenBudget": 4000},
    }
    from runtime import atomic_io
    atomic_io.atomic_write_json(cfg, payload, fsync=False)
@@ -388,17 +388,17 @@ def _default_post_pillar_heal(root: Path, report: dict[str, object]) -> dict[str
  except Exception as exc:  # noqa: BLE001
   return {"ok": False, "error": str(exc)}
  return {
-     "ok": bool(res.get("ok", True)),
-     "cached": bool(res.get("cached", False)),
-     "skill_count": int(res.get("skill_count", 0) or 0),
-     "elapsed_ms": float(res.get("elapsed_ms", 0.0) or 0.0),
+ "ok": bool(res.get("ok", True)),
+ "cached": bool(res.get("cached", False)),
+ "skill_count": int(res.get("skill_count", 0) or 0),
+ "elapsed_ms": float(res.get("elapsed_ms", 0.0) or 0.0),
  }
 def probe_and_heal_pillars(
-    project: Path,
-    *,
-    auto_heal: bool = True,
-    post_pillar_heal: Callable[[Path, dict[str, object]], object] | None = None,
-    stamp_ttl_s: float = DEFAULT_STAMP_TTL_S,
+project: Path,
+*,
+auto_heal: bool = True,
+post_pillar_heal: Callable[[Path, dict[str, object]], object] | None = None,
+stamp_ttl_s: float = DEFAULT_STAMP_TTL_S,
 ) -> dict[str, object]:
  """Probe Memory, MemPalace, Graphify, and 3-arm DSL/Wiki pillars, auto-healing any missing or drifted pillar."""
  root = Path(project).resolve()
@@ -406,12 +406,12 @@ def probe_and_heal_pillars(
   states, arms = _pillar_states(root)
   status = "healthy" if all(states.values()) else ("partial" if any(states.values()) else "uninitialized")
   return {
-      "status": status,
-      "cached": False,
-      "protected": True,
-      "pillars": states,
-      "arms": {k: arms[k] for k in ("product", "business", "technology", "technology_stale")},
-      "healed": [],
+  "status": status,
+  "cached": False,
+  "protected": True,
+  "pillars": states,
+  "arms": {k: arms[k] for k in ("product", "business", "technology", "technology_stale")},
+  "healed": [],
   }
  stamp_path = _stamp_dir(root) / CHAOSBRAIN_STAMP_FILE
  cached = _stamp_fresh(stamp_path, expected_key=str(root), ttl_s=stamp_ttl_s)
@@ -420,18 +420,18 @@ def probe_and_heal_pillars(
   cached_pillars = cached.get("pillars") if isinstance(cached.get("pillars"), dict) else {}
   if cached_status == "healthy" or (not auto_heal and cached_status == "partial"):
    out: dict[str, object] = {
-       "status": cached_status,
-       "cached": True,
-       "pillars": cached_pillars,
-       "arms": cached.get("arms", {}),
-       "healed": [],
+   "status": cached_status,
+   "cached": True,
+   "pillars": cached_pillars,
+   "arms": cached.get("arms", {}),
+   "healed": [],
    }
    if (
-       auto_heal
-       and post_pillar_heal is None
-       and cached.get("skillIndexHandled") is not True
-       and not (_stamp_dir(root) / "skill-brain-index.json").is_file()
-       and (root / ".chaos-engine" / "skills").is_dir()
+   auto_heal
+   and post_pillar_heal is None
+   and cached.get("skillIndexHandled") is not True
+   and not (_stamp_dir(root) / "skill-brain-index.json").is_file()
+   and (root / ".chaos-engine" / "skills").is_dir()
    ):
     out["postPillarHeal"] = _default_post_pillar_heal(root, out)
    return out
@@ -459,18 +459,18 @@ def probe_and_heal_pillars(
   except OSError:
    manifest_mtimes = []
  report: dict[str, object] = {
-     "schemaVersion": 1,
-     "key": str(root),
-     "checkedAt": time.time(),
-     "status": status,
-     "cached": False,
-     "pillars": states,
-     "arms": {k: arms[k] for k in ("product", "business", "technology", "technology_stale")},
-     "healed": healed,
-     "manifestFingerprint": str(arms.get("manifest_fingerprint") or ""),
-     "manifestMtimes": manifest_mtimes,
-     "pillarPaths": [str(p) for p in paths.values() if p.is_file()],
-     "skillIndexHandled": post_pillar_heal is not None or auto_heal,
+ "schemaVersion": 1,
+ "key": str(root),
+ "checkedAt": time.time(),
+ "status": status,
+ "cached": False,
+ "pillars": states,
+ "arms": {k: arms[k] for k in ("product", "business", "technology", "technology_stale")},
+ "healed": healed,
+ "manifestFingerprint": str(arms.get("manifest_fingerprint") or ""),
+ "manifestMtimes": manifest_mtimes,
+ "pillarPaths": [str(p) for p in paths.values() if p.is_file()],
+ "skillIndexHandled": post_pillar_heal is not None or auto_heal,
  }
  hook = post_pillar_heal if post_pillar_heal is not None else (_default_post_pillar_heal if auto_heal else None)
  if hook is not None:
@@ -489,16 +489,16 @@ def _normalize_retro_summary(retro_summary: dict[str, Any] | str) -> dict[str, A
   text = retro_summary.strip()
   lines = [ln.strip(" -*\t") for ln in text.splitlines() if ln.strip()]
   return {
-      "episode_id": "retro-inline",
-      "session_id": "",
-      "title": (lines[0][:120] if lines else "Retrospective Summary"),
-      "lessons": lines or [text],
-      "gotchas": [],
-      "technology_gotchas": [],
-      "domain_rules": [],
-      "changed_files": [],
-      "subprojects": [],
-      "dependencies": [],
+  "episode_id": "retro-inline",
+  "session_id": "",
+  "title": (lines[0][:120] if lines else "Retrospective Summary"),
+  "lessons": lines or [text],
+  "gotchas": [],
+  "technology_gotchas": [],
+  "domain_rules": [],
+  "changed_files": [],
+  "subprojects": [],
+  "dependencies": [],
   }
  doc = dict(retro_summary or {})
  lessons = [str(x).strip() for x in (doc.get("lessons") or doc.get("rules") or []) if str(x).strip()]
@@ -526,16 +526,16 @@ def _normalize_retro_summary(retro_summary: dict[str, Any] | str) -> dict[str, A
  if not lessons and not gotchas and not tech_gotchas and not domain_rules:
   lessons = [title]
  return {
-     "episode_id": str(doc.get("episode_id") or "retro-session").strip(),
-     "session_id": str(doc.get("session_id") or "").strip(),
-     "title": title,
-     "lessons": list(dict.fromkeys(lessons)),
-     "gotchas": list(dict.fromkeys(gotchas)),
-     "technology_gotchas": tech_gotchas,
-     "domain_rules": list(dict.fromkeys(domain_rules)),
-     "changed_files": list(dict.fromkeys(changed_files)),
-     "subprojects": list(dict.fromkeys(subprojects)),
-     "dependencies": list(dict.fromkeys(dependencies)),
+ "episode_id": str(doc.get("episode_id") or "retro-session").strip(),
+ "session_id": str(doc.get("session_id") or "").strip(),
+ "title": title,
+ "lessons": list(dict.fromkeys(lessons)),
+ "gotchas": list(dict.fromkeys(gotchas)),
+ "technology_gotchas": tech_gotchas,
+ "domain_rules": list(dict.fromkeys(domain_rules)),
+ "changed_files": list(dict.fromkeys(changed_files)),
+ "subprojects": list(dict.fromkeys(subprojects)),
+ "dependencies": list(dict.fromkeys(dependencies)),
  }
 def _snapshot_files(paths: list[Path]) -> dict[Path, bytes | None]:
  snap: dict[Path, bytes | None] = {}
@@ -555,27 +555,27 @@ def _restore_snapshot(snap: dict[Path, bytes | None]) -> None:
   except OSError:
    pass
 _SIG_FILLER = frozenset({
-    "",
-    "nothing-durable",
-    "nothing actionable",
-    "none",
-    "n/a",
-    "retro-session",
-    "retrospective summary",
-    "retrospective write-back",
-    "session end",
-    "task completed",
-    "no durable lesson",
+"",
+"nothing-durable",
+"nothing actionable",
+"none",
+"n/a",
+"retro-session",
+"retrospective summary",
+"retrospective write-back",
+"session end",
+"task completed",
+"no durable lesson",
 })
 _SECRET_TOKEN_RE = re.compile(
-    r"(?:Bearer\s+[A-Za-z0-9._\-]{12,}|(?:sk|pk|rk|ghp|gho|ghu|ghs|xoxb|xoxp|AKIA)[A-Za-z0-9_\-]{10,}"
-    r"|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_\-]{20,}"
-    r"|-----BEGIN [A-Z ]+ PRIVATE KEY-----[\s\S]*?-----END [A-Z ]+ PRIVATE KEY-----"
-    r"|eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{6,})",
+r"(?:Bearer\s+[A-Za-z0-9._\-]{12,}|(?:sk|pk|rk|ghp|gho|ghu|ghs|xoxb|xoxp|AKIA)[A-Za-z0-9_\-]{10,}"
+r"|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_\-]{20,}"
+r"|-----BEGIN [A-Z ]+ PRIVATE KEY-----[\s\S]*?-----END [A-Z ]+ PRIVATE KEY-----"
+r"|eyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{6,})",
 )
 _SECRET_ASSIGN_RE = re.compile(
-    r"((?:api[_-]?key|secret|password|passwd|token|auth|credential)\s*[:=]\s*['\"]?)([^'\"\s,;]{6,})",
-    re.IGNORECASE,
+r"((?:api[_-]?key|secret|password|passwd|token|auth|credential)\s*[:=]\s*['\"]?)([^'\"\s,;]{6,})",
+re.IGNORECASE,
 )
 def _scrub_secrets(text: str, *, project: Path | None = None) -> str:
  """Redact credential/token patterns and known env secret values before knowledge persistence."""
@@ -598,9 +598,9 @@ def _scrub_norm(norm: dict[str, Any], *, project: Path | None = None) -> dict[st
  for tg in norm.get("technology_gotchas") or []:
   if isinstance(tg, dict):
    scrubbed_tech.append({
-       "dependency": _scrub_secrets(str(tg.get("dependency") or ""), project=project),
-       "title": _scrub_secrets(str(tg.get("title") or ""), project=project),
-       "body": _scrub_secrets(str(tg.get("body") or ""), project=project),
+   "dependency": _scrub_secrets(str(tg.get("dependency") or ""), project=project),
+   "title": _scrub_secrets(str(tg.get("title") or ""), project=project),
+   "body": _scrub_secrets(str(tg.get("body") or ""), project=project),
    })
  out["technology_gotchas"] = scrubbed_tech
  return out
@@ -640,8 +640,8 @@ def _discover_changed_files(root: Path, limit: int = 50) -> list[str]:
  try:
   import subprocess
   proc = subprocess.run(
-      ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=normal"],
-      capture_output=True, text=True, timeout=2.0, check=False,
+  ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=normal"],
+  capture_output=True, text=True, timeout=2.0, check=False,
   )
   if proc.returncode != 0:
    return []
@@ -703,9 +703,9 @@ def write_external_brain_lesson(project: Path, item: dict[str, Any] | str, *, co
  if (ext := resolve_external_brain(root)) is None:
   return {"ok": True, "skipped": True, "reason": "unavailable-or-excluded"}
  raw_t, pol, sec = (item, "LESSON", "## Cross-Repository Lessons") if isinstance(item, str) else (
-     str(item.get("sanitized_text") or item.get("text") or "").strip(),
-     str(item.get("polarity") or item.get("nature") or "LESSON").strip().upper(),
-     str(item.get("section_heading") or "## Cross-Repository Lessons").strip(),
+ str(item.get("sanitized_text") or item.get("text") or "").strip(),
+ str(item.get("polarity") or item.get("nature") or "LESSON").strip().upper(),
+ str(item.get("section_heading") or "## Cross-Repository Lessons").strip(),
  )
  rt = _sibling_module("retro_triage")
  cleaned = " ".join((rt.sanitize_finding(raw_t, target="external-brain", project=root) if hasattr(rt, "sanitize_finding") else _scrub_secrets(raw_t, project=root)).split())
@@ -728,13 +728,13 @@ def write_external_brain_lesson(project: Path, item: dict[str, Any] | str, *, co
    refreshed = True
  return {"ok": True, "deduplicated": False, "path": str(target), "stores_refreshed": refreshed}
 def chaosbrain_writeback(
-    project: Path,
-    retro_summary: dict[str, Any] | str,
-    *,
-    allow_protected: bool = False,
-    force_full: bool = False,
-    lightweight: bool = False,
-    confirmed: bool = True,
+project: Path,
+retro_summary: dict[str, Any] | str,
+*,
+allow_protected: bool = False,
+force_full: bool = False,
+lightweight: bool = False,
+confirmed: bool = True,
 ) -> dict[str, Any]:
  """Transactionally persist retrospective lessons across all 4 ChaosBrain pillars (#892 W3, #897, #922)."""
  if not confirmed:
@@ -759,11 +759,11 @@ def chaosbrain_writeback(
  recorded = wb_index.setdefault("fingerprints", {})
  if fp in recorded and (root / ".memory" / "events.jsonl").is_file():
   return {
-      "ok": True,
-      "deduplicated": True,
-      "fingerprint": fp,
-      "episode_id": norm["episode_id"],
-      "pillars": recorded[fp],
+  "ok": True,
+  "deduplicated": True,
+  "fingerprint": fp,
+  "episode_id": norm["episode_id"],
+  "pillars": recorded[fp],
   }
  if not lightweight:
   probe_and_heal_pillars(root, auto_heal=True)
@@ -776,13 +776,13 @@ def chaosbrain_writeback(
  if _common is None or not hasattr(_common, "KG_COMPANION_FILES"):
   raise RuntimeError("runtime/common.py unavailable: KG_COMPANION_FILES missing")
  snap = _snapshot_files([
-     root / ".memory" / "events.jsonl",
-     *(palace_dir / name for name in sorted(_common.KG_COMPANION_FILES)),
-     graph_dir / "graph.json",
-     root / ".chaos-engine-state" / "graph-delta.json",
-     root / ".chaos-engine-state" / "graph-staleness.json",
-     wiki_dir / "index.md",
-     idx_path,
+ root / ".memory" / "events.jsonl",
+ *(palace_dir / name for name in sorted(_common.KG_COMPANION_FILES)),
+ graph_dir / "graph.json",
+ root / ".chaos-engine-state" / "graph-delta.json",
+ root / ".chaos-engine-state" / "graph-staleness.json",
+ wiki_dir / "index.md",
+ idx_path,
  ])
  try:
   events_path = root / ".memory" / "events.jsonl"
@@ -800,16 +800,16 @@ def chaosbrain_writeback(
   mem_written = 0
   if fp not in existing_fps:
    ev_obj = {
-       "schemaVersion": 1,
-       "kind": "retrospective_writeback",
-       "type": "gotcha" if (norm["gotchas"] or norm["technology_gotchas"]) else "decision",
-       "fingerprint": fp,
-       "episode_id": norm["episode_id"],
-       "title": norm["title"],
-       "lessons": norm["lessons"],
-       "gotchas": norm["gotchas"],
-       "domain_rules": norm["domain_rules"],
-       "recorded_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+   "schemaVersion": 1,
+   "kind": "retrospective_writeback",
+   "type": "gotcha" if (norm["gotchas"] or norm["technology_gotchas"]) else "decision",
+   "fingerprint": fp,
+   "episode_id": norm["episode_id"],
+   "title": norm["title"],
+   "lessons": norm["lessons"],
+   "gotchas": norm["gotchas"],
+   "domain_rules": norm["domain_rules"],
+   "recorded_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
    }
    with open(events_path, "a", encoding="utf-8") as fh:
     fh.write(json.dumps(ev_obj, sort_keys=True) + "\n")
@@ -821,42 +821,42 @@ def chaosbrain_writeback(
    ep = norm["episode_id"]
    for idx, item in enumerate([*norm["lessons"], *norm["gotchas"], *norm["domain_rules"]][:12], 1):
     res = bb.kg_record(
-        root,
-        subject=f"retro:{ep}",
-        predicate="learned_lesson",
-        obj=item[:240],
-        wing="retro_writeback",
-        room=norm["subprojects"][0] if norm["subprojects"] else "workspace",
+    root,
+    subject=f"retro:{ep}",
+    predicate="learned_lesson",
+    obj=item[:240],
+    wing="retro_writeback",
+    room=norm["subprojects"][0] if norm["subprojects"] else "workspace",
     )
     if res.get("ok"):
      kg_triples += 1
    for tg in norm["technology_gotchas"]:
     res = bb.kg_record(
-        root,
-        subject=f"technology:{tg['dependency']}",
-        predicate="has_gotcha",
-        obj=f"{tg['title']}: {tg['body']}"[:240],
-        wing="retro_writeback",
-        room=tg["dependency"],
+    root,
+    subject=f"technology:{tg['dependency']}",
+    predicate="has_gotcha",
+    obj=f"{tg['title']}: {tg['body']}"[:240],
+    wing="retro_writeback",
+    room=tg["dependency"],
     )
     if res.get("ok"):
      kg_triples += 1
     tres = bb.tunnel_link(
-        root,
-        source_room=f"retro:{ep}",
-        target_room=f"technology:{tg['dependency']}",
-        label="retrospective_tech_gotcha",
-        wing="domain-layers",
+    root,
+    source_room=f"retro:{ep}",
+    target_room=f"technology:{tg['dependency']}",
+    label="retrospective_tech_gotcha",
+    wing="domain-layers",
     )
     if tres.get("ok"):
      tunnels += 1
    for sp in norm["subprojects"]:
     tres = bb.tunnel_link(
-        root,
-        source_room=f"retro:{ep}",
-        target_room=f"product:{sp}",
-        label="retrospective_context",
-        wing="domain-layers",
+    root,
+    source_room=f"retro:{ep}",
+    target_room=f"product:{sp}",
+    label="retrospective_context",
+    wing="domain-layers",
     )
     if tres.get("ok"):
      tunnels += 1
@@ -868,29 +868,29 @@ def chaosbrain_writeback(
   if dt is not None:
    for tg in norm["technology_gotchas"]:
     tech_updates.append(dt.record_technology_gotcha(
-        root,
-        dependency=tg["dependency"],
-        title=tg["title"],
-        body=tg["body"],
-        source_ref=norm["episode_id"],
+    root,
+    dependency=tg["dependency"],
+    title=tg["title"],
+    body=tg["body"],
+    source_ref=norm["episode_id"],
     ))
   if dv is not None:
    body_lines = [
-       f"- **Episode:** `{norm['episode_id']}`",
-       *[f"- **Lesson:** {x}" for x in norm["lessons"]],
-       *[f"- **Gotcha:** {x}" for x in norm["gotchas"]],
-       *[f"- **Domain Rule:** {x}" for x in norm["domain_rules"]],
+   f"- **Episode:** `{norm['episode_id']}`",
+   *[f"- **Lesson:** {x}" for x in norm["lessons"]],
+   *[f"- **Gotcha:** {x}" for x in norm["gotchas"]],
+   *[f"- **Domain Rule:** {x}" for x in norm["domain_rules"]],
    ]
    fb = dv.file_back(
-       root,
-       title=f"Retro - {norm['title']}",
-       kind="rule" if norm["domain_rules"] else "decision",
-       body="\n".join(body_lines),
-       sources=[f"retro:{norm['episode_id']}", *norm["changed_files"][:4]],
-       tags=["retrospective", "chaosbrain-writeback", *norm["subprojects"][:3]],
-       links=["index", "technology/INDEX"],
-       verified_by="chaosbrain-writeback",
-       sync=not lightweight,
+   root,
+   title=f"Retro - {norm['title']}",
+   kind="rule" if norm["domain_rules"] else "decision",
+   body="\n".join(body_lines),
+   sources=[f"retro:{norm['episode_id']}", *norm["changed_files"][:4]],
+   tags=["retrospective", "chaosbrain-writeback", *norm["subprojects"][:3]],
+   links=["index", "technology/INDEX"],
+   verified_by="chaosbrain-writeback",
+   sync=not lightweight,
    )
    filed_path = str(fb.get("path") or "")
   manifest_names = {"pyproject.toml", "package.json", "pom.xml", "build.gradle", "build.gradle.kts", "Cargo.toml", "go.mod"}
@@ -910,35 +910,35 @@ def chaosbrain_writeback(
   if not lightweight and explore_mod is not None and hasattr(explore_mod, "reindex") and (force_full or norm["domain_rules"] or norm["technology_gotchas"] or touched_manifests):
    explore_mod.reindex(root)
   pillar_receipt = {
-      "memory": {"written": mem_written, "events_path": events_path.as_posix()},
-      "mempalace": {"kg_triples": kg_triples, "tunnels": tunnels, "palace": palace_dir.as_posix()},
-      "graphify": graph_meta,
-      "wiki_dsl": {"filed_note": filed_path, "technology_updates": tech_updates, "wiki_dir": wiki_dir.as_posix()},
+  "memory": {"written": mem_written, "events_path": events_path.as_posix()},
+  "mempalace": {"kg_triples": kg_triples, "tunnels": tunnels, "palace": palace_dir.as_posix()},
+  "graphify": graph_meta,
+  "wiki_dsl": {"filed_note": filed_path, "technology_updates": tech_updates, "wiki_dir": wiki_dir.as_posix()},
   }
   recorded[fp] = pillar_receipt
   wb_index["schemaVersion"] = 1
   _write_stamp(idx_path, wb_index)
   return {
-      "ok": True,
-      "deduplicated": False,
-      "fingerprint": fp,
-      "episode_id": norm["episode_id"],
-      "pillars": pillar_receipt,
+  "ok": True,
+  "deduplicated": False,
+  "fingerprint": fp,
+  "episode_id": norm["episode_id"],
+  "pillars": pillar_receipt,
   }
  except Exception as exc:
   _restore_snapshot(snap)
   raise RuntimeError(f"chaosbrain_writeback rolled back: {exc}") from exc
 def post_task_knowledge_refresh(
-    project: Path,
-    *,
-    session_id: str = "",
-    changed_files: list[str] | None = None,
-    summary: dict[str, Any] | str | None = None,
-    message: str = "",
-    trigger: str = "task-completed",
-    time_budget_ms: float = 250.0,
-    allow_background: bool = True,
-    allow_writeback: bool = False,
+project: Path,
+*,
+session_id: str = "",
+changed_files: list[str] | None = None,
+summary: dict[str, Any] | str | None = None,
+message: str = "",
+trigger: str = "task-completed",
+time_budget_ms: float = 250.0,
+allow_background: bool = True,
+allow_writeback: bool = False,
 ) -> dict[str, Any]:
  """Bounded, significance-gated post-task/retrospective ChaosBrain delta refresh (#922)."""
  started = time.monotonic()
@@ -954,7 +954,7 @@ def post_task_knowledge_refresh(
    try:
     parsed = rp.parse_retrospective(message)
     has_structured_retro = bool(parsed.get("valid_sections")) or bool(
-        re.search(r"(?im)^\s*(?:[-*]\s*)?(?:KEEP|STOP|START|WHY)\s*:", message)
+    re.search(r"(?im)^\s*(?:[-*]\s*)?(?:KEEP|STOP|START|WHY)\s*:", message)
     )
     if has_structured_retro:
      for row in parsed.get("rules") or ():
@@ -964,18 +964,18 @@ def post_task_knowledge_refresh(
     pass
   if parsed_lessons:
    candidate_summary = {
-       "episode_id": f"{trigger}-{(session_id or 'cli')[:20]}",
-       "session_id": session_id,
-       "title": parsed_lessons[0][:100],
-       "lessons": parsed_lessons,
-       "changed_files": files,
+   "episode_id": f"{trigger}-{(session_id or 'cli')[:20]}",
+   "session_id": session_id,
+   "title": parsed_lessons[0][:100],
+   "lessons": parsed_lessons,
+   "changed_files": files,
    }
  norm_cand = _scrub_norm(_normalize_retro_summary(candidate_summary), project=root) if candidate_summary is not None else None
  has_signal = bool(norm_cand is not None and _has_durable_signal(norm_cand))
  if not files and not has_signal:
   return {"ok": True, "skipped": True, "reason": "no-delta-or-signal", "trigger": trigger}
  sig_key = hashlib.sha256(
-     json.dumps({"session": session_id, "files": files, "summary": norm_cand if has_signal else None}, sort_keys=True).encode("utf-8")
+ json.dumps({"session": session_id, "files": files, "summary": norm_cand if has_signal else None}, sort_keys=True).encode("utf-8")
  ).hexdigest()
  state_dir = _stamp_dir(root)
  stamp_path = state_dir / "post-task-refresh.json"
@@ -1007,13 +1007,13 @@ def post_task_knowledge_refresh(
    writeback_res = {"ok": False, "error": str(exc)}
  elapsed_ms = round((time.monotonic() - started) * 1000.0, 2)
  payload = {
-     "schemaVersion": 1,
-     "key": sig_key,
-     "trigger": trigger,
-     "changedCount": len(files),
-     "hasSignal": has_signal,
-     "updatedAt": int(time.time()),
-     "elapsedMs": elapsed_ms,
+ "schemaVersion": 1,
+ "key": sig_key,
+ "trigger": trigger,
+ "changedCount": len(files),
+ "hasSignal": has_signal,
+ "updatedAt": int(time.time()),
+ "elapsedMs": elapsed_ms,
  }
  try:
   _write_stamp(stamp_path, payload)
@@ -1021,9 +1021,9 @@ def post_task_knowledge_refresh(
   pass
  return {"ok": True, "deduplicated": False, "trigger": trigger, "changedCount": len(files), "graphDelta": graph_meta, "writeback": writeback_res, "elapsedMs": elapsed_ms}
 def _resolve_launcher_and_hosts(
-    payload_root: Path | None,
-    hosts: tuple[str, ...] | list[str] | None,
-    commit: str,
+payload_root: Path | None,
+hosts: tuple[str, ...] | list[str] | None,
+commit: str,
 ) -> tuple[Path | None, tuple[str, ...], str]:
  up = _sibling_module("user_paths")
  ul = _sibling_module("user_layer")
@@ -1054,7 +1054,7 @@ def _resolve_launcher_and_hosts(
   resolved_hosts = tuple(hosts)
  elif isinstance(receipt.get("hosts"), list) and receipt["hosts"]:
   resolved_hosts = tuple(
-      h for h in (str(x).strip().casefold() for x in receipt["hosts"]) if h in _HOOK_HOST_CONFIGS
+  h for h in (str(x).strip().casefold() for x in receipt["hosts"]) if h in _HOOK_HOST_CONFIGS
   )
  else:
   resolved_hosts = _HOOK_HOST_CONFIGS
@@ -1070,11 +1070,11 @@ def _resolve_launcher_and_hosts(
   py_cli = "py -3" if os.name == "nt" else "python3"
  return launcher, resolved_hosts, py_cli
 def ensure_user_scope_project_hooks(
-    project: Path,
-    *,
-    payload_root: Path | None = None,
-    hosts: tuple[str, ...] | list[str] | None = None,
-    commit: str = "",
+project: Path,
+*,
+payload_root: Path | None = None,
+hosts: tuple[str, ...] | list[str] | None = None,
+commit: str = "",
 ) -> dict[str, object]:
  """Idempotently ensure non-destructive per-project hook pointers on first prompt under `--scope user` (#891 S3)."""
  root = Path(project).resolve()
@@ -1093,18 +1093,18 @@ def ensure_user_scope_project_hooks(
  preserved: list[str] = []
  cmd_target = str(launcher)
  host_specs: dict[str, tuple[Path, dict[str, Any]]] = {
-     "claude": (
-         root / ".claude" / "settings.json",
-         {"hooks": {"SessionStart": [{"matcher": "", "hooks": [{"type": "command", "command": f'{py_cli} "{cmd_target}" claude SessionStart --layer user'}]}]}},
-     ),
-     "gemini": (
-         root / ".gemini" / "settings.json",
-         {"hooks": {"SessionStart": [{"matcher": "", "hooks": [{"type": "command", "command": f'{py_cli} "{cmd_target}" gemini SessionStart --layer user'}]}]}},
-     ),
-     "cursor": (
-         root / ".cursor" / "hooks.json",
-         {"version": 1, "hooks": {"sessionStart": [{"command": f'{py_cli} "{cmd_target}" cursor SessionStart --layer user'}]}},
-     ),
+ "claude": (
+ root / ".claude" / "settings.json",
+ {"hooks": {"SessionStart": [{"matcher": "", "hooks": [{"type": "command", "command": f'{py_cli} "{cmd_target}" claude SessionStart --layer user'}]}]}},
+ ),
+ "gemini": (
+ root / ".gemini" / "settings.json",
+ {"hooks": {"SessionStart": [{"matcher": "", "hooks": [{"type": "command", "command": f'{py_cli} "{cmd_target}" gemini SessionStart --layer user'}]}]}},
+ ),
+ "cursor": (
+ root / ".cursor" / "hooks.json",
+ {"version": 1, "hooks": {"sessionStart": [{"command": f'{py_cli} "{cmd_target}" cursor SessionStart --layer user'}]}},
+ ),
  }
  for host in resolved_hosts:
   spec = host_specs.get(str(host).strip().casefold())
@@ -1144,12 +1144,12 @@ def ensure_user_scope_project_hooks(
    except OSError:
     preserved.append(str(cfg_path))
  result = {
-     "schemaVersion": 1,
-     "key": key,
-     "checkedAt": time.time(),
-     "status": "initialized",
-     "created": created,
-     "preserved": preserved,
+ "schemaVersion": 1,
+ "key": key,
+ "checkedAt": time.time(),
+ "status": "initialized",
+ "created": created,
+ "preserved": preserved,
  }
  _write_stamp(stamp_path, result)
  return result

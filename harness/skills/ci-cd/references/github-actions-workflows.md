@@ -5,7 +5,8 @@ Load when writing, optimizing, or auditing `.github/workflows/*.yml` and composi
 ## 1. Speed & Cost Controls
 
 - **Path filtering:** run heavy test/build workflows only when relevant paths change (`on.pull_request.paths` or changed-file gate job—careful not to skip required status checks needed for branch protection!).
-- **Concurrency:** cancel obsolete PR runs (`group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}`, `cancel-in-progress: true` on PRs; `false` on `main`!).
+- **Concurrency:** cancel obsolete PR runs (`group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}`, `cancel-in-progress: true` on PRs; `false` on `main`!), including superseded Dependabot PR runs.
+- **Dependabot single-runner self-hosted guardrail:** repositories targeting a single self-hosted runner MUST configure `groups` AND a bounded `open-pull-requests-limit` (`<= 3`, e.g. `2-3`) on every `.github/dependabot.yml` update entry (missing limits default to 5 per ecosystem and can queue 40+ runs, starving human PR CI); verify with `python3 scripts/ci/check_dependabot_guardrail.py`.
 - **Matrices & Sharding:** use `strategy.fail-fast: false` for cross-OS/browser matrices (`ubuntu-latest`, `macos-latest`, `windows-latest`) so one OS error never hides another; shard E2E via `--shard` or test file partitions.
 - **Caching & Composite Actions:** deduplicate repeated setup (`actions/setup-python` + pip, `setup-java` + Maven `.m2`, Node/npm, Playwright browser binaries keyed by lockfile + OS/version) into `.github/actions/<name>/action.yml`.
 

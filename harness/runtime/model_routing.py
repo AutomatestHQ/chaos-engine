@@ -108,9 +108,9 @@ def free_rung_decision(complexity: str, *, stalled_once: bool = False) -> dict[s
  """Epic briefs never dispatch on the free rung, including a second try."""
  if complexity == "epic":
   return {
-   "allowed": False,
-   "free": "too-complex",
-   "skip_reason": EPIC_NO_RETRY_REASON if stalled_once else EPIC_SKIP_REASON,
+  "allowed": False,
+  "free": "too-complex",
+  "skip_reason": EPIC_NO_RETRY_REASON if stalled_once else EPIC_SKIP_REASON,
   }
  return {"allowed": True, "free": "selected", "skip_reason": ""}
 def choose_post_report_fixer_tier() -> dict[str, str]:
@@ -122,97 +122,97 @@ def reviewer_or_ci_tier(*, quota_miss: bool = False) -> str:
  return REVIEWER_TIER
 OVERLAY_TEMPLATES: dict[str, dict[str, Any]] = {
  "strong-plus-free": {
-  "plan": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "priority", "data_use": "no-training",
-             "max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
-  ],
-  "review": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "priority", "data_use": "no-training",
-             "max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
-  ],
-  "execute": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
-   {"alias": "<free-model>", "transport": "openai-compat", "model": "<free-model>",
-             "service_tier": "standard", "data_use": "may-train",
-             "max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "free"},
-  ],
-  "routine": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
-   {"alias": "<free-model>", "transport": "openai-compat", "model": "<free-model>",
-             "service_tier": "standard", "data_use": "may-train",
-             "max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "free"},
-  ],
-  "bulk": [
-   {"alias": "<free-model>", "transport": "api", "model": "<free-model>",
-             "service_tier": "batch", "data_use": "may-train",
-             "max_concurrency": 16, "cache_min_tokens": 0, "cost_class": "free"},
-  ],
+"plan": [
+{"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+"service_tier": "priority", "data_use": "no-training",
+"max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
+],
+"review": [
+{"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+"service_tier": "priority", "data_use": "no-training",
+"max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
+],
+"execute": [
+{"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+"service_tier": "standard", "data_use": "no-training",
+"max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
+{"alias": "<free-model>", "transport": "openai-compat", "model": "<free-model>",
+"service_tier": "standard", "data_use": "may-train",
+"max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "free"},
+],
+"routine": [
+{"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+"service_tier": "standard", "data_use": "no-training",
+"max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
+{"alias": "<free-model>", "transport": "openai-compat", "model": "<free-model>",
+"service_tier": "standard", "data_use": "may-train",
+"max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "free"},
+],
+"bulk": [
+{"alias": "<free-model>", "transport": "api", "model": "<free-model>",
+"service_tier": "batch", "data_use": "may-train",
+"max_concurrency": 16, "cache_min_tokens": 0, "cost_class": "free"},
+],
  },
  "strong-plus-local": {
-  "plan": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "priority", "data_use": "no-training",
-             "max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
-  ],
-  "review": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "priority", "data_use": "no-training",
-             "max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
-  ],
-  "execute": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
-   {"alias": "<local-model>", "transport": "host", "model": "<local-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "free"},
-  ],
-  "routine": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
-   {"alias": "<local-model>", "transport": "host", "model": "<local-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "free"},
-  ],
-  "bulk": [
-   {"alias": "<local-model>", "transport": "host", "model": "<local-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 16, "cache_min_tokens": 0, "cost_class": "free"},
-  ],
+"plan": [
+{"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+"service_tier": "priority", "data_use": "no-training",
+"max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
+],
+"review": [
+{"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+"service_tier": "priority", "data_use": "no-training",
+"max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
+],
+"execute": [
+{"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+"service_tier": "standard", "data_use": "no-training",
+"max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
+{"alias": "<local-model>", "transport": "host", "model": "<local-model>",
+"service_tier": "standard", "data_use": "no-training",
+"max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "free"},
+],
+"routine": [
+{"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+"service_tier": "standard", "data_use": "no-training",
+"max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
+{"alias": "<local-model>", "transport": "host", "model": "<local-model>",
+"service_tier": "standard", "data_use": "no-training",
+"max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "free"},
+],
+"bulk": [
+{"alias": "<local-model>", "transport": "host", "model": "<local-model>",
+"service_tier": "standard", "data_use": "no-training",
+"max_concurrency": 16, "cache_min_tokens": 0, "cost_class": "free"},
+],
  },
  "single-model": {
-  "plan": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "priority", "data_use": "no-training",
-             "max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
-  ],
-  "review": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "priority", "data_use": "no-training",
-             "max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
-  ],
-  "execute": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
-  ],
-  "routine": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
-  ],
-  "bulk": [
-   {"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
-             "service_tier": "standard", "data_use": "no-training",
-             "max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "strong"},
-  ],
+"plan": [
+{"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+"service_tier": "priority", "data_use": "no-training",
+"max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
+],
+"review": [
+{"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+"service_tier": "priority", "data_use": "no-training",
+"max_concurrency": 2, "cache_min_tokens": 0, "cost_class": "strong"},
+],
+"execute": [
+{"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+"service_tier": "standard", "data_use": "no-training",
+"max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
+],
+"routine": [
+{"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+"service_tier": "standard", "data_use": "no-training",
+"max_concurrency": 4, "cache_min_tokens": 0, "cost_class": "strong"},
+],
+"bulk": [
+{"alias": "<strong-model>", "transport": "api", "model": "<strong-model>",
+"service_tier": "standard", "data_use": "no-training",
+"max_concurrency": 8, "cache_min_tokens": 0, "cost_class": "strong"},
+],
  },
 }
 def _validate_candidate(candidate: dict[str, Any], tier_name: str) -> list[str]:
@@ -293,12 +293,12 @@ def validate_routing_profile(data: dict[str, Any]) -> list[str]:
    continue
   if tier_name == "review" and candidates:
    has_strong = any(
-    c.get("cost_class") in ("strong", "cheap") for c in candidates
-    if isinstance(c, dict)
+   c.get("cost_class") in ("strong", "cheap") for c in candidates
+   if isinstance(c, dict)
    )
    all_free_or_missing = all(
-    not isinstance(c, dict) or c.get("cost_class") == "free"
-    for c in candidates
+   not isinstance(c, dict) or c.get("cost_class") == "free"
+   for c in candidates
    )
    if all_free_or_missing and not has_strong:
     errors.append("tier=review: no strong/cheap candidate present (all free)")
@@ -347,8 +347,8 @@ def init_routing_profile(
  if tpl is None:
   tpl = OVERLAY_TEMPLATES["strong-plus-free"]
  profile: dict[str, Any] = {
-  "schema": "ce-model-routing.v1",
-  "tiers": tpl,
+ "schema": "ce-model-routing.v1",
+ "tiers": tpl,
  }
  target.parent.mkdir(parents=True, exist_ok=True)
  target.write_text(json.dumps(profile, indent=2) + "\n", encoding="utf-8")
@@ -364,7 +364,7 @@ def _log_refusal(task_id: str | None, alias: str, reason: str, log_dir: Path | N
  try:
   log_dir.mkdir(parents=True, exist_ok=True)
   (log_dir / "data-use-refusals.log").write_text(
-   f"{task_id}\t{alias}\t{reason}\n", encoding="utf-8"
+  f"{task_id}\t{alias}\t{reason}\n", encoding="utf-8"
   )
  except OSError:
   pass
@@ -403,8 +403,8 @@ def assemble_prompt(
   s4 = "\n".join(json.dumps(t, sort_keys=True) for t in sorted(tool_schemas, key=lambda x: x.get("name", "")))
  else:
   s4 = "\n".join(
-   json.dumps(tool_schemas[k], sort_keys=True)
-   for k in sorted(tool_schemas.keys())
+  json.dumps(tool_schemas[k], sort_keys=True)
+  for k in sorted(tool_schemas.keys())
   )
  prefix = "\n\n".join((s1, s2, s3, s4))
  full_prompt = prefix + "\n\n" + volatile_tail if volatile_tail else prefix
@@ -414,8 +414,8 @@ def prefix_lint_errors(prefix_text: str) -> list[str]:
  if re.search(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", prefix_text):
   errors.append("ISO timestamp found in prefix")
  if re.search(
-  r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
-  prefix_text,
+ r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+ prefix_text,
  ):
   errors.append("UUID found in prefix")
  if "/home/" in prefix_text:
@@ -435,10 +435,10 @@ def build_default_prefix_for_kind(
  root = Path(project) if project else None
  parts: list[str] = []
  files_to_try = [
-  "identity.md",
-  "companions/ethics-card.md",
-  "companions/style-card.md",
-  "AGENTS.md",
+ "identity.md",
+ "companions/ethics-card.md",
+ "companions/style-card.md",
+ "AGENTS.md",
  ]
  for fname in files_to_try:
   loc = root / fname if root is not None else Path(fname)
@@ -508,8 +508,8 @@ def run_bulk_lane(
    except Exception as exc:
     err_str = str(exc).lower()
     cls_result = classify_error(
-     503 if "503" in err_str or "service unavailable" in err_str else 0,
-     str(exc),
+    503 if "503" in err_str or "service unavailable" in err_str else 0,
+    str(exc),
     )
     if cls_result.get("max_retries", 0) > 0 and cls_result.get("category") == "capacity":
      continue
@@ -518,8 +518,8 @@ def run_bulk_lane(
    results.append({"key": key, "error": "unrecoverable"})
  state_dir.mkdir(parents=True, exist_ok=True)
  state_file.write_text(
-  json.dumps({"completed_keys": sorted(completed_keys)}, indent=2),
-  encoding="utf-8",
+ json.dumps({"completed_keys": sorted(completed_keys)}, indent=2),
+ encoding="utf-8",
  )
  return {"results": results, "completed_keys": sorted(completed_keys), "fallbacks": fallbacks}
 def classify_error(
@@ -728,18 +728,18 @@ def main_routing(arguments: list[str], installed_root: Path) -> int:
   if profile and isinstance(profile.get("tiers"), dict):
    candidates_raw = profile["tiers"].get(tier)
   result: dict[str, Any] = {
-   "tier": tier,
-   "profile": str(args.project) if args.project else None,
-   "candidates": [],
+  "tier": tier,
+  "profile": str(args.project) if args.project else None,
+  "candidates": [],
   }
   if isinstance(candidates_raw, list):
    for c in candidates_raw:
     result["candidates"].append({
-     "alias": c.get("alias", ""),
-     "transport": c.get("transport", ""),
-     "service_tier": c.get("service_tier", ""),
-     "data_use": c.get("data_use", ""),
-     "cost_class": c.get("cost_class", ""),
+    "alias": c.get("alias", ""),
+    "transport": c.get("transport", ""),
+    "service_tier": c.get("service_tier", ""),
+    "data_use": c.get("data_use", ""),
+    "cost_class": c.get("cost_class", ""),
     })
   if args.json:
    print(json.dumps(result, indent=2))
@@ -792,7 +792,7 @@ def main_prompt(arguments: list[str], installed_root: Path) -> int:
  if cmd == "prefix-hash":
   role_card = ""
   prefix_text = build_default_prefix_for_kind(
-   args.kind, project=args.project, role_card=role_card,
+  args.kind, project=args.project, role_card=role_card,
   )
   report = prefix_hash_report(prefix_text)
   if args.json:

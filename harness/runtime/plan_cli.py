@@ -67,11 +67,11 @@ def _create(task: str, source: str, markdown: str, goal: str, triage: str, *, re
   existing = plan_model.load(task)
   steps_ex = list((existing or {}).get("steps") or [])
   existing_terminal = bool(
-      steps_ex and all(s.get("status") in plan_model.TERMINAL_STATUSES for s in steps_ex)
+  steps_ex and all(s.get("status") in plan_model.TERMINAL_STATUSES for s in steps_ex)
   )
   only_autoseed = bool(
-      steps_ex and all(str(s.get("intent") or "") == "autoseeded" for s in steps_ex if not str(s.get("id") or "").startswith("dlg-"))
-      and any(str(s.get("intent") or "") == "autoseeded" for s in steps_ex)
+  steps_ex and all(str(s.get("intent") or "") == "autoseeded" for s in steps_ex if not str(s.get("id") or "").startswith("dlg-"))
+  and any(str(s.get("intent") or "") == "autoseeded" for s in steps_ex)
   )
   if replace or existing_terminal or only_autoseed:
    plan_model.reset_plan(task)
@@ -129,12 +129,12 @@ def _scope_tier(triage: str) -> str:
   return "big"
  return ""
 def materialize_after_scope(
-    task: str,
-    steps: list,
-    *,
-    triage: str,
-    files: list[str] | None = None,
-    goal: str = "",
+task: str,
+steps: list,
+*,
+triage: str,
+files: list[str] | None = None,
+goal: str = "",
 ) -> int:
  """Write a scoped or big plan through plan new. A trivial one-file task writes nothing."""
  tier = _scope_tier(triage)
@@ -166,10 +166,10 @@ def materialize_after_scope(
 def _own_session_task_name(sid: str, *, terminal_key: str = "", root: Path | None = None) -> str:
  return plan_model._sticky_mod().session_plan_slug(sid, terminal_key=terminal_key, root=root)
 def latest_active_task(
-    *,
-    root: Path | None = None,
-    session_id: str = "",
-    terminal_key: str = "",
+*,
+root: Path | None = None,
+session_id: str = "",
+terminal_key: str = "",
 ) -> str | None:
  """Bound session/terminal task when active registry exists, else newest non-foreign open plan."""
  clean_sid = plan_model.unwrap_session_id(session_id)
@@ -242,31 +242,31 @@ def latest_active_task(
    fallback = task
  return fallback
 def _watch_mtimes(
-    current: str,
-    *,
-    latest: bool,
-    root: Path | None = None,
-    terminal_key: str = "",
-    session_id: str = "",
+current: str,
+*,
+latest: bool,
+root: Path | None = None,
+terminal_key: str = "",
+session_id: str = "",
 ) -> tuple[int, int, int]:
  """Snapshot plan file, tasks root, and active-session mtimes for fast tty watch redraws."""
  plan_ns = 0
  root_ns = 0
  session_ns = 0
  local_tasks = (
-     plan_model._state_dir_for(Path(root)) / "tasks"
-     if (root is not None and not os.environ.get("CHAOS_ENGINE_TASKS_DIR", "").strip())
-     else None
+ plan_model._state_dir_for(Path(root)) / "tasks"
+ if (root is not None and not os.environ.get("CHAOS_ENGINE_TASKS_DIR", "").strip())
+ else None
  )
  if current:
   for candidate in (
-      plan_model.plan_path(current),
-      *(
-          [local_tasks / f"{current}.plan.json", local_tasks / f"{current}.jsonl"]
-          if local_tasks is not None
-          else []
-      ),
-      plan_model.task_ledger.ledger(current),
+  plan_model.plan_path(current),
+  *(
+  [local_tasks / f"{current}.plan.json", local_tasks / f"{current}.jsonl"]
+  if local_tasks is not None
+  else []
+  ),
+  plan_model.task_ledger.ledger(current),
   ):
    try:
     ns = candidate.stat().st_mtime_ns
@@ -285,16 +285,16 @@ def _watch_mtimes(
   session_ns = plan_model.active_state_mtime_ns(root=root, session_id=session_id, terminal_key=terminal_key)
  return (plan_ns, root_ns, session_ns)
 def _sleep_watch(
-    poll_s: float,
-    *,
-    current: str,
-    latest: bool,
-    is_tty: bool,
-    sleep,
-    root: Path | None = None,
-    wake=None,
-    terminal_key: str = "",
-    session_id: str = "",
+poll_s: float,
+*,
+current: str,
+latest: bool,
+is_tty: bool,
+sleep,
+root: Path | None = None,
+wake=None,
+terminal_key: str = "",
+session_id: str = "",
 ) -> None:
  if is_tty and wake is not None and sleep is time.sleep:
   base, rem = _watch_mtimes(current, latest=latest, root=root, terminal_key=terminal_key, session_id=session_id), poll_s
@@ -357,11 +357,11 @@ def _restore_terminal(sink, *, alt_entered: bool) -> None:
  except OSError:
   pass
 def _format_tty_frame(
-    raw_frame: str,
-    *,
-    full_clear: bool,
-    max_lines: int | None,
-    term_rows: int | None = None,
+raw_frame: str,
+*,
+full_clear: bool,
+max_lines: int | None,
+term_rows: int | None = None,
 ) -> str:
  lines = raw_frame.rstrip("\n").splitlines()
  if max_lines is not None and max_lines > 0:
@@ -374,21 +374,21 @@ def _format_tty_frame(
   parts.append(f"\033[{len(lines) + 1};1H\033[J")
  return f"{prefix}{''.join(parts)}\033[1;1H\033[?7h\033[?2026l"
 def watch_task(
-    task: str,
-    *,
-    is_tty: bool = False,
-    poll_s: float = 1.0,
-    sleep=time.sleep,
-    out=None,
-    on_wait=None,
-    max_loops: int | None = None,
-    caps=None,
-    latest: bool = False,
-    sentinel_key: str | None = None,
-    session_id: str = "",
-    project: Path | None = None,
-    alt_screen: bool = True,
-    input_provider=None,
+task: str,
+*,
+is_tty: bool = False,
+poll_s: float = 1.0,
+sleep=time.sleep,
+out=None,
+on_wait=None,
+max_loops: int | None = None,
+caps=None,
+latest: bool = False,
+sentinel_key: str | None = None,
+session_id: str = "",
+project: Path | None = None,
+alt_screen: bool = True,
+input_provider=None,
 ) -> int:
  sink = out if out is not None else sys.stdout
  fixed_explicit_caps = caps is not None
@@ -488,8 +488,8 @@ def watch_task(
       if not use_local and local_file.is_file() and global_file.is_file():
        try:
         lmax = max(
-            local_file.stat().st_mtime_ns,
-            (local_tasks / f"{current}.jsonl").stat().st_mtime_ns if (local_tasks / f"{current}.jsonl").is_file() else 0,
+        local_file.stat().st_mtime_ns,
+        (local_tasks / f"{current}.jsonl").stat().st_mtime_ns if (local_tasks / f"{current}.jsonl").is_file() else 0,
         )
         gledger = plan_model.task_ledger.ledger(current)
         gmax = max(global_file.stat().st_mtime_ns, gledger.stat().st_mtime_ns if gledger.is_file() else 0)
@@ -506,13 +506,13 @@ def watch_task(
    now = time.monotonic()
    if plan is not None and current and (now - last_reconcile >= 5.0 or loops == 0):
     if any(
-        isinstance(s, dict) and (str(s.get("id") or "").startswith("dlg-") or s.get("delegation")) and s.get("status") == "in_progress"
-        for s in (plan.get("steps") or [])
+    isinstance(s, dict) and (str(s.get("id") or "").startswith("dlg-") or s.get("delegation")) and s.get("status") == "in_progress"
+    for s in (plan.get("steps") or [])
     ):
      try:
       import plan_autoseed
       reconciled = plan_autoseed.reconcile_orphaned_delegations(
-          current, root=root, session_id=eff_sid, terminal_key=eff_key
+      current, root=root, session_id=eff_sid, terminal_key=eff_key
       )
       if reconciled is not None:
        plan = reconciled
@@ -533,12 +533,12 @@ def watch_task(
       chosen = plan_render.caps_for(sink)
      elif max(20, lw) != chosen.width:
       chosen = plan_render.ce_ui.Capabilities(
-          tty=chosen.tty,
-          cursor=chosen.cursor,
-          color=chosen.color,
-          unicode=chosen.unicode,
-          hyperlinks=chosen.hyperlinks,
-          width=max(20, lw),
+      tty=chosen.tty,
+      cursor=chosen.cursor,
+      color=chosen.color,
+      unicode=chosen.unicode,
+      hyperlinks=chosen.hyperlinks,
+      width=max(20, lw),
       )
     max_rows = max(5, term_lines - 1) if term_lines >= 6 else max(4, term_lines)
     cur_geom = (int(getattr(chosen, "width", 80) or 80), int(term_lines))
@@ -561,9 +561,9 @@ def watch_task(
      if not announced or tick:
       active_sess = plan_model.read_active_session(root=root, session_id=eff_sid, terminal_key=eff_key) or {}
       frame = plan_render.render_empty_tui(
-          chosen,
-          session_id=str(active_sess.get("sessionId") or ""),
-          elapsed_seconds=max(0.0, now - started_at),
+      chosen,
+      session_id=str(active_sess.get("sessionId") or ""),
+      elapsed_seconds=max(0.0, now - started_at),
       )
       _write_sink(sink, _format_tty_frame(frame, full_clear=geom_changed, max_lines=max_rows, term_rows=term_lines))
       sink.flush()
@@ -576,12 +576,12 @@ def watch_task(
      announced = True
    else:
     signature = (
-        str(plan.get("goal") or ""),
-        int(plan.get("revision") or 1),
-        tuple(
-            (step["id"], step["title"], step["status"], step.get("activeText") or "", step.get("note") or "")
-            for step in plan["steps"]
-        ),
+    str(plan.get("goal") or ""),
+    int(plan.get("revision") or 1),
+    tuple(
+    (step["id"], step["title"], step["status"], step.get("activeText") or "", step.get("note") or "")
+    for step in plan["steps"]
+    ),
     )
     active = any(step["status"] == "in_progress" for step in plan["steps"])
     tick = bool(is_tty and (force_resize or (active and now - last_draw >= 5)))
@@ -590,12 +590,12 @@ def watch_task(
      if is_tty:
       elapsed = _plan_elapsed_seconds(plan, plan_started_mono, now)
       frame = plan_render.render_tui(
-          plan,
-          chosen,
-          elapsed_seconds=elapsed,
-          max_rows=max_rows,
-          scroll_offset=wt.off,
-          auto_follow=wt.fol,
+      plan,
+      chosen,
+      elapsed_seconds=elapsed,
+      max_rows=max_rows,
+      scroll_offset=wt.off,
+      auto_follow=wt.fol,
       )
       wt.sync_frame(frame)
       _write_sink(sink, _format_tty_frame(frame, full_clear=geom_changed, max_lines=max_rows, term_rows=term_lines))
@@ -627,15 +627,15 @@ def watch_task(
     on_wait()
    try:
     _sleep_watch(
-        poll_s,
-        current=current,
-        latest=latest,
-        is_tty=is_tty,
-        sleep=sleep,
-        root=root,
-        wake=wt.wake,
-        terminal_key=eff_key,
-        session_id=eff_sid,
+    poll_s,
+    current=current,
+    latest=latest,
+    is_tty=is_tty,
+    sleep=sleep,
+    root=root,
+    wake=wt.wake,
+    terminal_key=eff_key,
+    session_id=eff_sid,
     )
    except KeyboardInterrupt:
     return 0
@@ -664,12 +664,12 @@ def _cmd_new(ns: argparse.Namespace) -> int:
   print(USAGE, end="", file=sys.stderr)
   return 2
  return _create(
-     ns.task,
-     ns.source or "",
-     ns.markdown or "",
-     ns.goal or "",
-     ns.triage or "",
-     replace=bool(getattr(ns, "replace", False)),
+ ns.task,
+ ns.source or "",
+ ns.markdown or "",
+ ns.goal or "",
+ ns.triage or "",
+ replace=bool(getattr(ns, "replace", False)),
  )
 def _cmd_clear(ns: argparse.Namespace) -> int:
  task = ns.task or latest_active_task()
@@ -689,12 +689,12 @@ def _cmd_step(ns: argparse.Namespace) -> int:
  if plan is None:
   return 6
  plan_model.set_status(
-     plan,
-     ns.step,
-     ns.status,
-     evidence=list(ns.evidence or []),
-     note=ns.note,
-     root=Path.cwd(),
+ plan,
+ ns.step,
+ ns.status,
+ evidence=list(ns.evidence or []),
+ note=ns.note,
+ root=Path.cwd(),
  )
  plan_model.save(plan)
  plan_sticky.after_change(plan, root=Path.cwd())
@@ -734,9 +734,9 @@ def _cmd_approve(ns: argparse.Namespace) -> int:
  if ns.request_code:
   code = plan_gate.request_approval_code(ns.task, int(plan["revision"]))
   print(
-      f"plan-approve-code: {code} (one use, {plan_gate.CODE_TTL // 60} min, "
-      f"task {ns.task} revision {plan['revision']}). "
-      "Ask the owner to paste it back. A code relayed by an agent is not approval."
+  f"plan-approve-code: {code} (one use, {plan_gate.CODE_TTL // 60} min, "
+  f"task {ns.task} revision {plan['revision']}). "
+  "Ask the owner to paste it back. A code relayed by an agent is not approval."
   )
   return 0
  comments = _comments(list(ns.comment or []), plan) if ns.comment else None
@@ -768,8 +768,8 @@ def _cmd_gate(ns: argparse.Namespace) -> int:
    if _ai.marked(cwd, active_sid) and not _ai.approved_for_session(active_sid, project=cwd):
     detail = _ai.intake_mismatch_detail(active_sid, project=cwd)
     print(
-        f"plan: warning: `{ns.task}` is approved, but active session intake remains unapproved{detail}",
-        file=sys.stderr,
+    f"plan: warning: `{ns.task}` is approved, but active session intake remains unapproved{detail}",
+    file=sys.stderr,
     )
  return code
 def _cmd_watch(ns: argparse.Namespace) -> int:
@@ -785,15 +785,15 @@ def _cmd_watch(ns: argparse.Namespace) -> int:
    pass
  tty = bool(getattr(sys.stdout, "isatty", lambda: False)())
  return watch_task(
-     ns.task or "",
-     latest=bool(ns.latest),
-     sentinel_key=ns.sentinel_key,
-     session_id=getattr(ns, "session_id", "") or "",
-     project=proj_path,
-     is_tty=tty,
-     caps=None,
-     poll_s=1.0,
-     alt_screen=not bool(getattr(ns, "no_alt_screen", False)),
+ ns.task or "",
+ latest=bool(ns.latest),
+ sentinel_key=ns.sentinel_key,
+ session_id=getattr(ns, "session_id", "") or "",
+ project=proj_path,
+ is_tty=tty,
+ caps=None,
+ poll_s=1.0,
+ alt_screen=not bool(getattr(ns, "no_alt_screen", False)),
  )
 def _cmd_walk(ns: argparse.Namespace) -> int:
  plan = _need(ns.task)

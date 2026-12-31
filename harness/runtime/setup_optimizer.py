@@ -11,9 +11,9 @@ _HASHED = re.compile(r"^chaos-engine-[0-9a-f]{12}$")
 _STATEFUL = ("maven-tools-mcp", "playwright", "postgres", "sqlite", "mysql")
 _HOST_DIRS = (".claude", ".codex", ".grok", ".cursor", ".gemini", ".opencode", ".antigravity", ".copilot")
 _LEGACY_GLOBAL_HOOK_FILES = (
-    Path(".grok/hooks/chaos-engine.json"),
-    Path(".copilot/hooks/chaos-engine.json"),
-    Path(".config/opencode/plugins/chaos-engine-user.js"),
+Path(".grok/hooks/chaos-engine.json"),
+Path(".copilot/hooks/chaos-engine.json"),
+Path(".config/opencode/plugins/chaos-engine-user.js"),
 )
 def _home(home: Path | None) -> Path:
  if home is not None:
@@ -37,10 +37,10 @@ def _rec(planned: list[dict[str, str]] | None, path: Path, op: str, kind: str) -
 def _stamp() -> str:
  return time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
 def _backup(
-    project: Path,
-    source: Path,
-    backups: list[str],
-    backup_dir: Path | None = None,
+project: Path,
+source: Path,
+backups: list[str],
+backup_dir: Path | None = None,
 ) -> None:
  if not source.is_file():
   return
@@ -62,14 +62,14 @@ def _has_valid_marketplace_manifest(path: Path) -> bool:
  if not path.is_dir():
   return False
  return any(
-     candidate.exists()
-     for candidate in (
-         path / ".claude-plugin" / "marketplace.json",
-         path / ".agents" / "plugins" / "marketplace.json",
-         path / "plugins" / "chaos-engine" / ".codex-plugin" / "plugin.json",
-         path / "plugins" / "chaos-engine" / ".claude-plugin" / "plugin.json",
-         path / "plugins" / "chaos-engine",
-     )
+ candidate.exists()
+ for candidate in (
+ path / ".claude-plugin" / "marketplace.json",
+ path / ".agents" / "plugins" / "marketplace.json",
+ path / "plugins" / "chaos-engine" / ".codex-plugin" / "plugin.json",
+ path / "plugins" / "chaos-engine" / ".claude-plugin" / "plugin.json",
+ path / "plugins" / "chaos-engine",
+ )
  )
 def _hashed_marketplace_name(key: str) -> str | None:
  tail = key.rsplit("@", 1)[-1]
@@ -154,10 +154,10 @@ def _protected_hashed_marketplaces(project: Path, home_path: Path) -> set[str]:
           protected.add(hashed)
  return protected
 def _backup_dir(
-    project: Path,
-    source: Path,
-    backups: list[str],
-    backup_dir: Path | None = None,
+project: Path,
+source: Path,
+backups: list[str],
+backup_dir: Path | None = None,
 ) -> None:
  if not source.exists() or source.is_symlink():
   return
@@ -176,10 +176,10 @@ def plan_heal_upgrade_debris(project: Path, *, home: Path | None = None) -> list
  heal_upgrade_debris(project, home=home, dry_run=True, planned_paths=planned)
  return planned
 _ORPHAN_JSON_HOOKS = (
-    (".claude/settings.json", "Claude"),
-    (".codex/hooks.json", "Codex"),
-    (".grok/hooks/lifecycle.json", "Grok"),
-    (".gemini/settings.json", "Gemini"),
+(".claude/settings.json", "Claude"),
+(".codex/hooks.json", "Codex"),
+(".grok/hooks/lifecycle.json", "Grok"),
+(".gemini/settings.json", "Gemini"),
 )
 def _orphan_candidate_roots(project: Path, home_path: Path) -> list[Path]:
  """Return *project* and non-home ancestor dirs lacking `.chaos-engine/hooks/launch.py`."""
@@ -216,12 +216,12 @@ def _has_chaos_hooks(raw: bytes, ho: object) -> bool:
  if not isinstance(hooks, dict):
   return False
  return any(
-     isinstance(hook, dict) and ho.chaos_hook_command(hook.get("command"))
-     for groups in hooks.values()
-     if isinstance(groups, list)
-     for group in groups
-     if isinstance(group, dict) and isinstance(group.get("hooks"), list)
-     for hook in group["hooks"]
+ isinstance(hook, dict) and ho.chaos_hook_command(hook.get("command"))
+ for groups in hooks.values()
+ if isinstance(groups, list)
+ for group in groups
+ if isinstance(group, dict) and isinstance(group.get("hooks"), list)
+ for hook in group["hooks"]
  )
 def find_orphaned_project_hooks(project: Path, *, home: Path | None = None) -> list[str]:
  """List project-scoped ChaosEngine hook files stranded without `.chaos-engine/hooks/launch.py`."""
@@ -238,7 +238,7 @@ def find_orphaned_project_hooks(project: Path, *, home: Path | None = None) -> l
     if isinstance(doc, dict):
      spec = doc.get(hs.ANTIGRAVITY_HOOK_NAME)
      owned_spec = isinstance(spec, dict) and any(
-         hs._antigravity_owned(e) for v in spec.values() if isinstance(v, list) for e in v
+     hs._antigravity_owned(e) for v in spec.values() if isinstance(v, list) for e in v
      )
      owned_flat = any(hs._antigravity_owned(e) for v in doc.values() if isinstance(v, list) for e in v)
      if owned_spec or owned_flat:
@@ -250,7 +250,7 @@ def find_orphaned_project_hooks(project: Path, *, home: Path | None = None) -> l
    try:
     doc = json.loads(cur.read_text(encoding="utf-8"))
     if isinstance(doc, dict) and isinstance(doc.get("hooks"), dict) and any(
-        hs._owned_command(e) for v in doc["hooks"].values() if isinstance(v, list) for e in v
+    hs._owned_command(e) for v in doc["hooks"].values() if isinstance(v, list) for e in v
     ):
      found.append(str(cur))
    except (OSError, ValueError):
@@ -280,14 +280,14 @@ def find_orphaned_project_hooks(project: Path, *, home: Path | None = None) -> l
    found.append(str(hrec))
  return found
 def heal_orphaned_project_hooks(
-    project: Path,
-    *,
-    home: Path | None = None,
-    dry_run: bool = False,
-    post_verify: bool = True,
-    backup_dir: Path | None = None,
-    planned_paths: list[dict[str, str]] | None = None,
-    backups: list[str] | None = None,
+project: Path,
+*,
+home: Path | None = None,
+dry_run: bool = False,
+post_verify: bool = True,
+backup_dir: Path | None = None,
+planned_paths: list[dict[str, str]] | None = None,
+backups: list[str] | None = None,
 ) -> list[str]:
  """Unwire project-scoped ChaosEngine hook shims/configs stranded without `.chaos-engine/`."""
  home_path = _home(home)
@@ -299,10 +299,10 @@ def heal_orphaned_project_hooks(
    continue
   orphans = set(find_orphaned_project_hooks(root, home=home_path))
   for rel, fn in (
-      (hs.ANTIGRAVITY_HOOKS, hs.uninstall_antigravity),
-      (hs.CURSOR_HOOKS, hs.uninstall_cursor),
-      (hs.OPENCODE_PLUGIN, hs.uninstall_opencode),
-      (hs._OPENCODE_LEGACY_PLUGIN, hs.uninstall_opencode),
+  (hs.ANTIGRAVITY_HOOKS, hs.uninstall_antigravity),
+  (hs.CURSOR_HOOKS, hs.uninstall_cursor),
+  (hs.OPENCODE_PLUGIN, hs.uninstall_opencode),
+  (hs._OPENCODE_LEGACY_PLUGIN, hs.uninstall_opencode),
   ):
    fp = root / rel
    if not fp.is_file() or fp.is_symlink() or str(fp) not in orphans:
@@ -355,13 +355,13 @@ def heal_orphaned_project_hooks(
      healed.append(f"orphan-hook:{owned_rel}")
  return healed
 def heal_upgrade_debris(
-    project: Path,
-    *,
-    home: Path | None = None,
-    dry_run: bool = False,
-    post_verify: bool = True,
-    backup_dir: Path | None = None,
-    planned_paths: list[dict[str, str]] | None = None,
+project: Path,
+*,
+home: Path | None = None,
+dry_run: bool = False,
+post_verify: bool = True,
+backup_dir: Path | None = None,
+planned_paths: list[dict[str, str]] | None = None,
 ) -> dict:
  """Repair plugin hooks, prune orphaned hashed marketplaces, and drop upgrade debris."""
  project = Path(project)
@@ -409,7 +409,7 @@ def heal_upgrade_debris(
       continue
      path = here / name
      in_hashed_dir = here.name in {"marketplaces", "client-marketplace"} or (
-         here.name == "cache" and here.parent.name == "plugins"
+     here.name == "cache" and here.parent.name == "plugins"
      )
      if _HASHED.fullmatch(name) and in_hashed_dir and not path.is_symlink():
       if name in protected:
@@ -431,16 +431,16 @@ def heal_upgrade_debris(
      kept.append(name)
     dirnames[:] = kept
    _prune_hashed_plugin_registries(
-       root,
-       dry_run=dry_run,
-       post_verify=post_verify,
-       fixed=fixed,
-       skipped=skipped,
-       protected=protected,
-       project=project,
-       backups=backups,
-       backup_dir=backup_dir,
-       planned_paths=planned_paths,
+   root,
+   dry_run=dry_run,
+   post_verify=post_verify,
+   fixed=fixed,
+   skipped=skipped,
+   protected=protected,
+   project=project,
+   backups=backups,
+   backup_dir=backup_dir,
+   planned_paths=planned_paths,
    )
  for relative in _LEGACY_GLOBAL_HOOK_FILES:
   legacy = home_path / relative
@@ -453,10 +453,10 @@ def heal_upgrade_debris(
     fixed.append(f"legacy-hook:{relative.as_posix()}")
  receipt = project / ".opencode" / "plugins" / "chaos-engine-receipt.js"
  for debris in (
-     receipt,
-     project / ".chaos-engine-runtime.removing",
-     project / ".chaos-engine-runtime.backup",
-     project / ".chaos-engine-runtime.building",
+ receipt,
+ project / ".chaos-engine-runtime.removing",
+ project / ".chaos-engine-runtime.backup",
+ project / ".chaos-engine-runtime.building",
  ):
   if debris.exists():
    _rec(planned_paths, debris, "delete", "dir" if debris.is_dir() and not debris.is_symlink() else "owned-file")
@@ -491,11 +491,11 @@ def heal_upgrade_debris(
   fixed.extend(_prune_duplicate_user_skills(project, home_path, dry_run=dry_run, post_verify=post_verify, backups=backups, backup_dir=backup_dir, planned_paths=planned_paths))
  return {"fixed": fixed, "skipped": skipped, "backups": backups}
 def _migrate_consumer_mode_marker(
-    project: Path,
-    *,
-    dry_run: bool,
-    post_verify: bool = True,
-    planned_paths: list[dict[str, str]] | None = None,
+project: Path,
+*,
+dry_run: bool,
+post_verify: bool = True,
+planned_paths: list[dict[str, str]] | None = None,
 ) -> list[str]:
  """Auto-migrate legacy .chaos-engine-state/consumer-mode into .chaos-engine-state/config.json."""
  marker = project / ".chaos-engine-state" / "consumer-mode"
@@ -555,17 +555,17 @@ def _is_hashed_ce_id(key: str, *, protected: set[str] | frozenset[str] = frozens
  tail = key.rsplit("@", 1)[-1]
  return bool(_HASHED.fullmatch(tail)) and tail not in protected
 def _prune_hashed_plugin_registries(
-    root: Path,
-    *,
-    dry_run: bool,
-    fixed: list[str],
-    skipped: list[str],
-    protected: set[str] | frozenset[str] = frozenset(),
-    post_verify: bool = True,
-    project: Path | None = None,
-    backups: list[str] | None = None,
-    backup_dir: Path | None = None,
-    planned_paths: list[dict[str, str]] | None = None,
+root: Path,
+*,
+dry_run: bool,
+fixed: list[str],
+skipped: list[str],
+protected: set[str] | frozenset[str] = frozenset(),
+post_verify: bool = True,
+project: Path | None = None,
+backups: list[str] | None = None,
+backup_dir: Path | None = None,
+planned_paths: list[dict[str, str]] | None = None,
 ) -> None:
  for fname in ("known_marketplaces.json", "installed_plugins.json"):
   for path in (root / "plugins" / fname, root / fname):
@@ -598,16 +598,16 @@ def _prune_hashed_plugin_registries(
        changed = True
     elif isinstance(plugins, list):
      filtered = [
-         item
-         for item in plugins
-         if not (
-             isinstance(item, dict)
-             and any(
-                 isinstance(item.get(field), str)
-                 and _is_hashed_ce_id(item[field], protected=protected)
-                 for field in ("id", "name", "marketplace", "plugin")
-             )
-         )
+     item
+     for item in plugins
+     if not (
+     isinstance(item, dict)
+     and any(
+     isinstance(item.get(field), str)
+     and _is_hashed_ce_id(item[field], protected=protected)
+     for field in ("id", "name", "marketplace", "plugin")
+     )
+     )
      ]
      if len(filtered) != len(plugins):
       doc["plugins"] = filtered
@@ -621,21 +621,21 @@ def _prune_hashed_plugin_registries(
     if post_verify or dry_run:
      fixed.append(f"plugin-registry:{fname}")
 _USER_HOOK_FILES = (
-    Path(".grok/hooks/chaos-engine-user.json"),
-    Path(".copilot/hooks/chaos-engine-user.json"),
-    Path(".claude/settings.json"),
-    Path(".codex/hooks.json"),
-    Path(".cursor/hooks.json"),
+Path(".grok/hooks/chaos-engine-user.json"),
+Path(".copilot/hooks/chaos-engine-user.json"),
+Path(".claude/settings.json"),
+Path(".codex/hooks.json"),
+Path(".cursor/hooks.json"),
 )
 _USER_SKILL_DIRS = (
-    Path(".claude/skills/chaos-engine-user"),
-    Path(".agents/skills/chaos-engine-user"),
-    Path(".cursor/skills/chaos-engine-user"),
-    Path(".copilot/skills/chaos-engine-user"),
-    Path(".grok/skills/chaos-engine-user"),
-    Path(".gemini/skills/chaos-engine-user"),
-    Path(".config/opencode/skills/chaos-engine-user"),
-    Path(".gemini/config/skills/chaos-engine-user"),
+Path(".claude/skills/chaos-engine-user"),
+Path(".agents/skills/chaos-engine-user"),
+Path(".cursor/skills/chaos-engine-user"),
+Path(".copilot/skills/chaos-engine-user"),
+Path(".grok/skills/chaos-engine-user"),
+Path(".gemini/skills/chaos-engine-user"),
+Path(".config/opencode/skills/chaos-engine-user"),
+Path(".gemini/config/skills/chaos-engine-user"),
 )
 def _patch_layer(node: object) -> int:
  changed = 0
@@ -655,14 +655,14 @@ def _needs_layer(command: str) -> bool:
   return False
  return "launch.py" in command or "chaos-engine" in command
 def _stamp_user_hook_layer(
-    home: Path,
-    *,
-    dry_run: bool,
-    post_verify: bool = True,
-    project: Path | None = None,
-    backups: list[str] | None = None,
-    backup_dir: Path | None = None,
-    planned_paths: list[dict[str, str]] | None = None,
+home: Path,
+*,
+dry_run: bool,
+post_verify: bool = True,
+project: Path | None = None,
+backups: list[str] | None = None,
+backup_dir: Path | None = None,
+planned_paths: list[dict[str, str]] | None = None,
 ) -> list[str]:
  fixed: list[str] = []
  for relative in _USER_HOOK_FILES:
@@ -686,20 +686,20 @@ def _stamp_user_hook_layer(
  return fixed
 def _project_skill_active(project: Path) -> bool:
  candidates = (
-     project / ".chaos-engine" / "skills" / "chaos-engine" / "SKILL.md",
-     project / ".claude" / "skills" / "chaos-engine" / "SKILL.md",
-     project / "plugins" / "chaos-engine" / "skills" / "chaos-engine" / "SKILL.md",
+ project / ".chaos-engine" / "skills" / "chaos-engine" / "SKILL.md",
+ project / ".claude" / "skills" / "chaos-engine" / "SKILL.md",
+ project / "plugins" / "chaos-engine" / "skills" / "chaos-engine" / "SKILL.md",
  )
  return any(path.is_file() for path in candidates)
 def _prune_duplicate_user_skills(
-    project: Path,
-    home: Path,
-    *,
-    dry_run: bool,
-    post_verify: bool = True,
-    backups: list[str] | None = None,
-    backup_dir: Path | None = None,
-    planned_paths: list[dict[str, str]] | None = None,
+project: Path,
+home: Path,
+*,
+dry_run: bool,
+post_verify: bool = True,
+backups: list[str] | None = None,
+backup_dir: Path | None = None,
+planned_paths: list[dict[str, str]] | None = None,
 ) -> list[str]:
  try:
   from runtime.user_layer import is_ce_owned_user_skill
@@ -721,11 +721,11 @@ def _prune_duplicate_user_skills(
     shutil.rmtree(user_named)
   project_named = user_named.with_name("chaos-engine")
   if (
-      not _project_skill_active(project)
-      and user_named.is_dir()
-      and project_named.is_dir()
-      and not project_named.is_symlink()
-      and not (is_ce_owned_user_skill is not None and is_ce_owned_user_skill(project_named))
+  not _project_skill_active(project)
+  and user_named.is_dir()
+  and project_named.is_dir()
+  and not project_named.is_symlink()
+  and not (is_ce_owned_user_skill is not None and is_ce_owned_user_skill(project_named))
   ):
    _rec(planned_paths, project_named, "delete", "dir")
    if post_verify or dry_run:
@@ -791,12 +791,12 @@ def _receipt_owns(project: Path, relative: str) -> bool:
  after = receipt.get("after") if isinstance(receipt, dict) else None
  return isinstance(after, dict) and relative in after
 def convert_host_mcps_to_cli(
-    project: Path,
-    *,
-    home: Path | None = None,
-    scope: str = "user",
-    dry_run: bool = False,
-    backup_dir: Path | None = None,
+project: Path,
+*,
+home: Path | None = None,
+scope: str = "user",
+dry_run: bool = False,
+backup_dir: Path | None = None,
 ) -> dict:
  """Move eligible host MCP servers into mcp-cli.json."""
  project = Path(project)
@@ -836,8 +836,8 @@ def convert_host_mcps_to_cli(
     continue
    folded = name.casefold()
    if mcp_policy is not None and (
-       any(folded in {a.casefold() for a in aliases} for aliases in mcp_policy.CLI_OWNED_MCP.values())
-       or (gh_ok and folded in mcp_policy.GITHUB_MCP_IDS)
+   any(folded in {a.casefold() for a in aliases} for aliases in mcp_policy.CLI_OWNED_MCP.values())
+   or (gh_ok and folded in mcp_policy.GITHUB_MCP_IDS)
    ):
     stripped.append(name)
     servers.pop(name, None)
@@ -860,9 +860,9 @@ def convert_host_mcps_to_cli(
     raw_type = str(entry.get("transport") or entry.get("type") or "http").strip().lower()
     norm_transport = raw_type if raw_type in {"http", "sse", "streamable-http"} else "http"
     record = {
-        "transport": norm_transport,
-        "url": raw_url.strip(),
-        "mode": mode,
+    "transport": norm_transport,
+    "url": raw_url.strip(),
+    "mode": mode,
     }
     if isinstance(entry.get("type"), str) and entry["type"].strip():
      record["type"] = entry["type"].strip()
@@ -878,8 +878,8 @@ def convert_host_mcps_to_cli(
       val = hv.strip()
       if scope == "project" and val and not re.fullmatch(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}", val):
        if (
-           hl in {"authorization", "proxy-authorization", "cookie", "x-api-key", "x-auth-token", "x-ce-mcp-token"}
-           and not re.fullmatch(r"(?i)bearer\s+\$\{[A-Za-z_][A-Za-z0-9_]*\}", val)
+       hl in {"authorization", "proxy-authorization", "cookie", "x-api-key", "x-auth-token", "x-ce-mcp-token"}
+       and not re.fullmatch(r"(?i)bearer\s+\$\{[A-Za-z_][A-Za-z0-9_]*\}", val)
        ) or re.search(r"(?i)\b(?:basic\s+\S+|github_pat_\S+|akia[0-9a-z]{16}|sk-[a-z0-9]|xoxb-|ghp_)", val):
         bad_header = True
         break
@@ -890,10 +890,10 @@ def convert_host_mcps_to_cli(
      record["headers"] = clean_headers
    else:
     record = {
-        "transport": "stdio",
-        "command": entry.get("command", ""),
-        "args": entry.get("args") or [],
-        "mode": mode,
+    "transport": "stdio",
+    "command": entry.get("command", ""),
+    "args": entry.get("args") or [],
+    "mode": mode,
     }
    if not dry_run:
     from runtime.mcp_cli_config import save_server_entry
@@ -918,26 +918,26 @@ def convert_host_mcps_to_cli(
   doc["mcpServers"] = servers
   path.write_text(json.dumps(doc, indent=_detect_indent(raw_text)) + "\n", encoding="utf-8")
  return {
-     "converted": converted,
-     "stripped_cli_owned": stripped,
-     "kept_native": kept,
-     "advisories": advisories,
-     "backups": backups,
+ "converted": converted,
+ "stripped_cli_owned": stripped,
+ "kept_native": kept,
+ "advisories": advisories,
+ "backups": backups,
  }
 def optimize_setup(
-    project: Path,
-    *,
-    home: Path | None = None,
-    scope: str = "user",
-    dry_run: bool = False,
+project: Path,
+*,
+home: Path | None = None,
+scope: str = "user",
+dry_run: bool = False,
 ) -> dict:
  """Heal debris, then convert host MCPs. Catalog refresh never fails the install."""
  healed = heal_upgrade_debris(project, home=home, dry_run=dry_run)
  converted = convert_host_mcps_to_cli(project, home=home, scope=scope, dry_run=dry_run)
  tools = sum(int(item.get("tool_count") or 0) for item in converted["converted"])
  report = (
-     f"Fixed {len(healed['fixed'])} broken hooks · "
-     f"converted {len(converted['converted'])} MCP ({tools} tools) -> tool.py mcp"
+ f"Fixed {len(healed['fixed'])} broken hooks · "
+ f"converted {len(converted['converted'])} MCP ({tools} tools) -> tool.py mcp"
  )
  return {"heal": healed, "mcp": converted, "report": report}
 def summarize_optimize(result: dict) -> str:

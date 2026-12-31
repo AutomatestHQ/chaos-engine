@@ -313,7 +313,7 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_BACKUPS_WATCH_PATH` | maint | str | `unset` |  | value | Override root path scanned by backups_watch.py. | [owner](../../harness/runtime/backups_watch.py#L5) |
 | `CHAOS_BACKUP_WORKSPACES` | maint | str | `unset` |  | value | Extra workspace roots allowed by delete_guard backup checks. | [owner](../../harness/runtime/delete_guard_parts/03.py#L1361) |
 | `CHAOS_CHECKPOINTS_DIR` | maint | str | `unset` |  | value | Override directory storing progress_log checkpoints. | [owner](../../harness/runtime/progress_log.py#L21) |
-| `CHAOS_CONTROL_HEALTH_URL` | maint | str | `unset` | http(s) loopback URL | value | Optional Chaos Control daemon loopback health URL probed by tool.py doctor --ecosystem (#1459). | [owner](../../scripts/ci/env_doctor.py#L1221) |
+| `CHAOS_CONTROL_HEALTH_URL` | maint | str | `unset` | http(s) loopback URL | value | Optional Chaos Control daemon loopback health URL probed by tool.py doctor --ecosystem (#1459). | [owner](../../scripts/ci/env_doctor.py#L1307) |
 | `CHAOS_DELETE_ACK` | maint | str | `unset` |  | value | Explicit owner acknowledgment token for guarded deletes. | [owner](../../harness/runtime/delete_guard_parts/00.py#L86) |
 | `CHAOS_ENGINE_ADMIN_RECEIPT` | maint | str | `unset` | path | value | Admin-merge receipt path (#1234). | [owner](../../harness/hooks/guard_policies/admin_receipt.py#L8) |
 | `CHAOS_ENGINE_ALLOW_LEGACY_RECEIPT` | maint | str | `unset` | 1 | opt-in | Allow session-scoped delegation_gate.live_receipts() callers to fall back to legacy shared root-level receipts when no scoped receipt exists (#992). | [owner](../../harness/hooks/delegation_gate_parts/00.py#L464) |
@@ -353,11 +353,11 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_ENGINE_TOOL_PY` | maint | str | `unset` | path | value | Explicit user-scope tool.py CLI entrypoint path emitted by hooks and store hints (#748). | [owner](../../harness/runtime/user_paths.py#L296) |
 | `CHAOS_ENGINE_USER_OVERLAY` | maint | str | `unset` | path | value | Overrides the project-relative user-overlay directory in tests and isolated probes (#753). | [owner](../../harness/runtime/user_overlay.py#L45) |
 | `CHAOS_ENGINE_WT_WINDOW` | maint | str | `0` |  | value | Override Windows Terminal window target passed to `wt -w` when spawning a plan watch pane. | [owner](../../harness/runtime/plan_pane.py#L629) |
-| `CHAOS_HUB_URL` | maint | str | `unset` | http(s) loopback URL | value | Optional Chaos Hub (mit-client) health URL probed by tool.py doctor --ecosystem (#1459). | [owner](../../scripts/ci/env_doctor.py#L1191) |
+| `CHAOS_HUB_URL` | maint | str | `unset` | http(s) loopback URL | value | Optional Chaos Hub (mit-client) health URL probed by tool.py doctor --ecosystem (#1459). | [owner](../../scripts/ci/env_doctor.py#L1246) |
 | `CHAOS_PROGRESS_LOG` | maint | str | `unset` |  | value | Override path to the progress log file. | [owner](../../harness/runtime/progress_log.py#L6) |
 | `CHAOS_READ_ONLY` | maint | bool | `0` | 0\|1 | opt-in | When 1, mark SPEC v2 contract read-only mode active and enforce fail-closed mutation refusal (#1250). | [owner](../../harness/runtime/spec_contract.py#L304) |
 | `CHAOS_SKILL_OWNER_REPO` | maint | str | `AutomatestHQ/chaos-engine` | owner/repo | value | Fallback owner repo for skill learning attribution. | [owner](../../harness/runtime/learning.py#L561) |
-| `CHAOS_TERMINAL_HEALTH_URL` | maint | str | `unset` | http(s) loopback URL | value | Optional Chaos Terminal daemon loopback health URL probed by tool.py doctor --ecosystem (#1459). | [owner](../../scripts/ci/env_doctor.py#L1222) |
+| `CHAOS_TERMINAL_HEALTH_URL` | maint | str | `unset` | http(s) loopback URL | value | Optional Chaos Terminal daemon loopback health URL probed by tool.py doctor --ecosystem (#1459). | [owner](../../scripts/ci/env_doctor.py#L1308) |
 | `CHAOS_YT_EXPECTED_AUTHORS` | maint | str | `unset` |  | value | Comma-separated expected oEmbed author names for delete guard. | [owner](../../harness/runtime/delete_guard_parts/00.py#L12) |
 | `CHAOS_YT_VERIFIED_DELETE` | maint | str | `unset` |  | value | Token confirming verified video deletion in delete_guard. | [owner](../../harness/runtime/delete_guard_parts/00.py#L103) |
 

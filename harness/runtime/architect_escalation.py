@@ -56,10 +56,18 @@ def _safe(session_id: str) -> str:
   digest = hashlib.sha256(str(session_id).encode("utf-8")).hexdigest()[:16]
   return f"{cleaned[:63]}_{digest}"
  return cleaned
+def _state_dir(project: Path) -> Path:
+ """Resolve state dir at repo root or user XDG state for linked worktrees (#1484)."""
+ root = _discover_project_root(Path(project))
+ up = _sibling_module("user_paths.py", "_ce_arch_esc_user_paths")
+ if up is not None and hasattr(up, "workspace_state_dir"):
+  if (root / ".git").is_file():
+   return up.workspace_state_dir(root, user_state_root=up.state_dir())
+  return up.workspace_state_dir(root)
+ return root / ".chaos-engine-state"
 def streak_path(project: Path, session_id: str) -> Path:
  return (
-  Path(project)
-  / ".chaos-engine-state"
+  _state_dir(project)
   / "reflection"
   / f"{_safe(session_id)}.patch-streak.json"
  )
@@ -279,10 +287,19 @@ def record_replan(
   state["lastRetrieved"] = [str(item).strip() for item in retrieved if str(item).strip()]
  _save_streak(project, session_id, state)
  intake = _architect_intake()
+ parent_env = str(os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID") or os.environ.get("ANTIGRAVITY_PARENT_CONVERSATION_ID") or "").strip()
+ base_sid = session_id.split(":agent:", 1)[0] if ":agent:" in session_id else ""
  if intake is not None and hasattr(intake, "clear_escalation"):
   intake.clear_escalation(project, session_id)
   for active_sid in _active_escalated_sessions(project):
-   if active_sid == session_id or active_sid.startswith(f"{session_id}:agent:"):
+   rel = (
+    active_sid == session_id
+    or active_sid.startswith(f"{session_id}:agent:")
+    or active_sid.endswith(f":agent:{session_id}")
+    or (bool(base_sid) and (active_sid == base_sid or active_sid.startswith(f"{base_sid}:agent:")))
+    or (bool(parent_env) and (active_sid == parent_env or active_sid.startswith(f"{parent_env}:agent:")))
+   )
+   if rel:
     intake.clear_escalation(project, active_sid)
     if active_sid != session_id:
      child = load_streak(project, active_sid)
@@ -302,7 +319,8 @@ def _discover_project_root(start: Path | None = None) -> Path:
  return here
 def _active_escalated_sessions(project: Path) -> list[str]:
  found: list[str] = []
- intake_dir = Path(project) / ".chaos-engine-state" / "architect-intake"
+ sdir = _state_dir(project)
+ intake_dir = sdir / "architect-intake"
  if intake_dir.is_dir():
   for path in sorted(intake_dir.glob("*.escalation.json")):
    try:
@@ -313,7 +331,7 @@ def _active_escalated_sessions(project: Path) -> list[str]:
     sid = str(payload.get("sessionId") or "").strip()
     if sid and sid not in found:
      found.append(sid)
- refl_dir = Path(project) / ".chaos-engine-state" / "reflection"
+ refl_dir = sdir / "reflection"
  if refl_dir.is_dir():
   for path in sorted(refl_dir.glob("*.patch-streak.json")):
    try:
@@ -372,12 +390,25 @@ def main(argv: list[str] | None = None, *, installed_root: Path | None = None) -
       explicit_sid = _s.strip()
     elif _res and _res.casefold() != "none":
      explicit_sid = _res
+ parent_env = str(os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID") or os.environ.get("ANTIGRAVITY_PARENT_CONVERSATION_ID") or "").strip()
  cleared: list[str] = []
  last_state: dict = {}
  for proj in projects:
   active = _active_escalated_sessions(proj)
   if explicit_sid:
-   sessions = [explicit_sid, *(s for s in active if s.startswith(f"{explicit_sid}:agent:"))]
+   base_sid = explicit_sid.split(":agent:", 1)[0] if ":agent:" in explicit_sid else ""
+   matched = [
+    s for s in active
+    if s == explicit_sid
+    or s.startswith(f"{explicit_sid}:agent:")
+    or s.endswith(f":agent:{explicit_sid}")
+    or (bool(base_sid) and (s == base_sid or s.startswith(f"{base_sid}:agent:")))
+    or (bool(parent_env) and (s == parent_env or s.startswith(f"{parent_env}:agent:")))
+   ]
+   if not explicit_arg and not matched and active:
+    # Subagent env (e.g. Antigravity child conversation ID) may differ from hook's parent session key (#1477).
+    matched = list(active)
+   sessions = list(dict.fromkeys([explicit_sid, *matched]))
   else:
    sessions = list(dict.fromkeys(active))
   if not sessions and proj == project:

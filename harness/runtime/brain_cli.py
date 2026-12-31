@@ -712,13 +712,15 @@ _ECO_VAL_FLAGS = {
  "--chaos-control-url": "chaos_control_url",
  "--chaos-terminal-url": "chaos_terminal_url",
  "--chaos-hub-url": "chaos_hub_url",
+ "--chaos-vr-url": "chaos_vr_url",
+ "--chaos-cut-url": "chaos_cut_url",
  "--shaft-mcp-url": "shaft_mcp_url",
  "--timeout": "timeout",
  "--probe-timeout": "timeout",
 }
 _ECO_BOOL_FLAGS = frozenset({"--ecosystem", "--strict-parity", "--allow-remote-status", "--text"})
 def _parse_ecosystem_doctor_args(rem: list[str]) -> tuple[dict[str, object], list[str], str]:
- opts: dict[str, object] = {"ecosystem": False, "strict": False, "strict_parity": False, "allow_remote": False, "text": False, "chaos_control_url": "", "chaos_terminal_url": "", "chaos_hub_url": "", "shaft_mcp_url": "", "timeout": None}
+ opts: dict[str, object] = {"ecosystem": False, "strict": False, "strict_parity": False, "allow_remote": False, "text": False, "chaos_control_url": "", "chaos_terminal_url": "", "chaos_hub_url": "", "chaos_vr_url": "", "chaos_cut_url": "", "shaft_mcp_url": "", "timeout": None}
  rest: list[str] = []
  eco_mode = ("--ecosystem" in rem) or ("--strict-parity" in rem)
  i = 0
@@ -820,7 +822,7 @@ def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, sha
  eco_mod = _load_env_doctor(installed_root, load_mod)
  default_t = 1.5 if ("--fast" in install_rem and not eco_active) else (eco_mod.DEFAULT_PROBE_TIMEOUT if eco_mod else 3.0)
  eco_timeout = eco_opts["timeout"] if eco_opts["timeout"] is not None else default_t
- explicit_urls = any(eco_opts[k] for k in ("chaos_control_url", "chaos_terminal_url", "chaos_hub_url", "shaft_mcp_url"))
+ explicit_urls = any(eco_opts[k] for k in ("chaos_control_url", "chaos_terminal_url", "chaos_hub_url", "chaos_vr_url", "chaos_cut_url", "shaft_mcp_url"))
  if eco_mod is not None and (eco_active or eco_opts["timeout"] is not None or explicit_urls):
   t_err = eco_mod.validate_timeout(eco_timeout)
   if t_err:
@@ -830,6 +832,8 @@ def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, sha
    chaos_control_url=str(eco_opts["chaos_control_url"]),
    chaos_terminal_url=str(eco_opts["chaos_terminal_url"]),
    chaos_hub_url=str(eco_opts["chaos_hub_url"]),
+   chaos_vr_url=str(eco_opts["chaos_vr_url"]),
+   chaos_cut_url=str(eco_opts["chaos_cut_url"]),
    shaft_mcp_url=str(eco_opts["shaft_mcp_url"]),
   )
   if eco_active or explicit_urls:
@@ -851,6 +855,8 @@ def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, sha
    chaos_control_url=eco_urls["chaos-control"] if eco_urls else "",
    chaos_terminal_url=eco_urls["chaos-terminal"] if eco_urls else "",
    chaos_hub_url=eco_urls["chaos-hub"] if eco_urls else "",
+   chaos_vr_url=eco_urls["chaos-vr"] if eco_urls else "",
+   chaos_cut_url=eco_urls["chaos-cut"] if eco_urls else "",
    shaft_mcp_url=eco_urls["shaft-engine"] if eco_urls else "",
    timeout=float(eco_timeout),
    strict=bool(eco_opts["strict"]),
