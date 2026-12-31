@@ -226,18 +226,25 @@ def discover_local_coding_envs(fixture_rows=None,*,policy=None,sensors=None):
 def main(argv=None):
  raw=list(sys.argv[1:]if argv is None else argv);cmd=[]
  if"--"in raw:i=raw.index("--");raw,cmd=raw[:i],raw[i+1:]
- o={"--ok-max":"4","--path":None,"--lock-path":None,"--envs-fixture":None,"--policy-file":None};rg=ex=de=ca=False;i=0
+ o={"--ok-max":"4","--path":None,"--lock-path":None,"--envs-fixture":None,"--policy-file":None,"--for":None};rg=ex=de=ca=az=False;i=0
  while i<len(raw):
   x=raw[i]
-  if x in("-h","--help"):print("usage: spawn-gate [--ok-max N] [--path P] [--require-gpu] [--cloud-agents] [--lock-path [L]] [--print-lock-path] [--discover-envs [--envs-fixture F] [--policy-file F]] [--exec -- CMD]");return 0
+  if x in("-h","--help"):print("usage: spawn-gate [--ok-max N] [--path P] [--require-gpu] [--cloud-agents] [--for local|cloud] [--advisory-exit-zero] [--lock-path [L]] [--print-lock-path] [--discover-envs [--envs-fixture F] [--policy-file F]] [--exec -- CMD]");return 0
   if x=="--print-lock-path"or(x=="--lock-path"and not ex and not cmd and i+1>=len(raw)):print(_dl());return 0
   if x=="--require-gpu":rg=True
   elif x=="--cloud-agents":ca=True
+  elif x=="--advisory-exit-zero":az=True
+  elif x.startswith("--for="):o["--for"]=x.split("=",1)[1]
   elif x=="--exec":ex=True
   elif x=="--discover-envs":de=True
   elif x in o and i+1<len(raw)and not raw[i+1].startswith("-"):i+=1;o[x]=raw[i]
   else:print(f"bad arg: {x}",file=sys.stderr);return 2
   i+=1
+ if o["--for"]is not None:
+  wf=o["--for"].strip().lower()
+  if wf=="cloud":ca=True
+  elif wf=="local":ca=False
+  else:print(f"bad --for: {o['--for']} (expected local|cloud)",file=sys.stderr);return 2
  if de:
   try:
    fix=_jload(P(o["--envs-fixture"]).read_text(encoding="utf-8"))if o["--envs-fixture"]else None
@@ -259,6 +266,8 @@ def main(argv=None):
  print(json.dumps(r,sort_keys=True))
  if ca:
   if r["cloud_max_concurrent"]==0:return 2
-  return 0 if not any(not x.startswith(("loadavg_1m=","advisory:"))for x in r["reasons"])else 1
+  return 0 if(az or not any(not x.startswith(("loadavg_1m=","advisory:"))for x in r["reasons"]))else 1
+ if az and r["status"]!="PAUSE":return 0
+ if az and r["cloud_max_concurrent"]>0:return 0
  return{"OK":0,"THROTTLE":1,"PAUSE":2}[r["status"]]
 if __name__=="__main__":raise SystemExit(main())

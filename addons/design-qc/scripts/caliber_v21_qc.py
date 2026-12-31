@@ -386,6 +386,8 @@ def _audit_css(rel: str, raw: str, loff: int, emit) -> None:
   if not _outline_state(vis_ds.get(b, []))[1]: emit(rel, ln, "wcag-focus-visible-missing", f"'{b}' missing :focus-visible")
  if hm and rok is not True: emit(rel, loff, "missing-prefers-reduced-motion", "Missing reduced-motion")
 
+_SVG_W3C_NS = {"xmlns": "http://www.w3.org/2000/svg", "xmlns:xlink": "http://www.w3.org/1999/xlink"}
+_SVG_W3C_NS_PREFIX = {"": "http://www.w3.org/2000/svg", "xlink": "http://www.w3.org/1999/xlink"}
 def _svg_unsafe_val(s: str, *, is_uri: bool = False) -> bool:
  compact = re.sub(r"[\x00-\x20]+", "", s)
  if _BAD_SCHEME.search(compact) or "@import" in s.lower() or _URL_PROTO_REL.search(s): return True
@@ -393,9 +395,19 @@ def _svg_unsafe_val(s: str, *, is_uri: bool = False) -> bool:
 
 def _audit_svg_tree(rel: str, raw: str, ln: int, emit, *, name: str = "", standalone: bool = False) -> None:
  if _DOCTYPE_PI.search(raw): emit(rel, ln, "svg-unsafe-content", "DOCTYPE/ENTITY/PI forbidden in SVG"); return
- try: tree = ET.fromstring(raw)  # nosec B314 - DOCTYPE/ENTITY/PI pre-rejected above
+ ns_decls: list[tuple[str, str]] = []
+ tree = None
+ try:
+  for ev, item in ET.iterparse(io.StringIO(raw), events=("start", "start-ns")):  # nosec B314 - DOCTYPE/ENTITY/PI pre-rejected above
+   if ev == "start-ns":
+    ns_decls.append((str(item[0]), str(item[1])))
+   elif tree is None:
+    tree = item
  except ET.ParseError as exc: emit(rel, ln, "svg-invalid-xml", str(exc)); return
- if tree.tag.rsplit("}", 1)[-1].lower() != "svg": emit(rel, ln, "svg-invalid-xml", "Root not <svg>"); return
+ if tree is None or tree.tag.rsplit("}", 1)[-1].lower() != "svg": emit(rel, ln, "svg-invalid-xml", "Root not <svg>"); return
+ for pfx, uri in ns_decls:
+  if pfx in _SVG_W3C_NS_PREFIX and uri == _SVG_W3C_NS_PREFIX[pfx]: continue
+  emit(rel, ln, "svg-unsafe-content", f"Forbidden SVG namespace {pfx or 'xmlns'}={uri}")
  vb_raw = (tree.attrib.get("viewBox") or "").strip()
  vbw = vbh = None
  if not vb_raw:
@@ -415,6 +427,7 @@ def _audit_svg_tree(rel: str, raw: str, ln: int, emit, *, name: str = "", standa
   if tag in _BAD_SVG: emit(rel, ln, "svg-unsafe-content", f"Forbidden <{tag}>")
   for ak, av in el.attrib.items():
    lk = ak.rsplit("}", 1)[-1].lower()
+   if "}" not in ak and lk in _SVG_W3C_NS and av == _SVG_W3C_NS[lk]: continue
    if lk.startswith("on") or _svg_unsafe_val(av, is_uri=(lk in _URI_ATTRS)): emit(rel, ln, "svg-unsafe-content", f"Forbidden {lk}")
   for txt in (el.text, el.tail):
    if txt and _svg_unsafe_val(txt): emit(rel, ln, "svg-unsafe-content", f"Unsafe <{tag}> text")
@@ -432,18 +445,26 @@ class _HTMLAuditor(HTMLParser):
   self.in_style = False; self.style_ln = 1; self.style_buf: list[str] = []
   self.svg_depth = 0; self.svg_start_ln = 1
   self.pic_stack: list[dict[str, Any]] = []
- def _check_svg_tag(self, tag: str, attrs: dict[str, str], ln: int, is_root: bool) -> None:
-  if is_root and not (_pdim(attrs.get("width")) and _pdim(attrs.get("height"))): self.emit(self.rel, ln, "zero-cls-svg-missing-dims", "Inline <svg> missing dims")
+ def _check_svg_tag(self, tag: str, raw_attrs: list[tuple[str, str | None]], ln: int, is_root: bool) -> None:
+  first_a: dict[str, str] = {}
+  for rk, rv in raw_attrs:
+   k = rk.lower()
+   if k not in first_a: first_a[k] = rv or ""
+  if is_root and not (_pdim(first_a.get("width")) and _pdim(first_a.get("height"))): self.emit(self.rel, ln, "zero-cls-svg-missing-dims", "Inline <svg> missing dims")
   if not is_root and tag in _BAD_SVG: self.emit(self.rel, ln, "svg-unsafe-content", f"Forbidden inline <{tag}>")
-  for k, v in attrs.items():
+  for rk, rv in raw_attrs:
+   k, v = rk.lower(), (rv or "")
+   if k == "xmlns" or k.startswith("xmlns:"):
+    if k in _SVG_W3C_NS and v == _SVG_W3C_NS[k]: continue
+    self.emit(self.rel, ln, "svg-unsafe-content", f"Forbidden inline SVG {k}"); continue
    if k.startswith("on") or _svg_unsafe_val(v, is_uri=(k in _URI_ATTRS)): self.emit(self.rel, ln, "svg-unsafe-content", f"Forbidden inline SVG {k}")
  def handle_starttag(self, tag: str, raw_attrs: list[tuple[str, str | None]]) -> None:
   t, ln = tag.lower(), self.getpos()[0]
   a = {k.lower(): (v or "") for k, v in raw_attrs}
   if t == "style" and self.svg_depth == 0: self.in_style, self.style_ln, self.style_buf = True, ln, []; return
   if t == "svg":
-   self._check_svg_tag(t, a, ln, self.svg_depth == 0); self.svg_depth += 1; self.svg_start_ln = ln; return
-  if self.svg_depth > 0: self._check_svg_tag(t, a, ln, False); return
+   self._check_svg_tag(t, raw_attrs, ln, self.svg_depth == 0); self.svg_depth += 1; self.svg_start_ln = ln; return
+  if self.svg_depth > 0: self._check_svg_tag(t, raw_attrs, ln, False); return
   if t == "picture": self.pic_stack.append({"ln": ln, "srcs": [], "imgs": []})
   elif t == "source" and self.pic_stack: self.pic_stack[-1]["srcs"].append(a)
   elif t == "img":
@@ -453,8 +474,8 @@ class _HTMLAuditor(HTMLParser):
  def handle_startendtag(self, tag: str, raw_attrs: list[tuple[str, str | None]]) -> None:
   t, ln = tag.lower(), self.getpos()[0]
   a = {k.lower(): (v or "") for k, v in raw_attrs}
-  if t == "svg": self._check_svg_tag(t, a, ln, self.svg_depth == 0); return
-  if self.svg_depth > 0: self._check_svg_tag(t, a, ln, False); return
+  if t == "svg": self._check_svg_tag(t, raw_attrs, ln, self.svg_depth == 0); return
+  if self.svg_depth > 0: self._check_svg_tag(t, raw_attrs, ln, False); return
   if t in ("source", "img"): self.handle_starttag(tag, raw_attrs)
  def handle_endtag(self, tag: str) -> None:
   t = tag.lower()

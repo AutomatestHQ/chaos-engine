@@ -566,14 +566,29 @@ def _subagent_type_blob(tool_input: object) -> str:
         for key in _SUBAGENT_TYPE_KEYS
         if isinstance((value := tool_input.get(key)), str) and value.strip()
     )
-def _explicit_readonly_flag(tool_input: object) -> bool:
-    if not isinstance(tool_input, dict):
-        return False
-    for key in ("readonly", "read_only", "readOnly"):
-        if tool_input.get(key) is True:
+_WRITE_DISABLE_KEYS = ("EnableWriteTools", "enableWriteTools", "enable_write_tools", "allowWrites", "allow_writes", "writeEnabled", "write_enabled")
+_READONLY_BOOL_KEYS = ("readonly", "read_only", "readOnly")
+_READONLY_MODES = frozenset({"read-only", "readonly", "research", "explore"})
+def _has_conflicting_write_flags(tool_input: dict) -> bool:
+    if any(tool_input.get(k) is True for k in _WRITE_DISABLE_KEYS):
+        return True
+    if any(tool_input.get(k) is False for k in _READONLY_BOOL_KEYS):
+        return True
+    for mk in ("mode", "sandbox_mode"):
+        mv = str(tool_input.get(mk) or "").strip().casefold()
+        if mv and mv not in _READONLY_MODES:
             return True
-    mode = str(tool_input.get("mode") or tool_input.get("sandbox_mode") or "").strip().casefold()
-    return mode in {"read-only", "readonly", "research", "explore"}
+    return False
+def _hard_readonly_boundary(tool_input: object) -> bool:
+    if not isinstance(tool_input, dict) or _has_conflicting_write_flags(tool_input):
+        return False
+    return any(tool_input.get(k) is False for k in _WRITE_DISABLE_KEYS)
+def _explicit_readonly_flag(tool_input: object) -> bool:
+    if not isinstance(tool_input, dict) or _has_conflicting_write_flags(tool_input):
+        return False
+    if _hard_readonly_boundary(tool_input) or any(tool_input.get(k) is True for k in _READONLY_BOOL_KEYS):
+        return True
+    return any(str(tool_input.get(mk) or "").strip().casefold() in _READONLY_MODES for mk in ("mode", "sandbox_mode"))
 def _unquoted(text: str) -> str:
     """Drop quoted spans so a mention inside a string is not a dispatch."""
     out: list[str] = []
@@ -792,6 +807,10 @@ def classify(tool_name: str, tool_input: object, commands: tuple[str, ...]) -> s
         reviewer = _REVIEW_TYPE.search(kind_all) is not None
         adversarial = _REVIEW_TEXT.search(raw_text) is not None or _REVIEW_TEXT.search(text) is not None
         is_worker = _WORKER_TYPE.search(kind_all) is not None or _MICRO_WORKER.search(kind_all) is not None
+        if _hard_readonly_boundary(tool_input) and not is_worker:
+            if reviewer or (adversarial and not _is_non_review_meta_mention(raw_text)):
+                return "review"
+            return None
         readonly_consult = not is_worker and (
             _CONSULT_TYPE.search(kind_all) is not None or _READ_ONLY_TEXT.search(text) is not None or _explicit_readonly_flag(tool_input)
         )
@@ -936,6 +955,50 @@ def _same_path(left: str, right: str) -> bool:
         return Path(left).expanduser().resolve() == Path(right).expanduser().resolve()
     except OSError:
         return False
+def _is_agent_scratch_path(raw: str) -> bool:
+    """True for recognized agent runtime app-data scratch/brain paths under $HOME outside any repo (#1500)."""
+    text = raw.strip().replace("\\", "/")
+    if not text or text.endswith("/"):
+        return False
+    raw_parts = [p for p in text.split("/") if p]
+    if ".." in raw_parts:
+        return False
+    try:
+        expanded = Path(raw.strip()).expanduser()
+        resolved = expanded.resolve()
+        home_env = (os.environ.get("CHAOS_ENGINE_USER_HOME") or "").strip()
+        home = Path(home_env).expanduser().resolve() if home_env else _ce_loader_mod().safe_home().resolve()
+    except OSError:
+        return False
+    for cand in (resolved, *resolved.parents):
+        if cand == cand.parent:
+            break
+        if (cand / ".git").exists() or (cand / ".chaos-engine").is_dir() or (cand / "skills" / "chaos-engine" / "SKILL.md").is_file():
+            return False
+    env_scratch = (os.environ.get("CHAOS_ENGINE_SCRATCH_DIR") or "").strip()
+    if env_scratch:
+        try:
+            s_root = Path(env_scratch).expanduser().resolve()
+            if resolved == s_root or s_root in resolved.parents:
+                return True
+        except OSError:
+            pass
+    try:
+        rel_home = resolved.relative_to(home)
+    except ValueError:
+        return False
+    lowered = [p.casefold() for p in rel_home.parts]
+    if not lowered:
+        return False
+    if lowered[0] == ".gemini":
+        tail = lowered[1:]
+        if "brain" in tail:
+            after_brain = tail[tail.index("brain") + 1 :]
+            if "scratch" in after_brain and after_brain.index("scratch") < len(after_brain) - 1:
+                return True
+    if lowered[0] in {".agents", ".claude", ".codex", ".cursor", ".grok"} and len(lowered) >= 3 and lowered[1] == "scratch":
+        return True
+    return False
 def _brief_path(raw: str, receipt: dict | None) -> bool:
     """True for an orchestrator brief, not for a product file that mentions one.
     The path is normalized first. ``.chaos-engine-state/../docs/api-brief.md``
@@ -953,6 +1016,8 @@ def _brief_path(raw: str, receipt: dict | None) -> bool:
     parts = text.split("/")
     in_state = ".chaos-engine-state" in parts[:-1]
     if in_state and ".." not in parts and name.endswith(".md") and "brief" in name.casefold():
+        return True
+    if _is_agent_scratch_path(raw):
         return True
     brief = str((receipt or {}).get("brief") or "")
     return bool(brief) and _same_path(text, brief)
@@ -1011,8 +1076,10 @@ def _direct_edit_denial(
                 return f"delegation ladder: rung=direct repair allows only paths in files ({', '.join(str(f) for f in files)})."
     return None
 def _path_in_repo(anchored: Path, session_root: Path) -> bool:
-    """Return True if *anchored* lives inside the session repo."""
-    if anchored == session_root or session_root in anchored.parents:
+    """Return True if *anchored* lives inside a real project repo (never agent app-data scratch or non-git $HOME)."""
+    if _is_agent_scratch_path(str(anchored)):
+        return False
+    if not _is_non_project_host_root(session_root) and (anchored == session_root or session_root in anchored.parents):
         return True
     for cand in (anchored, *anchored.parents):
         if (cand / ".git").exists():
@@ -1087,8 +1154,8 @@ def _direct_edit_block(
                 is_subagent=is_subagent,
             )
         )
-        if _brief_path(raw, None) or any(
-            _brief_path(raw, item) for item in (*file_receipts, *session_receipts)
+        if _brief_path(str(anchored), None) or any(
+            _brief_path(str(anchored), item) for item in (*file_receipts, *session_receipts)
         ):
             continue
         if not file_receipts and execution_mode(

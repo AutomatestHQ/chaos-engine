@@ -768,6 +768,8 @@ def _product_edit_path(raw: str, cwd: Path) -> str | None:
         root = project_root(cwd).resolve()
     except OSError:
         return None
+    if _is_agent_scratch_path(resolved.as_posix()):
+        return None
     for root_cand in (root, project_root(resolved).resolve()):
         try:
             rel = resolved.relative_to(root_cand)
@@ -775,7 +777,7 @@ def _product_edit_path(raw: str, cwd: Path) -> str | None:
                 return None
         except ValueError:
             pass
-    if resolved == root or root in resolved.parents:
+    if not _is_non_project_host_root(root) and (resolved == root or root in resolved.parents):
         return resolved.as_posix()
     for cand in (resolved, *resolved.parents):
         if cand == cand.parent:

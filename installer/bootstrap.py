@@ -2252,6 +2252,53 @@ def _local_git_version(root: Path) -> str | None:
  return commit_version_or_none(Path(root))
 
 
+def _release_meta_stamp(root: Path) -> str:
+ """Resolved CalVer stamped in ``RELEASE_META.json`` during install/upgrade (#1510)."""
+ base = Path(root)
+ cands = [(base / "RELEASE_META.json", False), (base / ".chaos-engine" / "RELEASE_META.json", False)]
+ if base.parent.name == "payload" and len(base.parents) >= 2:
+  cands.append((base.parents[1] / "RELEASE_META.json", True))
+ for path, from_payload_parent in cands:
+  if not path.is_file() or _is_reparse(path):
+   continue
+  try:
+   doc = json.loads(path.read_text(encoding="utf-8"))
+  except (OSError, UnicodeError, ValueError):
+   continue
+  if not isinstance(doc, dict):
+   continue
+  ver = doc.get("version")
+  meta_commit = str(doc.get("commit") or "").strip().casefold()
+  if from_payload_parent and (not meta_commit or base.name.casefold() != meta_commit):
+   continue
+  receipt = path.parent / "user-receipt.json"
+  if receipt.exists() or _is_reparse(receipt):
+   if _is_reparse(receipt) or not meta_commit:
+    continue
+   try:
+    rdoc = json.loads(receipt.read_text(encoding="utf-8"))
+    rcommit = str(rdoc.get("commit") or "").strip().casefold() if isinstance(rdoc, dict) else ""
+    if not rcommit or rcommit != meta_commit:
+     continue
+   except (OSError, UnicodeError, ValueError):
+    continue
+  mf = path.parent / "manifest.json"
+  if mf.exists() or _is_reparse(mf):
+   if _is_reparse(mf) or not meta_commit:
+    continue
+   try:
+    mdoc = json.loads(mf.read_text(encoding="utf-8"))
+    msrc = mdoc.get("source") if isinstance(mdoc, dict) else None
+    mcommit = str(msrc.get("commit") or "").strip().casefold() if isinstance(msrc, dict) else ""
+    if not mcommit or mcommit != meta_commit:
+     continue
+   except (OSError, UnicodeError, ValueError):
+    continue
+  if valid_commit_version(ver):
+   return str(ver).strip()
+ return ""
+
+
 def _manifest_stamp(root: Path) -> str:
  """Install-time ``manifest.json`` ``source.version`` of an overlay, else empty (#475)."""
  try:
@@ -2455,6 +2502,9 @@ def product_version_info(source_root: Path | None = None) -> tuple[str, bool]:
  local = _local_git_version(root)
  if local:
   return local, False
+ meta = _release_meta_stamp(root)
+ if meta:
+  return meta, False
  stamped = _manifest_stamp(root)
  if stamped:
   return stamped, False
@@ -3502,7 +3552,7 @@ class InstallReporter:
   self.stream.flush()
   self._log_header_sent = True
 
- def note_version_transition(self, old_version: str = "", new_version: str = "") -> None:
+ def note_version_transition(self, old_version: str = "", new_version: str = "", *, new_is_fallback: bool = False) -> None:
   """Record explicit Upgrade / Downgrade / Already up to date version transition for the cockpit header."""
   old_v, new_v = (old_version or "").strip(), (new_version or "").strip()
   if old_v and new_v:
@@ -3513,11 +3563,14 @@ class InstallReporter:
    kn = tuple(int(x) for x in pn) if pn and all(x.isascii() and x.isdigit() for x in pn) else None
    if old_v == new_v or (ko is not None and ko == kn):
     self.version_transition = f"Already up to date ({new_v})"
+   elif new_is_fallback and ko is not None and kn is not None and kn < ko:
+    self.version_transition = f"Update {old_v} -> {new_v} (embedded fallback, may lag)"
    else:
     verb = "Downgrade" if (ko is not None and kn is not None and kn < ko) else "Upgrade"
     self.version_transition = f"{verb} {old_v} -> {new_v}"
   elif new_v:
-   self.version_transition = f"Install {new_v}"
+   suffix = " (embedded fallback, may lag)" if new_is_fallback else ""
+   self.version_transition = f"Install {new_v}{suffix}"
   elif old_v:
    self.version_transition = f"Installed {old_v}"
   else:
@@ -3904,6 +3957,7 @@ class InstallReporter:
   if (Path(project) / ".chaos-engine").is_dir()
   else Path(state_root or project)
   )
+  has_ver_root = (version_root / "RELEASE_META.json").is_file() or (version_root / "VERSION").is_file()
   self.install_receipt = install_receipt_document(
   commit=commit,
   doctor_status=doctor_status,
@@ -3911,7 +3965,7 @@ class InstallReporter:
   total=total,
   clients=client_map,
   trace=trace_path,
-  version=product_version(version_root if (version_root / "VERSION").is_file() else None),
+  version=product_version(version_root if has_ver_root else None),
   )
   self.close()
   write_install_receipt(Path(project), self.install_receipt, state_root=state_root)
@@ -8829,17 +8883,19 @@ def _load_install_backup_mod(source: Path | None = None):
 
 def _requested_source_version(source: Path) -> str:
  override = derived_version_override()
+ resolved = _local_git_version(source) or _release_meta_stamp(source) or ""
  file_ver = ""
  for cand in (source / "VERSION", source / "harness" / "VERSION"):
-  if cand.is_file() and not cand.is_symlink():
+  if cand.is_file() and not _is_reparse(cand):
    try:
     file_ver = cand.read_text(encoding="utf-8").strip()
     break
    except OSError:
     pass
- if override and file_ver and valid_commit_version(override) and valid_commit_version(file_ver):
-  return file_ver if tuple(int(x) for x in file_ver.split(".")) >= tuple(int(x) for x in override.split(".")) else override
- return override or file_ver
+ preferred = override or resolved
+ if preferred and file_ver and valid_commit_version(preferred) and valid_commit_version(file_ver):
+  return file_ver if tuple(int(x) for x in file_ver.split(".")) >= tuple(int(x) for x in preferred.split(".")) else preferred
+ return preferred or file_ver
 
 
 def _pre_download_check_project(project: Path, *, scope: str, allow_non_project: bool, enforce_markers: bool) -> str:

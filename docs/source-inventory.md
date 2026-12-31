@@ -92,7 +92,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | csv | stdlib | 102,112 | required | all | python | runtime | fails closed |
 | ctypes | stdlib | 196,203,205,212,234,276,304,352,360,362,412,419,474,498,499 | required | all | python | runtime | fails closed |
 | dataclasses | stdlib | 5,8,9,10,46,60,62,66,67,69,70,74,75,76,79,80,81,86,89,91,93,107,173,187,205,247,285,286,287,295,323,331,337,356,416,433,437,449,451,456,472,479,483,484,490,491,504 | required | all | python | runtime | fails closed |
-| datetime | stdlib | 11,88,90,93,120,129,151,156,168,197,208,222,225,232,234,239,240,241,242,247,250,259,265,276,282,293,294,295,299,300,334,340,364,377,380,389,405,409,439,441,446,471,482,485,498,499,507 | required | all | python | runtime | fails closed |
+| datetime | stdlib | 11,88,90,93,120,129,151,156,168,197,208,222,225,232,234,239,240,241,242,247,250,259,265,276,282,293,294,295,299,300,334,340,364,377,380,389,405,409,433,439,441,446,471,482,485,498,499,507 | required | all | python | runtime | fails closed |
 | difflib | stdlib | 27,31,51,87,180,447 | required | all | python | runtime | fails closed |
 | email | stdlib | 498,499 | required | all | python | runtime | fails closed |
 | enum | stdlib | 187,356 | required | all | python | runtime | fails closed |
