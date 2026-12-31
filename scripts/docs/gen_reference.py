@@ -682,6 +682,8 @@ def render_llms(root: Path) -> str:
   "Execution defaults to `single` mode (opt into orchestration with `--orchestrated`). Domain Vault (`raw/` + `wiki/`) bridges with MemPalace and Graphify via `tool.py retrieve`.",
   "Defaults on: caveman=ultra, ponytail=ultra, radio silence, MemPalace, Graphify, sticky tracker. Project wins automatically when a user layer is also installed.",
   "",
+  "Docs: https://docs.automatest.org/chaos/ · [README.md](README.md)",
+  "",
  ]
  text = "\n".join(lines)
  if len(text.encode("utf-8")) > 4096:

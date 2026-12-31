@@ -790,7 +790,7 @@ def _hookless_entry_gate_file(project: Path) -> Path | None:
   if candidate.is_file():
    return candidate
  return None
-_HOOKED_HOST_ENV = ("CLAUDECODE", "CODEX_THREAD_ID", "CODEX_SANDBOX", "CURSOR_TRACE_ID", "GEMINI_PROJECT_DIR", "OPENCODE_SESSION_ID", "OPENCODE_CLIENT", "GROK_HOOK_EVENT", "COPILOT_CLI")
+_HOOKED_HOST_ENV = ("CLAUDECODE", "CODEX_THREAD_ID", "CODEX_SANDBOX", "CURSOR_TRACE_ID", "GEMINI_PROJECT_DIR", "OPENCODE_SESSION_ID", "OPENCODE_CLIENT", "GROK_HOOK_EVENT", "COPILOT_CLI", "ANTIGRAVITY_AGENT", "ANTIGRAVITY_CONVERSATION_ID")
 def _hooked_host_env() -> bool:
  entry = os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").strip().casefold()
  if entry and entry not in _HOOKLESS_GIT_HOSTS:
