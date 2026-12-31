@@ -879,12 +879,16 @@ def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, sha
      doc = json.loads(raw_out)
     except ValueError:
      doc = None
-    if isinstance(doc, dict) and isinstance(doc.get("components"), dict):
+    if isinstance(doc, dict):
+     comps = doc.get("components")
+     if not isinstance(comps, dict):
+      comps = {}
+      doc["components"] = comps
      try:
       urls_use = eco_urls if eco_urls is not None else eco_mod.resolve_ecosystem_urls()
       bad_k, bad_r = eco_mod.validate_ecosystem_urls(urls_use, bool(eco_opts["allow_remote"]))
       if bad_r:
-       doc["components"]["ecosystem"] = {"status": "unready", "taskImpact": "advisory", "error": f"{bad_k} URL: {bad_r}"}
+       comps["ecosystem"] = {"status": "unready", "taskImpact": "advisory", "error": f"{bad_k} URL: {bad_r}"}
       else:
        eco_rep = eco_mod.build_ecosystem_report(
         chaos_control_url=urls_use["chaos-control"],
@@ -896,7 +900,7 @@ def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, sha
         project=proj,
         repo_root=repo_root,
        )
-       doc["components"]["ecosystem"] = {
+       comps["ecosystem"] = {
         "status": eco_rep["status"],
         "taskImpact": "advisory",
         "product": eco_rep["product"],

@@ -274,8 +274,9 @@ class EcosystemDoctorE2ETest(unittest.TestCase):
 
  def test_plain_tool_doctor_json_attaches_advisory_ecosystem_component(self) -> None:
   with _TD() as td:
-   env = _clean_env(td, {"GITHUB_TOKEN": _REDACT_FIXTURES[5]})
-   proc = _run_tool(["doctor", "--project", str(ROOT), "--fast", "--json", "--chaos-control-url", f"{self.base}/control/healthz", "--chaos-hub-url", self.base, "--timeout", "2.0"], env=env, timeout=45.0)
+   proj = Path(td) / "proj"; proj.mkdir()
+   env = _clean_env(td, {"HOME": td, "USERPROFILE": td, "GITHUB_TOKEN": _REDACT_FIXTURES[5]})
+   proc = _run_tool(["doctor", "--project", str(proj), "--fast", "--json", "--chaos-control-url", f"{self.base}/control/healthz", "--chaos-hub-url", self.base, "--timeout", "2.0"], env=env, timeout=45.0)
    self.assertIn(proc.returncode, (0, 1), proc.stderr)
    doc = json.loads(proc.stdout)
    eco = doc["components"]["ecosystem"]
