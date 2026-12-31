@@ -381,7 +381,7 @@ def checks_from_rollup_contexts(nodes: list) -> list:
             if isinstance(node.get("stepCount"), int) and not isinstance(node.get("stepCount"), bool):
                 item["stepCount"] = node["stepCount"]
             if isinstance(node.get("labels"), list):
-                item["labels"] = [str(x) for x in node["labels"] if isinstance(x, str)]
+                item["labels"] = list(node["labels"])
             for rk in ("runsOn", "runs_on"):
                 rv = node.get(rk)
                 if isinstance(rv, (str, list)):
@@ -781,7 +781,7 @@ def live_merge_probe(
         return {"error": mark_error}
     if marked is not None:
         checks = marked
-    _enrich_actions_jobs(checks, owner, name, cwd=cwd, deadline=deadline)
+    _enrich_actions_jobs(checks, owner, name, cwd=cwd, deadline=deadline, expected_head_oid=str(payload.get("headRefOid") or "").strip())
     view_files = _file_paths(payload.get("files"))
     if graphql_files:
         combined_files = list(dict.fromkeys([*view_files, *graphql_files]))

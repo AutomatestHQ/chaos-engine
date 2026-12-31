@@ -88,8 +88,11 @@ jobs:
       - name: Sync VERSION and mirrors when lagging published CalVer tag (#1458)
         if: steps.gate.outputs.should_release == 'true' && steps.build.outputs.version_lags_tag == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          # Use CE_RELEASE_SYNC_TOKEN (fine-grained PAT / GitHub App token) when configured so
+          # GitHub Actions triggers CI on the sync PR; falls back to github.token otherwise.
+          GH_TOKEN: ${{ secrets.CE_RELEASE_SYNC_TOKEN || github.token }}
           TAG: ${{ steps.build.outputs.tag }}
+          HAS_CUSTOM_TOKEN: ${{ secrets.CE_RELEASE_SYNC_TOKEN != '' }}
         shell: bash
         run: |
           set -eu
@@ -100,25 +103,59 @@ jobs:
           python3 scripts/ci/ce_version.py sync --version "$TAG" --all-mirrors
           python3 scripts/ci/build_bootstrap.py
           python3 scripts/docs/gen_reference.py
+          python3 scripts/ci/validate_chaos_engine_readme.py --write
+          python3 - <<'PYEOF'
+          import pathlib, re, sys
+          sys.path.insert(0, "scripts/ci")
+          import check_repo_hygiene as crh
+          root = pathlib.Path(".")
+          hyg = root / "scripts/ci/check_repo_hygiene.py"
+          for _ in range(3):
+              tot = sum((root / r).stat().st_size for r in crh._census_paths(root) if (root / r).is_file())
+              sl = crh.SIZE_CAP - tot
+              lines = hyg.read_text(encoding="utf-8").splitlines(keepends=True)
+              idx = next((i for i, ln in enumerate(lines) if ln.startswith("SIZE_CAP =")), None)
+              if idx is None or idx == 0:
+                  break
+              prev = lines[idx - 1]
+              upd = re.sub(r"Measured census \d+, \d+ B slack", f"Measured census {tot}, {sl} B slack", prev)
+              if upd == prev:
+                  break
+              lines[idx - 1] = upd
+              hyg.write_text("".join(lines), encoding="utf-8")
+          PYEOF
           python3 scripts/ci/ce_version.py check
           if git diff --quiet; then
             echo "VERSION mirrors already aligned with $TAG"
             exit 0
           fi
-          git add -A
+          git add -u
           git commit -m "chore(release): sync VERSION and mirrors to CalVer $TAG"
+          gh auth setup-git
           git fetch origin "$BRANCH" 2>/dev/null || true
           git push --force-with-lease origin "$BRANCH"
           existing="$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')"
+          token_note=""
+          if [ "$HAS_CUSTOM_TOKEN" != "true" ]; then
+            token_note="Note: created with default GITHUB_TOKEN; close/reopen or push an empty commit to trigger CI if checks do not start automatically (configure CE_RELEASE_SYNC_TOKEN to auto-trigger)."
+          fi
           if [ -z "$existing" ]; then
-            gh pr create --base main --head "$BRANCH" --label skip-release-notes \
+            pr_url="$(gh pr create --base main --head "$BRANCH" \
               --title "chore(release): sync VERSION to CalVer $TAG" \
               --body-file - <<EOF
-          Automated CalVer parity sync triggered by \`release-daily\` after publishing tag \`$TAG\`.
+          <!-- chaos-engine:agentic -->
+          ## Plan
+          Align tree \`VERSION\` and all generated mirrors with published CalVer tag \`$TAG\`.
 
-          - Syncs \`VERSION\`, \`installer/bootstrap.py\`, \`package.json\`, plugin manifests, changelogs, and generated docs to \`$TAG\`.
-          - Verified with \`python3 scripts/ci/ce_version.py check\`.
+          ## Scope
+          - \`VERSION\`, \`installer/bootstrap.py\`, \`installer/bootstrap_parts/01.py\`, \`package.json\`, changelogs, generated docs, and installer golden banners.
+
+          ## Riskiest assumption
+          - Automated mirror sync preserves \`ce_version.py check\` and offline hygiene checks.
+          $token_note
           EOF
+            )"
+            gh pr edit "$pr_url" --add-label skip-release-notes >/dev/null 2>&1 || true
           else
             gh pr edit "$existing" --title "chore(release): sync VERSION to CalVer $TAG"
           fi

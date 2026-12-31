@@ -755,27 +755,32 @@ _STARVED_MACOS_PENDING_STATUSES = frozenset({"QUEUED", "WAITING", "PENDING", "RE
 _STARVED_MACOS_PENDING_STATES = frozenset({"PENDING", "EXPECTED"})
 _STARVED_MACOS_CONCLUSIONS = frozenset({"CANCELLED", "TIMED_OUT"})
 def _is_macos_runner_labels(check: Mapping) -> bool:
-    """True when job ``labels`` or workflow ``runsOn``/``runs_on`` specify only GitHub-hosted ``macos-*`` runners (#1471)."""
+    """True when job ``labels`` or workflow ``runsOn``/``runs_on`` specify ONLY GitHub-hosted ``macos-*`` runners (#1471)."""
     raw: list[str] = []
     for key in ("labels", "runsOn", "runs_on"):
+        if key not in check or check.get(key) is None:
+            continue
         val = check.get(key)
         if isinstance(val, str):
-            if val.strip():
-                raw.append(val.strip())
+            if not val.strip():
+                return False
+            raw.append(val.strip())
         elif isinstance(val, (list, tuple)):
+            if not val:
+                return False
             for item in val:
-                if isinstance(item, str) and item.strip():
-                    raw.append(item.strip())
+                if not isinstance(item, str) or not item.strip():
+                    return False
+                raw.append(item.strip())
+        else:
+            return False
     if not raw:
         return False
-    has_macos = False
     for lbl in raw:
         low = lbl.casefold()
-        if "${{" in low or "self-hosted" in low or _NON_MACOS_PLATFORM_NAME.search(lbl):
+        if "${{" in low or "self-hosted" in low or _NON_MACOS_PLATFORM_NAME.search(lbl) or not _MACOS_CHECK_NAME.fullmatch(lbl):
             return False
-        if _MACOS_CHECK_NAME.search(lbl):
-            has_macos = True
-    return has_macos
+    return True
 def _is_macos_check(check: object) -> bool:
     """True when check name or job ``labels``/``runs-on`` identify a macOS-only runner job (``macos-*``)."""
     if not isinstance(check, Mapping):
@@ -788,14 +793,23 @@ def _is_macos_check(check: object) -> bool:
         return False
     return bool(_MACOS_CHECK_NAME.search(name) or _is_macos_runner_labels(check))
 def _enrich_actions_jobs(
-    checks: list, owner: str, name: str, *, cwd: Path | None = None, deadline: float | None = None
+    checks: list,
+    owner: str,
+    name: str,
+    *,
+    cwd: Path | None = None,
+    deadline: float | None = None,
+    expected_head_oid: str = "",
 ) -> None:
     """Fetch Actions job metadata for cancelled installer-contract steps and starved advisory runner labels (#1471)."""
     required_present = any(isinstance(c, Mapping) and c.get("isRequired") is True for c in checks)
+    url_re = re.compile(rf"^https://github\.com/{re.escape(owner)}/{re.escape(name)}/actions/runs/\d+/job/(\d+)(?:[/?#]|$)", re.IGNORECASE)
     label_probes = 0
     for check in checks:
         if not isinstance(check, dict):
             continue
+        wf = str(check.get("workflowName") or "").strip()
+        wf_non_macos = bool(wf and _NON_MACOS_PLATFORM_NAME.search(wf) and "macos" not in wf.casefold())
         need_steps = (
             _is_installer_contract_check(check)
             and _check_conclusion(check) == "CANCELLED"
@@ -804,10 +818,11 @@ def _enrich_actions_jobs(
         )
         need_labels = (
             not required_present
-            and label_probes < 10
+            and label_probes < 20
             and check.get("isRequired") is False
             and not _is_installer_contract_check(check)
             and not _is_macos_check(check)
+            and not wf_non_macos
             and _is_starved_macos_state(check)
             and "labels" not in check
             and "runsOn" not in check
@@ -818,24 +833,39 @@ def _enrich_actions_jobs(
             continue
         if deadline is not None and time.monotonic() >= deadline:
             break
-        job_id = check.get("databaseId")
-        if not (isinstance(job_id, int) and not isinstance(job_id, bool) and job_id > 0):
-            m = re.search(r"/job/(\d+)\b", str(check.get("detailsUrl") or ""))
+        raw_db_id = check.get("databaseId")
+        from_url = False
+        if isinstance(raw_db_id, int) and not isinstance(raw_db_id, bool) and raw_db_id > 0:
+            job_id = raw_db_id
+        else:
+            m = url_re.match(str(check.get("detailsUrl") or "").strip())
             job_id = int(m.group(1)) if m else 0
+            from_url = job_id > 0
         if not (isinstance(job_id, int) and not isinstance(job_id, bool) and job_id > 0):
             continue
         if need_labels and not need_steps:
             label_probes += 1
         job_payload, job_err = _call_gh_json(["api", f"repos/{owner}/{name}/actions/jobs/{job_id}"], cwd=cwd)
         if not job_err and isinstance(job_payload, Mapping):
-            if isinstance(job_payload.get("steps"), list):
-                check["steps"] = list(job_payload["steps"])
-            run_attempt = job_payload.get("run_attempt")
-            if isinstance(run_attempt, int) and not isinstance(run_attempt, bool) and run_attempt >= 1:
-                check["runAttempt"] = run_attempt
-            raw_labels = job_payload.get("labels")
-            if isinstance(raw_labels, list):
-                check["labels"] = [str(item) for item in raw_labels if isinstance(item, str)]
+            job_sha = str(job_payload.get("head_sha") or "").strip()
+            job_name = str(job_payload.get("name") or "").strip()
+            chk_name = str(check.get("name") or "").strip()
+            if expected_head_oid and job_sha and job_sha != expected_head_oid:
+                continue
+            if chk_name and job_name and job_name != chk_name:
+                continue
+            if need_steps:
+                if isinstance(job_payload.get("steps"), list):
+                    check["steps"] = list(job_payload["steps"])
+                run_attempt = job_payload.get("run_attempt")
+                if isinstance(run_attempt, int) and not isinstance(run_attempt, bool) and run_attempt >= 1:
+                    check["runAttempt"] = run_attempt
+            if need_labels:
+                if from_url and ((expected_head_oid and job_sha != expected_head_oid) or (chk_name and job_name != chk_name)):
+                    continue
+                raw_labels = job_payload.get("labels")
+                if isinstance(raw_labels, list) and raw_labels and all(isinstance(item, str) for item in raw_labels):
+                    check["labels"] = list(raw_labels)
 def _is_starved_macos_state(check: object) -> bool:
     """True only for starved pending/queued/in-progress/cancelled/timed-out states (never FAILURE/ERROR)."""
     if not isinstance(check, Mapping):

@@ -824,6 +824,8 @@ class StarvedMacOSAdvisoryMergeGateTests(unittest.TestCase):
    _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["ubuntu-latest"]),
    _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["ubuntu-latest", "macos-15"]),
    _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["self-hosted", "macos-15"]),
+   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["macos-15", "custom-pool"]),
+   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["macos-15", 123]),
    _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["${{ matrix.os }}", "macos-15"]),
    _chk("CodeQL SAST (swift)", conclusion="FAILURE", isRequired=False, labels=["macos-15"]),
    _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=True, labels=["macos-15"]),
@@ -836,10 +838,16 @@ class StarvedMacOSAdvisoryMergeGateTests(unittest.TestCase):
   self.assertIn("no passing non-macOS check yet", self._mrr(ready(checks=[_chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["macos-15"])])))
   self.assertIn(_INST_WF, self._mrr(ready(checks=[linux_ok, _chk("swift upgrade empty", conclusion="CANCELLED", workflowName=_INST_WF, isRequired=False, labels=["macos-15"])], files=["install.py"])))
  def test_1471_live_probe_and_subprocess_e2e_fetches_job_labels(self):
-  """#1471: live_merge_probe & real guard.py subprocess fetch /actions/jobs/{id} labels for queued non-required checks."""
+  """#1471: live_merge_probe & real guard.py subprocess fetch /actions/jobs/{id} labels and block spoofing."""
   orig_gh = self.guard._gh_json
   try:
-   for job_resp, want_allow in (({"id": 7701, "labels": ["macos-15"]}, True), ({"id": 7701, "labels": ["ubuntu-latest"]}, False), (None, False)):
+   for job_resp, want_allow in (
+    ({"id": 7701, "name": "CodeQL SAST (swift)", "head_sha": "c975620d", "labels": ["macos-15"]}, True),
+    ({"id": 7701, "name": "CodeQL SAST (swift)", "head_sha": "deadbeef", "labels": ["macos-15"]}, False),
+    ({"id": 7701, "name": "Other MacOS Job", "head_sha": "c975620d", "labels": ["macos-15"]}, False),
+    ({"id": 7701, "name": "CodeQL SAST (swift)", "head_sha": "c975620d", "labels": ["ubuntu-latest"]}, False),
+    (None, False),
+   ):
     def fake(args, *_a, _resp=job_resp, **_k):
      if args[:2] == ["pr", "view"]:
       return _pr_view("PR_129", 129, [{"path": "ios-player/App.swift"}], status="UNSTABLE", repo="AutomatestHQ/chaos-vr", headRefOid="c975620d"), ""
@@ -857,6 +865,18 @@ class StarvedMacOSAdvisoryMergeGateTests(unittest.TestCase):
      self.assertEqual("", reason)
     else:
      self.assertIn("CodeQL SAST (swift)", reason)
+   def fake_spoof_url(args, *_a, **_k):
+    if args[:2] == ["pr", "view"]:
+     return _pr_view("PR_129", 129, [{"path": "README.md"}], status="UNSTABLE", repo="AutomatestHQ/chaos-vr", headRefOid="c975620d"), ""
+    if args[:2] == ["api", "repos/AutomatestHQ/chaos-vr/actions/jobs/7701"]:
+     return {"id": 7701, "name": "CodeQL SAST (swift)", "head_sha": "c975620d", "labels": ["macos-15"]}, ""
+    if "reviewThreads" in args[-1]:
+     return _gql_files([{"path": "README.md"}], threads=True), ""
+    doc = _gql_checks([_cr("Linux CI", required=False, databaseId=7700), _cr("CodeQL SAST (swift)", status="QUEUED", conclusion="", required=False, detailsUrl="https://evil.example/other/repo/actions/runs/1/job/7701")])
+    doc["data"]["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]["oid"] = "c975620d"
+    return doc, ""
+   self.guard._gh_json = fake_spoof_url
+   self.assertIn("CodeQL SAST (swift)", self._mrr(self.guard.live_merge_probe("129")))
   finally:
    self.guard._gh_json = orig_gh
   fake_gh = (
@@ -868,7 +888,7 @@ class StarvedMacOSAdvisoryMergeGateTests(unittest.TestCase):
    " print(json.dumps(cfg['view'])); sys.exit(0)\n"
    "if a[:2] == ['api', 'repos/AutomatestHQ/chaos-vr/actions/jobs/7701']:\n"
    " if cfg.get('jobErr'): sys.exit(1)\n"
-   " print(json.dumps({'id': 7701, 'labels': cfg['labels']})); sys.exit(0)\n"
+   " print(json.dumps({'id': 7701, 'name': 'CodeQL SAST (swift)', 'head_sha': 'c975620d', 'labels': cfg['labels']})); sys.exit(0)\n"
    "if 'reviewThreads' in (a[-1] if a else ''):\n"
    " print(json.dumps(cfg['threads'])); sys.exit(0)\n"
    "print(json.dumps(cfg['checks']))\n"

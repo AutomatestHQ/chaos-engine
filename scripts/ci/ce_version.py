@@ -301,7 +301,8 @@ def sync_version_files(root: Path, version: str, *, all_mirrors: bool = False) -
   root_cl = base / "CHANGELOG.md"
   if root_cl.is_file():
    txt = root_cl.read_text(encoding="utf-8")
-   if version not in txt:
+   h = f"## {version}"
+   if not any(ln == h or ln.startswith(h + " ") for ln in txt.splitlines()):
     entry = f"## {version} - {iso_day}\n\n- Sync tree `VERSION` and mirrors to CalVer stamp `{version}`.\n\n"
     m_hdr = re.search(r"^## \d", txt, re.MULTILINE)
     upd = (txt[: m_hdr.start()] + entry + txt[m_hdr.start() :]) if m_hdr else f"{txt.rstrip()}\n\n{entry}"
@@ -384,10 +385,10 @@ def latest_calver_tag(root: Path, *, tags: list[str] | tuple[str, ...] | None = 
     check=False,
     timeout=15,
    )
-  except (OSError, subprocess.TimeoutExpired):
-   return None
+  except (OSError, subprocess.TimeoutExpired) as exc:
+   raise ValueError(f"git tag --list failed: {exc}") from exc
   if done.returncode != 0:
-   return None
+   raise ValueError(f"git tag --list failed (rc={done.returncode}): {(done.stderr or '').strip()}")
   raw_tags = done.stdout.splitlines()
  else:
   raw_tags = list(tags)

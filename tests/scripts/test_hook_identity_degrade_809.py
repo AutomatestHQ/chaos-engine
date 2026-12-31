@@ -481,3 +481,17 @@ def test_1472_doctor_self_heal_and_spawn_gate_surface_rotation(tmp_path:Path)->N
  heal=subprocess.run([sys.executable,tool_py,"self-heal","--project",str(ws),"--json"],cwd=str(ws),env=env,capture_output=True,text=True,timeout=30,check=False)
  heal_doc=json.loads(heal.stdout)
  assert "identityHealthLog" in heal_doc and heal_doc["identityHealthLog"]["archiveCount"]==1
+ from unittest import mock
+ fail_state=tmp_path/"fail_replace_state"
+ fail_state.mkdir()
+ (fail_state/identity_audit.AUDIT_FILENAME).write_text("\n".join(recs)+"\n",encoding="utf-8")
+ with mock.patch.object(identity_audit,"_replace_with_win_retry",side_effect=PermissionError("win32 sharing violation")):
+  res=identity_audit.rotate_health_log(fail_state,max_active_bytes=2048,max_total_bytes=8192,keep_tail_lines=5,max_archives=4)
+ assert res["rotated"] is False and "win32 sharing violation" in str(res.get("error") or "")
+ assert list(fail_state.glob("identity-health.*.jsonl.gz"))==[]
+ tot_state=tmp_path/"total_cap_state"
+ tot_state.mkdir()
+ (tot_state/identity_audit.AUDIT_FILENAME).write_bytes(b"{}\n"*10)
+ (tot_state/"identity-health.20261231T000000Z-000000001-0000.jsonl.gz").write_bytes(b"x"*4096)
+ comp=identity_audit.doctor_health_log_component(tot_state,max_active_bytes=2048,max_total_bytes=3072)
+ assert comp["status"]=="advisory" and "total " in str(comp["detail"])

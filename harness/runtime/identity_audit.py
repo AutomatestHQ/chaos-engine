@@ -44,15 +44,52 @@ _HOST_ENV_LABELS = {
  "grok": "GROK_SESSION_ID",
  "opencode": "OPENCODE_SESSION_ID",
 }
+def _is_link_or_reparse(path: Path) -> bool:
+ try:
+  if path.is_symlink():
+   return True
+  ij = getattr(path, "is_junction", None)
+  if callable(ij) and ij():
+   return True
+  st = os.lstat(path)
+  return bool(getattr(st, "st_file_attributes", 0) & 0x400)
+ except FileNotFoundError:
+  return False
+ except OSError:
+  return True
+def _open_regular_nofollow(path: Path, flags: int, mode: int = 0o600) -> int:
+ """Open regular file refusing symlinks/reparse points with O_NOFOLLOW + fstat verification (#1472)."""
+ if _is_link_or_reparse(path):
+  raise OSError(errno.ELOOP, f"refusing symlink or reparse point: {path}")
+ extra = (0 if os.name == "nt" else getattr(os, "O_NOFOLLOW", 0)) | getattr(os, "O_BINARY", 0)
+ fd = os.open(str(path), flags | extra, mode)
+ try:
+  st = os.fstat(fd)
+  if not stat.S_ISREG(st.st_mode):
+   raise OSError(errno.EINVAL, f"non-regular file: {path}")
+ except BaseException:
+  with contextlib.suppress(OSError):
+   os.close(fd)
+  raise
+ return fd
+def _replace_with_win_retry(src: Path, dst: Path, *, attempts: int = 10, delay: float = 0.02) -> None:
+ """Atomic os.replace with bounded retry for Windows transient reader sharing violations."""
+ for i in range(max(1, attempts)):
+  try:
+   os.replace(src, dst)
+   return
+  except PermissionError as exc:
+   if os.name != "nt" or i + 1 >= attempts or getattr(exc, "winerror", None) not in (None, 5, 32):
+    raise
+   time.sleep(delay)
 @contextlib.contextmanager
 def _health_log_lock(state_root: Path, *, timeout_seconds: float = 10.0):
  """Cross-platform exclusive lock serializing identity-health.jsonl appends and rotation (#1472)."""
  state_root.mkdir(parents=True, exist_ok=True)
+ if _is_link_or_reparse(state_root):
+  raise OSError(errno.ELOOP, f"refusing symlink state root: {state_root}")
  lock_path = state_root / AUDIT_LOCK_FILENAME
- if lock_path.is_symlink():
-  raise OSError(f"refusing symlink lock: {lock_path}")
- flags = os.O_CREAT | os.O_RDWR | (0 if os.name == "nt" else getattr(os, "O_NOFOLLOW", 0))
- fd = os.open(str(lock_path), flags, 0o600)
+ fd = _open_regular_nofollow(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
  handle = os.fdopen(fd, "a+b")
  locked = False
  try:
@@ -94,7 +131,7 @@ def _health_log_lock(state_root: Path, *, timeout_seconds: float = 10.0):
    handle.close()
 def _list_health_archives(state_root: Path) -> list[tuple[Path, int, float]]:
  """Return regular non-symlink rotated archive files sorted oldest-first."""
- if not state_root.is_dir() or state_root.is_symlink():
+ if not state_root.is_dir() or _is_link_or_reparse(state_root):
   return []
  out: list[tuple[Path, int, float]] = []
  try:
@@ -108,7 +145,7 @@ def _list_health_archives(state_root: Path) -> list[tuple[Path, int, float]]:
      st = os.lstat(cand)
     except OSError:
      continue
-    if stat.S_ISREG(st.st_mode):
+    if stat.S_ISREG(st.st_mode) and not (getattr(st, "st_file_attributes", 0) & 0x400):
      out.append((cand, st.st_size, st.st_mtime))
  except OSError:
   return []
@@ -125,13 +162,16 @@ def _prune_archives_locked(
  archives = _list_health_archives(state_root)
  archive_bytes = sum(size for _, size, _ in archives)
  pruned = 0
- while archives and (len(archives) > max(0, max_archives) or active_bytes + archive_bytes > max_total_bytes):
-  victim, size, _mtime = archives.pop(0)
-  with contextlib.suppress(OSError):
+ kept_unremovable: list[tuple[Path, int, float]] = []
+ while archives and (len(archives) + len(kept_unremovable) > max(0, max_archives) or active_bytes + archive_bytes > max_total_bytes):
+  victim, size, mtime = archives.pop(0)
+  try:
    victim.unlink()
    pruned += 1
    archive_bytes = max(0, archive_bytes - size)
- return len(archives), archive_bytes, pruned
+  except OSError:
+   kept_unremovable.append((victim, size, mtime))
+ return len(archives) + len(kept_unremovable), archive_bytes, pruned
 def _rotate_health_log_locked(
  state_root: Path,
  *,
@@ -145,13 +185,15 @@ def _rotate_health_log_locked(
  path = state_root / AUDIT_FILENAME
  cap_active = max(1024, int(max_active_bytes))
  cap_total = max(cap_active, int(max_total_bytes))
- if path.is_symlink():
+ if _is_link_or_reparse(path):
   return {"rotated": False, "error": "symlink refused", "activeBytes": 0, "archiveCount": 0, "archiveBytes": 0, "totalBytes": 0, "prunedArchives": 0, "maxActiveBytes": cap_active, "maxTotalBytes": cap_total}
  try:
   st = os.lstat(path)
- except OSError:
+ except FileNotFoundError:
   ac, ab, pr = _prune_archives_locked(state_root, 0, max_total_bytes=cap_total, max_archives=max_archives)
   return {"rotated": False, "activeBytes": 0, "archiveCount": ac, "archiveBytes": ab, "totalBytes": ab, "prunedArchives": pr, "maxActiveBytes": cap_active, "maxTotalBytes": cap_total}
+ except OSError as exc:
+  return {"rotated": False, "error": str(exc), "activeBytes": 0, "archiveCount": 0, "archiveBytes": 0, "totalBytes": 0, "prunedArchives": 0, "maxActiveBytes": cap_active, "maxTotalBytes": cap_total}
  if not stat.S_ISREG(st.st_mode):
   return {"rotated": False, "error": "non-regular file", "activeBytes": 0, "archiveCount": 0, "archiveBytes": 0, "totalBytes": 0, "prunedArchives": 0, "maxActiveBytes": cap_active, "maxTotalBytes": cap_total}
  size_before = st.st_size
@@ -169,6 +211,7 @@ def _rotate_health_log_locked(
  archived_lines = 0
  tmp_gz_path: Path | None = None
  tmp_active_path: Path | None = None
+ committed_archive: Path | None = None
  try:
   gz_fd, gz_name = tempfile.mkstemp(dir=str(state_root), prefix=".identity-health-arch-", suffix=".tmp")
   os.close(gz_fd)
@@ -176,8 +219,29 @@ def _rotate_health_log_locked(
   act_fd, act_name = tempfile.mkstemp(dir=str(state_root), prefix=".identity-health-tail-", suffix=".tmp")
   os.close(act_fd)
   tmp_active_path = Path(act_name)
-  with gzip.open(tmp_gz_path, "wb", compresslevel=6) as gz, path.open("rb") as src:
-   for raw in src:
+  src_fd = _open_regular_nofollow(path, os.O_RDONLY)
+  with gzip.open(tmp_gz_path, "wb", compresslevel=1) as gz, os.fdopen(src_fd, "rb") as src:
+   max_line_read = 1024 * 1024
+   while True:
+    raw = src.readline(max_line_read)
+    if not raw:
+     break
+    if len(raw) == max_line_read and not raw.endswith(b"\n"):
+     while tail:
+      old = tail.popleft()
+      tail_bytes -= len(old)
+      gz.write(old)
+      archived_lines += 1
+     gz.write(raw)
+     while True:
+      chunk = src.readline(max_line_read)
+      if not chunk:
+       break
+      gz.write(chunk)
+      if chunk.endswith(b"\n"):
+       break
+     archived_lines += 1
+     continue
     if not raw.strip():
      continue
     line = raw if raw.endswith(b"\n") else raw + b"\n"
@@ -190,33 +254,46 @@ def _rotate_health_log_locked(
       gz.write(old)
       archived_lines += 1
     else:
+     while tail:
+      old = tail.popleft()
+      tail_bytes -= len(old)
+      gz.write(old)
+      archived_lines += 1
      gz.write(line)
      archived_lines += 1
+  with tmp_active_path.open("wb") as out:
+   for ln in tail:
+    out.write(ln)
+   out.flush()
   archive_path_str = ""
   if archived_lines > 0:
-   stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-   ns = time.time_ns() % 1_000_000_000
+   sec, ns = divmod(time.time_ns(), 1_000_000_000)
+   stamp = dt.datetime.fromtimestamp(sec, dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
    seq = 0
    while True:
-    suffix = f"{ns:09d}" if seq == 0 else f"{ns:09d}-{seq}"
-    cand = state_root / f"{AUDIT_ARCHIVE_PREFIX}{stamp}-{suffix}{AUDIT_ARCHIVE_SUFFIX}"
+    cand = state_root / f"{AUDIT_ARCHIVE_PREFIX}{stamp}-{ns:09d}-{seq:04d}{AUDIT_ARCHIVE_SUFFIX}"
     if not cand.exists() and not cand.is_symlink():
      break
     seq += 1
    os.replace(tmp_gz_path, cand)
    tmp_gz_path = None
+   committed_archive = cand
    archive_path_str = str(cand)
   else:
    tmp_gz_path.unlink(missing_ok=True)
    tmp_gz_path = None
-  with tmp_active_path.open("wb") as out:
-   for ln in tail:
-    out.write(ln)
-   out.flush()
-  os.replace(tmp_active_path, path)
-  tmp_active_path = None
+  try:
+   _replace_with_win_retry(tmp_active_path, path)
+   tmp_active_path = None
+  except OSError:
+   if committed_archive is not None:
+    with contextlib.suppress(OSError):
+     committed_archive.unlink(missing_ok=True)
+   raise
   active_after = path.stat().st_size if path.is_file() else 0
   ac, ab, pr = _prune_archives_locked(state_root, active_after, max_total_bytes=cap_total, max_archives=max_archives)
+  if archive_path_str and not Path(archive_path_str).is_file():
+   archive_path_str = ""
   return {
    "rotated": True,
    "archivePath": archive_path_str,
@@ -252,7 +329,7 @@ def rotate_health_log(
  path = root / AUDIT_FILENAME
  if not root.exists():
   return {"rotated": False, "activeBytes": 0, "archiveCount": 0, "archiveBytes": 0, "totalBytes": 0, "prunedArchives": 0, "maxActiveBytes": max(1024, int(max_active_bytes)), "maxTotalBytes": max(max(1024, int(max_active_bytes)), int(max_total_bytes))}
- if path.is_symlink():
+ if _is_link_or_reparse(path):
   return {"rotated": False, "error": "symlink refused", "activeBytes": 0, "archiveCount": 0, "archiveBytes": 0, "totalBytes": 0, "prunedArchives": 0, "maxActiveBytes": max(1024, int(max_active_bytes)), "maxTotalBytes": max(max(1024, int(max_active_bytes)), int(max_total_bytes))}
  try:
   with _health_log_lock(root):
@@ -279,7 +356,7 @@ def identity_health_log_status(
  cap_total = max(cap_active, int(max_total_bytes))
  exists = False
  active_bytes = 0
- if not path.is_symlink():
+ if not _is_link_or_reparse(path):
   with contextlib.suppress(OSError):
    st = os.lstat(path)
    if stat.S_ISREG(st.st_mode):
@@ -312,14 +389,16 @@ def doctor_health_log_component(
  info = identity_health_log_status(state_root, max_active_bytes=max_active_bytes, max_total_bytes=max_total_bytes)
  active_mb = round(int(info["activeBytes"]) / 1048576.0, 2)
  total_mb = round(int(info["totalBytes"]) / 1048576.0, 2)
- cap_mb = round(int(info["maxActiveBytes"]) / 1048576.0, 1)
+ cap_active_mb = round(int(info["maxActiveBytes"]) / 1048576.0, 1)
+ cap_total_mb = round(int(info["maxTotalBytes"]) / 1048576.0, 1)
  rotated = int(info["rotated"])
  needs = bool(info["needsRotation"])
- detail = (
-  f"active {active_mb} MiB exceeds {cap_mb} MiB cap (rotated={rotated}, total={total_mb} MiB)"
-  if needs
-  else f"active {active_mb} MiB, rotated={rotated} archive(s) ({total_mb} MiB total)"
- )
+ if int(info["activeBytes"]) > int(info["maxActiveBytes"]):
+  detail = f"active {active_mb} MiB exceeds {cap_active_mb} MiB cap (rotated={rotated}, total={total_mb} MiB)"
+ elif int(info["totalBytes"]) > int(info["maxTotalBytes"]):
+  detail = f"total {total_mb} MiB exceeds {cap_total_mb} MiB cap (active={active_mb} MiB, rotated={rotated})"
+ else:
+  detail = f"active {active_mb} MiB, rotated={rotated} archive(s) ({total_mb} MiB total)"
  row: dict[str, object] = {
   **info,
   "taskImpact": "advisory",
@@ -370,9 +449,8 @@ def append_health_event(
  path = root / AUDIT_FILENAME
  try:
   with _health_log_lock(root):
-   if path.is_symlink():
-    return
-   with path.open("ab") as handle:
+   fd = _open_regular_nofollow(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+   with os.fdopen(fd, "ab") as handle:
     handle.write(payload)
     handle.flush()
     size = os.fstat(handle.fileno()).st_size

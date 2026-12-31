@@ -739,8 +739,11 @@ def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> in
   detail = f" ({result['reason']})" if status in {"skipped", "failed"} and result.get("reason") else ""
   print(f"self-heal ({scope}): git-hooks={status}{detail} project={project}")
   ihl = result.get("identityHealthLog")
-  if isinstance(ihl, dict) and (ihl.get("rotated") or int(ihl.get("archiveCount") or 0) > 0):
-   print(f"self-heal ({scope}): identity-health-log rotated={bool(ihl.get('rotated'))} archives={ihl.get('archiveCount', 0)} total_bytes={ihl.get('totalBytes', 0)}")
+  if isinstance(ihl, dict):
+   if ihl.get("error"):
+    print(f"self-heal ({scope}): identity-health-log error={ihl['error']}", file=sys.stderr)
+   elif ihl.get("rotated") or int(ihl.get("archiveCount") or 0) > 0:
+    print(f"self-heal ({scope}): identity-health-log rotated={bool(ihl.get('rotated'))} archives={ihl.get('archiveCount', 0)} total_bytes={ihl.get('totalBytes', 0)}")
  return 1 if status == "failed" else 0
 _HOOKLESS_GIT_HOSTS = frozenset({
  "openbot", "aider", "grok-bot", "muse-cloud", "muse-code", "crush", "goose", "junie", "windsurf", "zed", "cline", "roo",
