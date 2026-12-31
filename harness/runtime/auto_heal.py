@@ -290,13 +290,13 @@ def register_known_project(
   projects = load_known_projects()
   prev = projects.get(key) or {}
   entry = {
-   "projectRoot": str(project_root.resolve()),
-   "gitCommonDir": key,
-   "scope": scope,
-   "lastSeenAt": now,
-   "lastHealedCommit": commit or str(prev.get("lastHealedCommit") or ""),
-   "lastStatus": status,
-   "hooksManifestSha256": manifest_sha256 or str(prev.get("hooksManifestSha256") or ""),
+  "projectRoot": str(project_root.resolve()),
+  "gitCommonDir": key,
+  "scope": scope,
+  "lastSeenAt": now,
+  "lastHealedCommit": commit or str(prev.get("lastHealedCommit") or ""),
+  "lastStatus": status,
+  "hooksManifestSha256": manifest_sha256 or str(prev.get("hooksManifestSha256") or ""),
   }
   projects[key] = entry
   _atomic_write_text(kp_path, json.dumps({"schemaVersion": 1, "projects": projects}, indent=2, sort_keys=True) + "\n")
@@ -438,10 +438,10 @@ def ensure_project_healed(
    return {"status": "clean", "warm": True, "trigger": trigger, "scope": scope, "project": str(proj_root), "gitCommonDir": ckey}
   stamp = _read_stamp(common_dir)
   if (
-   stamp.get("gitCommonDir") == ckey
-   and stamp.get("activeCommit") == effective_commit
-   and stamp.get("hooksManifestSha256") == disk_msha
-   and stamp.get("status") in {"clean", "healed"}
+  stamp.get("gitCommonDir") == ckey
+  and stamp.get("activeCommit") == effective_commit
+  and stamp.get("hooksManifestSha256") == disk_msha
+  and stamp.get("status") in {"clean", "healed"}
   ):
    _WARM_MEMO[memo_key] = time.time()
    mf_sig = _stat_sig(hooks_dir / "hooks-manifest.json")
@@ -477,15 +477,15 @@ def ensure_project_healed(
   _clear_handoff(proj_root)
   status_out = "healed" if healed_actions else "clean"
   _write_stamp(common_dir, {
-   "schemaVersion": 1,
-   "gitCommonDir": ckey,
-   "projectRoot": str(proj_root),
-   "scope": scope,
-   "activeCommit": effective_commit,
-   "hooksManifestSha256": manifest_sha,
-   "status": status_out,
-   "trigger": trigger,
-   "checkedAt": round(time.time(), 3),
+  "schemaVersion": 1,
+  "gitCommonDir": ckey,
+  "projectRoot": str(proj_root),
+  "scope": scope,
+  "activeCommit": effective_commit,
+  "hooksManifestSha256": manifest_sha,
+  "status": status_out,
+  "trigger": trigger,
+  "checkedAt": round(time.time(), 3),
   })
   if manifest_sha:
    _WARM_MEMO[(ckey, effective_commit, manifest_sha)] = time.time()
@@ -495,14 +495,14 @@ def ensure_project_healed(
     _FAST_WARM[ckey] = (mf_sig, cfg_sig, scope, effective_commit)
   register_known_project(proj_root, common_dir, scope=scope, commit=effective_commit, status=status_out, manifest_sha256=manifest_sha)
   return {
-   "status": status_out,
-   "warm": False,
-   "trigger": trigger,
-   "scope": scope,
-   "project": str(proj_root),
-   "gitCommonDir": ckey,
-   "healed": healed_actions,
-   "manifestSha256": manifest_sha,
+  "status": status_out,
+  "warm": False,
+  "trigger": trigger,
+  "scope": scope,
+  "project": str(proj_root),
+  "gitCommonDir": ckey,
+  "healed": healed_actions,
+  "manifestSha256": manifest_sha,
   }
  except Exception as exc:
   reason = f"{type(exc).__name__}: {exc}"
@@ -570,15 +570,15 @@ def sweep_known_projects(
  tail = f"; {failed_n} need attention -> {HEAL_HANDOFF_FILE}" if failed_n else ""
  summary = f"Self-healed {healed_n}/{total_n} known repos ({clean_n} clean, {skipped_n} skipped{tail})"
  return {
-  "status": "attention" if failed_n else ("healed" if healed_n else "clean"),
-  "healed": healed_n,
-  "clean": clean_n,
-  "skipped": skipped_n,
-  "failed": failed_n,
-  "pruned": len(pruned),
-  "total": total_n,
-  "results": results,
-  "summaryLine": summary,
+ "status": "attention" if failed_n else ("healed" if healed_n else "clean"),
+ "healed": healed_n,
+ "clean": clean_n,
+ "skipped": skipped_n,
+ "failed": failed_n,
+ "pruned": len(pruned),
+ "total": total_n,
+ "results": results,
+ "summaryLine": summary,
  }
 
 
@@ -744,22 +744,22 @@ def known_projects_parity_report(*, commit: str = "", payload_root: Path | None 
   else:
    drifted += 1
   rows.append({
-   "project": str(proot),
-   "gitCommonDir": cdir_str,
-   "scope": scope,
-   "status": "healthy" if ok else "drifted",
-   "detail": reason,
-   "lastHealedCommit": entry.get("lastHealedCommit", ""),
+  "project": str(proot),
+  "gitCommonDir": cdir_str,
+  "scope": scope,
+  "status": "healthy" if ok else "drifted",
+  "detail": reason,
+  "lastHealedCommit": entry.get("lastHealedCommit", ""),
   })
  return {
-  "status": "healthy" if drifted == 0 else "drifted",
-  "activeCommit": active_commit,
-  "autoEnabled": auto_self_heal_enabled(),
-  "total": len(rows),
-  "healthy": healthy,
-  "drifted": drifted,
-  "missing": missing,
-  "projects": rows,
+ "status": "healthy" if drifted == 0 else "drifted",
+ "activeCommit": active_commit,
+ "autoEnabled": auto_self_heal_enabled(),
+ "total": len(rows),
+ "healthy": healthy,
+ "drifted": drifted,
+ "missing": missing,
+ "projects": rows,
  }
 
 

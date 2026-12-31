@@ -150,9 +150,9 @@ class TestAutoHealAndChaosControlRouting(unittest.TestCase):
    for r in (repo_a, repo_b, prot):
     _init_git(r)
    env = {
-    "CHAOS_ENGINE_STATE_DIR": str(state),
-    "CHAOS_ENGINE_PROTECTED_CHECKOUTS": str(prot),
-    "CHAOS_ENGINE_SECRET_GUARD": "1",
+   "CHAOS_ENGINE_STATE_DIR": str(state),
+   "CHAOS_ENGINE_PROTECTED_CHECKOUTS": str(prot),
+   "CHAOS_ENGINE_SECRET_GUARD": "1",
    }
    with mock.patch.dict(os.environ, env, clear=False):
     AH.register_known_project(repo_a, repo_a / ".git", scope="user")
@@ -245,8 +245,8 @@ class TestAutoHealAndChaosControlRouting(unittest.TestCase):
 
     # Installed + active (live_attach=False -> native-os, NEVER isolated for auth!)
     doc_native = json.dumps({
-     "checks": [{"name": "systemd_service", "status": "pass"}, {"name": "browser_and_shaft_readiness", "live_browser_attach_ready": False}],
-     "readiness": {"live_browser_attach_ready": False},
+    "checks": [{"name": "systemd_service", "status": "pass"}, {"name": "browser_and_shaft_readiness", "live_browser_attach_ready": False}],
+    "readiness": {"live_browser_attach_ready": False},
     })
     dev_txt = "  - [desktop] rog (linux) role=primary subslot=rog status=active\n"
 
@@ -285,18 +285,18 @@ class TestAutoHealAndChaosControlRouting(unittest.TestCase):
      sys_py.chmod(0o755)
     raw_path = os.pathsep.join([str(ce_bin), str(sys_bin)])
     built_env = CC.build_chaos_control_env(
-     {"PATH": raw_path},
-     chaos_control_home=base / "no_venv_home",
-     runner=lambda argv, **_kw: mock.MagicMock(returncode=(0 if str(sys_py) in argv[0] else 1)),
+    {"PATH": raw_path},
+    chaos_control_home=base / "no_venv_home",
+    runner=lambda argv, **_kw: mock.MagicMock(returncode=(0 if str(sys_py) in argv[0] else 1)),
     )
     self.assertEqual(built_env.get("CHAOS_CONTROL_ATSPI_PYTHON"), str(sys_py))
     parts = built_env["PATH"].split(os.pathsep)
     self.assertLess(parts.index(str(sys_bin)), parts.index(str(ce_bin)))
     # CC-ROUTE-05: policy safety guards + traversal/dotted-op/whitespace-lease bypass defense (R1 P1 #5)
     bad_act = CC.validate_browser_action_policy(
-     {"op": "browser.export-cookies", "solve_captcha": True, "app": "1Password", "target_path": "/secret/repo/sub/../a", "mutating": True, "approval_lease_id": "   "},
-     blocked_apps=("1password",),
-     protected_checkouts=("/secret/repo",),
+    {"op": "browser.export-cookies", "solve_captcha": True, "app": "1Password", "target_path": "/secret/repo/sub/../a", "mutating": True, "approval_lease_id": "   "},
+    blocked_apps=("1password",),
+    protected_checkouts=("/secret/repo",),
     )
     self.assertFalse(bad_act["ok"])
     for code in ("LIVE_PROFILE_COOKIE_EXPORT_FORBIDDEN", "AUTH_OR_CAPTCHA_HANDOFF_REQUIRED", "BLOCKED_APP_FORBIDDEN", "PROTECTED_CHECKOUT_FORBIDDEN", "SINGLE_APPROVAL_LEASE_REQUIRED"):

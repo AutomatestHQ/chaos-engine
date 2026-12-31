@@ -227,7 +227,7 @@ def _git(project: Path, *args: str, missing_ok: bool = False) -> str:
   raise FileNotFoundError("git is not on PATH")
  try:
   completed = subprocess.run(  # nosec B603 - fixed git argv, no shell
-   [executable, "-C", str(project), *args], capture_output=True, text=True, check=False
+  [executable, "-C", str(project), *args], capture_output=True, text=True, check=False
   )
  except OSError:
   if missing_ok:
@@ -240,8 +240,8 @@ def _real_hooks(directory: Path) -> list[str]:
  if not directory.is_dir():
   return []
  return sorted(
-  path.name for path in directory.iterdir()
-  if path.is_file() and not path.name.endswith(".sample") and os.access(path, os.X_OK)
+ path.name for path in directory.iterdir()
+ if path.is_file() and not path.name.endswith(".sample") and os.access(path, os.X_OK)
  )
 def _write_executable(path: Path, text: str) -> None:
  path.write_text(text, encoding="utf-8", newline="\n")
@@ -249,9 +249,9 @@ def _write_executable(path: Path, text: str) -> None:
 def hook_text(name: str, *, backstop: bool = False) -> str:
  """Script text for one hook; ``backstop`` adds the #448 opt-out host layer."""
  template = {
-  "pre-commit": _PRE_COMMIT,
-  "pre-push": _PRE_PUSH,
-  "pre-rebase": _PRE_REBASE,
+ "pre-commit": _PRE_COMMIT,
+ "pre-push": _PRE_PUSH,
+ "pre-rebase": _PRE_REBASE,
  }.get(name, _SHIM)
  text = template.replace("{key}", CHAIN_KEY).replace("{name}", name)
  if backstop:
@@ -352,11 +352,11 @@ def _owned_common_dir(marker: Path) -> Path | None:
  return None
 def _husk_failure(common_dir: Path) -> dict[str, object]:
  return {
-  "status": "failed",
-  "reason": (
-   f"broken git metadata (missing objects/refs under {common_dir}); "
-   "git-husk: restore the clone using references/box-durability.md"
-  ),
+ "status": "failed",
+ "reason": (
+ f"broken git metadata (missing objects/refs under {common_dir}); "
+ "git-husk: restore the clone using references/box-durability.md"
+ ),
  }
 def _atomic_write_bytes(path: Path, data: bytes, *, executable: bool = False) -> None:
  mode = 0o755 if executable else 0o644
@@ -427,11 +427,11 @@ def install_secret_guard(project: Path, guard_source: Path, *, commit: str = "",
  if not common:
   if marker is not None:
    return {
-    "status": "failed",
-    "reason": (
-     "broken git metadata (.git present but rev-parse failed); "
-     "git-husk: restore the clone using references/box-durability.md"
-    ),
+   "status": "failed",
+   "reason": (
+   "broken git metadata (.git present but rev-parse failed); "
+   "git-husk: restore the clone using references/box-durability.md"
+   ),
    }
   return {"status": "skipped", "reason": "not a git repository"}
  common_dir = (Path(common) if Path(common).is_absolute() else (project / common)).resolve()
@@ -466,18 +466,18 @@ def install_secret_guard(project: Path, guard_source: Path, *, commit: str = "",
    _atomic_write_bytes(target / name, h_bytes, executable=True)
    manifest_files[name] = hashlib.sha256(h_bytes).hexdigest()
   shims = [
-   name for name in _real_hooks(_absolute(project, chained))
-   if name in GIT_HOOK_NAMES and name not in GUARDED
+  name for name in _real_hooks(_absolute(project, chained))
+  if name in GIT_HOOK_NAMES and name not in GUARDED
   ] if chained else []
   for name in shims:
    _atomic_write_bytes(target / name, hook_text(name).encode("utf-8"), executable=True)
   manifest_doc = {
-   "schemaVersion": 1,
-   "commit": str(commit or ""),
-   "backstop": use_backstop,
-   "chainedHooksPath": chained or "",
-   "shims": sorted(shims),
-   "files": manifest_files,
+  "schemaVersion": 1,
+  "commit": str(commit or ""),
+  "backstop": use_backstop,
+  "chainedHooksPath": chained or "",
+  "shims": sorted(shims),
+  "files": manifest_files,
   }
   manifest_bytes = (json.dumps(manifest_doc, indent=2, sort_keys=True) + "\n").encode("utf-8")
   _atomic_write_bytes(target / HOOKS_MANIFEST, manifest_bytes)
@@ -490,12 +490,12 @@ def install_secret_guard(project: Path, guard_source: Path, *, commit: str = "",
   if status != "pass":
    raise RuntimeError(f"installed secret guard is broken: {reason}")
  return {
-  "status": "installed",
-  "hooksPath": str(target),
-  "chained": chained or None,
-  "shims": shims,
-  "backstop": use_backstop,
-  "manifestSha256": hashlib.sha256(manifest_bytes).hexdigest(),
+ "status": "installed",
+ "hooksPath": str(target),
+ "chained": chained or None,
+ "shims": shims,
+ "backstop": use_backstop,
+ "manifestSha256": hashlib.sha256(manifest_bytes).hexdigest(),
  }
 def guard_health(project: Path, *, canonical_dir: Path | None = None) -> tuple[str, str]:
  """#7323/#1488: verify full 6-file hook bundle, exec bits, manifest, and chained shims."""
@@ -669,7 +669,7 @@ def validate_pr_closing_keywords(
  if forbidden_issues is None:
   forbidden: set[str] = set()
  elif not isinstance(forbidden_issues, (list, tuple, set, frozenset)) or any(
-  isinstance(x, bool) or not isinstance(x, (str, int)) for x in forbidden_issues
+ isinstance(x, bool) or not isinstance(x, (str, int)) for x in forbidden_issues
  ):
   reasons.append("invalid-pre-push-config:forbidden_issues")
   forbidden = set()
@@ -680,7 +680,7 @@ def validate_pr_closing_keywords(
  if required_sections is None:
   sections: list[str] = []
  elif not isinstance(required_sections, (list, tuple, set, frozenset)) or any(
-  not isinstance(x, str) for x in required_sections
+ not isinstance(x, str) for x in required_sections
  ):
   reasons.append("invalid-pre-push-config:required_sections")
   sections = []
@@ -752,24 +752,24 @@ def evaluate_adopter_pre_push(project: Path) -> dict[str, object]:
    reasons.append("pr-body-missing")
   raw_forbidden = ck_cfg.get("forbidden_issues")
   if raw_forbidden is not None and (
-   not isinstance(raw_forbidden, list)
-   or any(isinstance(x, bool) or not isinstance(x, (str, int)) for x in raw_forbidden)
+  not isinstance(raw_forbidden, list)
+  or any(isinstance(x, bool) or not isinstance(x, (str, int)) for x in raw_forbidden)
   ):
    reasons.append("invalid-pre-push-config:forbidden_issues")
    raw_forbidden = ()
   raw_sections = ck_cfg.get("required_sections")
   if raw_sections is not None and (
-   not isinstance(raw_sections, list)
-   or any(not isinstance(x, str) for x in raw_sections)
+  not isinstance(raw_sections, list)
+  or any(not isinstance(x, str) for x in raw_sections)
   ):
    reasons.append("invalid-pre-push-config:required_sections")
    raw_sections = ()
   if "pr-body-missing" not in reasons:
    ck_reasons = validate_pr_closing_keywords(
-    body_text,
-    require_closing_keyword=bool(ck_cfg.get("require_closing_keyword", True)),
-    forbidden_issues=raw_forbidden or (),
-    required_sections=raw_sections or (),
+   body_text,
+   require_closing_keyword=bool(ck_cfg.get("require_closing_keyword", True)),
+   forbidden_issues=raw_forbidden or (),
+   required_sections=raw_sections or (),
    )
    details["closing_keywords"] = {"reasons": ck_reasons}
    reasons.extend(ck_reasons)
@@ -786,14 +786,14 @@ def evaluate_adopter_pre_push(project: Path) -> dict[str, object]:
      reasons.append("invalid-pre-push-config:token_checks-entry")
      continue
     forbidden_tokens = _validate_str_list(
-     check.get("forbidden_tokens"),
-     "invalid-pre-push-config:forbidden_tokens",
-     reasons,
+    check.get("forbidden_tokens"),
+    "invalid-pre-push-config:forbidden_tokens",
+    reasons,
     )
     required_tokens = _validate_str_list(
-     check.get("required_tokens"),
-     "invalid-pre-push-config:required_tokens",
-     reasons,
+    check.get("required_tokens"),
+    "invalid-pre-push-config:required_tokens",
+    reasons,
     )
     raw_path = check.get("path")
     if not isinstance(raw_path, str) or not raw_path.strip():
@@ -934,11 +934,11 @@ def _hookless_entry_gate_file(project: Path) -> Path | None:
  root = Path(project)
  user = _user_payload_dir()
  for candidate in (
-  here.parents[1] / "hooks" / "entry_gate.py",
-  here.parent / "entry_gate.py",
-  root / ".chaos-engine" / "hooks" / "entry_gate.py",
-  root / "harness" / "hooks" / "entry_gate.py",
-  *((user / "hooks" / "entry_gate.py",) if user else ()),
+ here.parents[1] / "hooks" / "entry_gate.py",
+ here.parent / "entry_gate.py",
+ root / ".chaos-engine" / "hooks" / "entry_gate.py",
+ root / "harness" / "hooks" / "entry_gate.py",
+ *((user / "hooks" / "entry_gate.py",) if user else ()),
  ):
   if candidate.is_file():
    return candidate
@@ -952,17 +952,17 @@ def _hooked_host_env() -> bool:
 def _infer_hookless_host(project: Path) -> str:
  root = Path(project)
  markers = (
-  (root / ".openbot" / "chaos-engine.json", "openbot"),
-  (root / ".aider.conf.yml", "aider"),
-  (root / ".grok-bot" / "mcp-server.json", "grok-bot"),
-  (root / ".muse" / "hooks.json", "muse-code"),
-  (root / ".chaos-engine" / "manifests" / "muse-cloud-mcp.json", "muse-cloud"),
-  (root / ".crush.json", "crush"),
-  (root / ".goosehints", "goose"),
-  (root / ".junie" / "AGENTS.md", "junie"),
-  (root / ".windsurf" / "hooks.json", "windsurf"),
-  (root / ".clinerules", "cline"),
-  (root / ".roo" / "rules" / "chaos-engine.md", "roo"),
+ (root / ".openbot" / "chaos-engine.json", "openbot"),
+ (root / ".aider.conf.yml", "aider"),
+ (root / ".grok-bot" / "mcp-server.json", "grok-bot"),
+ (root / ".muse" / "hooks.json", "muse-code"),
+ (root / ".chaos-engine" / "manifests" / "muse-cloud-mcp.json", "muse-cloud"),
+ (root / ".crush.json", "crush"),
+ (root / ".goosehints", "goose"),
+ (root / ".junie" / "AGENTS.md", "junie"),
+ (root / ".windsurf" / "hooks.json", "windsurf"),
+ (root / ".clinerules", "cline"),
+ (root / ".roo" / "rules" / "chaos-engine.md", "roo"),
  )
  for path, host in markers:
   if path.is_file():
@@ -1000,9 +1000,9 @@ def _strong_hookless_session_id(project: Path) -> str:
  except Exception:  # noqa: BLE001 - copied hook; load the stdlib module by path
   pass
  candidates = [
-  Path(__file__).resolve().parent / "session_identity.py",
-  Path(project) / "harness" / "runtime" / "session_identity.py",
-  Path(project) / ".chaos-engine" / "runtime" / "session_identity.py",
+ Path(__file__).resolve().parent / "session_identity.py",
+ Path(project) / "harness" / "runtime" / "session_identity.py",
+ Path(project) / ".chaos-engine" / "runtime" / "session_identity.py",
  ]
  user_payload = _user_payload_dir()
  if user_payload is not None:
@@ -1053,9 +1053,9 @@ def check_hookless_entry_receipt(project: Path) -> tuple[bool, str]:
    sys.path.insert(0, text)
  strong = _strong_hookless_session_id(project)
  candidates = [
-  strong,
-  entry_gate.derive_fallback_session_id(host=host, cwd=project),
-  entry_gate.read_latest_session(project) if hasattr(entry_gate, "read_latest_session") else "",
+ strong,
+ entry_gate.derive_fallback_session_id(host=host, cwd=project),
+ entry_gate.read_latest_session(project) if hasattr(entry_gate, "read_latest_session") else "",
  ]
  for sid in dict.fromkeys(item for item in candidates if item):
   state = entry_gate.load_entry_state(project, sid)

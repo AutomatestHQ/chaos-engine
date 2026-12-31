@@ -41,12 +41,12 @@ def test_raw_immutability_guard_blocks_edits_and_allows_reads_and_new_ingest(tmp
  _wt(raw_doc, "# Immutable PRD\n")
  guard = _load(hooks_root(ROOT) / "guard.py", "ce_guard_635")
  for tool_name, tool_input, cmds in (
-   ("Edit", {"file_path": str(raw_doc)}, ()),
-   ("Write", {"file_path": str(raw_doc)}, ()),
-   ("MultiEdit", {"file_path": ".chaos-engine-user/raw/prd.md"}, ()),
-   ("Edit", {"patch": f"--- a/{raw_doc}\n+++ b/{raw_doc}\n"}, ()),
-   ("Bash", {}, (f"rm -f {raw_doc}",)),
-   ("Bash", {}, (f"echo hack > {raw_doc}",)),
+ ("Edit", {"file_path": str(raw_doc)}, ()),
+ ("Write", {"file_path": str(raw_doc)}, ()),
+ ("MultiEdit", {"file_path": ".chaos-engine-user/raw/prd.md"}, ()),
+ ("Edit", {"patch": f"--- a/{raw_doc}\n+++ b/{raw_doc}\n"}, ()),
+ ("Bash", {}, (f"rm -f {raw_doc}",)),
+ ("Bash", {}, (f"echo hack > {raw_doc}",)),
  ):
   reason = guard.raw_vault_immutable_reason(tool_name, tool_input, cmds, root=proj)
   assert "raw/ sources are immutable" in reason
@@ -65,13 +65,13 @@ def test_vault_engine_lint_file_back_retrieval_and_sessionstart_indicator(tmp_pa
  _wt(overlay / "raw" / "pricing.md", "# Raw Pricing PRD\n")
  assert domain_vault.scan_raw(proj)["unprocessed"] == ["raw/pricing.md"]
  fb = domain_vault.file_back(
-   proj,
-   title="Checkout Pricing Rules",
-   kind="domain",
-   body="Minimum basket uses harness/runtime/user_overlay.py::project_overlay for vault lookup. Links [[pricing.md]] and [[pricing-glossary]].",
-   sources=["raw/pricing.md"],
-   tags=["pricing", "domain"],
-   links=["pricing-glossary"],
+ proj,
+ title="Checkout Pricing Rules",
+ kind="domain",
+ body="Minimum basket uses harness/runtime/user_overlay.py::project_overlay for vault lookup. Links [[pricing.md]] and [[pricing-glossary]].",
+ sources=["raw/pricing.md"],
+ tags=["pricing", "domain"],
+ links=["pricing-glossary"],
  )
  assert Path(fb["path"]).is_file()
  assert domain_vault.scan_raw(proj)["unprocessed"] == []
@@ -93,19 +93,19 @@ def test_vault_engine_lint_file_back_retrieval_and_sessionstart_indicator(tmp_pa
  assert "Domain vault: 1 wiki pages (0 unprocessed in raw/)" in entry
  fake_tok = "eyJ" + ("a" * 12) + ".eyJ" + ("b" * 12)
  (overlay / "wiki" / "concepts" / "pricing-glossary.md").write_text(
-   "---\ntitle: Pricing Glossary\ntype: concept\ntags: [\"pricing\"]\nsources: [\"raw/pricing.md\"]\nupdated_at: 2020-01-01\nverified_by: tester\nstatus: active\n---\n\nSee [[checkout-pricing-rules]] and [[missing-note]]. Token: "
-   + fake_tok
-   + "\n",
-   encoding="utf-8",
+ "---\ntitle: Pricing Glossary\ntype: concept\ntags: [\"pricing\"]\nsources: [\"raw/pricing.md\"]\nupdated_at: 2020-01-01\nverified_by: tester\nstatus: active\n---\n\nSee [[checkout-pricing-rules]] and [[missing-note]]. Token: "
+ + fake_tok
+ + "\n",
+ encoding="utf-8",
  )
  _wt(overlay / "wiki" / "entities" / "bad.md", "# No frontmatter and one word.\nMinimum basket uses project overlay vault lookup.\n")
  (overlay / "wiki" / "entities" / "dup.md").write_text(
-   "---\ntitle: Dup\ntype: entity\ntags: []\nsources: []\nupdated_at: 2026-12-08\nverified_by: x\nstatus: active\n---\nMinimum basket uses project overlay vault lookup for domain pricing rules and notes today.\n[[index]] [[pricing-glossary]]\n",
-   encoding="utf-8",
+ "---\ntitle: Dup\ntype: entity\ntags: []\nsources: []\nupdated_at: 2026-12-08\nverified_by: x\nstatus: active\n---\nMinimum basket uses project overlay vault lookup for domain pricing rules and notes today.\n[[index]] [[pricing-glossary]]\n",
+ encoding="utf-8",
  )
  (overlay / "wiki" / "entities" / "dup2.md").write_text(
-   "---\ntitle: Dup2\ntype: entity\ntags: []\nsources: []\nupdated_at: 2026-12-08\nverified_by: x\nstatus: active\n---\nMinimum basket uses project overlay vault lookup for domain pricing rules and notes today.\n[[index]] [[pricing-glossary]]\n",
-   encoding="utf-8",
+ "---\ntitle: Dup2\ntype: entity\ntags: []\nsources: []\nupdated_at: 2026-12-08\nverified_by: x\nstatus: active\n---\nMinimum basket uses project overlay vault lookup for domain pricing rules and notes today.\n[[index]] [[pricing-glossary]]\n",
+ encoding="utf-8",
  )
  codes = {f["code"] for f in domain_vault.lint(proj)}
  assert {"broken-wikilink", "orphan", "missing-frontmatter", "stale", "near-duplicate", "secret-leak"} <= codes
@@ -121,14 +121,14 @@ def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monke
  monkeypatch.setenv("CHAOS_ENGINE_STATE_ROOT", str(tmp_path / "ce-state"))
  monkeypatch.chdir(proj)
  (proj / "src" / "pricing.py").write_text(
-   "@app.get('/api/pricing/quote')\n"
-   "class OrderQuote:\n"
-   "    pass\n"
-   "def quote_total(total: int) -> int:\n"
-   "    if total < 50:  # minimum basket threshold\n"
-   "        raise ValueError('minimum basket')\n"
-   "    return total\n",
-   encoding="utf-8",
+ "@app.get('/api/pricing/quote')\n"
+ "class OrderQuote:\n"
+ "    pass\n"
+ "def quote_total(total: int) -> int:\n"
+ "    if total < 50:  # minimum basket threshold\n"
+ "        raise ValueError('minimum basket')\n"
+ "    return total\n",
+ encoding="utf-8",
  )
  _wt(proj / "tests" / "test_pricing.py", "def test_quote_total():\n    assert True\n")
  assert intake.parse_work_item_ref("https://acme.atlassian.net/browse/PAY-42")["provider"] == "jira"
@@ -141,29 +141,29 @@ def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monke
  assert blocked["status"] == "needs-auth"
  fake_tok = "ghp_" + ("A" * 24)
  jira_res = intake.hydrate_work_item(
-   proj,
-   "https://acme.atlassian.net/browse/PAY-42",
-   transport=lambda p: {
-   "status": "ok",
-   "source": "mock:jira",
-   "payload": {
-   "key": "PAY-42",
-   "fields": {
-   "summary": "Checkout minimum basket quote",
-   "status": {"name": "Ready"},
-   "description": {
-   "type": "doc",
-   "content": [
-   {"type": "heading", "attrs": {"level": 2}, "content": [{"type": "text", "text": "Acceptance Criteria"}]},
-   {"type": "bulletList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": f"Return quote under 200ms token {fake_tok}"}]}]}]},
-   {"type": "paragraph", "content": [{"type": "text", "text": "Should provide clean UX."}]},
-   ],
-   },
-   },
-   },
-   },
-   seed_plan=True,
-   plan_task="pay-42",
+ proj,
+ "https://acme.atlassian.net/browse/PAY-42",
+ transport=lambda p: {
+ "status": "ok",
+ "source": "mock:jira",
+ "payload": {
+ "key": "PAY-42",
+ "fields": {
+ "summary": "Checkout minimum basket quote",
+ "status": {"name": "Ready"},
+ "description": {
+ "type": "doc",
+ "content": [
+ {"type": "heading", "attrs": {"level": 2}, "content": [{"type": "text", "text": "Acceptance Criteria"}]},
+ {"type": "bulletList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": f"Return quote under 200ms token {fake_tok}"}]}]}]},
+ {"type": "paragraph", "content": [{"type": "text", "text": "Should provide clean UX."}]},
+ ],
+ },
+ },
+ },
+ },
+ seed_plan=True,
+ plan_task="pay-42",
  )
  assert jira_res["status"] == "ok" and jira_res["seeded_plan"] == "pay-42"
  assert fake_tok not in _rt(Path(jira_res["raw_path"]))
@@ -171,21 +171,21 @@ def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monke
  assert any("ambiguous" in q.casefold() or "clean" in q.casefold() for q in jira_res["open_questions"])
  assert (proj / ".chaos-engine-state" / "plans" / "pay-42.json").is_file() or plan_model.load("pay-42") is not None
  ado_res = intake.hydrate_work_item(
-   proj,
-   "AB#77",
-   transport=lambda p: {
-   "status": "ok",
-   "source": "mock:ado",
-   "payload": {
-   "id": 77,
-   "fields": {
-   "System.Title": "Quote endpoint HTML spec",
-   "System.State": "Active",
-   "System.Description": "<p>Compute <strong>order</strong> quote &amp; validate.</p>",
-   "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>Reject total &lt; 50 with HTTP 400</li></ul>",
-   },
-   },
-   },
+ proj,
+ "AB#77",
+ transport=lambda p: {
+ "status": "ok",
+ "source": "mock:ado",
+ "payload": {
+ "id": 77,
+ "fields": {
+ "System.Title": "Quote endpoint HTML spec",
+ "System.State": "Active",
+ "System.Description": "<p>Compute <strong>order</strong> quote &amp; validate.</p>",
+ "Microsoft.VSTS.Common.AcceptanceCriteria": "<ul><li>Reject total &lt; 50 with HTTP 400</li></ul>",
+ },
+ },
+ },
  )
  assert ado_res["id"] == "AB#77" and any("Reject total < 50" in ac["text"] for ac in ado_res["acceptance_criteria"])
  kb = domain_vault.build_kb(proj)
@@ -195,12 +195,12 @@ def test_issue_698_intake_business_kb_impact_lint_and_gate(tmp_path: Path, monke
  assert impact["query"] == "/api/pricing/quote" and impact["touched_capabilities"] and impact["code_entrypoints"]
  overlay = user_overlay.project_overlay(proj)
  (overlay / "wiki" / "rules" / "bad-rule.md").write_text(
-   "---\ntitle: Bad Rule\ntype: rule\ntags: []\nsources: []\nupdated_at: 2026-12-08\nverified_by: x\nstatus: active\n---\nMissing file `src/missing.py:99`.\n[[index]] [[traceability-matrix]]\n",
-   encoding="utf-8",
+ "---\ntitle: Bad Rule\ntype: rule\ntags: []\nsources: []\nupdated_at: 2026-12-08\nverified_by: x\nstatus: active\n---\nMissing file `src/missing.py:99`.\n[[index]] [[traceability-matrix]]\n",
+ encoding="utf-8",
  )
  (overlay / "wiki" / "rules" / "orphan-rule.md").write_text(
-   "---\ntitle: Orphan Rule\ntype: rule\ntags: []\nsources: []\nupdated_at: 2026-12-08\nverified_by: x\nstatus: active\n---\nUnanchored invariant prose without citation.\n[[index]] [[traceability-matrix]]\n",
-   encoding="utf-8",
+ "---\ntitle: Orphan Rule\ntype: rule\ntags: []\nsources: []\nupdated_at: 2026-12-08\nverified_by: x\nstatus: active\n---\nUnanchored invariant prose without citation.\n[[index]] [[traceability-matrix]]\n",
+ encoding="utf-8",
  )
  codes = {f["code"] for f in domain_vault.lint(proj)}
  assert {"broken-code-citation", "orphan-rule"} <= codes
@@ -218,94 +218,94 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
  subprocess.run(["git", "config", "user.name", "Dev"], cwd=mono, check=True)
  _wt(mono / ".gitignore", "node_modules/\n")
  (mono / "package.json").write_text(
-   json.dumps({"name": "acme-monorepo", "workspaces": ["packages/*"]}),
-   encoding="utf-8",
+ json.dumps({"name": "acme-monorepo", "workspaces": ["packages/*"]}),
+ encoding="utf-8",
  )
  billing = mono / "packages" / "billing"
  billing.mkdir(parents=True)
  (billing / "package.json").write_text(
-   json.dumps({"name": "@acme/billing", "description": "Invoicing and ledger settlement bounded context"}),
-   encoding="utf-8",
+ json.dumps({"name": "@acme/billing", "description": "Invoicing and ledger settlement bounded context"}),
+ encoding="utf-8",
  )
  (billing / "settlement.py").write_text(
-   "class Invoice(BaseModel):\n"
-   "    pass\n\n"
-   "class CreditNote(BaseModel):\n"
-   "    pass\n\n"
-   "@app.post('/billing/settle')\n"
-   "def settle_invoice(amount: int) -> dict:\n"
-   "    if amount <= 0:\n"
-   "        raise ValueError('Settlement amount must be positive')\n"
-   "    return {'ok': True}\n",
-   encoding="utf-8",
+ "class Invoice(BaseModel):\n"
+ "    pass\n\n"
+ "class CreditNote(BaseModel):\n"
+ "    pass\n\n"
+ "@app.post('/billing/settle')\n"
+ "def settle_invoice(amount: int) -> dict:\n"
+ "    if amount <= 0:\n"
+ "        raise ValueError('Settlement amount must be positive')\n"
+ "    return {'ok': True}\n",
+ encoding="utf-8",
  )
  (billing / "test_settlement.py").write_text(
-   "def test_settle_invoice_positive_amount():\n    assert True\n",
-   encoding="utf-8",
+ "def test_settle_invoice_positive_amount():\n    assert True\n",
+ encoding="utf-8",
  )
  fulfill = mono / "packages" / "fulfillment"
  fulfill.mkdir(parents=True)
  (fulfill / "package.json").write_text(
-   json.dumps({"name": "@acme/fulfillment", "description": "Warehouse dispatch and consignee shipment context"}),
-   encoding="utf-8",
+ json.dumps({"name": "@acme/fulfillment", "description": "Warehouse dispatch and consignee shipment context"}),
+ encoding="utf-8",
  )
  (fulfill / "dispatch.py").write_text(
-   "class ConsigneeShipment(BaseModel):\n"
-   "    pass\n\n"
-   "@app.post('/fulfillment/dispatch')\n"
-   "def dispatch_parcel(weight: int) -> dict:\n"
-   "    if weight <= 0:\n"
-   "        raise ValueError('Parcel weight must be positive')\n"
-   "    return {'dispatched': True}\n",
-   encoding="utf-8",
+ "class ConsigneeShipment(BaseModel):\n"
+ "    pass\n\n"
+ "@app.post('/fulfillment/dispatch')\n"
+ "def dispatch_parcel(weight: int) -> dict:\n"
+ "    if weight <= 0:\n"
+ "        raise ValueError('Parcel weight must be positive')\n"
+ "    return {'dispatched': True}\n",
+ encoding="utf-8",
  )
  (fulfill / "test_dispatch.py").write_text(
-   "def test_dispatch_parcel_consignee():\n    assert True\n",
-   encoding="utf-8",
+ "def test_dispatch_parcel_consignee():\n    assert True\n",
+ encoding="utf-8",
  )
  subprocess.run(["git", "add", "."], cwd=mono, check=True)
  subprocess.run(
-   ["git", "commit", "-m", "feat(billing): implement #101 Invoice settlement and supersede #99"],
-   cwd=mono,
-   check=True,
-   capture_output=True,
+ ["git", "commit", "-m", "feat(billing): implement #101 Invoice settlement and supersede #99"],
+ cwd=mono,
+ check=True,
+ capture_output=True,
  )
  tracked_gitignore_before = (mono / ".gitignore").read_bytes()
  bundle = tmp_path / "backlog.json"
  bundle.write_text(
-   json.dumps([
-   {
-   "id": "GH-101",
-   "number": 101,
-   "title": "Settle Invoice positive amount validation",
-   "state": "closed",
-   "labels": ["billing"],
-   "body": "- Must settle Invoice with positive amount",
-   "updatedAt": "2025-01-01T00:00:00Z",
-   "url": "https://github.com/acme/mono/issues/101",
-   },
-   {
-   "id": "GH-99",
-   "number": 99,
-   "title": "Legacy Invoice batch settlement v1",
-   "state": "closed",
-   "labels": ["billing"],
-   "body": "- Settle Invoice via batch file",
-   "updatedAt": "2024-01-01T00:00:00Z",
-   "url": "https://github.com/acme/mono/issues/99",
-   },
-   {
-   "id": "GH-105",
-   "number": 105,
-   "title": "Multi-carrier customs declaration split",
-   "state": "open",
-   "labels": ["fulfillment"],
-   "body": "- Support seamless customs tariff declaration TBD",
-   "updatedAt": "2026-12-01T00:00:00Z",
-   "url": "https://github.com/acme/mono/issues/105",
-   },
-   ]),
-   encoding="utf-8",
+ json.dumps([
+ {
+ "id": "GH-101",
+ "number": 101,
+ "title": "Settle Invoice positive amount validation",
+ "state": "closed",
+ "labels": ["billing"],
+ "body": "- Must settle Invoice with positive amount",
+ "updatedAt": "2025-01-01T00:00:00Z",
+ "url": "https://github.com/acme/mono/issues/101",
+ },
+ {
+ "id": "GH-99",
+ "number": 99,
+ "title": "Legacy Invoice batch settlement v1",
+ "state": "closed",
+ "labels": ["billing"],
+ "body": "- Settle Invoice via batch file",
+ "updatedAt": "2024-01-01T00:00:00Z",
+ "url": "https://github.com/acme/mono/issues/99",
+ },
+ {
+ "id": "GH-105",
+ "number": 105,
+ "title": "Multi-carrier customs declaration split",
+ "state": "open",
+ "labels": ["fulfillment"],
+ "body": "- Support seamless customs tariff declaration TBD",
+ "updatedAt": "2026-12-01T00:00:00Z",
+ "url": "https://github.com/acme/mono/issues/105",
+ },
+ ]),
+ encoding="utf-8",
  )
  crawl_res = intake.crawl_backlog(mono, str(bundle))
  assert crawl_res["status"] == "ok" and crawl_res["count"] == 3
@@ -326,19 +326,19 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
  assert scout_prompt.is_file() and "Scout taint firewall" in _rt(scout_prompt)
  try:
   domain_layers.ingest_scout_report(
-    mono,
-    track_id=first_track,
-    url="https://example.org/spec",
-    content="This run has not verified an answer for: test",
+  mono,
+  track_id=first_track,
+  url="https://example.org/spec",
+  content="This run has not verified an answer for: test",
   )
   raise AssertionError("Expected verify gate ValueError")
  except ValueError as exc:
   assert "verify gate" in str(exc)
  ing = domain_layers.ingest_scout_report(
-   mono,
-   track_id=first_track,
-   url="https://example.org/ledger-standard",
-   content="Verified double-entry CreditNote reversal invariants per ISO-20022.",
+ mono,
+ track_id=first_track,
+ url="https://example.org/ledger-standard",
+ content="Verified double-entry CreditNote reversal invariants per ISO-20022.",
  )
  assert ing["status"] == "verified"
  spec_path = overlay / "wiki" / "dsl" / "spec.json"
@@ -351,8 +351,8 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
  domain_layers.build_dsl(mono)
  bad_test = fulfill / "test_bad_bypass.py"
  bad_test.write_text(
-   "def test_fulfillment_Invoice_leak():\n    raw_sql_execute('SELECT 1')\n",
-   encoding="utf-8",
+ "def test_fulfillment_Invoice_leak():\n    raw_sql_execute('SELECT 1')\n",
+ encoding="utf-8",
  )
  lint_fail = domain_layers.lint_dsl(mono)
  assert lint_fail["ok"] is False
@@ -368,21 +368,21 @@ def test_builtin_dsl_product_business_layers_and_scout_syllabus_e2e(tmp_path: Pa
  kg_hits = brain_bridge.kg_query(mono, "Invoice")
  assert kg_hits["triples"]
  delta = domain_layers.bau_delta(
-   mono,
-   title="Partial CreditNote multi-currency refund",
-   context_id="billing",
-   ticket_ref="JIRA-880",
-   summary="Allow partial CreditNote issuance without mutating settled Invoice rows.",
+ mono,
+ title="Partial CreditNote multi-currency refund",
+ context_id="billing",
+ ticket_ref="JIRA-880",
+ summary="Allow partial CreditNote issuance without mutating settled Invoice rows.",
  )
  assert delta["lifecycle"] == "planned"
  brief = domain_layers.pre_code_brief(mono, "billing CreditNote")
  assert brief["resident_po_skills"] and brief["open_bau_deltas"] and brief["dsl_specs"]
  archived = domain_layers.bau_delta(
-   mono,
-   title="Partial CreditNote multi-currency refund",
-   context_id="billing",
-   ticket_ref="JIRA-880",
-   archive=True,
+ mono,
+ title="Partial CreditNote multi-currency refund",
+ context_id="billing",
+ ticket_ref="JIRA-880",
+ archive=True,
  )
  assert archived["lifecycle"] == "archived"
  assert domain_layers.eval_comprehension(mono)["ok"] is True
@@ -400,9 +400,9 @@ def test_scout_web_only_runtime_profile_and_pretooluse_firewall(tmp_path: Path, 
     for non_claude in ("web_search", "web_fetch", "run_terminal_cmd", "run_terminal_command", "read_file", "search_replace", "write", "grep", "list_dir", "task"):
      assert non_claude not in tl
     pre = mt.replace("tools: WebSearch, WebFetch\n", "tools: WebSearch, WebFetch, web_search, web_fetch\n", 1).replace(
-     "disallowedTools: Bash, Read, Write, Edit, Glob, Grep, Agent, Task\n",
-     "disallowedTools: Bash, Read, Write, Edit, Glob, Grep, Agent, Task, run_terminal_cmd, run_terminal_command, read_file, search_replace, write, grep, list_dir, task\n",
-     1,
+    "disallowedTools: Bash, Read, Write, Edit, Glob, Grep, Agent, Task\n",
+    "disallowedTools: Bash, Read, Write, Edit, Glob, Grep, Agent, Task, run_terminal_cmd, run_terminal_command, read_file, search_replace, write, grep, list_dir, task\n",
+    1,
     ).encode("utf-8")
     base = {p: None for p in hosts.managed_paths()}
     hosts.upgrade_before_images(tmp_path, base, {**base, rel: hosts.role_adapter_desired(rel)}, {**base, rel: pre})

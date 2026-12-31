@@ -123,9 +123,9 @@ def ensure_skeleton(root: Path) -> list[str]:
   path.mkdir(parents=True, exist_ok=True)
   created.append(name + "/")
  for rel, template in (
-  ("README.md", README),
-  ("wiki/index.md", WIKI_INDEX_TEMPLATE),
-  ("wiki/log.md", WIKI_LOG_TEMPLATE),
+ ("README.md", README),
+ ("wiki/index.md", WIKI_INDEX_TEMPLATE),
+ ("wiki/log.md", WIKI_LOG_TEMPLATE),
  ):
   target = root / rel
   if not target.exists() and not target.is_symlink():
@@ -386,22 +386,22 @@ def entry_lines(project: Path) -> str:
   wiki_dir = overlay / "wiki"
   raw_dir = overlay / "raw"
   wiki_pages = (
-   sum(1 for p in wiki_dir.rglob("*.md") if p.is_file() and not p.is_symlink() and p.name not in {"index.md", "log.md"})
-   if wiki_dir.is_dir()
-   else 0
+  sum(1 for p in wiki_dir.rglob("*.md") if p.is_file() and not p.is_symlink() and p.name not in {"index.md", "log.md"})
+  if wiki_dir.is_dir()
+  else 0
   )
   unprocessed = 0
   if raw_dir.is_dir():
    unprocessed = sum(
-    1
-    for p in raw_dir.rglob("*")
-    if p.is_file() and not p.is_symlink() and "assets" not in p.relative_to(raw_dir).parts and not p.name.startswith(".")
+   1
+   for p in raw_dir.rglob("*")
+   if p.is_file() and not p.is_symlink() and "assets" not in p.relative_to(raw_dir).parts and not p.name.startswith(".")
    )
    if wiki_pages > 0:
     unprocessed = 0
   if wiki_pages or unprocessed:
    lines.append(
-    f"Domain vault: {wiki_pages} wiki pages ({unprocessed} unprocessed in raw/); query via MemPalace kb_domain or wiki/index.md."
+   f"Domain vault: {wiki_pages} wiki pages ({unprocessed} unprocessed in raw/); query via MemPalace kb_domain or wiki/index.md."
    )
  if not lines:
   return ""

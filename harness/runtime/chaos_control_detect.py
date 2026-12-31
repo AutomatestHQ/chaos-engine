@@ -102,9 +102,9 @@ def resolve_atspi_python(*, path_env: str | None = None, chaos_control_home: Pat
  home = Path.home() if chaos_control_home is None else Path(chaos_control_home)
  candidates: list[str] = []
  for cand in (
-  home / ".local" / "share" / "chaos-control" / ".venv" / "bin" / "python3",
-  Path("/usr/bin/python3"),
-  Path("/usr/local/bin/python3"),
+ home / ".local" / "share" / "chaos-control" / ".venv" / "bin" / "python3",
+ Path("/usr/bin/python3"),
+ Path("/usr/local/bin/python3"),
  ):
   if cand.is_file() and os.access(cand, os.X_OK):
    candidates.append(str(cand))
@@ -179,12 +179,12 @@ def _parse_doctor_and_devices(doctor_doc: Mapping[str, Any] | None, devices_text
  native_ready = bool(active and plat in {"linux", "windows", "macos"})
  preferred = "live_attach" if (active and live_attach) else ("native-os" if native_ready else "unavailable")
  return {
-  "active": active,
-  "desktop_nickname": nickname,
-  "platform": plat,
-  "live_attach_ready": bool(active and live_attach),
-  "native_os_ready": native_ready,
-  "preferred_mode": preferred,
+ "active": active,
+ "desktop_nickname": nickname,
+ "platform": plat,
+ "live_attach_ready": bool(active and live_attach),
+ "native_os_ready": native_ready,
+ "preferred_mode": preferred,
  }
 
 
@@ -200,16 +200,16 @@ def detect_chaos_control(
  binary = find_chaos_control_binary(environ=environ, home=home)
  if not binary:
   return {
-   "installed": False,
-   "binaryPath": "",
-   "active": False,
-   "desktop_nickname": "",
-   "platform": _platform_name(),
-   "live_attach_ready": False,
-   "native_os_ready": False,
-   "preferred_mode": "unavailable",
-   "python_for_atspi": "",
-   "cached": False,
+  "installed": False,
+  "binaryPath": "",
+  "active": False,
+  "desktop_nickname": "",
+  "platform": _platform_name(),
+  "live_attach_ready": False,
+  "native_os_ready": False,
+  "preferred_mode": "unavailable",
+  "python_for_atspi": "",
+  "cached": False,
   }
  cache_path = _state_root() / CACHE_FILE
  now = time.time()
@@ -217,9 +217,9 @@ def detect_chaos_control(
   try:
    cached = json.loads(cache_path.read_text(encoding="utf-8"))
    if (
-    isinstance(cached, dict)
-    and cached.get("binaryPath") == binary
-    and (now - float(cached.get("checkedAt", 0.0))) <= cache_ttl_s
+   isinstance(cached, dict)
+   and cached.get("binaryPath") == binary
+   and (now - float(cached.get("checkedAt", 0.0))) <= cache_ttl_s
    ):
     out = dict(cached)
     out["cached"] = True
@@ -247,13 +247,13 @@ def detect_chaos_control(
 
  parsed = _parse_doctor_and_devices(doctor_doc, devices_text)
  result = {
-  "schemaVersion": 1,
-  "installed": True,
-  "binaryPath": binary,
-  **parsed,
-  "python_for_atspi": cc_env.get("CHAOS_CONTROL_ATSPI_PYTHON", ""),
-  "checkedAt": round(now, 3),
-  "cached": False,
+ "schemaVersion": 1,
+ "installed": True,
+ "binaryPath": binary,
+ **parsed,
+ "python_for_atspi": cc_env.get("CHAOS_CONTROL_ATSPI_PYTHON", ""),
+ "checkedAt": round(now, 3),
+ "cached": False,
  }
  with contextlib.suppress(OSError):
   _atomic_write_text(cache_path, json.dumps(result, indent=2, sort_keys=True) + "\n")
@@ -276,24 +276,24 @@ def select_browser_route(
   return {"route": "isolated", "profile": "isolated", "mode": "isolated", "reason": "isolated browser explicitly requested"}
  if capabilities.get("live_attach_ready"):
   return {
-   "route": "live_attach",
-   "profile": "user-live",
-   "mode": "live_attach",
-   "tab_policy": "new_tab",
-   "reason": "live_browser_attach_ready=true; attaching to user live profile",
+  "route": "live_attach",
+  "profile": "user-live",
+  "mode": "live_attach",
+  "tab_policy": "new_tab",
+  "reason": "live_browser_attach_ready=true; attaching to user live profile",
   }
  if capabilities.get("native_os_ready"):
   return {
-   "route": "native_os_live_profile",
-   "profile": "user-live",
-   "mode": "native-os",
-   "reason": "live_attach unavailable; routing via ChaosControl native OS control on user live browser profile",
+  "route": "native_os_live_profile",
+  "profile": "user-live",
+  "mode": "native-os",
+  "reason": "live_attach unavailable; routing via ChaosControl native OS control on user live browser profile",
   }
  if requires_user_auth:
   return {
-   "route": "unavailable",
-   "profile": "none",
-   "reason": "authenticated workflow refuses fallback to isolated unauthenticated profile",
+  "route": "unavailable",
+  "profile": "none",
+  "reason": "authenticated workflow refuses fallback to isolated unauthenticated profile",
   }
  return {"route": "isolated", "profile": "isolated", "mode": "isolated", "reason": "unauthenticated public workflow fallback"}
 

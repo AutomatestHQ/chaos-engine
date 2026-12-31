@@ -18,20 +18,20 @@ def _project(path: Path) -> Path:
 def _receipt(root: Path, rung: str, brief: Path) -> None:
  moment = time.time()
  payload = {
-   "rung": rung,
-   "effort": "high" if rung == "free" else "low",
-   "free": "selected" if rung == "free" else "too-complex",
-   "why": "652 pillar stamp",
-   "mechanical": False,
-   "escalated": False,
-   "prior": "",
-   "tier": "cheapest",
-   "brief_ok": True,
-   "brief": brief.resolve().as_posix(),
-   "root": root.resolve().as_posix(),
-   "recorded_at": moment,
-   "writer_tier": "low",
-   "escalation_reason": "initial-low",
+ "rung": rung,
+ "effort": "high" if rung == "free" else "low",
+ "free": "selected" if rung == "free" else "too-complex",
+ "why": "652 pillar stamp",
+ "mechanical": False,
+ "escalated": False,
+ "prior": "",
+ "tier": "cheapest",
+ "brief_ok": True,
+ "brief": brief.resolve().as_posix(),
+ "root": root.resolve().as_posix(),
+ "recorded_at": moment,
+ "writer_tier": "low",
+ "escalation_reason": "initial-low",
  }
  path = root / ".chaos-engine-state" / "delegation-receipt.json"
  _wt(path, json.dumps(payload))
@@ -67,10 +67,10 @@ def test_dispatches_stamp_every_subagent_brief(tmp_path: Path) -> None:
  gate._stamp_companion_brief({"brief": brief.as_posix()})
  _assert_pillars(_rt(brief), two_strike=True)
  cases = (
-   ("host-writer", "paid", "Task", {"prompt": "implement the parser\n{brief}"}, ()),
-   ("fixer", "paid", "Task", {"prompt": "fix the parser\n{brief}"}, ()),
-   ("explorer", "", "Task", {"prompt": "explore the module and report {brief}"}, ()),
-   ("free-writer", "free", "run_terminal_command", {}, ("opencode run --variant high {brief}",)),
+ ("host-writer", "paid", "Task", {"prompt": "implement the parser\n{brief}"}, ()),
+ ("fixer", "paid", "Task", {"prompt": "fix the parser\n{brief}"}, ()),
+ ("explorer", "", "Task", {"prompt": "explore the module and report {brief}"}, ()),
+ ("free-writer", "free", "run_terminal_command", {}, ("opencode run --variant high {brief}",)),
  )
  for name, rung, tool, tool_input, commands in cases:
   root = _project(tmp_path / name)
@@ -88,20 +88,20 @@ def test_inline_prompt_without_pillars_is_blocked(tmp_path: Path) -> None:
  root = _project(tmp_path / "inline")
  moment = time.time()
  payload = {
-   "rung": "paid",
-   "effort": "low",
-   "free": "too-complex",
-   "why": "inline",
-   "mechanical": False,
-   "escalated": False,
-   "prior": "",
-   "tier": "cheapest",
-   "brief_ok": True,
-   "brief": "",
-   "root": root.resolve().as_posix(),
-   "recorded_at": moment,
-   "writer_tier": "low",
-   "escalation_reason": "initial-low",
+ "rung": "paid",
+ "effort": "low",
+ "free": "too-complex",
+ "why": "inline",
+ "mechanical": False,
+ "escalated": False,
+ "prior": "",
+ "tier": "cheapest",
+ "brief_ok": True,
+ "brief": "",
+ "root": root.resolve().as_posix(),
+ "recorded_at": moment,
+ "writer_tier": "low",
+ "escalation_reason": "initial-low",
  }
  _wt(root / ".chaos-engine-state" / "delegation-receipt.json", json.dumps(payload))
  bare = gate.writer_block("Task", {"prompt": "implement the fix"}, (), root, now=moment)
@@ -136,16 +136,16 @@ def test_two_strike_locks_edits_until_replan(tmp_path: Path) -> None:
  for command in ("python3 .chaos-engine/tool.py brain explain foo", 'python3 .chaos-engine/tool.py retrieve --store mempalace "q"', 'python3 .chaos-engine/tool.py memory query "rule"', "python3 .chaos-engine/tool.py plan new", ):
   assert intake.write_block("Bash", project, sid, commands=(command,)) == ""
  sneaks = (
-   "git status && python3 -c 'open(\"a.py\",\"w\").write(\"x\")'",
-   "echo $(python3 -c 'open(\"a.py\",\"w\").write(\"x\")')",
-   "python3 .chaos-engine/tool.py plan new && python3 -c 'open(\"a.py\",\"w\").write(\"x\")'",
-   "python3 -c 'open(\"a.py\",\"w\").write(\"x\")'",
-   "echo hello\npython3 -c 'open(\"a.py\",\"w\").write(\"x\")'",
-   'echo "$(python3 -c \'open("a.py","w").write("x")\')"',
-   "echo <(python3 -c 'open(\"a.py\",\"w\").write(\"x\")')",
-   "python3 hooks/reflection.py receipt --session-id e2e652\ngit commit -m fix",
-   "python3 hooks/reflection.py receipt --session-id e2e652 > a.py",
-   "python3 -c 'open(\"a.py\",\"w\").write(\"x\")' hooks/reflection.py receipt",
+ "git status && python3 -c 'open(\"a.py\",\"w\").write(\"x\")'",
+ "echo $(python3 -c 'open(\"a.py\",\"w\").write(\"x\")')",
+ "python3 .chaos-engine/tool.py plan new && python3 -c 'open(\"a.py\",\"w\").write(\"x\")'",
+ "python3 -c 'open(\"a.py\",\"w\").write(\"x\")'",
+ "echo hello\npython3 -c 'open(\"a.py\",\"w\").write(\"x\")'",
+ 'echo "$(python3 -c \'open("a.py","w").write("x")\')"',
+ "echo <(python3 -c 'open(\"a.py\",\"w\").write(\"x\")')",
+ "python3 hooks/reflection.py receipt --session-id e2e652\ngit commit -m fix",
+ "python3 hooks/reflection.py receipt --session-id e2e652 > a.py",
+ "python3 -c 'open(\"a.py\",\"w\").write(\"x\")' hooks/reflection.py receipt",
  )
  for command in sneaks:
   assert "architect replan" in intake.write_block("Bash", project, sid, commands=(command,))
@@ -190,14 +190,14 @@ def test_ignored_failures_do_not_trip_strike_two(tmp_path: Path) -> None:
 def test_json_escaped_pillar_boilerplate_does_not_trigger_edit_classification() -> None:
  gate = _load("ce_gate_775", HOOKS / "delegation_gate.py")
  payload = {
-   "prompt": (
-   "Review the diff and report findings.\n\n"
-   "Essential Pillars: caveman=ultra; ponytail=ultra; radio silence.\n"
-   "Graphify: `python3 C:\\new\\tool.py brain explain <symbol>`.\n"
-   "Two-Strike Architect Rule: after 2 consecutive failed patch/fix attempts,\n"
-   "stop editing, step back as architect, run RCA + Graphify/MemPalace,\n"
-   "and replan before a 3rd edit."
-   )
+ "prompt": (
+ "Review the diff and report findings.\n\n"
+ "Essential Pillars: caveman=ultra; ponytail=ultra; radio silence.\n"
+ "Graphify: `python3 C:\\new\\tool.py brain explain <symbol>`.\n"
+ "Two-Strike Architect Rule: after 2 consecutive failed patch/fix attempts,\n"
+ "stop editing, step back as architect, run RCA + Graphify/MemPalace,\n"
+ "and replan before a 3rd edit."
+ )
  }
  serialized = json.dumps(payload, ensure_ascii=False)
  assert gate._editing(serialized) is False
@@ -211,30 +211,30 @@ def test_edit_mismatch_does_not_trip_two_strike_hotfix(tmp_path: Path) -> None:
  esc.note_edit(project, sid, "harness/runtime/foo.py")
  for tool_name in ("edit_file", "Edit"):
   cls, missing = post.classify_result_failure(
-    {"error": "target content not found in file"}, (), tool_name=tool_name
+  {"error": "target content not found in file"}, (), tool_name=tool_name
   )
   assert cls == "edit-mismatch" and missing is None
   res = esc.note_verification_failure(
-    project,
-    sid,
-    tool=tool_name,
-    target="harness/runtime/foo.py",
-    failure_class=cls,
+  project,
+  sid,
+  tool=tool_name,
+  target="harness/runtime/foo.py",
+  failure_class=cls,
   )
   assert res["tripped"] is False and res["streak"] == 0
  assert intake.write_block("Edit", project, sid) == ""
  assert esc.load_streak(project, sid)["editedSinceLastPass"] is True
  cls_shell, _ = post.classify_result_failure(
-   {"exit_code": 1, "stderr": "target content not found"},
-   ("python3 -m pytest -q tests/scripts/test_x.py",),
-   tool_name="Bash",
+ {"exit_code": 1, "stderr": "target content not found"},
+ ("python3 -m pytest -q tests/scripts/test_x.py",),
+ tool_name="Bash",
  )
  assert cls_shell == "tool-failure"
  r1 = esc.note_verification_failure(
-   project, sid, tool="Bash", command="python3 -m pytest -q tests/scripts/test_x.py", failure_class=cls_shell
+ project, sid, tool="Bash", command="python3 -m pytest -q tests/scripts/test_x.py", failure_class=cls_shell
  )
  r2 = esc.note_verification_failure(
-   project, sid, tool="Bash", command="python3 -m pytest -q tests/scripts/test_x.py", failure_class=cls_shell
+ project, sid, tool="Bash", command="python3 -m pytest -q tests/scripts/test_x.py", failure_class=cls_shell
  )
  assert r1["tripped"] is False and r2["tripped"] is True
 def test_readonly_probes_and_hook_blocks_do_not_trip_two_strike_815(tmp_path: Path) -> None:
@@ -244,33 +244,33 @@ def test_readonly_probes_and_hook_blocks_do_not_trip_two_strike_815(tmp_path: Pa
  project.mkdir()
  sid = "s815"
  for ro_cmd in (
-   "gh pr view 815",
-   "gh issue list --state open",
-   "gh run view 12345",
-   "gh api repos/o/r/pulls",
-   "ls -la harness/",
-   "cat README.md",
-   "head -n 20 README.md",
-   "tail -n 20 README.md",
-   "wc -l README.md",
-   "stat README.md",
-   "which python3",
-   "command -v pytest",
-   "pwd",
-   "find harness -name '*.py'",
+ "gh pr view 815",
+ "gh issue list --state open",
+ "gh run view 12345",
+ "gh api repos/o/r/pulls",
+ "ls -la harness/",
+ "cat README.md",
+ "head -n 20 README.md",
+ "tail -n 20 README.md",
+ "wc -l README.md",
+ "stat README.md",
+ "which python3",
+ "command -v pytest",
+ "pwd",
+ "find harness -name '*.py'",
  ):
   assert guard.read_only_diagnostic_command(ro_cmd) is True, ro_cmd
  for mut_cmd in (
-   "find . -delete",
-   "find . -exec rm {} ;",
-   "cat > out.txt",
-   "command rm -rf /tmp/x",
-   "command rm -v foo.txt",
-   "command pytest -v",
-   "command -- -v",
-   "gh pr create --title x",
-   "gh api -X POST repos/o/r/issues -f title=x",
-   "gh api repos/o/r/issues -f title=x",
+ "find . -delete",
+ "find . -exec rm {} ;",
+ "cat > out.txt",
+ "command rm -rf /tmp/x",
+ "command rm -v foo.txt",
+ "command pytest -v",
+ "command -- -v",
+ "gh pr create --title x",
+ "gh api -X POST repos/o/r/issues -f title=x",
+ "gh api repos/o/r/issues -f title=x",
  ):
   assert guard.read_only_diagnostic_command(mut_cmd) is False, mut_cmd
  esc.note_edit(project, sid, "harness/runtime/foo.py")
@@ -280,12 +280,12 @@ def test_readonly_probes_and_hook_blocks_do_not_trip_two_strike_815(tmp_path: Pa
   r = esc.note_verification_failure(project, sid, tool="Bash", command=cmd, target="t", read_only=ro)
   assert r["tripped"] is False and r["streak"] == 0
  for msg in (
-   "operation boundary: relayed-delete-code",
-   "Research receipt required before continuing.",
-   "Impact receipt missing for this task area.",
-   "Decompose first: multi-file edit",
-   "Refresh first. The retrieve receipt is stale.",
-   "Hook blocked by policy",
+ "operation boundary: relayed-delete-code",
+ "Research receipt required before continuing.",
+ "Impact receipt missing for this task area.",
+ "Decompose first: multi-file edit",
+ "Refresh first. The retrieve receipt is stale.",
+ "Hook blocked by policy",
  ):
   cls, _ = guard.classify_result_failure({"error": msg}, ("bash",), tool_name="Bash")
   assert cls == "blocked", msg
@@ -303,20 +303,20 @@ def test_parallel_edit_enoent_and_windows_diagnostics_1219(tmp_path: Path) -> No
  sid = "s1219"
  esc.note_edit(project, sid, "a.py")
  for payload in (
-   {"error": "foo.py does not exist; the file may have been moved"},
-   {"error": "no such file or directory"},
-   {"error": "file not found"},
-   {"error": "open failed", "errno": 2},
+ {"error": "foo.py does not exist; the file may have been moved"},
+ {"error": "no such file or directory"},
+ {"error": "file not found"},
+ {"error": "open failed", "errno": 2},
  ):
   cls, _ = guard.classify_result_failure(payload, (), tool_name="edit_file")
   assert cls == "edit-mismatch", payload
   res = esc.note_verification_failure(project, sid, tool="edit_file", target="foo.py", failure_class=cls)
   assert res["tripped"] is False and res["streak"] == 0
  for env_payload in (
-   {"error": "transport endpoint is not connected"},
-   {"error": "stale file handle", "errno": 116},
-   {"error": "no such file or directory", "exit_code": 127},
-   {"error": "tool: command not found; no such file"},
+ {"error": "transport endpoint is not connected"},
+ {"error": "stale file handle", "errno": 116},
+ {"error": "no such file or directory", "exit_code": 127},
+ {"error": "tool: command not found; no such file"},
  ):
   cls, _ = guard.classify_result_failure(env_payload, (), tool_name="edit_file")
   assert cls == "env-unavailable", env_payload
@@ -339,45 +339,45 @@ def test_parallel_edit_enoent_and_windows_diagnostics_1219(tmp_path: Path) -> No
  assert mm_cls == "edit-mismatch"
  assert intake.escalation_state(project, sid) is not None
  for ok_cmd in (
-   'py -3 .chaos-engine/tool.py architect replan --rca "cross-module; root cause" --plan p1',
-   "py -3 -u .chaos-engine/tool.py brain explain Foo",
-   "Get-ChildItem harness",
-   "Select-String -Path README.md -Pattern ChaosEngine",
-   "Get-Content README.md -TotalCount 5",
+ 'py -3 .chaos-engine/tool.py architect replan --rca "cross-module; root cause" --plan p1',
+ "py -3 -u .chaos-engine/tool.py brain explain Foo",
+ "Get-ChildItem harness",
+ "Select-String -Path README.md -Pattern ChaosEngine",
+ "Get-Content README.md -TotalCount 5",
  ):
   assert intake.write_block("Bash", project, sid, commands=(ok_cmd,)) == "", ok_cmd
  for bad_cmd in (
-   "Get-ChildItem harness | Remove-Item",
-   "Get-Content README.md > out.txt",
-   "py -3 .chaos-engine/tool.py upgrade --yes",
-   "py -3 .chaos-engine/tool.py brain explain Foo && whoami",
-   'py -3 .chaos-engine/tool.py architect replan --rca "x\\$(whoami)"',
-   'py -3 .chaos-engine/tool.py architect replan --rca "C:\\"; whoami; #\\""',
-   "py -3 .chaos-engine/tool.py architect replan --rca \\'a; echo BYPASSED; \\'",
-   'py -3 .chaos-engine/tool.py architect replan --rca "a\\""; echo BYPASSED; #"',
-   'py -3 .chaos-engine/tool.py architect replan --rca "a\\""; echo BYPASSED; echo "x"',
-   'py -3 .chaos-engine/tool.py architect replan --rca "a\\\\\\""; echo BYPASSED; #"',
-   'py -3 .chaos-engine/tool.py architect replan --rca "x" < /etc/passwd',
-   'py -3 .chaos-engine/tool.py architect replan --rca "${IFS}id"',
-   'py -3 .chaos-engine/tool.py architect replan --rca "$env:VAR"',
-   'py -3 .chaos-engine/tool.py architect replan --rca "%COMSPEC%"',
-   'py -3 .chaos-engine/tool.py architect replan --rca "@(whoami)"',
-   'py -3 .chaos-engine/tool.py architect replan --rca "unclosed',
-   'py -3 .chaos-engine/tool.py architect replan --rca "a\x00whoami"',
-   'evilpy -3 .chaos-engine/tool.py architect replan --rca "x"',
-   '/tmp/evil/py -3 .chaos-engine/tool.py architect replan --rca "x"',
-   'py -3 /tmp/evil_tool.py architect replan --rca "x"',
-   'py -3 .\\tool.py architect replan --rca "x"',
+ "Get-ChildItem harness | Remove-Item",
+ "Get-Content README.md > out.txt",
+ "py -3 .chaos-engine/tool.py upgrade --yes",
+ "py -3 .chaos-engine/tool.py brain explain Foo && whoami",
+ 'py -3 .chaos-engine/tool.py architect replan --rca "x\\$(whoami)"',
+ 'py -3 .chaos-engine/tool.py architect replan --rca "C:\\"; whoami; #\\""',
+ "py -3 .chaos-engine/tool.py architect replan --rca \\'a; echo BYPASSED; \\'",
+ 'py -3 .chaos-engine/tool.py architect replan --rca "a\\""; echo BYPASSED; #"',
+ 'py -3 .chaos-engine/tool.py architect replan --rca "a\\""; echo BYPASSED; echo "x"',
+ 'py -3 .chaos-engine/tool.py architect replan --rca "a\\\\\\""; echo BYPASSED; #"',
+ 'py -3 .chaos-engine/tool.py architect replan --rca "x" < /etc/passwd',
+ 'py -3 .chaos-engine/tool.py architect replan --rca "${IFS}id"',
+ 'py -3 .chaos-engine/tool.py architect replan --rca "$env:VAR"',
+ 'py -3 .chaos-engine/tool.py architect replan --rca "%COMSPEC%"',
+ 'py -3 .chaos-engine/tool.py architect replan --rca "@(whoami)"',
+ 'py -3 .chaos-engine/tool.py architect replan --rca "unclosed',
+ 'py -3 .chaos-engine/tool.py architect replan --rca "a\x00whoami"',
+ 'evilpy -3 .chaos-engine/tool.py architect replan --rca "x"',
+ '/tmp/evil/py -3 .chaos-engine/tool.py architect replan --rca "x"',
+ 'py -3 /tmp/evil_tool.py architect replan --rca "x"',
+ 'py -3 .\\tool.py architect replan --rca "x"',
  ):
   assert "architect replan" in intake.write_block("Bash", project, sid, commands=(bad_cmd,)), bad_cmd
  import os as _os
  intake_dir = project / ".chaos-engine-state" / "architect-intake"
  marker = intake_dir / f"{sid}.upgrade-approved"
  for bad_body in (
-   "",
-   "denied",
-   '{"approved_by":"owner","session_id":"s1219","action":"upgrade","expires_at":Infinity}',
-   json.dumps({"approved_by": "owner", "session_id": sid, "action": "upgrade", "expires_at": time.time() - 5}),
+ "",
+ "denied",
+ '{"approved_by":"owner","session_id":"s1219","action":"upgrade","expires_at":Infinity}',
+ json.dumps({"approved_by": "owner", "session_id": sid, "action": "upgrade", "expires_at": time.time() - 5}),
  ):
   _wt(marker, bad_body)
   _os.chmod(marker, 0o600)
@@ -410,24 +410,24 @@ def test_1371_escalation_allows_chained_replan_and_teardown_blocks_edits(tmp_pat
   esc.note_edit(project, sid, "a.py")
   esc.note_verification_failure(project, sid, tool="Bash", command="pytest", target="a.py")
  for ok in (
-  'python3 .chaos-engine/tool.py architect replan --rca "a;b" && adb disconnect && pkill -f xvfb || :',
-  'cd "/my path" && git status && git branch --show-current && ls -la',
-  "adb shell am force-stop com.example.app",
-  "systemctl --user stop chaos-terminal.service",
+ 'python3 .chaos-engine/tool.py architect replan --rca "a;b" && adb disconnect && pkill -f xvfb || :',
+ 'cd "/my path" && git status && git branch --show-current && ls -la',
+ "adb shell am force-stop com.example.app",
+ "systemctl --user stop chaos-terminal.service",
  ):
   assert intake.write_block("Bash", project, sid, commands=(ok,)) == "", ok
  for bad in (
-  'python3 .chaos-engine/tool.py architect replan --rca "x" && sed -i "s/a/b/" a.py',
-  'python3 .chaos-engine/tool.py architect replan --rca "x" && python3 -c "open(\'a.py\',\'w\')"',
-  'adb shell am force-stop "com.x; pm clear com.x"',
-  'adb shell ps "x; reboot"',
-  'find . "-delete"', "find . '-delete'", "find . $'-delete'", r"find . \-delete",
-  'find . "-exec" sh "-c" "echo x" ";"', r"find . \-exec s\ed \-i s/a/b/ a.py +",
-  "git diff --output=a.py", 'git diff "--output=a.py"', r"git diff \--output=a.py",
-  "git branch -D main", 'git branch "-D" main', r"git branch \-D main",
-  "git branch new-branch", "git branch -c main evil", "git branch -C main evil", "git branch -u origin/other",
-  "find . -fprint0 a.py", "rg --pre sh -e x a.py", 'rg "--pre=sh" -e x a.py', r"rg \--pre=sh -e x a.py",
-  "tmux kill-server", "find . -delete", "adb disconnect && rm -rf /tmp/x",
+ 'python3 .chaos-engine/tool.py architect replan --rca "x" && sed -i "s/a/b/" a.py',
+ 'python3 .chaos-engine/tool.py architect replan --rca "x" && python3 -c "open(\'a.py\',\'w\')"',
+ 'adb shell am force-stop "com.x; pm clear com.x"',
+ 'adb shell ps "x; reboot"',
+ 'find . "-delete"', "find . '-delete'", "find . $'-delete'", r"find . \-delete",
+ 'find . "-exec" sh "-c" "echo x" ";"', r"find . \-exec s\ed \-i s/a/b/ a.py +",
+ "git diff --output=a.py", 'git diff "--output=a.py"', r"git diff \--output=a.py",
+ "git branch -D main", 'git branch "-D" main', r"git branch \-D main",
+ "git branch new-branch", "git branch -c main evil", "git branch -C main evil", "git branch -u origin/other",
+ "find . -fprint0 a.py", "rg --pre sh -e x a.py", 'rg "--pre=sh" -e x a.py', r"rg \--pre=sh -e x a.py",
+ "tmux kill-server", "find . -delete", "adb disconnect && rm -rf /tmp/x",
  ):
   assert "architect replan" in intake.write_block("Bash", project, sid, commands=(bad,)), bad
  assert "architect replan" in intake.write_block("Write", project, sid)

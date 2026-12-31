@@ -56,11 +56,11 @@ def test_prose_pin_flags_markdown_only_and_skips_harness(tmp_path: Path) -> None
  sentence = "this sentence is long enough to count as prose"
  _wt(tests / "test_pin.py", "from pathlib import Path\n" "def test_words():\n" "    text = Path('readme.md').read_text(encoding='utf-8')\n" f"    assert {sentence!r} in text\n")
  _wt(tests / "test_runs.py", "import subprocess\n"
-  "from pathlib import Path\n"
-  "def test_runs():\n"
-  "    text = Path('readme.md').read_text(encoding='utf-8')\n"
-  f"    assert {sentence!r} in text\n"
-  "    subprocess.run(['true'])\n")
+ "from pathlib import Path\n"
+ "def test_runs():\n"
+ "    text = Path('readme.md').read_text(encoding='utf-8')\n"
+ f"    assert {sentence!r} in text\n"
+ "    subprocess.run(['true'])\n")
  found = hygiene.prose_pin_files(tmp_path)
  assert "tests/test_pin.py" in found
  assert "tests/test_runs.py" not in found
@@ -160,20 +160,20 @@ def test_one_added_file_passes_and_delta_is_not_a_failure(tmp_path: Path) -> Non
  assert "+1" in report
  assert "-0" in report
  skill_only = [
-  "harness/skills/local-agency/SKILL.md",
-  "harness/references/catalog.md",
-  "harness/references/level-1-catalog.md",
-  "harness/references/delivery-cycle.md",
-  "harness/manifests/harness-index.json",
-  "docs/guides/overview.md",
-  "docs/reference/keywords.md",
+ "harness/skills/local-agency/SKILL.md",
+ "harness/references/catalog.md",
+ "harness/references/level-1-catalog.md",
+ "harness/references/delivery-cycle.md",
+ "harness/manifests/harness-index.json",
+ "docs/guides/overview.md",
+ "docs/reference/keywords.md",
  ]
  assert hygiene.schedule_heavy_jobs(skill_only) is False
  assert hygiene.schedule_heavy_jobs(skill_only + ["scripts/ci/check_repo_hygiene.py"]) is True
  assert "FILE_CAP" not in _rt(HYGIENE_PATH)
 def _valid_timeout(timeout: object) -> bool:
  return (isinstance(timeout, int) and not isinstance(timeout, bool) and timeout > 0) or (
-  isinstance(timeout, str) and bool(re.fullmatch(r"\$\{\{\s*[^}]+\s*\}\}", timeout.strip()))
+ isinstance(timeout, str) and bool(re.fullmatch(r"\$\{\{\s*[^}]+\s*\}\}", timeout.strip()))
  )
 def _valid_permissions(perms: object) -> bool:
  return isinstance(perms, dict) or perms in ("read-all", "write-all")
@@ -402,13 +402,13 @@ def test_issue_709_credits_release_and_history_prune_contracts(tmp_path: Path) -
   ep = argv[-1]
   if ep.startswith("repos/") and "issues?" in ep:
    return subprocess.CompletedProcess(argv, 0, json.dumps([
-    {"number": 720, "user": {"login": "alice", "id": 101, "type": "User"}},
-    {"number": 719, "pull_request": {}, "user": {"login": "prbot", "id": 999, "type": "User"}},
+   {"number": 720, "user": {"login": "alice", "id": 101, "type": "User"}},
+   {"number": 719, "pull_request": {}, "user": {"login": "prbot", "id": 999, "type": "User"}},
    ]), "")
   if ep.startswith("repos/") and "comments?" in ep:
    return subprocess.CompletedProcess(argv, 0, json.dumps([
-    {"issue_url": "https://api.github.com/repos/x/y/issues/720", "user": {"login": "bob", "id": 202, "type": "User"}},
-    {"issue_url": "https://api.github.com/repos/x/y/issues/719", "user": {"login": "ignored", "id": 303, "type": "User"}},
+   {"issue_url": "https://api.github.com/repos/x/y/issues/720", "user": {"login": "bob", "id": 202, "type": "User"}},
+   {"issue_url": "https://api.github.com/repos/x/y/issues/719", "user": {"login": "ignored", "id": 303, "type": "User"}},
    ]), "")
   if ep.startswith("users/"):
    return subprocess.CompletedProcess(argv, 0, json.dumps({"id": 101 if "alice" in ep else 202, "name": ep.split("/")[-1].title()}), "")
@@ -440,22 +440,22 @@ def test_issue_721_contributor_identity_merging_mailmap_and_dag_attribution(tmp_
  for bot in ("cursoragent", "claude", "anthropic", "github-actions[bot]"):
   assert credits.is_bot_account(bot)
  suspects = credits.detect_duplicate_accounts([
-  {"login": "JaneDoe", "name": "Jane Doe"},
-  {"login": "janedoe-qa", "name": "Jane Doe"},
+ {"login": "JaneDoe", "name": "Jane Doe"},
+ {"login": "janedoe-qa", "name": "Jane Doe"},
  ])
  assert suspects and suspects[0][2] == "handle-stem-match"
  merged_doc = credits.collect_issue_credits(
-  "ShaftHQ/chaos-engine",
-  [697],
-  root=ROOT,
-  runner=lambda argv, **_kw: subprocess.CompletedProcess(
-   argv,
-   0,
-   json.dumps([{"number": 697, "user": {"login": "OmarElsheikh-QA", "id": 247170555, "type": "User"}}])
-   if "issues?" in argv[-1]
-   else "[]",
-   "",
-  ),
+ "ShaftHQ/chaos-engine",
+ [697],
+ root=ROOT,
+ runner=lambda argv, **_kw: subprocess.CompletedProcess(
+ argv,
+ 0,
+ json.dumps([{"number": 697, "user": {"login": "OmarElsheikh-QA", "id": 247170555, "type": "User"}}])
+ if "issues?" in argv[-1]
+ else "[]",
+ "",
+ ),
  )
  assert [c["login"] for c in merged_doc["contributors"]] == ["OmarElsheikh1"]
  assert merged_doc["contributors"][0]["id"] == 115443056
@@ -472,18 +472,18 @@ def test_issue_721_contributor_identity_merging_mailmap_and_dag_attribution(tmp_
  _wt(repo / "b.txt", "fix\n")
  subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
  subprocess.run([
-  "git", "-C", str(repo), "commit", "-q", "-m",
-  "fix: handle edge case (#697)\n\nCo-authored-by: OmarElsheikh-QA <247170555+OmarElsheikh-QA@users.noreply.github.com>\nCo-authored-by: cursoragent <cursoragent@example.com>",
+ "git", "-C", str(repo), "commit", "-q", "-m",
+ "fix: handle edge case (#697)\n\nCo-authored-by: OmarElsheikh-QA <247170555+OmarElsheikh-QA@users.noreply.github.com>\nCo-authored-by: cursoragent <cursoragent@example.com>",
  ], check=True)
  old_head = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
  old_tree = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD^{tree}"], text=True).strip()
  plan = prune_mod.plan_retroactive_attribution(
-  repo,
-  issues_data=[
-   {"number": 697, "state": "closed", "state_reason": "completed", "closed_at": "2026-12-01T00:00:00Z", "user": {"login": "OmarElsheikh-QA", "id": 247170555, "type": "User"}},
-   {"number": 999, "state": "closed", "state_reason": "completed", "closed_at": "2099-01-01T00:00:00Z", "user": {"login": "AfnanElnomrosy", "id": 11061082, "type": "User"}},
-  ],
-  comments_data=[],
+ repo,
+ issues_data=[
+ {"number": 697, "state": "closed", "state_reason": "completed", "closed_at": "2026-12-01T00:00:00Z", "user": {"login": "OmarElsheikh-QA", "id": 247170555, "type": "User"}},
+ {"number": 999, "state": "closed", "state_reason": "completed", "closed_at": "2099-01-01T00:00:00Z", "user": {"login": "AfnanElnomrosy", "id": 11061082, "type": "User"}},
+ ],
+ comments_data=[],
  )
  assert plan["uncreditedClosedIssueContributors"] == []
  assert plan["tierHits"]["tier1"] >= 1 and plan["tierHits"]["tier4"] >= 1
@@ -604,47 +604,47 @@ def test_issue_1010_harness_hygiene_ratchet_and_allowlist(tmp_path: Path, monkey
  assert hygiene.direct_session_env_reads(ROOT) == []
  assert len(_rt(ROOT / "harness" / "tool.py").splitlines()) <= 1600
  allow_lines = [
-  line.strip()
-  for line in _rt(ROOT / ".secret-guard-allow").splitlines()
-  if line.strip() and not line.strip().startswith("#")
+ line.strip()
+ for line in _rt(ROOT / ".secret-guard-allow").splitlines()
+ if line.strip() and not line.strip().startswith("#")
  ]
  assert allow_lines
  missing = [entry for entry in allow_lines if not (ROOT / entry).exists()]
  assert missing == []
 def test_bare_exec_module_scans_addons_and_installer_incl_bootstrap(tmp_path: Path) -> None:
  bare_src = (
-  "import importlib.util\n"
-  "def load(p):\n"
-  "    spec = importlib.util.spec_from_file_location('m', p)\n"
-  "    mod = importlib.util.module_from_spec(spec)\n"
-  "    spec.loader.exec_module(mod)\n"
-  "    return mod\n"
+ "import importlib.util\n"
+ "def load(p):\n"
+ "    spec = importlib.util.spec_from_file_location('m', p)\n"
+ "    mod = importlib.util.module_from_spec(spec)\n"
+ "    spec.loader.exec_module(mod)\n"
+ "    return mod\n"
  )
  for rel in (
-  "addons/sample/mod.py",
-  "harness/runtime/ce_ui.py",
-  "installer/install_parts/09.py",
-  "installer/bootstrap.py",
-  "installer/bootstrap_parts/00.py",
+ "addons/sample/mod.py",
+ "harness/runtime/ce_ui.py",
+ "installer/install_parts/09.py",
+ "installer/bootstrap.py",
+ "installer/bootstrap_parts/00.py",
  ):
   dest = tmp_path / rel
   _mk(dest.parent)
   _wt(dest, bare_src)
  two_calls = (
-  "import importlib.util, sys\n"
-  "def load_two(p1, p2):\n"
-  "    s1 = importlib.util.spec_from_file_location('m1', p1)\n"
-  "    m1 = importlib.util.module_from_spec(s1)\n"
-  "    sys.modules[s1.name] = m1\n"
-  "    try:\n"
-  "        s1.loader.exec_module(m1)\n"
-  "    except BaseException:\n"
-  "        sys.modules.pop(s1.name, None)\n"
-  "        raise\n"
-  "    s2 = importlib.util.spec_from_file_location('m2', p2)\n"
-  "    m2 = importlib.util.module_from_spec(s2)\n"
-  "    s2.loader.exec_module(m2)\n"
-  "    return m1, m2\n"
+ "import importlib.util, sys\n"
+ "def load_two(p1, p2):\n"
+ "    s1 = importlib.util.spec_from_file_location('m1', p1)\n"
+ "    m1 = importlib.util.module_from_spec(s1)\n"
+ "    sys.modules[s1.name] = m1\n"
+ "    try:\n"
+ "        s1.loader.exec_module(m1)\n"
+ "    except BaseException:\n"
+ "        sys.modules.pop(s1.name, None)\n"
+ "        raise\n"
+ "    s2 = importlib.util.spec_from_file_location('m2', p2)\n"
+ "    m2 = importlib.util.module_from_spec(s2)\n"
+ "    s2.loader.exec_module(m2)\n"
+ "    return m1, m2\n"
  )
  two_path = tmp_path / "addons" / "sample" / "two.py"
  _wt(two_path, two_calls)
@@ -659,77 +659,77 @@ def test_bare_exec_module_scans_addons_and_installer_incl_bootstrap(tmp_path: Pa
  assert hygiene.bare_exec_module(ROOT) == []
 def test_bare_exec_module_flags_post_control_flow_bare_second_call(tmp_path: Path) -> None:
  cases = {
-  "addons/sample/after_with.py": (
-   "import importlib.util, sys\n"
-   "def load(ctx, p1, p2):\n"
-   "    with ctx:\n"
-   "        s1 = importlib.util.spec_from_file_location('m1', p1)\n"
-   "        m1 = importlib.util.module_from_spec(s1)\n"
-   "        sys.modules[s1.name] = m1\n"
-   "        try:\n"
-   "            s1.loader.exec_module(m1)\n"
-   "        except BaseException:\n"
-   "            sys.modules.pop(s1.name, None)\n"
-   "            raise\n"
-   "    s2 = importlib.util.spec_from_file_location('m2', p2)\n"
-   "    m2 = importlib.util.module_from_spec(s2)\n"
-   "    s2.loader.exec_module(m2)\n",
-   8,
-   14,
-  ),
-  "addons/sample/after_for.py": (
-   "import importlib.util, sys\n"
-   "def load(items, p2):\n"
-   "    for p1 in items:\n"
-   "        s1 = importlib.util.spec_from_file_location('m1', p1)\n"
-   "        m1 = importlib.util.module_from_spec(s1)\n"
-   "        sys.modules[s1.name] = m1\n"
-   "        try:\n"
-   "            s1.loader.exec_module(m1)\n"
-   "        except BaseException:\n"
-   "            sys.modules.pop(s1.name, None)\n"
-   "            raise\n"
-   "    s2 = importlib.util.spec_from_file_location('m2', p2)\n"
-   "    m2 = importlib.util.module_from_spec(s2)\n"
-   "    s2.loader.exec_module(m2)\n",
-   8,
-   14,
-  ),
-  "addons/sample/after_try.py": (
-   "import importlib.util, sys\n"
-   "def load(p1, p2):\n"
-   "    try:\n"
-   "        s1 = importlib.util.spec_from_file_location('m1', p1)\n"
-   "        m1 = importlib.util.module_from_spec(s1)\n"
-   "        sys.modules[s1.name] = m1\n"
-   "        s1.loader.exec_module(m1)\n"
-   "    except BaseException:\n"
-   "        sys.modules.pop(s1.name, None)\n"
-   "        raise\n"
-   "    s2 = importlib.util.spec_from_file_location('m2', p2)\n"
-   "    m2 = importlib.util.module_from_spec(s2)\n"
-   "    s2.loader.exec_module(m2)\n",
-   7,
-   13,
-  ),
-  "addons/sample/try_finally.py": (
-   "import importlib.util, sys\n"
-   "def load(p1, p2):\n"
-   "    try:\n"
-   "        s1 = importlib.util.spec_from_file_location('m1', p1)\n"
-   "        m1 = importlib.util.module_from_spec(s1)\n"
-   "        sys.modules[s1.name] = m1\n"
-   "        s1.loader.exec_module(m1)\n"
-   "    except BaseException:\n"
-   "        sys.modules.pop(s1.name, None)\n"
-   "        raise\n"
-   "    finally:\n"
-   "        s2 = importlib.util.spec_from_file_location('m2', p2)\n"
-   "        m2 = importlib.util.module_from_spec(s2)\n"
-   "        s2.loader.exec_module(m2)\n",
-   7,
-   14,
-  ),
+ "addons/sample/after_with.py": (
+ "import importlib.util, sys\n"
+ "def load(ctx, p1, p2):\n"
+ "    with ctx:\n"
+ "        s1 = importlib.util.spec_from_file_location('m1', p1)\n"
+ "        m1 = importlib.util.module_from_spec(s1)\n"
+ "        sys.modules[s1.name] = m1\n"
+ "        try:\n"
+ "            s1.loader.exec_module(m1)\n"
+ "        except BaseException:\n"
+ "            sys.modules.pop(s1.name, None)\n"
+ "            raise\n"
+ "    s2 = importlib.util.spec_from_file_location('m2', p2)\n"
+ "    m2 = importlib.util.module_from_spec(s2)\n"
+ "    s2.loader.exec_module(m2)\n",
+ 8,
+ 14,
+ ),
+ "addons/sample/after_for.py": (
+ "import importlib.util, sys\n"
+ "def load(items, p2):\n"
+ "    for p1 in items:\n"
+ "        s1 = importlib.util.spec_from_file_location('m1', p1)\n"
+ "        m1 = importlib.util.module_from_spec(s1)\n"
+ "        sys.modules[s1.name] = m1\n"
+ "        try:\n"
+ "            s1.loader.exec_module(m1)\n"
+ "        except BaseException:\n"
+ "            sys.modules.pop(s1.name, None)\n"
+ "            raise\n"
+ "    s2 = importlib.util.spec_from_file_location('m2', p2)\n"
+ "    m2 = importlib.util.module_from_spec(s2)\n"
+ "    s2.loader.exec_module(m2)\n",
+ 8,
+ 14,
+ ),
+ "addons/sample/after_try.py": (
+ "import importlib.util, sys\n"
+ "def load(p1, p2):\n"
+ "    try:\n"
+ "        s1 = importlib.util.spec_from_file_location('m1', p1)\n"
+ "        m1 = importlib.util.module_from_spec(s1)\n"
+ "        sys.modules[s1.name] = m1\n"
+ "        s1.loader.exec_module(m1)\n"
+ "    except BaseException:\n"
+ "        sys.modules.pop(s1.name, None)\n"
+ "        raise\n"
+ "    s2 = importlib.util.spec_from_file_location('m2', p2)\n"
+ "    m2 = importlib.util.module_from_spec(s2)\n"
+ "    s2.loader.exec_module(m2)\n",
+ 7,
+ 13,
+ ),
+ "addons/sample/try_finally.py": (
+ "import importlib.util, sys\n"
+ "def load(p1, p2):\n"
+ "    try:\n"
+ "        s1 = importlib.util.spec_from_file_location('m1', p1)\n"
+ "        m1 = importlib.util.module_from_spec(s1)\n"
+ "        sys.modules[s1.name] = m1\n"
+ "        s1.loader.exec_module(m1)\n"
+ "    except BaseException:\n"
+ "        sys.modules.pop(s1.name, None)\n"
+ "        raise\n"
+ "    finally:\n"
+ "        s2 = importlib.util.spec_from_file_location('m2', p2)\n"
+ "        m2 = importlib.util.module_from_spec(s2)\n"
+ "        s2.loader.exec_module(m2)\n",
+ 7,
+ 14,
+ ),
  }
  for rel, (src, _ok_line, _bad_line) in cases.items():
   dest = tmp_path / rel
@@ -742,44 +742,44 @@ def test_bare_exec_module_flags_post_control_flow_bare_second_call(tmp_path: Pat
  no_be = tmp_path / "harness" / "sample" / "no_be.py"
  _mk(no_be.parent)
  _wt(no_be, "import importlib.util, sys\n"
-  "def load(p):\n"
-  "    spec = importlib.util.spec_from_file_location('m', p)\n"
-  "    mod = importlib.util.module_from_spec(spec)\n"
-  "    sys.modules[spec.name] = mod\n"
-  "    try:\n"
-  "        spec.loader.exec_module(mod)\n"
-  "    except Exception:\n"
-  "        sys.modules.pop(spec.name, None)\n"
-  "        raise\n"
-  "    return mod\n")
+ "def load(p):\n"
+ "    spec = importlib.util.spec_from_file_location('m', p)\n"
+ "    mod = importlib.util.module_from_spec(spec)\n"
+ "    sys.modules[spec.name] = mod\n"
+ "    try:\n"
+ "        spec.loader.exec_module(mod)\n"
+ "    except Exception:\n"
+ "        sys.modules.pop(spec.name, None)\n"
+ "        raise\n"
+ "    return mod\n")
  assert "harness/sample/no_be.py:7:exec_module" in hygiene.bare_exec_module(tmp_path)
  fake_rb = tmp_path / "harness" / "sample" / "fake_rb.py"
  _wt(fake_rb, "import importlib.util, sys\n"
-  "def load(p):\n"
-  "    spec = importlib.util.spec_from_file_location('m', p)\n"
-  "    mod = importlib.util.module_from_spec(spec)\n"
-  "    sys.modules[spec.name] = mod\n"
-  "    try:\n"
-  "        spec.loader.exec_module(mod)\n"
-  "    except BaseException:\n"
-  "        _ = sys.modules[spec.name]\n"
-  "        if False:\n"
-  "            raise\n"
-  "    return mod\n")
+ "def load(p):\n"
+ "    spec = importlib.util.spec_from_file_location('m', p)\n"
+ "    mod = importlib.util.module_from_spec(spec)\n"
+ "    sys.modules[spec.name] = mod\n"
+ "    try:\n"
+ "        spec.loader.exec_module(mod)\n"
+ "    except BaseException:\n"
+ "        _ = sys.modules[spec.name]\n"
+ "        if False:\n"
+ "            raise\n"
+ "    return mod\n")
  assert "harness/sample/fake_rb.py:7:exec_module" in hygiene.bare_exec_module(tmp_path)
  early_raise = tmp_path / "harness" / "sample" / "early_raise.py"
  _wt(early_raise, "import importlib.util, sys\n"
-  "def load(p):\n"
-  "    spec = importlib.util.spec_from_file_location('m', p)\n"
-  "    mod = importlib.util.module_from_spec(spec)\n"
-  "    sys.modules[spec.name] = mod\n"
-  "    try:\n"
-  "        spec.loader.exec_module(mod)\n"
-  "    except BaseException:\n"
-  "        raise\n"
-  "        sys.modules.pop(spec.name, None)\n"
-  "        raise\n"
-  "    return mod\n")
+ "def load(p):\n"
+ "    spec = importlib.util.spec_from_file_location('m', p)\n"
+ "    mod = importlib.util.module_from_spec(spec)\n"
+ "    sys.modules[spec.name] = mod\n"
+ "    try:\n"
+ "        spec.loader.exec_module(mod)\n"
+ "    except BaseException:\n"
+ "        raise\n"
+ "        sys.modules.pop(spec.name, None)\n"
+ "        raise\n"
+ "    return mod\n")
  assert "harness/sample/early_raise.py:7:exec_module" in hygiene.bare_exec_module(tmp_path)
  assert hygiene.bare_exec_module(ROOT) == []
 
