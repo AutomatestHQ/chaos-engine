@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 concurrency:
   group: release-daily-${{ github.ref }}
@@ -21,6 +22,7 @@ jobs:
         with:
           fetch-depth: 0
           fetch-tags: true
+          persist-credentials: false
       - name: Setup Python (bot-compat audit)
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -70,8 +72,10 @@ jobs:
           if nums:
               notes.extend(["", credits.render_pr_acknowledgments(credits.collect_issue_credits(os.environ.get("GITHUB_REPOSITORY", credits.DEFAULT_REPO), nums, root=Path("."), timeout_seconds=120.0))])
           nf = d / "RELEASE_NOTES.md"; nf.write_text("\n".join(notes) + "\n", encoding="utf-8")
+          tree_ver = Path("VERSION").read_text(encoding="utf-8").strip()
+          lags = ce_version.version_key(tree_ver) < ce_version.version_key(ver)
           with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as fh:
-              fh.write(f"tag={ver}\nbundle={b.as_posix()}\nsha_file={sf.as_posix()}\nnotes_file={nf.as_posix()}\n")
+              fh.write(f"tag={ver}\nbundle={b.as_posix()}\nsha_file={sf.as_posix()}\nnotes_file={nf.as_posix()}\nversion_lags_tag={'true' if lags else 'false'}\n")
           PY
       - if: steps.gate.outputs.should_release == 'true'
         env:
@@ -82,3 +86,92 @@ jobs:
           NOTES_FILE: ${{ steps.build.outputs.notes_file }}
           TARGET_SHA: ${{ github.sha }}
         run: gh release create "$TAG" "$BUNDLE" "$SHA_FILE" --target "$TARGET_SHA" --title "ChaosEngine $TAG" --notes-file "$NOTES_FILE" --latest
+      - name: Sync VERSION and mirrors when lagging published CalVer tag (#1458)
+        if: steps.gate.outputs.should_release == 'true' && steps.build.outputs.version_lags_tag == 'true'
+        env:
+          # Use CE_RELEASE_SYNC_TOKEN (fine-grained PAT / GitHub App token) when configured so
+          # GitHub Actions triggers CI on the sync PR; falls back to github.token otherwise.
+          GH_TOKEN: ${{ secrets.CE_RELEASE_SYNC_TOKEN || github.token }}
+          TAG: ${{ steps.build.outputs.tag }}
+          HAS_CUSTOM_TOKEN: ${{ secrets.CE_RELEASE_SYNC_TOKEN != '' }}
+        shell: bash
+        run: |
+          set -eu
+          BRANCH="chore/sync-version-calver"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH" HEAD
+          SYNC_VER="$(python3 -c 'import datetime as dt, os, sys; sys.path.insert(0, "scripts/ci"); import ce_version; print(ce_version.next_version(os.environ["TAG"], dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")))')"
+          python3 scripts/ci/ce_version.py sync --version "$SYNC_VER" --all-mirrors
+          python3 scripts/ci/build_bootstrap.py
+          python3 scripts/docs/gen_reference.py
+          python3 scripts/ci/validate_chaos_engine_readme.py --write
+          python3 - <<'PYEOF'
+          import pathlib, re, sys
+          sys.path.insert(0, "scripts/ci")
+          import check_repo_hygiene as crh
+          root = pathlib.Path(".")
+          hyg = root / "scripts/ci/check_repo_hygiene.py"
+          for _ in range(3):
+              tot = sum((root / r).stat().st_size for r in crh._census_paths(root) if (root / r).is_file())
+              sl = crh.SIZE_CAP - tot
+              if sl < 0:
+                  raise SystemExit(f"SIZE_CAP exceeded during VERSION sync: {tot} > {crh.SIZE_CAP}")
+              lines = hyg.read_text(encoding="utf-8").splitlines(keepends=True)
+              idx = next((i for i, ln in enumerate(lines) if ln.startswith("SIZE_CAP =")), None)
+              if idx is None or idx == 0:
+                  break
+              prev = lines[idx - 1]
+              upd = re.sub(r"Measured census \d+, \d+ B slack", f"Measured census {tot}, {sl} B slack", prev)
+              if upd == prev:
+                  break
+              lines[idx - 1] = upd
+              hyg.write_text("".join(lines), encoding="utf-8")
+          PYEOF
+          python3 scripts/ci/ce_version.py check
+          if git diff --quiet; then
+            echo "VERSION mirrors already aligned with $TAG"
+            exit 0
+          fi
+          git add -u
+          git commit -m "chore(release): sync VERSION and mirrors to CalVer $TAG"
+          gh auth setup-git
+          git fetch origin "$BRANCH" 2>/dev/null || true
+          git push --force-with-lease origin "$BRANCH"
+          existing="$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')"
+          token_note=""
+          if [ "$HAS_CUSTOM_TOKEN" != "true" ]; then
+            token_note="Note: created with default GITHUB_TOKEN; close/reopen or push an empty commit to trigger CI if checks do not start automatically (configure CE_RELEASE_SYNC_TOKEN to auto-trigger)."
+          fi
+          if [ -z "$existing" ]; then
+            pr_url="$(gh pr create --base main --head "$BRANCH" \
+              --title "chore(release): sync VERSION to CalVer $TAG" \
+              --body-file - <<EOF
+          <!-- chaos-engine:agentic -->
+          ## Plan
+          Align tree \`VERSION\` and all generated mirrors with published CalVer tag \`$TAG\`.
+
+          ## Scope
+          - \`VERSION\`, \`installer/bootstrap.py\`, \`installer/bootstrap_parts/01.py\`, \`package.json\`, changelogs, generated docs, and installer golden banners.
+
+          ## Riskiest assumption
+          - Automated mirror sync preserves \`ce_version.py check\` and offline hygiene checks.
+          $token_note
+          EOF
+            )"
+            gh pr edit "$pr_url" --add-label skip-release-notes >/dev/null 2>&1 || true
+          else
+            gh pr edit "$existing" --title "chore(release): sync VERSION to CalVer $TAG" \
+              --body-file - <<EOF
+          <!-- chaos-engine:agentic -->
+          ## Plan
+          Align tree \`VERSION\` and all generated mirrors with published CalVer tag \`$TAG\`.
+
+          ## Scope
+          - \`VERSION\`, \`installer/bootstrap.py\`, \`installer/bootstrap_parts/01.py\`, \`package.json\`, changelogs, generated docs, and installer golden banners.
+
+          ## Riskiest assumption
+          - Automated mirror sync preserves \`ce_version.py check\` and offline hygiene checks.
+          $token_note
+          EOF
+          fi

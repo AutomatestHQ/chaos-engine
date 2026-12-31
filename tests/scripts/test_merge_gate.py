@@ -807,5 +807,106 @@ class StarvedMacOSAdvisoryMergeGateTests(unittest.TestCase):
      self.assertEqual(want_rc, res.returncode, f"{label}: stdout={res.stdout!r} stderr={res.stderr!r}")
      if needle:
       self.assertIn(needle, res.stdout + res.stderr)
+ def test_1471_runs_on_and_job_labels_macos_without_name_token(self):
+  """#1471: CodeQL SAST (swift) with labels=['macos-15'] or runsOn='macos-15' waived only when advisory+starved."""
+  linux_ok = _chk("Linux CI", isRequired=False)
+  for chk in (
+   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["macos-15"]),
+   _chk("CodeQL SAST (swift)", status="IN_PROGRESS", conclusion="", isRequired=False, labels=["macos-15"]),
+   _chk("CodeQL SAST (swift)", conclusion="CANCELLED", isRequired=False, labels=["macos-15"]),
+   _chk("CodeQL SAST (swift)", conclusion="TIMED_OUT", isRequired=False, runsOn="macos-15"),
+   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, runs_on=["macos-15-intel"]),
+  ):
+   with self.subTest(check=chk):
+    self.assertEqual("", self._mrr(ready(checks=[linux_ok, chk], mergeStateStatus="UNSTABLE")))
+  for bad in (
+   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False),
+   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["ubuntu-latest"]),
+   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["ubuntu-latest", "macos-15"]),
+   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["self-hosted", "macos-15"]),
+   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["macos-15", "custom-pool"]),
+   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["macos-15", 123]),
+   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["${{ matrix.os }}", "macos-15"]),
+   _chk("CodeQL SAST (swift)", conclusion="FAILURE", isRequired=False, labels=["macos-15"]),
+   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=True, labels=["macos-15"]),
+   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", labels=["macos-15"]),
+   _chk("ubuntu + swift", status="QUEUED", conclusion="", isRequired=False, labels=["macos-15"]),
+   _chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", workflowName="Linux CI", isRequired=False, labels=["macos-15"]),
+  ):
+   with self.subTest(bad=bad):
+    self.assertNotEqual("", self._mrr(ready(checks=[linux_ok, bad], mergeStateStatus="UNSTABLE")))
+  self.assertIn("no passing non-macOS check yet", self._mrr(ready(checks=[_chk("CodeQL SAST (swift)", status="QUEUED", conclusion="", isRequired=False, labels=["macos-15"])])))
+  self.assertIn(_INST_WF, self._mrr(ready(checks=[linux_ok, _chk("swift upgrade empty", conclusion="CANCELLED", workflowName=_INST_WF, isRequired=False, labels=["macos-15"])], files=["install.py"])))
+ def test_1471_live_probe_and_subprocess_e2e_fetches_job_labels(self):
+  """#1471: live_merge_probe & real guard.py subprocess fetch /actions/jobs/{id} labels and block spoofing."""
+  orig_gh = self.guard._gh_json
+  try:
+   for job_resp, want_allow in (
+    ({"id": 7701, "name": "CodeQL SAST (swift)", "head_sha": "c975620d", "labels": ["macos-15"]}, True),
+    ({"id": 7701, "name": "CodeQL SAST (swift)", "head_sha": "deadbeef", "labels": ["macos-15"]}, False),
+    ({"id": 7701, "name": "Other MacOS Job", "head_sha": "c975620d", "labels": ["macos-15"]}, False),
+    ({"id": 7701, "name": "CodeQL SAST (swift)", "head_sha": "c975620d", "labels": ["ubuntu-latest"]}, False),
+    (None, False),
+   ):
+    def fake(args, *_a, _resp=job_resp, **_k):
+     if args[:2] == ["pr", "view"]:
+      return _pr_view("PR_129", 129, [{"path": "ios-player/App.swift"}], status="UNSTABLE", repo="AutomatestHQ/chaos-vr", headRefOid="c975620d"), ""
+     if args[:2] == ["api", "repos/AutomatestHQ/chaos-vr/actions/jobs/7701"]:
+      return (_resp, "") if _resp is not None else (None, "gh error")
+     if "reviewThreads" in args[-1]:
+      return _gql_files([{"path": "ios-player/App.swift"}], threads=True), ""
+     doc = _gql_checks([_cr("Linux CI", required=False, databaseId=7700), _cr("CodeQL SAST (swift)", status="QUEUED", conclusion="", required=False, wf="Security & CodeQL SAST", databaseId=7701)])
+     doc["data"]["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]["oid"] = "c975620d"
+     return doc, ""
+    self.guard._gh_json = fake
+    snap = self.guard.live_merge_probe("129")
+    reason = self._mrr(snap)
+    if want_allow:
+     self.assertEqual("", reason)
+    else:
+     self.assertIn("CodeQL SAST (swift)", reason)
+   def fake_spoof_url(args, *_a, **_k):
+    if args[:2] == ["pr", "view"]:
+     return _pr_view("PR_129", 129, [{"path": "README.md"}], status="UNSTABLE", repo="AutomatestHQ/chaos-vr", headRefOid="c975620d"), ""
+    if args[:2] == ["api", "repos/AutomatestHQ/chaos-vr/actions/jobs/7701"]:
+     return {"id": 7701, "name": "CodeQL SAST (swift)", "head_sha": "c975620d", "labels": ["macos-15"]}, ""
+    if "reviewThreads" in args[-1]:
+     return _gql_files([{"path": "README.md"}], threads=True), ""
+    doc = _gql_checks([_cr("Linux CI", required=False, databaseId=7700), _cr("CodeQL SAST (swift)", status="QUEUED", conclusion="", required=False, detailsUrl="https://evil.example/other/repo/actions/runs/1/job/7701")])
+    doc["data"]["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]["oid"] = "c975620d"
+    return doc, ""
+   self.guard._gh_json = fake_spoof_url
+   self.assertIn("CodeQL SAST (swift)", self._mrr(self.guard.live_merge_probe("129")))
+  finally:
+   self.guard._gh_json = orig_gh
+  fake_gh = (
+   f"#!{sys.executable}\n"
+   "import json, os, sys\n"
+   "cfg = json.loads(open(os.environ['CE_E2E_1471'], encoding='utf-8').read())\n"
+   "a = sys.argv[1:]\n"
+   "if a[:2] == ['pr', 'view']:\n"
+   " print(json.dumps(cfg['view'])); sys.exit(0)\n"
+   "if a[:2] == ['api', 'repos/AutomatestHQ/chaos-vr/actions/jobs/7701']:\n"
+   " if cfg.get('jobErr'): sys.exit(1)\n"
+   " print(json.dumps({'id': 7701, 'name': 'CodeQL SAST (swift)', 'head_sha': 'c975620d', 'labels': cfg['labels']})); sys.exit(0)\n"
+   "if 'reviewThreads' in (a[-1] if a else ''):\n"
+   " print(json.dumps(cfg['threads'])); sys.exit(0)\n"
+   "print(json.dumps(cfg['checks']))\n"
+  )
+  guard_py = str(hooks_root(ROOT) / "guard.py")
+  chk_doc = _gql_checks([_cr("CodeQL SAST (python)", required=False, wf="Security & CodeQL SAST", databaseId=7700), _cr("CodeQL SAST (swift)", status="QUEUED", conclusion="", required=False, wf="Security & CodeQL SAST", databaseId=7701)])
+  chk_doc["data"]["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]["oid"] = "c975620d"
+  base_cfg = {"view": _pr_view("PR_129", 129, [{"path": "README.md"}], status="UNSTABLE", repo="AutomatestHQ/chaos-vr", baseRefName="main", reviewDecision="", headRefOid="c975620d"), "threads": _gql_files([{"path": "README.md"}], threads=True), "checks": chk_doc}
+  with _TD() as td:
+   tmp = Path(td); bdir = tmp / "bin"; work = tmp / "repo"; _mk(bdir); _mk(work)
+   gh_py = bdir / "gh"; _wt(gh_py, fake_gh); gh_py.chmod(0o755)
+   if os.name == "nt":
+    _wt(bdir / "gh.cmd", f'@"{sys.executable}" "%~dp0gh" %*\r\n')
+   for lbl, extra, want_rc in (("macos_label", {"labels": ["macos-15"]}, 0), ("ubuntu_label", {"labels": ["ubuntu-latest"]}, 2), ("job_api_err", {"jobErr": True}, 2)):
+    sc = tmp / f"{lbl}.json"; _wt(sc, _json.dumps({**base_cfg, **extra}))
+    env = {**os.environ, "PATH": f"{bdir}{os.pathsep}{os.environ.get('PATH', '')}", "CE_E2E_1471": str(sc), "CHAOS_ENGINE_STATE_DIR": str(tmp / f"st-{lbl}"), "CHAOS_ENGINE_HOST": "grok"}
+    payload = _json.dumps({"hook_event_name": "PreToolUse", "cwd": str(work), "session_id": f"e2e-1471-{lbl}", "tool_name": "Bash", "tool_input": {"command": "gh pr merge 129 --merge --match-head-commit c975620d"}})
+    res = subprocess.run([sys.executable, guard_py], input=payload, cwd=str(work), env=env, capture_output=True, text=True, timeout=30, check=False)
+    self.assertEqual(want_rc, res.returncode, f"{lbl}: out={res.stdout!r} err={res.stderr!r}")
 if __name__ == "__main__":
  unittest.main()

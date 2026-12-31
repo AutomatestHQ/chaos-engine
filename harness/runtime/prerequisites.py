@@ -56,20 +56,20 @@ PROMPT_SECONDS = 10
 RELEASES = "https://api.github.com/repos/{}/releases/latest"
 TOOLS: dict[str, dict[str, object]] = {
  "git": {"exe": "git", "repo": "git-for-windows/git",
-   "winget": "Git.Git", "brew": "git", "linux": "sudo apt-get install -y git  # or dnf install git"},
+  "winget": "Git.Git", "brew": "git", "linux": "sudo apt-get install -y git  # or dnf install git"},
  "gh": {"exe": "gh", "repo": "cli/cli", "winget": "GitHub.cli", "brew": "gh",
-           "linux": "see https://github.com/cli/cli/blob/trunk/docs/install_linux.md"},
+  "linux": "see https://github.com/cli/cli/blob/trunk/docs/install_linux.md"},
  "node": {"exe": "node", "repo": None, "winget": "OpenJS.NodeJS.LTS", "brew": "node",
-             "linux": "see https://nodejs.org/en/download/package-manager"},
+  "linux": "see https://nodejs.org/en/download/package-manager"},
  "winget": {"exe": "winget", "repo": "microsoft/winget-cli", "winget": None, "brew": None, "linux": None},
  "pwsh": {"exe": "pwsh", "repo": "PowerShell/PowerShell", "winget": "Microsoft.PowerShell",
-             "brew": None, "linux": None},
+  "brew": None, "linux": None},
  "choco": {"exe": "choco", "repo": None, "winget": None, "brew": None, "linux": None},
 }
 WINGET_BOOTSTRAP = ["powershell", "-NoProfile", "-Command",
-     "Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe"]
+ "Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe"]
 CHOCO_BOOTSTRAP = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
-                   "iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))"]
+ "iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))"]
 def _scrub_psmodulepath(env: Mapping[str, str] | None = None) -> dict[str, str]:
  """Return a child env copy with ``PSModulePath`` stripped case-insensitively (#941)."""
  source = os.environ if env is None else env
@@ -271,7 +271,7 @@ def install_command(tool: str, *, windows: bool, have_winget: bool, have_brew: b
    return list(CHOCO_BOOTSTRAP)
   if spec["winget"] and have_winget:
    return ["winget", "install", "--id", str(spec["winget"]), "--exact", "--silent",
-     "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]
+    "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]
   if spec.get("fallback"):
    return str(spec["fallback"])
   return None
@@ -279,7 +279,7 @@ def install_command(tool: str, *, windows: bool, have_winget: bool, have_brew: b
   return ["brew", "install", str(spec["brew"])]
  return str(spec["linux"]) if spec["linux"] else None
 def plan(project: Path, *, windows: bool, current_mode: str, cache_file: Path,
-         version_of=installed_version, latest_of=latest_version) -> list[dict[str, object]]:
+ version_of=installed_version, latest_of=latest_version) -> list[dict[str, object]]:
  rows = _PlanRows()
  for tool in required(project, windows=windows):
   have = _probe_version(version_of, str(TOOLS[tool]["exe"]), rows.trace)
@@ -292,11 +292,11 @@ def plan(project: Path, *, windows: bool, current_mode: str, cache_file: Path,
   else:
    action = "install"
   rows.append({"tool": tool, "installed": ".".join(map(str, have)) or ("present" if present else ""),
-                     "latest": ".".join(map(str, latest)), "action": action})
+   "latest": ".".join(map(str, latest)), "action": action})
  return rows
 def provision(project: Path, *, env: dict[str, str] | None = None, runner=subprocess.run,
-              windows: bool | None = None, version_of=installed_version,
-              latest_of=latest_version) -> dict[str, object]:
+ windows: bool | None = None, version_of=installed_version,
+ latest_of=latest_version) -> dict[str, object]:
  current = mode(env)
  if current == "off":
   return {"mode": "off", "tools": []}
@@ -304,7 +304,7 @@ def provision(project: Path, *, env: dict[str, str] | None = None, runner=subpro
  windows = os.name == "nt" if windows is None else windows
  cache = project / ".chaos-engine-state" / "prerequisites-latest.json"
  rows = plan(project, windows=windows, current_mode=current, cache_file=cache,
-    version_of=version_of, latest_of=latest_of)
+  version_of=version_of, latest_of=latest_of)
  have_winget = any(r["tool"] == "winget" and r["action"] == "skip" for r in rows)
  have_brew = bool(_safe_which("brew"))
  for row in rows:
@@ -385,7 +385,7 @@ def is_outdated(local: str, latest: str) -> bool:
  mine, theirs = parse_version(local), parse_version(latest)
  return bool(mine and theirs and mine < theirs)
 def ask_yes_no(question: str, *, timeout: int = PROMPT_SECONDS, env: dict[str, str] | None = None,
-               reader=None) -> bool:
+ reader=None) -> bool:
  """Default No; times out to No; never asks without a TTY or in CI."""
  if reader is None:
   if not interactive(env):
@@ -507,8 +507,8 @@ def _addons_entries(root: Path) -> list[Path]:
 def _is_windows() -> bool:
  return os.name == "nt"
 def framework_steps(project: Path, hook: dict[str, object], *, install_ok: bool,
-     env: dict[str, str] | None = None, runner=subprocess.run, latest_tag=None,
-     ask=ask_yes_no) -> dict[str, object]:
+ env: dict[str, str] | None = None, runner=subprocess.run, latest_tag=None,
+ ask=ask_yes_no) -> dict[str, object]:
  """Run an add-on's agentic installer, then offer its upgrader when the project is outdated."""
  name = str(hook.get("framework", "framework"))
  detect = hook.get("detect") or {}

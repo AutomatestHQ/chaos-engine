@@ -6,30 +6,30 @@ from __future__ import annotations
 import os
 import re
 class _LazyPattern:
-    """Compile this pattern on first use so other rule groups stay unbuilt."""
-    __slots__ = ("_pattern", "_flags", "_compiled")
-    def __init__(self, pattern, flags=0):
-        self._pattern = pattern
-        self._flags = flags
-        self._compiled = None
-    def _get(self):
-        compiled = self._compiled
-        if compiled is None:
-            compiled = re.compile(self._pattern, self._flags)
-            self._compiled = compiled
-        return compiled
-    def __getattr__(self, name):
-        return getattr(self._get(), name)
+ """Compile this pattern on first use so other rule groups stay unbuilt."""
+ __slots__ = ("_pattern", "_flags", "_compiled")
+ def __init__(self, pattern, flags=0):
+  self._pattern = pattern
+  self._flags = flags
+  self._compiled = None
+ def _get(self):
+  compiled = self._compiled
+  if compiled is None:
+   compiled = re.compile(self._pattern, self._flags)
+   self._compiled = compiled
+  return compiled
+ def __getattr__(self, name):
+  return getattr(self._get(), name)
 import stat
 import subprocess
 from pathlib import Path
 from runtime.review_contract import classify_unbound_example
 CHECKLIST = (
-    "missing tests",
-    "hidden scope",
-    "unverified claims",
-    "reader-cost",
-    "safety",
+ "missing tests",
+ "hidden scope",
+ "unverified claims",
+ "reader-cost",
+ "safety",
 )
 SEMANTIC_REVIEW_GATES = (
  "vertical-slice-entrypoint",
@@ -502,420 +502,420 @@ _REASONING = _LazyPattern(r"(?i)author reasoning|chain of thought|inner monologu
 _DIFF = _LazyPattern(r"(?m)^(diff --git|## Diff\b)")
 _BLOCK = ("wrong", "unsafe", "untruthful")
 MONEY_PATH_TOKENS = (
-    "payment", "payments", "billing", "invoice", "invoices", "checkout",
-    "wallet", "refund", "refunds", "payout", "payouts",
+ "payment", "payments", "billing", "invoice", "invoices", "checkout",
+ "wallet", "refund", "refunds", "payout", "payouts",
 )
 MONEY_KEYWORDS = ("stripe", "paypal", "braintree", "charge_amount", "purchase_order")
 AUTH_PATH_TOKENS = (
-    "auth", "oauth", "login", "logins", "signin", "sign-in", "session",
-    "sessions", "jwt", "sso", "saml", "password", "passwords",
+ "auth", "oauth", "login", "logins", "signin", "sign-in", "session",
+ "sessions", "jwt", "sso", "saml", "password", "passwords",
 )
 AUTH_KEYWORDS = ("oauth", "openid", "jsonwebtoken")
 SECRETS_PATH_TOKENS = (
-    "secret", "secrets", "secret-guard", "secret_guard", "vault",
-    "credentials", "api-key", "api_key", "apikey",
+ "secret", "secrets", "secret-guard", "secret_guard", "vault",
+ "credentials", "api-key", "api_key", "apikey",
 )
 SECRETS_KEYWORDS = ("api_key", "client_secret", "private_key")
 SECRETS_SUFFIXES = (".env.local", ".env", ".pem", ".p12", ".key")
 _RISK_TABLE = (
-    ("money", MONEY_PATH_TOKENS, MONEY_KEYWORDS),
-    ("auth", AUTH_PATH_TOKENS, AUTH_KEYWORDS),
-    ("secrets", SECRETS_PATH_TOKENS, SECRETS_KEYWORDS),
+ ("money", MONEY_PATH_TOKENS, MONEY_KEYWORDS),
+ ("auth", AUTH_PATH_TOKENS, AUTH_KEYWORDS),
+ ("secrets", SECRETS_PATH_TOKENS, SECRETS_KEYWORDS),
 )
 def _path_names(path: str) -> set[str]:
-    normalized = str(path or "").replace("\\", "/").strip()
-    parts = [part for part in normalized.split("/") if part not in {"", "."}]
-    names = {part.casefold() for part in parts}
-    if parts:
-        filename = parts[-1]
-        stem = filename.rsplit(".", 1)[0] if "." in filename else filename
-        if stem:
-            names.add(stem.casefold())
-    return names
+ normalized = str(path or "").replace("\\", "/").strip()
+ parts = [part for part in normalized.split("/") if part not in {"", "."}]
+ names = {part.casefold() for part in parts}
+ if parts:
+  filename = parts[-1]
+  stem = filename.rsplit(".", 1)[0] if "." in filename else filename
+  if stem:
+   names.add(stem.casefold())
+ return names
 def _whole_word(text: str, token: str) -> bool:
-    return re.search(
-        rf"(?i)(?<![A-Za-z0-9_]){re.escape(token)}(?![A-Za-z0-9_])",
-        text or "",
-    ) is not None
+ return re.search(
+  rf"(?i)(?<![A-Za-z0-9_]){re.escape(token)}(?![A-Za-z0-9_])",
+  text or "",
+ ) is not None
 def _secrets_suffix(path: str) -> bool:
-    normalized = str(path or "").replace("\\", "/")
-    filename = normalized.rsplit("/", 1)[-1].casefold()
-    return any(filename.endswith(suffix) for suffix in SECRETS_SUFFIXES)
+ normalized = str(path or "").replace("\\", "/")
+ filename = normalized.rsplit("/", 1)[-1].casefold()
+ return any(filename.endswith(suffix) for suffix in SECRETS_SUFFIXES)
 def _secret_guard_path(path: str) -> bool:
-    normalized = str(path or "").replace("\\", "/").casefold()
-    return "runtime/secret_guard.py" in normalized
+ normalized = str(path or "").replace("\\", "/").casefold()
+ return "runtime/secret_guard.py" in normalized
 def risk_categories(paths: object = None, diff: str = "") -> frozenset[str]:
-    """Money, auth, or secrets. Empty when no token hits."""
-    if paths is None:
-        items: list[str] = []
-    elif isinstance(paths, str):
-        items = [paths]
-    else:
-        items = [str(item) for item in paths]
-    found: set[str] = set()
-    names: set[str] = set()
-    for path in items:
-        names.update(_path_names(path))
-        if _secrets_suffix(path) or _secret_guard_path(path):
-            found.add("secrets")
-    body = diff or ""
-    for category, path_tokens, keywords in _RISK_TABLE:
-        if names.intersection(token.casefold() for token in path_tokens):
-            found.add(category)
-        if any(_whole_word(body, token) for token in keywords):
-            found.add(category)
-    return frozenset(found)
+ """Money, auth, or secrets. Empty when no token hits."""
+ if paths is None:
+  items: list[str] = []
+ elif isinstance(paths, str):
+  items = [paths]
+ else:
+  items = [str(item) for item in paths]
+ found: set[str] = set()
+ names: set[str] = set()
+ for path in items:
+  names.update(_path_names(path))
+  if _secrets_suffix(path) or _secret_guard_path(path):
+   found.add("secrets")
+ body = diff or ""
+ for category, path_tokens, keywords in _RISK_TABLE:
+  if names.intersection(token.casefold() for token in path_tokens):
+   found.add(category)
+  if any(_whole_word(body, token) for token in keywords):
+   found.add(category)
+ return frozenset(found)
 PROMPT_PARTS = (
-    "role",
-    "context",
-    "instruction",
-    "input_data",
-    "constraints",
-    "output_format",
+ "role",
+ "context",
+ "instruction",
+ "input_data",
+ "constraints",
+ "output_format",
 )
 def lint_structured_prompt(packet: dict) -> dict:
-    """CT-GenAI structured prompt: six parts plus model, version, and sampling."""
-    body = packet if isinstance(packet, dict) else {}
-    missing = [name for name in PROMPT_PARTS if not str(body.get(name) or "").strip()]
-    sampling = body.get("sampling")
-    if sampling in (None, ""):
-        sampling = "unrecorded"
-    metadata = {
-        "model": str(body.get("model") or "").strip() or "unrecorded",
-        "version": str(body.get("version") or body.get("model_version") or "").strip() or "unrecorded",
-        "sampling": sampling,
-    }
-    reasons = [f"missing-{name}" for name in missing]
-    for key, value in metadata.items():
-        if value == "unrecorded":
-            reasons.append(f"missing-{key}")
-    return {"ok": not reasons, "missing": missing, "metadata": metadata, "reasons": reasons}
+ """CT-GenAI structured prompt: six parts plus model, version, and sampling."""
+ body = packet if isinstance(packet, dict) else {}
+ missing = [name for name in PROMPT_PARTS if not str(body.get(name) or "").strip()]
+ sampling = body.get("sampling")
+ if sampling in (None, ""):
+  sampling = "unrecorded"
+ metadata = {
+  "model": str(body.get("model") or "").strip() or "unrecorded",
+  "version": str(body.get("version") or body.get("model_version") or "").strip() or "unrecorded",
+  "sampling": sampling,
+ }
+ reasons = [f"missing-{name}" for name in missing]
+ for key, value in metadata.items():
+  if value == "unrecorded":
+   reasons.append(f"missing-{key}")
+ return {"ok": not reasons, "missing": missing, "metadata": metadata, "reasons": reasons}
 def lint_packet(text: str) -> list[str]:
-    """Fail a packet that carries a plan section or author reasoning."""
-    reasons = []
-    body = text or ""
-    if _PLAN.search(body):
-        reasons.append("packet contains ## Plan")
-    if _REASONING.search(body):
-        reasons.append("packet contains author reasoning")
-    return reasons
+ """Fail a packet that carries a plan section or author reasoning."""
+ reasons = []
+ body = text or ""
+ if _PLAN.search(body):
+  reasons.append("packet contains ## Plan")
+ if _REASONING.search(body):
+  reasons.append("packet contains author reasoning")
+ return reasons
 def required_reviews(
-    *,
-    public_contract: bool = False,
-    irreversible: bool = False,
-    outbound: bool = False,
-    paths: object = None,
-    diff: str = "",
+ *,
+ public_contract: bool = False,
+ irreversible: bool = False,
+ outbound: bool = False,
+ paths: object = None,
+ diff: str = "",
 ) -> int:
-    """One review for every change. Two for a public contract, irreversible work, outbound, or money, auth, and secrets."""
-    sensitive = bool(risk_categories(paths, diff))
-    if public_contract or irreversible or outbound or sensitive:
-        return 2
-    return 1
+ """One review for every change. Two for a public contract, irreversible work, outbound, or money, auth, and secrets."""
+ sensitive = bool(risk_categories(paths, diff))
+ if public_contract or irreversible or outbound or sensitive:
+  return 2
+ return 1
 def review_sequence(rounds: int) -> tuple[str, ...]:
-    """Adversarial review 1 starts with the self-accept push, beside CI.
+ """Adversarial review 1 starts with the self-accept push, beside CI.
     The two reviewers do not start in one step. A fix cycle sits between them.
     This tuple names develop, test, self-accept, then each review, then
     develop, test, accept, then finalize. CI is not a step here.
     There is no zero-review path.
     """
-    count = int(rounds)
-    if count < 1:
-        raise ValueError("there is no zero-review path")
-    steps = ["develop", "test", "self-accept"]
-    for index in range(1, count + 1):
-        steps.append(f"adversarial-review-{index}")
-        steps.extend(("develop", "test", "accept"))
-    steps.append("finalize")
-    return tuple(steps)
+ count = int(rounds)
+ if count < 1:
+  raise ValueError("there is no zero-review path")
+ steps = ["develop", "test", "self-accept"]
+ for index in range(1, count + 1):
+  steps.append(f"adversarial-review-{index}")
+  steps.extend(("develop", "test", "accept"))
+ steps.append("finalize")
+ return tuple(steps)
 def is_pass(review: dict) -> bool:
-    """LGTM without the checklist and a SHA is not a PASS.
+ """LGTM without the checklist and a SHA is not a PASS.
     When old_refused, new_allows, and brief_names_example are bools,
     classify_unbound_example runs. A regression fail is appended once to
     unbound_findings and is_pass returns False.
     """
-    regression = False
-    if isinstance(review, dict):
-        keys = ("old_refused", "new_allows", "brief_names_example")
-        if all(isinstance(review.get(key), bool) for key in keys):
-            classified = classify_unbound_example(
-                old_refused=review["old_refused"],
-                new_allows=review["new_allows"],
-                brief_names_example=review["brief_names_example"],
-            )
-            if classified.get("heading") == "regression" and classified.get("verdict") == "fail":
-                regression = True
-                findings = review.get("unbound_findings")
-                if not isinstance(findings, list):
-                    findings = []
-                    review["unbound_findings"] = findings
-                if classified not in findings:
-                    findings.append(classified)
-    if not isinstance(review, dict) or str(review.get("verdict", "")).upper() != "PASS":
-        return False
-    if len(str(review.get("sha") or "")) < 7:
-        return False
-    cited = review.get("checklist")
-    if not isinstance(cited, list):
-        return False
-    folded = {str(item).casefold() for item in cited}
-    if not all(item in folded for item in CHECKLIST):
-        return False
-    return not regression
+ regression = False
+ if isinstance(review, dict):
+  keys = ("old_refused", "new_allows", "brief_names_example")
+  if all(isinstance(review.get(key), bool) for key in keys):
+   classified = classify_unbound_example(
+    old_refused=review["old_refused"],
+    new_allows=review["new_allows"],
+    brief_names_example=review["brief_names_example"],
+   )
+   if classified.get("heading") == "regression" and classified.get("verdict") == "fail":
+    regression = True
+    findings = review.get("unbound_findings")
+    if not isinstance(findings, list):
+     findings = []
+     review["unbound_findings"] = findings
+    if classified not in findings:
+     findings.append(classified)
+ if not isinstance(review, dict) or str(review.get("verdict", "")).upper() != "PASS":
+  return False
+ if len(str(review.get("sha") or "")) < 7:
+  return False
+ cited = review.get("checklist")
+ if not isinstance(cited, list):
+  return False
+ folded = {str(item).casefold() for item in cited}
+ if not all(item in folded for item in CHECKLIST):
+  return False
+ return not regression
 def bounded_round(
-    packet: str,
-    *,
-    elapsed_s: float,
-    limit_s: float,
-    rounds_used: int = 0,
+ packet: str,
+ *,
+ elapsed_s: float,
+ limit_s: float,
+ rounds_used: int = 0,
 ) -> dict:
-    """Diff-scoped and time-bounded. A timeout counts as the round and does not retry."""
-    result = {
-        "rounds_used": rounds_used + 1,
-        "counted": True,
-        "retry": False,
-        "spawned": False,
-    }
-    if elapsed_s >= limit_s:
-        result.update({
-            "fallback": "self-review",
-            "verdict": "timeout",
-            "problems": [],
-            "diff_scoped": False,
-        })
-        return result
-    found = lint_packet(packet)
-    result.update({
-        "fallback": None,
-        "verdict": "lint-fail" if found else "ready",
-        "problems": found,
-        "diff_scoped": bool(_DIFF.search(packet or "")) and not found,
-    })
-    return result
+ """Diff-scoped and time-bounded. A timeout counts as the round and does not retry."""
+ result = {
+  "rounds_used": rounds_used + 1,
+  "counted": True,
+  "retry": False,
+  "spawned": False,
+ }
+ if elapsed_s >= limit_s:
+  result.update({
+   "fallback": "self-review",
+   "verdict": "timeout",
+   "problems": [],
+   "diff_scoped": False,
+  })
+  return result
+ found = lint_packet(packet)
+ result.update({
+  "fallback": None,
+  "verdict": "lint-fail" if found else "ready",
+  "problems": found,
+  "diff_scoped": bool(_DIFF.search(packet or "")) and not found,
+ })
+ return result
 def resolve_reviewer(
-    name: str | None, *, binary_present: bool, host: str | None = None
+ name: str | None, *, binary_present: bool, host: str | None = None
 ) -> dict:
-    """Default is the active host. A missing local CLI does not spawn a cloud agent."""
-    active = (host or os.environ.get("CHAOS_ENGINE_HOST") or "active-host").strip() or "active-host"
-    if name and name != active and not binary_present:
-        return {"reviewer": active, "log": "second lens unavailable", "spawned": False}
-    reviewer = name if (name and binary_present) else active
-    return {"reviewer": reviewer, "log": None, "spawned": False}
+ """Default is the active host. A missing local CLI does not spawn a cloud agent."""
+ active = (host or os.environ.get("CHAOS_ENGINE_HOST") or "active-host").strip() or "active-host"
+ if name and name != active and not binary_present:
+  return {"reviewer": active, "log": "second lens unavailable", "spawned": False}
+ reviewer = name if (name and binary_present) else active
+ return {"reviewer": reviewer, "log": None, "spawned": False}
 def budget(
-    files: int,
-    lines: int,
-    *,
-    public_contract: bool = False,
-    irreversible: bool = False,
-    outbound: bool = False,
-    blast: str = "low",
-    paths: object = None,
-    diff: str = "",
+ files: int,
+ lines: int,
+ *,
+ public_contract: bool = False,
+ irreversible: bool = False,
+ outbound: bool = False,
+ blast: str = "low",
+ paths: object = None,
+ diff: str = "",
 ) -> dict:
-    """MIN/MAX review rounds. MAX never exceeds two adversarial reviews."""
-    minimum = required_reviews(
-        public_contract=public_contract,
-        irreversible=irreversible,
-        outbound=outbound,
-        paths=paths,
-        diff=diff,
-    )
-    small = files <= 1 or lines <= 90
-    if small and blast != "high":
-        maximum = minimum
-    else:
-        maximum = min(minimum + 1, 2)
-    maximum = min(max(maximum, minimum), 2)
-    return {
-        "min": minimum,
-        "max": maximum,
-        "inputs": {
-            "files": files,
-            "lines": lines,
-            "publicContract": bool(public_contract),
-            "irreversible": bool(irreversible),
-            "outbound": bool(outbound),
-            "blast": blast,
-        },
-    }
+ """MIN/MAX review rounds. MAX never exceeds two adversarial reviews."""
+ minimum = required_reviews(
+  public_contract=public_contract,
+  irreversible=irreversible,
+  outbound=outbound,
+  paths=paths,
+  diff=diff,
+ )
+ small = files <= 1 or lines <= 90
+ if small and blast != "high":
+  maximum = minimum
+ else:
+  maximum = min(minimum + 1, 2)
+ maximum = min(max(maximum, minimum), 2)
+ return {
+  "min": minimum,
+  "max": maximum,
+  "inputs": {
+   "files": files,
+   "lines": lines,
+   "publicContract": bool(public_contract),
+   "irreversible": bool(irreversible),
+   "outbound": bool(outbound),
+   "blast": blast,
+  },
+ }
 def normalize_review_record(review: object) -> dict:
-    """Carry reviewer_model, same_model_as_writer, and verified. Do not read host logs."""
-    body = dict(review) if isinstance(review, dict) else {}
-    model = str(body.get("reviewer_model") or "").strip() or "unrecorded"
-    same = body.get("same_model_as_writer", "unknown")
-    if isinstance(same, str):
-        folded = same.strip().casefold()
-        if folded == "true":
-            same = True
-        elif folded == "false":
-            same = False
-        else:
-            same = "unknown"
-    elif same is not True and same is not False:
-        same = "unknown"
-    verified = str(body.get("verified") or "").strip() or "none"
-    if verified not in {"app-log", "self-reported", "none"}:
-        verified = "none"
-    body["reviewer_model"] = model
-    body["same_model_as_writer"] = same
-    body["verified"] = verified
-    return body
+ """Carry reviewer_model, same_model_as_writer, and verified. Do not read host logs."""
+ body = dict(review) if isinstance(review, dict) else {}
+ model = str(body.get("reviewer_model") or "").strip() or "unrecorded"
+ same = body.get("same_model_as_writer", "unknown")
+ if isinstance(same, str):
+  folded = same.strip().casefold()
+  if folded == "true":
+   same = True
+  elif folded == "false":
+   same = False
+  else:
+   same = "unknown"
+ elif same is not True and same is not False:
+  same = "unknown"
+ verified = str(body.get("verified") or "").strip() or "none"
+ if verified not in {"app-log", "self-reported", "none"}:
+  verified = "none"
+ body["reviewer_model"] = model
+ body["same_model_as_writer"] = same
+ body["verified"] = verified
+ return body
 def review_model_problems(text: str, review: object) -> list[str]:
-    """Fail an unrecorded model, a same-model report without its label, or 'independent' unless the models differ."""
-    record = normalize_review_record(review)
-    reasons: list[str] = []
-    if record["reviewer_model"] == "unrecorded":
-        reasons.append("reviewer_model unrecorded")
-    if record["same_model_as_writer"] is not False:
-        lines = {line.strip().casefold() for line in (text or "").splitlines()}
-        if "second lens unavailable" not in lines and "same-model review" not in lines:
-            reasons.append('same-model review requires the line "second lens unavailable" or "same-model review"')
-        if re.search(r"(?i)(?<![A-Za-z0-9_])independent(?![A-Za-z0-9_])", text or ""):
-            reasons.append("independent requires same_model_as_writer false")
-    return reasons
+ """Fail an unrecorded model, a same-model report without its label, or 'independent' unless the models differ."""
+ record = normalize_review_record(review)
+ reasons: list[str] = []
+ if record["reviewer_model"] == "unrecorded":
+  reasons.append("reviewer_model unrecorded")
+ if record["same_model_as_writer"] is not False:
+  lines = {line.strip().casefold() for line in (text or "").splitlines()}
+  if "second lens unavailable" not in lines and "same-model review" not in lines:
+   reasons.append('same-model review requires the line "second lens unavailable" or "same-model review"')
+  if re.search(r"(?i)(?<![A-Za-z0-9_])independent(?![A-Za-z0-9_])", text or ""):
+   reasons.append("independent requires same_model_as_writer false")
+ return reasons
 def blocks_at_max(finding: str, *, at_max: bool) -> bool:
-    """At MAX, only a wrong, unsafe, or untruthful finding still blocks."""
-    if not at_max:
-        return True
-    folded = finding.casefold()
-    return any(word in folded for word in _BLOCK)
+ """At MAX, only a wrong, unsafe, or untruthful finding still blocks."""
+ if not at_max:
+  return True
+ folded = finding.casefold()
+ return any(word in folded for word in _BLOCK)
 def latest_verdict_path(project: Path) -> Path:
-    return Path(project) / ".chaos-engine-state" / "review-verdict.txt"
+ return Path(project) / ".chaos-engine-state" / "review-verdict.txt"
 def residual_merge_reason(project: Path, verdict: str | None = None) -> str:
-    """Deny gh pr merge while a residual is neither filed nor accepted by the owner."""
-    if verdict is None:
-        try:
-            verdict = latest_verdict_path(project).read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
-            return ""
-    current: dict[str, object] | None = None
-    open_text = ""
-    for raw in str(verdict or "").splitlines():
-        line = raw.strip()
-        if line.lower().startswith("residual:"):
-            if current is not None and not current.get("ok"):
-                open_text = str(current.get("text") or "")
-                break
-            current = {"text": line.split(":", 1)[1].strip(), "ok": False}
-            continue
-        if current is None:
-            continue
-        if line.lower().startswith("filed:"):
-            url = line.split(":", 1)[1].strip()
-            if url.startswith("https://") or url.startswith("http://"):
-                current["ok"] = True
-            continue
-        if line.lower().startswith("accepted-by-owner:"):
-            if line.split(":", 1)[1].strip():
-                current["ok"] = True
-    if current is not None and not current.get("ok") and not open_text:
-        open_text = str(current.get("text") or "residual")
-    if not open_text:
-        return ""
-    return (
-        "ChaosEngine refused gh pr merge: residual is neither filed nor "
-        f"accepted by the owner: {open_text}"
-    )
+ """Deny gh pr merge while a residual is neither filed nor accepted by the owner."""
+ if verdict is None:
+  try:
+   verdict = latest_verdict_path(project).read_text(encoding="utf-8")
+  except (OSError, UnicodeError):
+   return ""
+ current: dict[str, object] | None = None
+ open_text = ""
+ for raw in str(verdict or "").splitlines():
+  line = raw.strip()
+  if line.lower().startswith("residual:"):
+   if current is not None and not current.get("ok"):
+    open_text = str(current.get("text") or "")
+    break
+   current = {"text": line.split(":", 1)[1].strip(), "ok": False}
+   continue
+  if current is None:
+   continue
+  if line.lower().startswith("filed:"):
+   url = line.split(":", 1)[1].strip()
+   if url.startswith("https://") or url.startswith("http://"):
+    current["ok"] = True
+   continue
+  if line.lower().startswith("accepted-by-owner:"):
+   if line.split(":", 1)[1].strip():
+    current["ok"] = True
+ if current is not None and not current.get("ok") and not open_text:
+  open_text = str(current.get("text") or "residual")
+ if not open_text:
+  return ""
+ return (
+  "ChaosEngine refused gh pr merge: residual is neither filed nor "
+  f"accepted by the owner: {open_text}"
+ )
 def reviewer_head(snapshot: Path) -> str:
-    completed = subprocess.run(
-        ["git", "-C", str(snapshot), "rev-parse", "HEAD"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return completed.stdout.strip()
+ completed = subprocess.run(
+  ["git", "-C", str(snapshot), "rev-parse", "HEAD"],
+  capture_output=True,
+  text=True,
+  check=False,
+ )
+ return completed.stdout.strip()
 def _readonly(root: Path) -> None:
-    for path in sorted(root.rglob("*"), reverse=True):
-        path.chmod(path.stat().st_mode & ~stat.S_IWUSR & ~stat.S_IWGRP & ~stat.S_IWOTH)
-    root.chmod(root.stat().st_mode & ~stat.S_IWUSR & ~stat.S_IWGRP & ~stat.S_IWOTH)
+ for path in sorted(root.rglob("*"), reverse=True):
+  path.chmod(path.stat().st_mode & ~stat.S_IWUSR & ~stat.S_IWGRP & ~stat.S_IWOTH)
+ root.chmod(root.stat().st_mode & ~stat.S_IWUSR & ~stat.S_IWGRP & ~stat.S_IWOTH)
 def pin_reviewer_snapshot(repo: Path, sha: str, dest: Path) -> Path:
-    """Detach dest at sha. Writers cannot commit or edit that path."""
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    added = subprocess.run(
-        ["git", "-C", str(repo), "worktree", "add", "--detach", str(dest), sha],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if added.returncode != 0:
-        raise RuntimeError(added.stderr.strip() or "git worktree add failed")
-    hooks = dest / ".snapshot-hooks"
-    hooks.mkdir(exist_ok=True)
-    hook = hooks / "pre-commit"
-    hook.write_text("#!/bin/sh\necho snapshot is read-only >&2\nexit 1\n", encoding="utf-8")
-    hook.chmod(0o555)
-    subprocess.run(
-        ["git", "-C", str(repo), "config", "extensions.worktreeConfig", "true"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    subprocess.run(
-        ["git", "-C", str(dest), "config", "--worktree", "core.hooksPath", ".snapshot-hooks"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    _readonly(dest)
-    return dest
+ """Detach dest at sha. Writers cannot commit or edit that path."""
+ dest.parent.mkdir(parents=True, exist_ok=True)
+ added = subprocess.run(
+  ["git", "-C", str(repo), "worktree", "add", "--detach", str(dest), sha],
+  capture_output=True,
+  text=True,
+  check=False,
+ )
+ if added.returncode != 0:
+  raise RuntimeError(added.stderr.strip() or "git worktree add failed")
+ hooks = dest / ".snapshot-hooks"
+ hooks.mkdir(exist_ok=True)
+ hook = hooks / "pre-commit"
+ hook.write_text("#!/bin/sh\necho snapshot is read-only >&2\nexit 1\n", encoding="utf-8")
+ hook.chmod(0o555)
+ subprocess.run(
+  ["git", "-C", str(repo), "config", "extensions.worktreeConfig", "true"],
+  capture_output=True,
+  text=True,
+  check=False,
+ )
+ subprocess.run(
+  ["git", "-C", str(dest), "config", "--worktree", "core.hooksPath", ".snapshot-hooks"],
+  capture_output=True,
+  text=True,
+  check=False,
+ )
+ _readonly(dest)
+ return dest
 FINDING_TIERS = ("important", "nit", "pre_existing")
 def compute_finding_class_key(rule_id: str, file_path: str, bug_class: str) -> str:
-    """Deterministic fingerprint for suppressing closed findings across re-review rounds (#1019 Slice 3)."""
-    import hashlib
-    fp = str(file_path or "").replace(chr(92), "/").strip()
-    while fp.startswith("./"):
-        fp = fp[2:]
-    norm = f"{str(rule_id or '').strip().casefold()}|{fp.casefold()}|{str(bug_class or '').strip().casefold()}"
-    return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:16]
+ """Deterministic fingerprint for suppressing closed findings across re-review rounds (#1019 Slice 3)."""
+ import hashlib
+ fp = str(file_path or "").replace(chr(92), "/").strip()
+ while fp.startswith("./"):
+  fp = fp[2:]
+ norm = f"{str(rule_id or '').strip().casefold()}|{fp.casefold()}|{str(bug_class or '').strip().casefold()}"
+ return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:16]
 def scope_rereview_round(
-    round_index: int,
-    findings: list[dict] | tuple[dict, ...],
-    *,
-    prior_reviewed_head: str = "",
-    current_head: str = "",
-    closed_keys: set[str] | frozenset[str] = frozenset(),
+ round_index: int,
+ findings: list[dict] | tuple[dict, ...],
+ *,
+ prior_reviewed_head: str = "",
+ current_head: str = "",
+ closed_keys: set[str] | frozenset[str] = frozenset(),
 ) -> dict:
-    """On round 2+, scope packet to delta range and suppress closed/nit/verified pre_existing blocks (#1019 Slice 3)."""
-    delta_range = f"{prior_reviewed_head}..{current_head}" if (round_index >= 2 and prior_reviewed_head and current_head) else ""
-    blocking: list[dict] = []
-    suppressed: list[dict] = []
-    for item in findings:
-        tier = str(item.get("tier") or "important").strip().casefold()
-        if tier not in FINDING_TIERS:
-            tier = "important"
-        key = str(item.get("class_key") or compute_finding_class_key(str(item.get("rule_id") or ""), str(item.get("file") or ""), str(item.get("bug_class") or "")))
-        enriched = {**item, "tier": tier, "class_key": key}
-        if round_index >= 2 and key in closed_keys and item.get("reintroduced") is not True:
-            suppressed.append({**enriched, "suppressed_reason": "already_closed"})
-        elif round_index >= 2 and tier == "nit":
-            suppressed.append({**enriched, "suppressed_reason": "nit_non_blocking"})
-        elif round_index >= 2 and tier == "pre_existing" and item.get("verified_untouched") is True:
-            suppressed.append({**enriched, "suppressed_reason": "pre_existing_untouched"})
-        else:
-            blocking.append(enriched)
-    return {
-        "round_index": int(round_index),
-        "delta_range": delta_range,
-        "blocking": blocking,
-        "suppressed": suppressed,
-        "converged": not blocking,
-    }
+ """On round 2+, scope packet to delta range and suppress closed/nit/verified pre_existing blocks (#1019 Slice 3)."""
+ delta_range = f"{prior_reviewed_head}..{current_head}" if (round_index >= 2 and prior_reviewed_head and current_head) else ""
+ blocking: list[dict] = []
+ suppressed: list[dict] = []
+ for item in findings:
+  tier = str(item.get("tier") or "important").strip().casefold()
+  if tier not in FINDING_TIERS:
+   tier = "important"
+  key = str(item.get("class_key") or compute_finding_class_key(str(item.get("rule_id") or ""), str(item.get("file") or ""), str(item.get("bug_class") or "")))
+  enriched = {**item, "tier": tier, "class_key": key}
+  if round_index >= 2 and key in closed_keys and item.get("reintroduced") is not True:
+   suppressed.append({**enriched, "suppressed_reason": "already_closed"})
+  elif round_index >= 2 and tier == "nit":
+   suppressed.append({**enriched, "suppressed_reason": "nit_non_blocking"})
+  elif round_index >= 2 and tier == "pre_existing" and item.get("verified_untouched") is True:
+   suppressed.append({**enriched, "suppressed_reason": "pre_existing_untouched"})
+  else:
+   blocking.append(enriched)
+ return {
+  "round_index": int(round_index),
+  "delta_range": delta_range,
+  "blocking": blocking,
+  "suppressed": suppressed,
+  "converged": not blocking,
+ }
 def strong_tier_review_problems(
-    *,
-    writer_cost_class: str | None,
-    reviewer_cost_class: str | None,
-    writer_alias: str = "",
-    reviewer_alias: str = "",
-    owner_opt_in_ref: str = "",
+ *,
+ writer_cost_class: str | None,
+ reviewer_cost_class: str | None,
+ writer_alias: str = "",
+ reviewer_alias: str = "",
+ owner_opt_in_ref: str = "",
 ) -> list[str]:
-    """Check strong-tier review requirements for free/cheap writes (REQ-15)."""
-    problems: list[str] = []
-    if writer_cost_class in ("free", "cheap"):
-        if reviewer_cost_class != "strong":
-            problems.append("strong-tier review required for free/cheap writes")
-        if writer_alias and reviewer_alias and writer_alias == reviewer_alias and not owner_opt_in_ref.strip():
-            problems.append("same-alias review rejected without owner_opt_in_ref")
-    return problems
+ """Check strong-tier review requirements for free/cheap writes (REQ-15)."""
+ problems: list[str] = []
+ if writer_cost_class in ("free", "cheap"):
+  if reviewer_cost_class != "strong":
+   problems.append("strong-tier review required for free/cheap writes")
+  if writer_alias and reviewer_alias and writer_alias == reviewer_alias and not owner_opt_in_ref.strip():
+   problems.append("same-alias review rejected without owner_opt_in_ref")
+ return problems
 def filter_and_cap_findings(fs,*,compiler_diagnostics=(),max_important=32)->dict:
  dn=[str(d).casefold() for d in compiler_diagnostics if d];imp,dem,sk,adv=[],[],[],[]
  for it in fs:
@@ -929,93 +929,93 @@ def check_model_switch_drift(rev,*,writer_models=(),switches=())->dict:
  sn={str(m).casefold() for m in writer_models if m}|{str(s.get(k)).casefold() for s in switches for k in ("from_model","to_model") if s.get(k)}
  return {"same_model_as_writer":str(rev or "").casefold() in sn,"writer_models":sorted(sn)}
 _SECRET_SNAPSHOT_RE = re.compile(
-    r"(?:^\.env(?:\.|$)|^\.(?:npmrc|pypirc|netrc)$|credentials|^id_(?:rsa|ed25519|ecdsa))",
-    re.IGNORECASE,
+ r"(?:^\.env(?:\.|$)|^\.(?:npmrc|pypirc|netrc)$|credentials|^id_(?:rsa|ed25519|ecdsa))",
+ re.IGNORECASE,
 )
 _TIER0_NAMES = frozenset({"pyproject.toml", "package.json", "cargo.toml", "go.mod", "pom.xml", "matchers.json"})
 _TIER1_PARTS = frozenset({"auth", "security", "guard", "hook", "hooks", "rpc", "mcp", "api", "routes", "middleware", "server", "vault", "supply_chain", "installer"})
 def read_snapshot_file_toctou_safe(path: Path, *, max_bytes: int = 256_000) -> str:
-    """Read a regular non-secret UTF-8 snapshot file with pre/post (dev, ino, size, mtime_ns) TOCTOU guard."""
-    p = Path(path)
-    if p.is_symlink():
-        raise ValueError(f"symlink_rejected:{p.name}")
-    if _SECRET_SNAPSHOT_RE.search(p.name):
-        raise ValueError(f"secret_file_rejected:{p.name}")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
-    fd = os.open(p, flags)
-    try:
-        st_before = os.fstat(fd)
-        if not stat.S_ISREG(st_before.st_mode):
-            raise ValueError(f"not_regular_file:{p.name}")
-        if st_before.st_size > max_bytes:
-            raise ValueError(f"file_too_large:{st_before.st_size}>{max_bytes}")
-        chunks: list[bytes] = []
-        total = 0
-        while True:
-            blk = os.read(fd, 65536)
-            if not blk:
-                break
-            total += len(blk)
-            if total > max_bytes:
-                raise ValueError(f"file_too_large:{total}>{max_bytes}")
-            chunks.append(blk)
-        st_after = os.fstat(fd)
-    finally:
-        os.close(fd)
-    st_path = os.stat(p, follow_symlinks=False)
-    sig_b = (st_before.st_dev, st_before.st_ino, st_before.st_size, st_before.st_mtime_ns)
-    sig_a = (st_after.st_dev, st_after.st_ino, st_after.st_size, st_after.st_mtime_ns)
-    sig_p = (st_path.st_dev, st_path.st_ino, st_path.st_size, st_path.st_mtime_ns)
-    if sig_b != sig_a or sig_b != sig_p:
-        raise ValueError("toctou_drift")
-    raw = b"".join(chunks)
-    ctrl = sum(1 for b in raw if (b < 32 and b not in (9, 10, 13)) or b == 127)
-    if ctrl > max(3, len(raw) // 100):
-        raise ValueError(f"binary_content_rejected:{p.name}")
-    try:
-        return raw.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise ValueError(f"invalid_utf8_rejected:{p.name}") from exc
+ """Read a regular non-secret UTF-8 snapshot file with pre/post (dev, ino, size, mtime_ns) TOCTOU guard."""
+ p = Path(path)
+ if p.is_symlink():
+  raise ValueError(f"symlink_rejected:{p.name}")
+ if _SECRET_SNAPSHOT_RE.search(p.name):
+  raise ValueError(f"secret_file_rejected:{p.name}")
+ flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+ fd = os.open(p, flags)
+ try:
+  st_before = os.fstat(fd)
+  if not stat.S_ISREG(st_before.st_mode):
+   raise ValueError(f"not_regular_file:{p.name}")
+  if st_before.st_size > max_bytes:
+   raise ValueError(f"file_too_large:{st_before.st_size}>{max_bytes}")
+  chunks: list[bytes] = []
+  total = 0
+  while True:
+   blk = os.read(fd, 65536)
+   if not blk:
+    break
+   total += len(blk)
+   if total > max_bytes:
+    raise ValueError(f"file_too_large:{total}>{max_bytes}")
+   chunks.append(blk)
+  st_after = os.fstat(fd)
+ finally:
+  os.close(fd)
+ st_path = os.stat(p, follow_symlinks=False)
+ sig_b = (st_before.st_dev, st_before.st_ino, st_before.st_size, st_before.st_mtime_ns)
+ sig_a = (st_after.st_dev, st_after.st_ino, st_after.st_size, st_after.st_mtime_ns)
+ sig_p = (st_path.st_dev, st_path.st_ino, st_path.st_size, st_path.st_mtime_ns)
+ if sig_b != sig_a or sig_b != sig_p:
+  raise ValueError("toctou_drift")
+ raw = b"".join(chunks)
+ ctrl = sum(1 for b in raw if (b < 32 and b not in (9, 10, 13)) or b == 127)
+ if ctrl > max(3, len(raw) // 100):
+  raise ValueError(f"binary_content_rejected:{p.name}")
+ try:
+  return raw.decode("utf-8")
+ except UnicodeDecodeError as exc:
+  raise ValueError(f"invalid_utf8_rejected:{p.name}") from exc
 def classify_audit_priority_tier(rel_path: str) -> int:
-    """Classify a relative path into security-audit priority tier 0..3."""
-    norm = str(rel_path or "").replace("\\", "/").lstrip("./").casefold()
-    parts = [p for p in norm.split("/") if p]
-    name = parts[-1] if parts else norm
-    if any(p in {"tests", "test", "docs", "fixtures"} for p in parts[:-1]) or name.endswith(".md"):
-        return 3
-    if name in _TIER0_NAMES or "config" in name or norm.startswith((".grok/", ".claude/")):
-        return 0
-    if any(tok in seg for seg in parts for tok in _TIER1_PARTS):
-        return 1
-    return 2
+ """Classify a relative path into security-audit priority tier 0..3."""
+ norm = str(rel_path or "").replace("\\", "/").lstrip("./").casefold()
+ parts = [p for p in norm.split("/") if p]
+ name = parts[-1] if parts else norm
+ if any(p in {"tests", "test", "docs", "fixtures"} for p in parts[:-1]) or name.endswith(".md"):
+  return 3
+ if name in _TIER0_NAMES or "config" in name or norm.startswith((".grok/", ".claude/")):
+  return 0
+ if any(tok in seg for seg in parts for tok in _TIER1_PARTS):
+  return 1
+ return 2
 def pack_audit_batches(
-    segments: list[dict] | tuple[dict, ...],
-    *,
-    max_chars: int = 32_000,
-    max_segments: int = 6,
+ segments: list[dict] | tuple[dict, ...],
+ *,
+ max_chars: int = 32_000,
+ max_segments: int = 6,
 ) -> list[list[dict]]:
-    """Sort slices by (tier, rel_path, start_line) and pack into bounded batches."""
-    ordered = sorted(
-        (dict(s) for s in segments),
-        key=lambda s: (
-            classify_audit_priority_tier(str(s.get("rel_path") or s.get("path") or "")),
-            str(s.get("rel_path") or s.get("path") or ""),
-            int(s.get("start_line") or 0),
-        ),
-    )
-    batches: list[list[dict]] = []
-    cur: list[dict] = []
-    cur_chars = 0
-    for seg in ordered:
-        text = str(seg.get("content") or seg.get("text") or "")
-        size = len(text)
-        if cur and (len(cur) >= max_segments or cur_chars + size > max_chars):
-            batches.append(cur)
-            cur = []
-            cur_chars = 0
-        cur.append(seg)
-        cur_chars += size
-    if cur:
-        batches.append(cur)
-    return batches
+ """Sort slices by (tier, rel_path, start_line) and pack into bounded batches."""
+ ordered = sorted(
+  (dict(s) for s in segments),
+  key=lambda s: (
+   classify_audit_priority_tier(str(s.get("rel_path") or s.get("path") or "")),
+   str(s.get("rel_path") or s.get("path") or ""),
+   int(s.get("start_line") or 0),
+  ),
+ )
+ batches: list[list[dict]] = []
+ cur: list[dict] = []
+ cur_chars = 0
+ for seg in ordered:
+  text = str(seg.get("content") or seg.get("text") or "")
+  size = len(text)
+  if cur and (len(cur) >= max_segments or cur_chars + size > max_chars):
+   batches.append(cur)
+   cur = []
+   cur_chars = 0
+  cur.append(seg)
+  cur_chars += size
+ if cur:
+  batches.append(cur)
+ return batches
 from runtime.review_backtest import dispatch_staggered_wave

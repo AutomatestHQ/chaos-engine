@@ -240,8 +240,15 @@ def _part01_path(base: Path) -> Path:
  preferred = base / "installer" / "bootstrap_parts" / "01.py"
  return preferred if preferred.is_file() else installer_root(base) / "bootstrap_parts" / "01.py"
 
-def sync_version_files(root: Path, version: str) -> list[str]:
- """Write ``VERSION``, ``bootstrap.py`` / ``bootstrap_parts/01.py`` ``_EMBEDDED_VERSION``, and ``package.json``."""
+def _version_iso_date(version: str) -> str:
+ m = COMMIT_VERSION_RE.fullmatch(version.strip())
+ if m:
+  d = m["date"]
+  return f"{d[:4]}-{d[4:6]}-{d[6:8]}"
+ return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+
+def sync_version_files(root: Path, version: str, *, all_mirrors: bool = False) -> list[str]:
+ """Write ``VERSION``, ``bootstrap.py`` / ``bootstrap_parts/01.py`` ``_EMBEDDED_VERSION``, ``package.json``, and optional mirrors."""
  version_key(version)
  if VERSION_RE.fullmatch(version) is None:
   raise ValueError(f"invalid VERSION {version!r}")
@@ -266,6 +273,61 @@ def sync_version_files(root: Path, version: str) -> list[str]:
    pkg["version"] = version
    pkg_path.write_text(json.dumps(pkg, indent=2) + "\n", encoding="utf-8")
    changed.append("package.json")
+ if all_mirrors:
+  jpaths = [*(base / r for r in _PLUGIN_JSONS), *(p for g in _PLUGIN_GLOBS for p in sorted(base.glob(g)))]
+  for p in dict.fromkeys(jpaths):
+   if not p.is_file():
+    continue
+   doc = json.loads(p.read_text(encoding="utf-8"))
+   if isinstance(doc, dict) and doc.get("version") != version:
+    doc["version"] = version
+    p.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    changed.append(p.relative_to(base).as_posix())
+  iso_day = _version_iso_date(version)
+  if (cl := _first(base, "CHANGELOG.md")):
+   txt = cl.read_text(encoding="utf-8")
+   h = f"## {version}"
+   if not any(ln == h or ln.startswith(h + " ") for ln in txt.splitlines()):
+    entry = f"## {version} - {iso_day}\n\n- Plugin version follows the harness commit-date stamp `{version}`.\n\n"
+    upd = txt.replace("## Unreleased\n\n", f"## Unreleased\n\n{entry}", 1) if "## Unreleased\n\n" in txt else f"{entry}{txt}"
+    cl.write_text(upd, encoding="utf-8")
+    changed.append(cl.relative_to(base).as_posix())
+  if (cm := _first(base, "COMPATIBILITY.md")):
+   txt = cm.read_text(encoding="utf-8")
+   upd, cnt = re.subn(r"(chaos-engine\s+)(?:2\.0\.0|[1-9]\d*\.\d{8}\.\d+|0\.[1-4]\.\d{8}\.\d+)", rf"\g<1>{version}", txt, count=1)
+   if cnt and upd != txt:
+    cm.write_text(upd, encoding="utf-8")
+    changed.append(cm.relative_to(base).as_posix())
+  root_cl = base / "CHANGELOG.md"
+  if root_cl.is_file():
+   txt = root_cl.read_text(encoding="utf-8")
+   h = f"## {version}"
+   if not any(ln == h or ln.startswith(h + " ") for ln in txt.splitlines()):
+    entry = f"## {version} - {iso_day}\n\n- Sync tree `VERSION` and mirrors to CalVer stamp `{version}`.\n\n"
+    m_hdr = re.search(r"^## \d", txt, re.MULTILINE)
+    upd = (txt[: m_hdr.start()] + entry + txt[m_hdr.start() :]) if m_hdr else f"{txt.rstrip()}\n\n{entry}"
+    root_cl.write_text(upd, encoding="utf-8")
+    changed.append("CHANGELOG.md")
+  for rel, pat in _DOC_MIRRORS:
+   if not (p := base / rel).is_file():
+    continue
+   txt = p.read_text(encoding="utf-8")
+   m = pat.search(txt)
+   if m and m.group(1) != version:
+    upd = txt[: m.start(1)] + version + txt[m.end(1) :]
+    p.write_text(upd, encoding="utf-8")
+    changed.append(rel)
+  gpat = re.compile(r"(ChaosEngine\s+)(?:2\.0\.0|[1-9]\d*\.\d{8}\.\d+)")
+  for gdir in ("tests/scripts/golden/installer-frame", "tests/scripts/golden/installer-output"):
+   gd = base / gdir
+   if not gd.is_dir():
+    continue
+   for gp in sorted(gd.glob("*.txt")):
+    txt = gp.read_text(encoding="utf-8")
+    upd, cnt = gpat.subn(rf"\g<1>{version}", txt)
+    if cnt and upd != txt:
+     gp.write_text(upd, encoding="utf-8")
+     changed.append(gp.relative_to(base).as_posix())
  return changed
 
 def _first(base: Path, name: str) -> Path | None:
@@ -312,14 +374,79 @@ def version_mirror_defects(root: Path, *, value: str | None = None, require_boot
     out.append(f"{rel} version {got!r} != VERSION {exp!r}")
  return out
 
-def check_tree(root: Path) -> str:
- """Validate ``VERSION`` and require every present version mirror to match."""
+def latest_calver_tag(root: Path, *, tags: list[str] | tuple[str, ...] | None = None) -> str | None:
+ """Return the highest published CalVer git tag (``<major>.<YYYYMMDD>.<index>``), or ``None``."""
+ if tags is None:
+  try:
+   done = subprocess.run(
+    ["git", "-C", str(Path(root)), "tag", "--list"],
+    capture_output=True,
+    text=True,
+    check=False,
+    timeout=15,
+   )
+  except (OSError, subprocess.TimeoutExpired) as exc:
+   raise ValueError(f"git tag --list failed: {exc}") from exc
+  if done.returncode != 0:
+   raise ValueError(f"git tag --list failed (rc={done.returncode}): {(done.stderr or '').strip()}")
+  raw_tags = done.stdout.splitlines()
+ else:
+  raw_tags = list(tags)
+ best: tuple[tuple[int, int, int], str] | None = None
+ for raw in raw_tags:
+  tag = str(raw).strip()
+  norm = tag[1:] if tag.startswith("v") else tag
+  if COMMIT_VERSION_RE.fullmatch(norm) is None:
+   continue
+  try:
+   key = version_key(norm)
+  except ValueError:
+   continue
+  if best is None or key > best[0]:
+   best = (key, tag)
+ return best[1] if best is not None else None
+
+def version_tag_parity_error(
+ root: Path,
+ *,
+ value: str | None = None,
+ tags: list[str] | tuple[str, ...] | None = None,
+ require_tags: bool = False,
+) -> str | None:
+ """Fail deterministically when ``VERSION`` lags the latest published CalVer git tag (#1458)."""
+ base = Path(root)
+ val = read_version(base / "VERSION") if value is None else str(value).strip()
+ val_key = version_key(val)
+ latest = latest_calver_tag(base, tags=tags)
+ if latest is None:
+  if require_tags:
+   return "no published CalVer git tags found; fetch tags before running VERSION parity check"
+  return None
+ norm = latest[1:] if latest.startswith("v") else latest
+ if val_key < version_key(norm):
+  return (
+   f"VERSION {val!r} lags latest published CalVer tag {latest!r}; "
+   f"run 'python3 scripts/ci/ce_version.py sync --version {norm} --all-mirrors'"
+  )
+ return None
+
+def check_tree(
+ root: Path,
+ *,
+ check_tags: bool = False,
+ require_tags: bool = False,
+ tags: list[str] | tuple[str, ...] | None = None,
+) -> str:
+ """Validate ``VERSION``, require every present version mirror to match, and verify CalVer tag parity."""
  base = Path(root)
  value = read_version(base / "VERSION")
  if (future := future_version_error(value)):
   raise ValueError(future)
  if (defects := version_mirror_defects(base, value=value, require_bootstrap=True)):
   raise ValueError("; ".join(defects))
+ if check_tags or require_tags:
+  if (tag_err := version_tag_parity_error(base, value=value, tags=tags, require_tags=require_tags)):
+   raise ValueError(tag_err)
  return value
 
 def upgrade_broadcast(version: str | None = None) -> str:
@@ -345,6 +472,16 @@ def main(argv: list[str] | None = None) -> int:
   default=None,
   help="compare VERSION with _EMBEDDED_VERSION in this tree",
  )
+ check.add_argument(
+  "--check-tags",
+  action="store_true",
+  help="fail when VERSION lags the latest published CalVer git tag",
+ )
+ check.add_argument(
+  "--require-tags",
+  action="store_true",
+  help="require at least one published CalVer git tag when checking tag parity",
+ )
  derive = sub.add_parser("derive", help="print the commit-date version of a git ref")
  derive.add_argument("--major", type=int, default=1)
  derive.add_argument("--ref", default="HEAD")
@@ -354,6 +491,7 @@ def main(argv: list[str] | None = None) -> int:
  sync.add_argument("--major", type=int, default=1)
  sync.add_argument("--ref", default="HEAD")
  sync.add_argument("--root", type=Path, default=ROOT)
+ sync.add_argument("--all-mirrors", action="store_true", help="also update plugin JSONs, changelogs, compatibility, and doc mirrors")
  args = parser.parse_args(argv)
  try:
   if args.command == "read":
@@ -372,19 +510,23 @@ def main(argv: list[str] | None = None) -> int:
    return 0
   if args.command == "sync":
    version = args.version.strip() or derive_commit_version(args.root, major=args.major, ref=args.ref)
-   changed = sync_version_files(args.root, version)
+   changed = sync_version_files(args.root, version, all_mirrors=args.all_mirrors)
    print(version if not changed else f"{version} ({', '.join(changed)})")
    return 0
   if args.command == "check":
    if args.root is not None:
-    value = check_tree(args.root)
+    value = check_tree(args.root, check_tags=args.check_tags, require_tags=args.require_tags)
    else:
     value = read_version(args.path)
     future = future_version_error(value)
     if future:
      raise ValueError(future)
     if args.path is None:
-     value = check_tree(ROOT)
+     value = check_tree(ROOT, check_tags=args.check_tags, require_tags=args.require_tags)
+    elif args.check_tags or args.require_tags:
+     tag_err = version_tag_parity_error(args.path.parent, value=value, require_tags=args.require_tags)
+     if tag_err:
+      raise ValueError(tag_err)
    print(f"ce_version: pass {value}")
    return 0
  except ValueError as exc:

@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Retrospective distillation and stale store refresh (`#968`).
 - Guard, retrieve, and store isolation fixes (`#969`).
 
+## 2.20261231.4 - 2026-12-31
+
+- **PDCA-4 SAST, CalVer Parity, Merge Gate & Log Rotation (`#1458`, `#1471`, `#1472`):** Added SHA-pinned least-privilege CodeQL Python/Actions SAST workflow (`.github/workflows/codeql.yml`); added deterministic `VERSION`-vs-tag CalVer parity check in `ce_version.py` / `ci.yml` and automated lag-sync PR in `release-daily.yml`; synced `VERSION` and mirrors to `2.20261231.4`; updated D4-C merge gate to inspect Actions job `labels` / `runs-on` for starved advisory `macos-*` jobs; added lock-safe atomic size-bounded rotation/compaction (`64 MiB` active / `128 MiB` total cap) for `identity-health.jsonl` with `doctor`/`self-heal` surfacing; reclaimed `SIZE_CAP` headroom (`+0 B` L1).
+
 ## 2.20261226.20 - 2026-12-26
 
 - **Consolidated Wave Masters (`#1326`, `#1327`, `#1329`, `#1330`, `#1332`, `#1333`, `#1334`, `#1336`, `#1337`, `#1338`, `#1340`, `#1341`, `#1342`):** Added opt-in `+0 B` L1 clean-room add-on packs and governors: `addons/audio-postprod`, `addons/reel-style-task`, `addons/diagram-studio`, `addons/code-review`, `addons/ontology-observability`, `ovsvoice_persona_and_runtime_governor.py`, `remocn_scene_registry_governor.py`, `youtube_creator_skill_governor.py`, `astryx_agent_design_governor.py`, `motion_director_choreography_governor.py`, `spatial_3d_suite_governor.py`, `cross_device_continuity_governor.py`, and `fleet_mesh_target_router.py`.

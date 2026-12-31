@@ -161,5 +161,58 @@ class ChaosEngineVersionFloorTest(unittest.TestCase):
   version = _rt(ROOT / "VERSION").strip()
   mod = _load()
   self.assertGreaterEqual(mod.version_key(version), mod.version_key("2026.10.31.12"))
+class CalVerTagParityAndCodeQL1458Test(unittest.TestCase):
+ """#1458: CodeQL SAST SHA-pinned least-privilege workflow + deterministic VERSION-vs-tag CalVer parity."""
+ @classmethod
+ def setUpClass(cls) -> None:
+  cls.mod = _load()
+ def test_live_repo_passes_calver_tag_parity_cli(self) -> None:
+  proc = subprocess.run([sys.executable, str(MOD), "check", "--check-tags", "--require-tags"], cwd=ROOT, capture_output=True, text=True, check=False, timeout=30)
+  self.assertEqual(0, proc.returncode, f"stdout={proc.stdout!r} stderr={proc.stderr!r}")
+  self.assertIn("ce_version: pass", proc.stdout)
+ def test_synthetic_drifted_version_fixture_fails_deterministically(self) -> None:
+  with _TD() as tmp:
+   repo = Path(tmp)
+   git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@e.invalid"]
+   subprocess.run([*git, "init", "-q", "-b", "main"], check=True)
+   _mk(repo / "installer")
+   _wt(repo / "VERSION", "2.20261226.20\n")
+   _wt(repo / "installer" / "bootstrap.py", '_EMBEDDED_VERSION = "2.20261226.20"\n')
+   subprocess.run([*git, "add", "-A"], check=True)
+   subprocess.run([*git, "commit", "-qm", "init"], check=True)
+   no_tags = subprocess.run([sys.executable, str(MOD), "check", "--root", str(repo), "--check-tags", "--require-tags"], capture_output=True, text=True, check=False, timeout=30)
+   self.assertEqual(1, no_tags.returncode)
+   self.assertIn("no published CalVer git tags", no_tags.stderr)
+   subprocess.run([*git, "tag", "2.20261229.14"], check=True)
+   drifted = subprocess.run([sys.executable, str(MOD), "check", "--root", str(repo), "--check-tags", "--require-tags"], capture_output=True, text=True, check=False, timeout=30)
+   self.assertEqual(1, drifted.returncode)
+   self.assertIn("lags latest published CalVer tag '2.20261229.14'", drifted.stderr)
+   self.mod.sync_version_files(repo, "2.20261229.14", all_mirrors=True)
+   aligned = subprocess.run([sys.executable, str(MOD), "check", "--root", str(repo), "--check-tags", "--require-tags"], capture_output=True, text=True, check=False, timeout=30)
+   self.assertEqual(0, aligned.returncode, aligned.stderr)
+ def test_codeql_and_release_workflows_supply_chain_and_parity_contracts(self) -> None:
+  import re as _re, yaml
+  wf = ROOT / ".github" / "workflows" / "codeql.yml"
+  self.assertTrue(wf.is_file(), "missing .github/workflows/codeql.yml")
+  doc = yaml.safe_load(_rt(wf))
+  self.assertEqual({"contents": "read"}, doc.get("permissions"))
+  job = doc["jobs"]["codeql-sast"]
+  self.assertEqual({"actions": "read", "contents": "read", "security-events": "write"}, job.get("permissions"))
+  langs = {entry["language"] for entry in job["strategy"]["matrix"]["include"]}
+  self.assertEqual({"python", "actions"}, langs)
+  sha_pin = _re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?@[0-9a-f]{40}$")
+  for step in job["steps"]:
+   uses = step.get("uses")
+   if uses:
+    self.assertRegex(uses, sha_pin, f"unpinned action in codeql.yml: {uses}")
+    if uses.startswith("actions/checkout@"):
+     self.assertIs(False, step.get("with", {}).get("persist-credentials"))
+  self.assertIn("ce_version.py check --check-tags --require-tags", _rt(ROOT / ".github" / "workflows" / "ci.yml"))
+  rel_path = ROOT / ".github" / "workflows" / "release-daily.yml"
+  rel = _rt(rel_path)
+  rel_doc = yaml.safe_load(rel)
+  self.assertIs(False, rel_doc["jobs"]["release"]["steps"][0].get("with", {}).get("persist-credentials"))
+  self.assertIn("version_lags_tag", rel)
+  self.assertIn("ce_version.py sync --version \"$SYNC_VER\" --all-mirrors", rel)
 if __name__ == "__main__":
  unittest.main()

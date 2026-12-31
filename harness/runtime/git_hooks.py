@@ -696,10 +696,18 @@ def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> in
    payload["retired"] = fed.prune_retired(skills, dry_run=True)
   except Exception as exc:
    payload["retired"] = {"error": str(exc)}
+  try:
+   from runtime import identity_audit as _id_audit, user_paths as _up
+   payload["identityHealthLog"] = _id_audit.identity_health_log_status(_up.state_dir())
+  except Exception:
+   pass
   if json_out:
    print(json.dumps(payload, sort_keys=True))
   else:
    print(f"self-heal ({scope}): git-hooks={status} project={project}")
+   ihl = payload.get("identityHealthLog")
+   if isinstance(ihl, dict) and (ihl.get("needsRotation") or int(ihl.get("rotated") or 0) > 0):
+    print(f"self-heal ({scope}): identity-health-log rotated={ihl.get('rotated', 0)} active_bytes={ihl.get('activeBytes', 0)} total_bytes={ihl.get('totalBytes', 0)} needs_rotation={ihl.get('needsRotation', False)}")
   return 0 if status in {"pass", "skipped"} else 1
  orphan_healed: list[str] = []
  if scope == "user":
@@ -717,6 +725,13 @@ def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> in
    result["mempalacePrune"] = {"error": str(exc)}
  if orphan_healed:
   result["healedOrphanHooks"] = orphan_healed
+ id_health: dict[str, object] | None = None
+ try:
+  from runtime import identity_audit as _id_audit, user_paths as _up
+  id_health = _id_audit.rotate_health_log(_up.state_dir())
+  result["identityHealthLog"] = id_health
+ except Exception:
+  pass
  result.setdefault("scope", scope)
  result.setdefault("project", str(project))
  status = str(result.get("status") or "unknown")
@@ -725,6 +740,11 @@ def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> in
  else:
   detail = f" ({result['reason']})" if status in {"skipped", "failed"} and result.get("reason") else ""
   print(f"self-heal ({scope}): git-hooks={status}{detail} project={project}")
+  if isinstance(id_health, dict):
+   if id_health.get("error"):
+    print(f"self-heal ({scope}): identity-health-log error={id_health['error']}", file=sys.stderr)
+   elif id_health.get("rotated") or int(id_health.get("archiveCount") or 0) > 0:
+    print(f"self-heal ({scope}): identity-health-log rotated={bool(id_health.get('rotated'))} archives={id_health.get('archiveCount', 0)} total_bytes={id_health.get('totalBytes', 0)}")
  return 1 if status == "failed" else 0
 _HOOKLESS_GIT_HOSTS = frozenset({
  "openbot", "aider", "grok-bot", "muse-cloud", "muse-code", "crush", "goose", "junie", "windsurf", "zed", "cline", "roo",

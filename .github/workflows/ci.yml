@@ -23,6 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          fetch-tags: true
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -82,6 +83,9 @@ jobs:
           test ! -e chaos-engine || { echo "unexpected wrapping chaos-engine/ directory"; exit 1; }
           grep -Eq '^(2\.0\.0|[1-9][0-9]*\.[0-9]{8}\.[0-9]+|0\.[1-4]\.[0-9]{8}\.[0-9]+)$' VERSION || { echo "VERSION must be 2.0.0, 1.YYYYMMDD.N, 2.YYYYMMDD.N or 0.Q.YYYYMMDD.n"; exit 1; }
           grep -q "$(cat VERSION)" CHANGELOG.md || { echo "CHANGELOG.md does not mention VERSION $(cat VERSION)"; exit 1; }
+
+      - name: VERSION CalVer tag parity
+        run: python3 scripts/ci/ce_version.py check --check-tags --require-tags
 
       - name: Python syntax
         run: |
@@ -195,6 +199,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          fetch-tags: true
 
       - uses: ./.github/actions/setup-py
         with:
@@ -227,6 +232,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          fetch-tags: true
 
       - uses: ./.github/actions/setup-py
         with:

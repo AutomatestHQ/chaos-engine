@@ -357,3 +357,141 @@ for i in range(total)
  got=identity_audit._read_health_records(tmp_path,max_lines=50)
  assert[r["seq"]for r in got]==list(range(total-50,total))
  assert identity_audit._read_health_records(tmp_path,max_lines=0)==[]
+def test_1472_identity_health_rotation_compaction_and_retention_cap(tmp_path:Path)->None:
+ """#1472: writer auto-rotates past cap, keeps recent diagnostic tail, bounds total disk, refuses symlinks."""
+ import gzip
+ state=tmp_path/"state"
+ state.mkdir()
+ cap_active=4096
+ cap_total=6144
+ for i in range(180):
+  identity_audit.append_health_event(
+   state_root=state,host="claude",event="PreToolUse",tier="T0",source="payload.session_id",
+   policy="strict",decision="allow",code=f"CE_OK_{i}",raw_fields=("session_id",),now=2000.0+i,
+   max_active_bytes=cap_active,max_total_bytes=cap_total,keep_tail_lines=8,max_archives=4,
+  )
+ active=state/identity_audit.AUDIT_FILENAME
+ assert active.is_file()
+ assert active.stat().st_size<=cap_active
+ archives=sorted(state.glob("identity-health.*.jsonl.gz"))
+ assert 1<=len(archives)<=4
+ status=identity_audit.identity_health_log_status(state,max_active_bytes=cap_active,max_total_bytes=cap_total)
+ assert status["totalBytes"]<=cap_total
+ assert status["rotated"]==len(archives)
+ assert status["needsRotation"] is False
+ assert status["status"]=="healthy"
+ live_recs=identity_audit._read_health_records(state,max_lines=100)
+ assert live_recs and live_recs[-1]["code"]=="CE_OK_179"
+ for arch in archives:
+  with gzip.open(arch,"rb") as gz:
+   for raw in gz:
+    obj=json.loads(raw.decode("utf-8"))
+    assert obj["schemaVersion"]==1 and obj["host"]=="claude"
+ link_state=tmp_path/"link_state"
+ link_state.mkdir()
+ victim=tmp_path/"victim.txt"
+ victim.write_text("preserve\n",encoding="utf-8")
+ (link_state/identity_audit.AUDIT_FILENAME).symlink_to(victim)
+ identity_audit.append_health_event(
+  state_root=link_state,host="claude",event="PreToolUse",tier="T0",source="t0",
+  policy="strict",decision="allow",code="CE_OK",max_active_bytes=cap_active,max_total_bytes=cap_total,
+ )
+ assert victim.read_text(encoding="utf-8")=="preserve\n"
+ rot_sym=identity_audit.rotate_health_log(link_state,force=True)
+ assert rot_sym["rotated"] is False and "symlink" in str(rot_sym.get("error") or "")
+def test_1472_concurrent_threads_and_subprocesses_never_corrupt_jsonl(tmp_path:Path)->None:
+ """#1472: concurrent threads and subprocesses rotating identity-health.jsonl never corrupt JSONL lines."""
+ import concurrent.futures, gzip
+ state=tmp_path/"concurrent_state"
+ state.mkdir()
+ cap_active=4096
+ cap_total=12288
+ def worker(wid:int)->None:
+  for j in range(40):
+   identity_audit.append_health_event(
+    state_root=state,host="codex",event="PreToolUse",tier="T0",source="env",
+    policy="strict",decision="allow",code=f"W{wid}_{j}",now=3000.0+j,
+    max_active_bytes=cap_active,max_total_bytes=cap_total,keep_tail_lines=10,max_archives=6,
+   )
+ with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+  list(pool.map(worker,range(6)))
+ sub_code=(
+  "import pathlib, sys; sys.path.insert(0, sys.argv[1]); "
+  "from runtime import identity_audit as ia; "
+  "root = pathlib.Path(sys.argv[2]); wid = sys.argv[3]\n"
+  "for j in range(25):\n"
+  " ia.append_health_event(state_root=root, host='claude', event='PreToolUse', tier='T0', source='t0', "
+  "policy='strict', decision='allow', code=f'P{wid}_{j}', max_active_bytes=4096, max_total_bytes=12288, keep_tail_lines=10, max_archives=6)\n"
+ )
+ procs=[
+  subprocess.Popen([sys.executable,"-c",sub_code,str(REPO_ROOT/"harness"),str(state),str(k)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+  for k in range(3)
+ ]
+ for p in procs:
+  out,err=p.communicate(timeout=30)
+  assert p.returncode==0,f"worker failed: {out} {err}"
+ active=state/identity_audit.AUDIT_FILENAME
+ lines=active.read_text(encoding="utf-8").splitlines()
+ assert lines
+ for ln in lines:
+  obj=json.loads(ln)
+  assert obj["schemaVersion"]==1
+ total_bytes=active.stat().st_size
+ for arch in sorted(state.glob("identity-health.*.jsonl.gz")):
+  total_bytes+=arch.stat().st_size
+  with gzip.open(arch,"rb") as gz:
+   for raw in gz:
+    obj=json.loads(raw.decode("utf-8"))
+    assert obj["schemaVersion"]==1
+ assert total_bytes<=cap_total
+ assert total_bytes<250*1024*1024
+def test_1472_doctor_self_heal_and_spawn_gate_surface_rotation(tmp_path:Path)->None:
+ """#1472: doctor, self-heal CLI, and spawn-gate surface rotation cleanly without losing recent tail."""
+ from harness.runtime import spawn_gate, user_layer
+ env,data,state,ws=_stage_user_sandbox(tmp_path)
+ path=state/identity_audit.AUDIT_FILENAME
+ recs=[
+  json.dumps({"schemaVersion":1,"ts":5000.0+i,"host":"claude","event":"PreToolUse","tier":"T0","source":"t0","strong":True,"policy":"strict","decision":"allow","code":f"REC_{i}","rawFields":[],"envMarkers":[]})
+  for i in range(60)
+ ]
+ path.write_text("\n".join(recs)+"\n",encoding="utf-8")
+ rot=identity_audit.rotate_health_log(state,max_active_bytes=2048,max_total_bytes=8192,keep_tail_lines=5,max_archives=4)
+ assert rot["rotated"] is True and rot["archiveCount"]==1 and rot["retainedLines"]<=5
+ live_recs=identity_audit._read_health_records(state,max_lines=50)
+ assert live_recs and live_recs[-1]["code"]=="REC_59"
+ orig={k:os.environ.get(k)for k in("CHAOS_ENGINE_USER_HOME","CHAOS_ENGINE_USER_DIR","CHAOS_ENGINE_STATE_DIR")}
+ try:
+  os.environ["CHAOS_ENGINE_USER_HOME"]=env["CHAOS_ENGINE_USER_HOME"]
+  os.environ["CHAOS_ENGINE_USER_DIR"]=str(data)
+  os.environ["CHAOS_ENGINE_STATE_DIR"]=str(state)
+  doc=user_layer.doctor_user_scope(ws,probe_hooks=False)
+  assert "identity-health-log" in doc["components"]
+  assert doc["components"]["identity-health-log"]["rotated"]==1
+  assert doc["components"]["identity-health-log"]["status"]=="healthy"
+  mb=spawn_gate._ih()
+  assert mb is not None and mb<250.0
+ finally:
+  for k,v in orig.items():
+   if v is None: os.environ.pop(k,None)
+   else: os.environ[k]=v
+ tool_py=str(REPO_ROOT/"harness"/"tool.py")
+ chk=subprocess.run([sys.executable,tool_py,"self-heal","--project",str(ws),"--check","--json"],cwd=str(ws),env=env,capture_output=True,text=True,timeout=30,check=False)
+ chk_doc=json.loads(chk.stdout)
+ assert chk_doc["identityHealthLog"]["rotated"]==1
+ heal=subprocess.run([sys.executable,tool_py,"self-heal","--project",str(ws),"--json"],cwd=str(ws),env=env,capture_output=True,text=True,timeout=30,check=False)
+ heal_doc=json.loads(heal.stdout)
+ assert "identityHealthLog" in heal_doc and heal_doc["identityHealthLog"]["archiveCount"]==1
+ from unittest import mock
+ fail_state=tmp_path/"fail_replace_state"
+ fail_state.mkdir()
+ (fail_state/identity_audit.AUDIT_FILENAME).write_text("\n".join(recs)+"\n",encoding="utf-8")
+ with mock.patch.object(identity_audit,"_replace_with_win_retry",side_effect=PermissionError("win32 sharing violation")):
+  res=identity_audit.rotate_health_log(fail_state,max_active_bytes=2048,max_total_bytes=8192,keep_tail_lines=5,max_archives=4)
+ assert res["rotated"] is False and "win32 sharing violation" in str(res.get("error") or "")
+ assert list(fail_state.glob("identity-health.*.jsonl.gz"))==[]
+ tot_state=tmp_path/"total_cap_state"
+ tot_state.mkdir()
+ (tot_state/identity_audit.AUDIT_FILENAME).write_bytes(b"{}\n"*10)
+ (tot_state/"identity-health.20261231T000000Z-000000001-0000.jsonl.gz").write_bytes(b"x"*4096)
+ comp=identity_audit.doctor_health_log_component(tot_state,max_active_bytes=2048,max_total_bytes=3072)
+ assert comp["status"]=="advisory" and "total " in str(comp["detail"])
