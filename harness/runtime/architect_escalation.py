@@ -269,11 +269,9 @@ def _matches_lineage(active_sid: str, session_id: str, parent_sid: str) -> bool:
   return False
  if active_sid == session_id or active_sid.startswith(f"{session_id}:agent:"):
   return True
- digest = hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:24]
  if parent_sid:
+  digest = hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:24]
   return active_sid in {parent_sid, f"{parent_sid}:agent:{session_id}", f"{parent_sid}:agent:{digest}"}
- if ":agent:" not in session_id and len(session_id) >= 12 and active_sid.endswith((f":agent:{session_id}", f":agent:{digest}")):
-  return True
  return False
 def _escalation_directive(project: Path | None = None) -> str:
  up = _sibling_module("user_paths.py", "_ce_arch_esc_user_paths")

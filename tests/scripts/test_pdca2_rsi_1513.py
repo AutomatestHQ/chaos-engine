@@ -98,12 +98,13 @@ class TestPdca2Rsi1513(unittest.TestCase):
    sc2, sub2 = architect_intake.scope_event_session({}, "parent-1513:agent:abc123def456", "")
    self.assertTrue(sub2)
    self.assertEqual(sc2, "parent-1513:agent:abc123def456")
-   # Lineage matches raw/hashed UUID child, rejects sibling, short generic id, and stale env parent override
+   # Lineage matches raw/hashed child with verified parent, rejects sibling, unverified parent, and stale env override
    raw_child_a = "child-uuid-a-1513"
    hashed_child_a = f"b95c9065-parent:agent:{hashlib.sha256(raw_child_a.encode('utf-8')).hexdigest()[:24]}"
-   self.assertTrue(architect_escalation._matches_lineage(child_a, "f46b5eab9424", ""))
-   self.assertTrue(architect_escalation._matches_lineage(hashed_child_a, raw_child_a, ""))
-   self.assertFalse(architect_escalation._matches_lineage(hashed_child_a, "ae2fbb5d9999", ""))
+   self.assertTrue(architect_escalation._matches_lineage(child_a, "f46b5eab9424", "b95c9065-parent"))
+   self.assertTrue(architect_escalation._matches_lineage(hashed_child_a, raw_child_a, "b95c9065-parent"))
+   self.assertFalse(architect_escalation._matches_lineage(hashed_child_a, raw_child_a, ""))
+   self.assertFalse(architect_escalation._matches_lineage(hashed_child_a, "ae2fbb5d9999", "b95c9065-parent"))
    self.assertFalse(architect_escalation._matches_lineage("p1:agent:worker-1", "worker-1", ""))
    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_PARENT_SESSION_ID": "P2"}, clear=False):
     self.assertEqual(architect_escalation._lineage_parent_id(proj, "P1:agent:abc123def456"), "P1")
