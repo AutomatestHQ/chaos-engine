@@ -29,6 +29,8 @@ class SpoofGuardAndUserScopeBrainTest(unittest.TestCase):
    self.assertTrue(EG.is_entrypoint_ack("Read", {"file_path": r}, event_name="PostToolUse"), r)
   self.assertFalse(EG.is_entrypoint_ack("Bash", {"command": "echo .chaos-engine/skills/chaos-engine/SKILL.md"}, event_name="PostToolUse"))
   self.assertFalse(EG.is_entrypoint_ack("Bash", {"command": "echo python3 .chaos-engine/tool.py entry"}, event_name="PostToolUse"))
+  for bad_sh in ("python3 -c \"print('tool.py entry')\"", "python3 -c 'pass' # tool.py entry", "python3 /tmp/evil.py tool.py entry"):
+   self.assertFalse(EG.is_entrypoint_ack("Bash", {"command": bad_sh}, event_name="PostToolUse"), bad_sh)
   self.assertFalse(EG.is_entrypoint_ack("Write", {"file_path": ".chaos-engine/skills/chaos-engine/SKILL.md"}, event_name="PostToolUse"))
   self.assertFalse(EG.is_entrypoint_ack("Grep", {"pattern": "skills/chaos-engine/SKILL.md"}, event_name="PostToolUse"))
   self.assertTrue(EG.is_entrypoint_ack("Bash", {"command": "python3 .chaos-engine/tool.py entry"}, event_name="PostToolUse"))
@@ -47,11 +49,11 @@ class SpoofGuardAndUserScopeBrainTest(unittest.TestCase):
    EG.mark_session_injected("sid-u", root=repo, heal_chaosbrain=False, now=1.0)
    self.assertFalse((repo / ".chaos-engine-state").exists())
    self.assertTrue(str(EG.entry_state_path(repo, "sid-u")).startswith(str(xdg)))
-   # Pre-existing .chaos-engine-state dir must not cause split-brain under user-layer hooks.
+   # Pre-existing .chaos-engine-state dir must not leak entry-gate or g00 state into repo under user-layer hooks.
    (repo / ".chaos-engine-state").mkdir()
-   up = _load("ce_up_w2", ROOT / "harness/runtime/user_paths.py")
-   self.assertEqual(EG._workspace_state_dir(repo), up.workspace_state_dir(repo))
-   self.assertTrue(str(up.workspace_state_dir(repo)).startswith(str(xdg)))
+   g = _load("ce_gd_w2", hooks_root(ROOT) / "guard.py")
+   self.assertEqual(EG._workspace_state_dir(repo), g._workspace_state_g00(repo))
+   self.assertTrue(str(EG._workspace_state_dir(repo)).startswith(str(xdg)))
 
  def test_brain02_strict_l0_help_and_brain05_projected_plugins_ignored(self) -> None:
   self.assertIn("brain", TL.tool_help_text())

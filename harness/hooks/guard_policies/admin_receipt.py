@@ -462,14 +462,33 @@ def _match_inert_bodyfile(bare_line: str) -> tuple[str, bool] | None:
     rest = toks[i + 2 :]
     if not any((tok in {"--body-file", "-F"} and k + 1 < len(rest) and rest[k + 1] == "-") or tok in {"--body-file=-", "-F-", "-F=-"} for k, tok in enumerate(rest)): return None
     return (m.group("d1") or m.group("d2") or m.group("d3"), bool(m.group("dash")))
-_GH_INERT_CAT_BODY_RE = re.compile(
-    r"^\s*" + _GH_ENV_PREFIX
-    + r"gh(?:\.exe)?\s+(?:(?:-R|--repo)(?:=|\s+)[^\s;|&$`<>\"']+\s+)*"
-    + r"(?:pr|issue)\s+(?:create|edit|comment)\b"
-    + r"(?:[^;|&$`<>\"'\n]|\"[^\"]*\"|'[^']*')*"
-    + r"(?:--body|-b)(?:=|\s+)\"\$\(cat\s+(?P<op><<-?)[ \t]*(?:'(?P<d1>[A-Za-z0-9_.-]+)'|\"(?P<d2>[A-Za-z0-9_.-]+)\"|\\(?P<d3>[A-Za-z0-9_.-]+))[ \t]*$",
-    re.I,
-)
+_GH_CAT_OPEN_RE = re.compile(r'(?:^|[ \t])(?:--body|-b)(?:=|[ \t]+)"\$\(cat[ \t]+$', re.I)
+def _match_inert_cat_body(bare_line: str) -> tuple[str, bool] | None:
+    if "\r" in bare_line: return None
+    pos = bare_line.rfind("<<")
+    if pos < 0: return None
+    m = _GH_HEREDOC_TAIL_RE.match(bare_line[pos:])
+    if not m: return None
+    mc = _GH_CAT_OPEN_RE.search(bare_line[:pos])
+    if not mc: return None
+    prefix = bare_line[: mc.start()].rstrip(" \t")
+    if not prefix or not _line_keeps_top_level(prefix): return None
+    mask = _unquoted_mask(prefix)
+    if any(mask[idx] and ch in ";|&$`<>#()" for idx, ch in enumerate(prefix)): return None
+    toks = _tokenize(prefix)
+    if not toks: return None
+    i = 0
+    while i < len(toks) and _ENV_RE.match(toks[i]): i += 1
+    if i >= len(toks) or re.split(r"[/\\]", toks[i])[-1].casefold() not in {"gh", "gh.exe"}: return None
+    i += 1
+    while i < len(toks):
+        tok = toks[i]
+        if tok in {"-R", "--repo", "-h", "-H", "--hostname"}: i += 2; continue
+        if tok.startswith(("--repo=", "-R", "--hostname=", "-H")): i += 1; continue
+        if tok.startswith("-"): return None
+        break
+    if i + 1 >= len(toks) or toks[i].casefold() not in {"pr", "issue"} or toks[i + 1].casefold() not in {"create", "edit", "comment"}: return None
+    return (m.group("d1") or m.group("d2") or m.group("d3"), bool(m.group("dash")))
 _GH_BODY_HINT_RE = re.compile(r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*gh(?:\.exe)?\s+(?:(?:-R|--repo)(?:=|\s+)\S+\s+)*(pr|issue)\s+(create|edit)\b", re.I)
 def _split_posix_lines(cmd: str) -> list[str]:
     """Split strictly on \\r\\n or \\n (never Unicode line separators)."""
@@ -522,16 +541,16 @@ def _strip_inert_heredocs(cmd: str) -> str:
         line = lines[i]
         bare_line = _strip_posix_eol(line)
         bf = _match_inert_bodyfile(bare_line)
-        m_cat = None if (bf or "\r" in bare_line) else _GH_INERT_CAT_BODY_RE.match(bare_line)
-        if not bf and not m_cat:
+        cb = None if bf else _match_inert_cat_body(bare_line)
+        if not bf and not cb:
             if not _line_keeps_top_level(bare_line):
                 out.extend(lines[i:])
                 break
             out.append(line)
             i += 1
             continue
-        delim, strip_tabs = bf if bf else (m_cat.group("d1") or m_cat.group("d2") or m_cat.group("d3"), m_cat.group("op") == "<<-")
-        is_cat_form = m_cat is not None
+        delim, strip_tabs = bf if bf else cb
+        is_cat_form = cb is not None
         # Find exact closing delimiter line; restore untouched if unclosed (fail closed).
         j = i + 1
         close_idx = -1

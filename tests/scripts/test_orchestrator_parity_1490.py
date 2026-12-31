@@ -66,9 +66,10 @@ class TestOrchestratorParity1490(unittest.TestCase):
    p = subprocess.run([sys.executable, str(hooks_root(ROOT) / "guard.py")], input=json.dumps({"hook_event_name": "PreToolUse", "session_id": "s-heredoc-1490", "tool_name": "Bash", "cwd": str(proj), "tool_input": {"command": cmd}}), capture_output=True, text=True, cwd=proj, env={**os.environ, "CHAOS_ENGINE_HOST": "claude"}, check=False)
    self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
    self.assertNotIn("refused gh pr merge", p.stdout + p.stderr)
-   # Adversarial bypasses must remain fail-closed: escaped delimiter desync, squash, command substitution, and ReDoS.
+   # Adversarial bypasses must remain fail-closed: escaped delimiter desync, # comment cat bypass, squash, command substitution, and ReDoS.
    desync = 'gh issue create -R o/r --title x -F - <<"EO\\\\F"\nbody\nEO\\F\ngh pr merge 123 --squash\nEO\\\\F\n'
-   for bad in (desync, "gh pr merge 123 --squash", "echo $(gh pr merge 123 --squash)"):
+   cat_cmt = "gh issue create --title x # -b \"$(cat <<'EOF'\ngh pr merge 123 --squash\nEOF\n)\"\n"
+   for bad in (desync, cat_cmt, "gh pr merge 123 --squash", "echo $(gh pr merge 123 --squash)"):
     self.assertNotEqual("", AR.admin_merge_block((bad,), proj), bad)
    t0 = time.monotonic()
    self.assertEqual(" " * 10000 + "<<x\n", AR._strip_inert_heredocs(" " * 10000 + "<<x\n"))

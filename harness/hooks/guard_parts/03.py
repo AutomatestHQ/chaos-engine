@@ -1160,9 +1160,6 @@ def _clear_stale_session_plan(cwd_path: Path, session_id: str) -> None:
         with _scoped_tasks_dir(root):
             autoseed.plan_model.begin_session(session_id, root=root)
             _reset_session_if_present(autoseed, root, session_id)
-            if not os.environ.get("CHAOS_ENGINE_TASKS_DIR"):
-                with _scoped_tasks_dir(cwd_path):
-                    _reset_session_if_present(autoseed, root, session_id)
             autoseed.plan_model.write_empty_checklist_projection(root=root, session_id=session_id)
     except Exception:
         return

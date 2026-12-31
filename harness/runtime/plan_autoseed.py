@@ -52,7 +52,7 @@ def _save_atomic(plan: dict, *, root: Path | None = None) -> dict:
    path = local_candidate
  path.parent.mkdir(parents=True, exist_ok=True)
  atomic_io.atomic_write_json(path, canonical, indent=2, sort_keys=True)
- plan_model._sticky_mod().write_plan_owner(path.parent, canonical["task"], root=root)
+ plan_model._sticky_mod().write_plan_owner(path.parent, canonical["task"], root=plan_model._resolve_projection_base(root))
  plan_model.write_active_checklist_projection(canonical, root=root)
  return canonical
 def _bind_if_needed(
@@ -205,14 +205,23 @@ def seed_prompt_plan(
     if new_task == task:
      _bind_if_needed(task, root=root, session_id=root_sid, terminal_key=tkey, now=moment)
      return existing
-    step = plan_model.blank_step("s1", summary, "in_progress")
-    step["intent"] = AUTOSEED_INTENT
-    fresh = plan_model.fresh_plan(new_task, [step], goal=summary, now=moment)
-    saved = _save_atomic(fresh, root=root)
-    plan_model.seed_ledger(saved, now=moment)
-    _bind_if_needed(new_task, root=root, session_id=root_sid, terminal_key=tkey, force=True, now=moment)
-    _maybe_launch_watch_pane_for_plan(root, session_id=root_sid)
-    return saved
+    new_lock = plan_model.plan_path(new_task).with_suffix(".lock")
+    new_lock.parent.mkdir(parents=True, exist_ok=True)
+    with atomic_io.file_lock(new_lock):
+     ex_new = plan_model.load(new_task)
+     if ex_new is not None:
+      ns = [s for s in (ex_new.get("steps") or []) if isinstance(s, dict)]
+      if any((not is_autoseeded_step(s)) and s.get("status") not in TERMINAL for s in ns):
+       _bind_if_needed(new_task, root=root, session_id=root_sid, terminal_key=tkey, force=True, now=moment)
+       return ex_new
+     step = plan_model.blank_step("s1", summary, "in_progress")
+     step["intent"] = AUTOSEED_INTENT
+     fresh = plan_model.fresh_plan(new_task, [step], goal=summary, now=moment)
+     saved = _save_atomic(fresh, root=root)
+     plan_model.seed_ledger(saved, now=moment)
+     _bind_if_needed(new_task, root=root, session_id=root_sid, terminal_key=tkey, force=True, now=moment)
+     _maybe_launch_watch_pane_for_plan(root, session_id=root_sid)
+     return saved
    else:
     s1 = _find_step(existing, "s1")
     if s1 is not None and is_autoseeded_step(s1):

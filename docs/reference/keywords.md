@@ -21,17 +21,17 @@ Code means a hook or parser matches the phrase. Prose means only the linked inst
 | `deliver`, `babysit`, `keep the work going` | Keep going until the in-scope work is merged or a named HALT. | prose | deliver | [owner](../../harness/references/execution-workflows.md#L1) |
 | `do not merge` | Counts as out of scope from the owner, not inside a delegated brief. | code | do not merge | [owner](../../harness/hooks/guard_parts/00.py#L274) |
 | `ICM this` | Routes to the advisory ICM workspace architect. | prose | ICM this | [owner](../../harness/runtime/harness_index.py#L161) |
-| `normal mode` | Turns off both companion cards for this session. | code | normal mode | [owner](../../harness/hooks/lifecycle.py#L242) |
-| `act as orchestrator`, `ask as orchestrator`, `work as orchestrator`, `orchestrator in parallel`, `orchestrator parallel`, `parallel implementation mode`, `orchestrator mode` | Opt-in 10-host Orchestrator Parallel Implementation Protocol (single default; PO groom >=5 epics/repo+wiki rehydrate->kill before Leads, Resource Watcher 2->3->4 via spawn-gate, disjoint high-intel Leads delegating code/test/1x-2x seq review/consult+Owner-Proxy PO, Caliber v2.1+real E2E, 3-PDCA default [PDCA-1 closes open PRs/issues+RSI], --merge, APK/daemon linkage E2E, Learning Session). | code | act as orchestrator | [owner](../../harness/hooks/lifecycle.py#L271) |
+| `normal mode` | Turns off both companion cards for this session. | code | normal mode | [owner](../../harness/hooks/lifecycle.py#L234) |
+| `act as orchestrator`, `ask as orchestrator`, `work as orchestrator`, `orchestrator in parallel`, `orchestrator parallel`, `parallel implementation mode`, `orchestrator mode` | Opt-in 10-host Orchestrator Parallel Implementation Protocol (single default; PO groom >=5 epics/repo+wiki rehydrate->kill before Leads, Resource Watcher 2->3->4 via spawn-gate, disjoint high-intel Leads delegating code/test/1x-2x seq review/consult+Owner-Proxy PO, Caliber v2.1+real E2E, 3-PDCA default [PDCA-1 closes open PRs/issues+RSI], --merge, APK/daemon linkage E2E, Learning Session). | code | act as orchestrator | [owner](../../harness/hooks/lifecycle.py#L263) |
 | `out of scope`, `do not watch`, `do not babysit`, `don't watch` | Marks a named pull request out of scope for babysit. | code | out of scope | [owner](../../harness/hooks/guard_parts/00.py#L266) |
 | `proceed unattended`, `follow up every` | Enables adaptive follow-up by the process owner. | prose | proceed unattended | [owner](../../harness/references/process-owner-scrum-master.md#L1) |
 | `explicit status request` | Forces a fresh poll of every registered agent. | prose | explicit status request | [owner](../../harness/references/execution-workflows.md#L1) |
-| `stop caveman` | Turns off the Caveman card for this session. | code | stop caveman | [owner](../../harness/hooks/lifecycle.py#L245) |
-| `stop ponytail` | Turns off the Ponytail card for this session. | code | stop ponytail | [owner](../../harness/hooks/lifecycle.py#L247) |
+| `stop caveman` | Turns off the Caveman card for this session. | code | stop caveman | [owner](../../harness/hooks/lifecycle.py#L237) |
+| `stop ponytail` | Turns off the Ponytail card for this session. | code | stop ponytail | [owner](../../harness/hooks/lifecycle.py#L239) |
 | `supersede` | Open one replacing pull request per the kanban rule. | prose | supersede | [owner](../../harness/skills/kanban/SKILL.md#L1) |
 | `tool.py entry` | Hookless bots pass a stop phrase to entry to drop companions. | code | tool.py entry stop caveman | [owner](../../harness/tool.py#L486) |
-| `work as orchestrator`, `parallelize` | Selects orchestrated mode. With parallelize, selects parallel implementers. | code | work as orchestrator | [owner](../../harness/hooks/lifecycle.py#L271) |
-| `work github`, `work-github` | Runs default max-parallel 3-PDCA GitHub delivery protocol (PO refine->kill, persistent Resource Watcher step-up 2->3->4->max safe via spawn-gate, top-tier Leads + fast-high workers/reviewers, 1x/2x seq review, --merge/merge_queue, RSI+Learning Session). | code | work github | [owner](../../harness/hooks/lifecycle.py#L259) |
+| `work as orchestrator`, `parallelize` | Selects orchestrated mode. With parallelize, selects parallel implementers. | code | work as orchestrator | [owner](../../harness/hooks/lifecycle.py#L263) |
+| `work github`, `work-github` | Runs default max-parallel 3-PDCA GitHub delivery protocol (PO refine->kill, persistent Resource Watcher step-up 2->3->4->max safe via spawn-gate, top-tier Leads + fast-high workers/reviewers, 1x/2x seq review, --merge/merge_queue, RSI+Learning Session). | code | work github | [owner](../../harness/hooks/lifecycle.py#L251) |
 
 ## Roles and workflows
 

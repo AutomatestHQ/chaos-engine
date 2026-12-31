@@ -222,18 +222,10 @@ COMPANION_CARDS = {
     "radio_silence": "companions/style-card.md",
 }
 def _locate(relatives: tuple[str, ...]) -> str | None:
-    raw_payload = os.environ.get("CHAOS_ENGINE_USER_PAYLOAD", "").strip()
-    if _user_hook_layer() and raw_payload and not (_state_root() / ".chaos-engine").is_dir():
-        pdir = Path(raw_payload)
-        if pdir.is_dir():
-            for relative in relatives:
-                cand = pdir / relative.removeprefix(".chaos-engine/")
-                if cand.is_file():
-                    return cand.as_posix()
+    if (hit := _locate_user_payload(relatives)) is not None: return hit
     for root in _search_roots():
         for relative in relatives:
-            path = root / relative
-            if path.is_file():
+            if (path := root / relative).is_file():
                 return _workspace_locator(path)
     return None
 def stopped_companion_names(text: str) -> frozenset[str]:
@@ -274,6 +266,16 @@ def orchestrator_mode_directive(text: str) -> str:
     return _ORCHESTRATOR_MODE_DIRECTIVE if any(not _is_orchestrator_match_negated(s, m.start(), m.end()) for m in _ORCHESTRATOR_MODE_RE.finditer(s)) else ""
 def _is_orchestrator_match_negated(text: str, start: int, end: int) -> bool:
     return bool(_ORCHESTRATOR_MODE_NEG_RE.search(text[:start]) or _ORCHESTRATOR_MODE_TAIL_NEG_RE.search(text[end:]))
+def _locate_user_payload(relatives: tuple[str, ...]) -> str | None:
+    raw_payload = os.environ.get("CHAOS_ENGINE_USER_PAYLOAD", "").strip()
+    if _user_hook_layer() and raw_payload and not (_state_root() / ".chaos-engine").is_dir():
+        pdir = Path(raw_payload)
+        if pdir.is_dir():
+            for relative in relatives:
+                cand = pdir / relative.removeprefix(".chaos-engine/")
+                if cand.is_file():
+                    return cand.as_posix()
+    return None
 def _state_root() -> Path:
     """Resolve the workspace root so hooks run from `.agents/` never write inside `.agents/`."""
     env_proj = os.environ.get("CHAOS_ENGINE_PROJECT_DIR", "").strip()

@@ -6,6 +6,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import time
 from pathlib import Path
 import sys
@@ -124,15 +125,19 @@ def _workspace_state_dir(project: Path) -> Path:
             cand = parents[parent_idx] / "runtime" / "user_paths.py"
             if cand.is_file():
                 mod = _ce_load_module("_ce_user_paths_eg", cand)
-                return mod.workspace_state_dir(proj)
+                return mod.workspace_state_dir(proj, user_state_root=mod.state_dir()) if user_iso else mod.workspace_state_dir(proj)
     if user_iso:
         try: resolved = proj.resolve()
         except OSError: resolved = proj
-        state_env = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()
-        xdg_env = os.environ.get("XDG_STATE_HOME", "").strip()
-        base = (Path(state_env).expanduser() if state_env else (Path(xdg_env).expanduser() / "chaos-engine" if xdg_env else Path(os.path.expanduser("~")) / ".local" / "state" / "chaos-engine")) / "workspaces"
+        uh = os.environ.get("CHAOS_ENGINE_USER_HOME", "").strip()
+        home = Path(uh).expanduser() if uh else Path(os.path.expanduser("~"))
+        se, xe = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip(), os.environ.get("XDG_STATE_HOME", "").strip()
+        if se: sroot = Path(se).expanduser()
+        elif os.name == "nt": sroot = Path(os.environ.get("LOCALAPPDATA") or (home / "AppData" / "Local")) / "chaos-engine"
+        elif sys.platform == "darwin": sroot = home / "Library" / "Application Support" / "chaos-engine"
+        else: sroot = (Path(xe).expanduser() if xe else home / ".local" / "state") / "chaos-engine"
         slug = re.sub(r"[^A-Za-z0-9._-]+", "-", resolved.name or "workspace").strip("-")[:32] or "workspace"
-        return base / f"{slug}-{hashlib.sha256(os.path.normcase(str(resolved)).encode()).hexdigest()[:12]}"
+        return sroot / "workspaces" / f"{slug}-{hashlib.sha256(os.path.normcase(str(resolved)).encode()).hexdigest()[:12]}"
     return proj / ".chaos-engine-state"
 def resolve_entry_root(root: Path | None = None) -> Path:
     """Resolve canonical repo root for entry-gate state (strips .agents/, walks to .chaos-engine/.git)."""
@@ -502,14 +507,41 @@ def is_protected_shell_command(tool_input: object) -> bool:
             continue
         return False
     return saw_protected
+_PY_BIN_RE = re.compile(r"^(?:python(?:3(?:\.\d+)?)?|py)(?:\.exe)?$", re.I)
+def _seg_runs_entry(seg: str) -> bool:
+    try:
+        toks = shlex.split(seg, comments=True, posix=(os.name != "nt"))
+    except ValueError:
+        return False
+    toks = [t[1:-1] if os.name == "nt" and len(t) >= 2 and t[0] == t[-1] and t[0] in {"'", '"'} else t for t in toks]
+    i = 0
+    while i < len(toks) and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", toks[i]):
+        i += 1
+    if i >= len(toks):
+        return False
+    head = re.split(r"[/\\]", toks[i])[-1].casefold()
+    i += 1
+    if head in {"chaos-engine", "chaos-engine.exe"}:
+        rest = [t.casefold() for t in toks[i:]]
+        return (len(rest) >= 1 and rest[0] == "entry") or (len(rest) >= 2 and rest[0] == "tool" and rest[1] == "entry")
+    if not _PY_BIN_RE.match(head):
+        return False
+    while i < len(toks) and toks[i].startswith("-"):
+        flg = toks[i]
+        if flg in {"-c", "-m"} or flg.startswith(("-c", "-m")):
+            return False
+        i += 2 if flg in {"-W", "-X"} else 1
+    if i + 1 >= len(toks):
+        return False
+    script = re.split(r"[/\\]", toks[i])[-1].casefold()
+    return script == "tool.py" and toks[i + 1].casefold() == "entry"
 def _shell_runs_entry(tool_input: object, commands: tuple[str, ...] = ()) -> bool:
     for raw in (_shell_command_text(tool_input), *commands):
         text = str(raw or "").strip()
         if not text or re.search(r"[<>`]|(?<!\|)\|(?!\|)|\$\(", _unquoted_shell_view(text)):
             continue
         for seg in _CHAIN_SPLIT_RE.split(text):
-            s = seg.strip()
-            if s and _PROTECTED_LEAD_RE.match(s) and _TOOL_PY_ENTRY_RE.search(s.casefold()):
+            if (s := seg.strip()) and _seg_runs_entry(s):
                 return True
     return False
 def is_entrypoint_ack(
