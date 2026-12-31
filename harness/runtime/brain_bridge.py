@@ -16,6 +16,10 @@ def canonical_anchor(repo_rel_path: str, symbol: str | None = None) -> str:
  symbol_text = str(symbol or "").strip()
  return f"{path}::{symbol_text}" if symbol_text else path
 def _palace(project: Path) -> Path:
+ import os
+ from runtime import domain_vault
+ if domain_vault._is_non_git_home(project) and not os.environ.get("CHAOS_ENGINE_MEMPALACE", "").strip():
+  return Path(project).resolve() / ".chaos-engine-state" / "mempalace"
  import runtime.stores as stores
  return stores.resolve_palace(project)
 def _database(project: Path) -> Path:
@@ -370,9 +374,10 @@ def sync_vault_links(project: Path) -> dict[str, Any]:
  except (OSError, ImportError):
   return {"ok": False, "reason": "overlay-unavailable", "triples": 0}
  wiki = overlay / "wiki"
- if not wiki.is_dir():
+ if overlay.is_symlink() or wiki.is_symlink() or not wiki.is_dir():
   return {"ok": True, "pages": 0, "triples": 0}
- notes = [p for p in sorted(wiki.rglob("*.md")) if p.is_file() and not p.is_symlink() and p.name not in {"index.md", "log.md"}]
+ wiki_real = wiki.resolve()
+ notes = [p for p in sorted(wiki.rglob("*.md")) if p.is_file() and not p.is_symlink() and p.name not in {"index.md", "log.md"} and p.resolve().is_relative_to(wiki_real)]
  rows: list[tuple[str, str, str, str, str]] = []
  for path in notes:
   rel_wiki, room = path.relative_to(wiki).with_suffix("").as_posix(), path.parent.name

@@ -810,7 +810,7 @@ def extra_tool_command(installed_root: Path, tool: str, arguments: list[str], re
 _ENGINE_PACK = "s" + "haft"
 _SKIP_AUTO_PROVISION_TOOLS = frozenset({
  "help", "issues", "upstream-issues", "state-path", "ce-version",
- "doctor", "self-heal", "update-check", "uninstall", "rollback",
+ "doctor", "env-doctor", "self-heal", "update-check", "uninstall", "rollback",
  "mempalace-mcp", "memory-mcp", "maven-tools-mcp",
 })
 def maybe_provision_user_engine(installed_root: Path, tool: str, arguments: list[str], resolve_proj, shared_root) -> None:
