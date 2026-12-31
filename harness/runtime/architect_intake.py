@@ -349,12 +349,31 @@ def _safe(session_id: str) -> str:
   digest = hashlib.sha256(str(session_id).encode("utf-8")).hexdigest()[:16]
   return f"{cleaned[:63]}_{digest}"
  return cleaned
+def _intake_state_dir(project: Path) -> Path:
+ """Resolve state dir at repo root or user XDG state for linked worktrees (#1484)."""
+ here = Path(project).resolve()
+ root = here
+ for cand in (here, *here.parents):
+  if (cand / ".chaos-engine").is_dir() or (cand / ".chaos-engine-state").is_dir() or (cand / ".git").exists():
+   root = cand
+   break
+ up_path = Path(__file__).resolve().with_name("user_paths.py")
+ up = None
+ if up_path.is_file():
+  try:
+   up = _ce_load_module("_ce_arch_intake_user_paths", up_path)
+  except Exception:
+   up = None
+ if up is not None and hasattr(up, "workspace_state_dir"):
+  if (root / ".git").is_file():
+   return up.workspace_state_dir(root, user_state_root=up.state_dir())
+  return up.workspace_state_dir(root)
+ return root / ".chaos-engine-state"
 def marker_path(project: Path, session_id: str) -> Path:
- return Path(project) / ".chaos-engine-state" / "architect-intake" / _safe(session_id)
+ return _intake_state_dir(project) / "architect-intake" / _safe(session_id)
 def tier1_path(project: Path, session_id: str) -> Path:
  return (
-  Path(project)
-  / ".chaos-engine-state"
+  _intake_state_dir(project)
   / "architect-intake"
   / f"{_safe(session_id)}.tier1"
  )
@@ -457,8 +476,7 @@ def intake_mismatch_detail(session_id: str, project: Path | None = None) -> str:
  )
 def escalation_path(project: Path, session_id: str) -> Path:
  return (
-  Path(project)
-  / ".chaos-engine-state"
+  _intake_state_dir(project)
   / "architect-intake"
   / f"{_safe(session_id)}.escalation.json"
  )
@@ -561,8 +579,7 @@ def _upgrade_owner_approved(project: Path, session_id: str) -> bool:
  sid = str(session_id or "").strip()
  if not sid:
   return False
- base = Path(project)
- state_dir = base / ".chaos-engine-state"
+ state_dir = _intake_state_dir(Path(project))
  intake_dir = state_dir / "architect-intake"
  marker = intake_dir / f"{_safe(sid)}.upgrade-approved"
  if any(p.is_symlink() for p in (state_dir, intake_dir, marker)) or not marker.is_file():

@@ -4,27 +4,28 @@ Load when writing, optimizing, or auditing `.github/workflows/*.yml` and composi
 
 ## 1. Speed & Cost Controls
 
-- **Path filtering:** run heavy test/build workflows only when relevant paths change (`on.pull_request.paths` or changed-file gate job—careful not to skip required status checks needed for branch protection!).
-- **Concurrency:** cancel obsolete PR runs (`group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}`, `cancel-in-progress: true` on PRs; `false` on `main`!).
-- **Matrices & Sharding:** use `strategy.fail-fast: false` for cross-OS/browser matrices (`ubuntu-latest`, `macos-latest`, `windows-latest`) so one OS error never hides another; shard E2E via `--shard` or test file partitions.
-- **Caching & Composite Actions:** deduplicate repeated setup (`actions/setup-python` + pip, `setup-java` + Maven `.m2`, Node/npm, Playwright browser binaries keyed by lockfile + OS/version) into `.github/actions/<name>/action.yml`.
+- **Path filtering:** run heavy test/build workflows only when relevant paths change (`on.pull_request.paths` or changed-file gate—never skip required branch-protection checks).
+- **Concurrency:** cancel obsolete PR runs (`group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}`, `cancel-in-progress: true` on PRs; `false` on `main`), including superseded Dependabot runs.
+- **Dependabot single-runner guardrail:** repos on a single self-hosted runner MUST set `groups` + `open-pull-requests-limit` (`<= 3`, e.g. `2-3`) per `.github/dependabot.yml` update entry to prevent runner starvation; lint with `python3 scripts/ci/check_dependabot_guardrail.py` (repo-only).
+- **Matrices & Sharding:** set `strategy.fail-fast: false` across OS/browser matrices (`ubuntu-latest`, `macos-latest`, `windows-latest`); shard E2E via `--shard` or file partitions.
+- **Caching & Composite Actions:** deduplicate repeated setup (`setup-python`, `setup-java` + `.m2`, Node/npm, Playwright browsers keyed by lockfile/OS) in `.github/actions/<name>/action.yml`.
 
 ## 2. Security & Credential Hygiene
 
-- Pin every external action to its full 40-char commit SHA (with the human-readable major track as a trailing `# vX` comment, e.g., Node-24 major tracks updated via Dependabot) to prevent supply-chain drift and Node-20 deprecation warnings; in `.github/dependabot.yml` v2, use `package-ecosystem: "docker"` at `/` to cover `Dockerfile` and `docker-compose*.yml` files.
-- **User-Space Standalone JDK Truststores:** when provisioning standalone JDK tarballs inside containers where `/etc/ssl/certs/java/cacerts` is absent, import `$SSL_CERT_FILE` PEM blocks into `$JAVA_HOME/lib/security/cacerts` via `keytool -importcert -noprompt` and configure proxy `httpHeaders` in `~/.m2/settings.xml` before running Maven.
-- Default job permissions to least privilege (`permissions: contents: read`); use OIDC (`id-token: write`) for cloud deployments instead of static long-lived secrets.
-- **`pull_request_target` / `workflow_run` iron rule:** never check out or execute untrusted PR head code inside a privileged workflow token context!
-- **Untrusted PR metadata via `env:` (no script injection):** values outsiders control (`github.event.pull_request.title`, `body`, `head.ref`, commit messages, comment bodies) must pass through step `env:` bindings and quoted shell variables (`"$PR_TITLE"`), never inline `${{ ... }}` inside `run:` scripts (GitHub Docs: *Security hardening for GitHub Actions — Script injections*).
-- **Cache & artifact trust boundaries:** never restore caches written by untrusted PR/fork jobs inside trusted default-branch or release workflows; validate artifacts crossing from unprivileged to privileged workflows against a strict schema and allow-list (paired with [ci-cd-playbook.md](ci-cd-playbook.md)).
-- **Self-hosted runners & public repositories:** never attach persistent self-hosted runners to public repositories or untrusted fork PRs; use GitHub-hosted ephemeral runners or single-use disposable VMs wiped after each job (GitHub Docs: *Self-hosted runner security*).
-- **AI review jobs in CI:** load reviewer instructions/scripts strictly from the trusted base branch (`github.base_ref`), grant read-only tools and minimal permissions, withhold secrets on fork PRs, enforce `timeout-minutes`, and fail closed (non-zero status, never green) when a run times out or is incomplete.
-- **Install hooks & package confusion:** disable lifecycle install scripts where practical (`--ignore-scripts`), verify lockfiles, and protect private package scopes against public-registry name confusion.
-- **All-workflow static build `vars.*` parity:** require every static-site build workflow (`deploy.yml`, `pr-build.yml`, `a11y-nightly.yml`, `update-sitemap.yml`) and edge preview/production builder (Workers Builds environment variables, never hardcoded in `wrangler.toml`) to inject the identical public feature/auth `vars.*` set, backed by a static workflow parity contract test so nightly `axe-core` WCAG 2.2 AA scans audit the true production DOM.
+- Pin every external action to a 40-char commit SHA (trailing `# vX` major track updated via Dependabot); in `.github/dependabot.yml` v2 use `package-ecosystem: "docker"` at `/` for `Dockerfile`/`docker-compose*.yml`.
+- **Standalone JDK Truststores:** when `/etc/ssl/certs/java/cacerts` is absent, import `$SSL_CERT_FILE` PEMs into `$JAVA_HOME/lib/security/cacerts` (`keytool -importcert -noprompt`) and set proxy `httpHeaders` in `~/.m2/settings.xml`.
+- Default `permissions: contents: read`; use OIDC (`id-token: write`) for cloud deploys instead of static secrets.
+- **`pull_request_target` / `workflow_run` iron rule:** never check out or run untrusted PR head code in a privileged workflow context.
+- **Untrusted PR metadata via `env:`:** pass `github.event.pull_request.title`, `body`, `head.ref`, commit messages, and comments through step `env:` and quoted `"$VAR"`, never inline `${{ ... }}` in `run:`.
+- **Cache & artifact trust boundaries:** never restore untrusted PR/fork caches in default-branch/release workflows; validate cross-privilege artifacts against a strict schema/allow-list ([ci-cd-playbook.md](ci-cd-playbook.md)).
+- **Self-hosted runners & public repos:** never attach persistent self-hosted runners to public repos or untrusted fork PRs; use GitHub-hosted ephemeral runners or single-use VMs.
+- **AI review jobs in CI:** load reviewer instructions/scripts from `github.base_ref`, grant read-only tools/minimal permissions, withhold secrets on fork PRs, enforce `timeout-minutes`, and fail closed on timeout/incomplete runs.
+- **Install hooks & package confusion:** use `--ignore-scripts` where practical, verify lockfiles, and protect private scopes against public-registry confusion.
+- **All-workflow static build `vars.*` parity:** every static-site workflow (`deploy.yml`, `pr-build.yml`, `a11y-nightly.yml`, `update-sitemap.yml`) and edge builder (Workers Builds env vars, never hardcoded in `wrangler.toml`) must inject identical public feature/auth `vars.*`, backed by a workflow parity contract test.
 
 ## 3. Test Evidence & Artifacts (`if: always()`)
 
-Always upload test reports (`target/surefire-reports/`, `target/allure-results/`, `playwright-report/`) under `if: always()` with short `retention-days: 7` and write concise markdown summaries to `$GITHUB_STEP_SUMMARY`.
+Upload reports (`target/surefire-reports/`, `target/allure-results/`, `playwright-report/`) under `if: always()` with `retention-days: 7` and write concise `$GITHUB_STEP_SUMMARY` tables.
 
 ## Linked Skills
 

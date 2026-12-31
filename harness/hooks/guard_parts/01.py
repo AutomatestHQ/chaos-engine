@@ -634,6 +634,8 @@ def _paginate_pr_comments(
         next_cursor = page_info.get("endCursor")
         cursor = next_cursor if isinstance(next_cursor, str) and next_cursor else ""
     return collected, True
+_UNEXPANDED_SHELL_VAR_RE = re.compile(r"(?:\$[A-Za-z_][A-Za-z0-9_]*|\$\{[^}]+\}|%[A-Za-z_][A-Za-z0-9_]*%)")
+_LITERAL_PR_HINT = "unexpanded shell variable in PR reference; pass a literal PR number per gh pr merge call instead of a shell loop variable."
 def live_merge_probe(
     target: str,
     *,
@@ -642,6 +644,10 @@ def live_merge_probe(
     cwd: Path | None = None,
 ) -> dict:
     """Read check rollup, complete PR files, and unresolved review threads. Fail closed on any gap."""
+    if isinstance(target, str) and _UNEXPANDED_SHELL_VAR_RE.search(target):
+        return {"error": _LITERAL_PR_HINT}
+    if isinstance(repo, str) and _UNEXPANDED_SHELL_VAR_RE.search(repo):
+        return {"error": _LITERAL_PR_HINT}
     view = [
         "pr", "view", "--json",
         "id,statusCheckRollup,url,mergeStateStatus,baseRefName,reviewDecision,files,headRefOid",
@@ -1688,6 +1694,8 @@ def merge_before_ready_reason(command: str, probe=None, *, cwd: Path | None = No
         )
         if target is _UNREADABLE_MERGE:
             return "ChaosEngine refused gh pr merge: the command could not be read."
+        if (isinstance(target, str) and _UNEXPANDED_SHELL_VAR_RE.search(target)) or (isinstance(repo, str) and _UNEXPANDED_SHELL_VAR_RE.search(repo)):
+            return "ChaosEngine refused gh pr merge: " + _LITERAL_PR_HINT
         try:
             kwargs: dict[str, object] = {}
             if _accepts_kwarg(reader, "repo"):

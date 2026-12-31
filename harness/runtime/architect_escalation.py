@@ -56,10 +56,18 @@ def _safe(session_id: str) -> str:
   digest = hashlib.sha256(str(session_id).encode("utf-8")).hexdigest()[:16]
   return f"{cleaned[:63]}_{digest}"
  return cleaned
+def _state_dir(project: Path) -> Path:
+ """Resolve state dir at repo root or user XDG state for linked worktrees (#1484)."""
+ root = _discover_project_root(Path(project))
+ up = _sibling_module("user_paths.py", "_ce_arch_esc_user_paths")
+ if up is not None and hasattr(up, "workspace_state_dir"):
+  if (root / ".git").is_file():
+   return up.workspace_state_dir(root, user_state_root=up.state_dir())
+  return up.workspace_state_dir(root)
+ return root / ".chaos-engine-state"
 def streak_path(project: Path, session_id: str) -> Path:
  return (
-  Path(project)
-  / ".chaos-engine-state"
+  _state_dir(project)
   / "reflection"
   / f"{_safe(session_id)}.patch-streak.json"
  )
@@ -227,6 +235,41 @@ def note_verification_failure(
   "streak": int(state["consecutiveFailures"]),
   "directive": _escalation_directive(project) if tripped else "",
  }
+def _lineage_parent_id(project: Path, session_id: str) -> str:
+ """Resolve verified parent session ID from env or liveness registry (#1477)."""
+ penv = str(os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID") or os.environ.get("ANTIGRAVITY_PARENT_CONVERSATION_ID") or "").strip()
+ if penv:
+  return penv
+ if ":agent:" in session_id:
+  return session_id.split(":agent:", 1)[0]
+ lv = _sibling_module("liveness.py", "_ce_arch_esc_liveness")
+ if lv is not None and hasattr(lv, "list_sessions"):
+  try:
+   for row in lv.list_sessions(project):
+    if str(row.get("session_id") or "") == session_id:
+     par = str(row.get("parent_session_id") or "").strip()
+     if par:
+      return par
+  except Exception:
+   pass
+ sdir = _state_dir(project) / "sessions"
+ if sdir.is_dir():
+  for path in sorted(sdir.glob("*.liveness.json")):
+   try:
+    row = json.loads(path.read_text(encoding="utf-8"))
+   except (OSError, UnicodeError, json.JSONDecodeError):
+    continue
+   if isinstance(row, dict) and str(row.get("session_id") or "") == session_id:
+    par = str(row.get("parent_session_id") or "").strip()
+    if par:
+     return par
+ return ""
+def _matches_lineage(active_sid: str, session_id: str, parent_sid: str) -> bool:
+ if active_sid == session_id or active_sid.startswith(f"{session_id}:agent:"):
+  return True
+ if parent_sid and active_sid in {parent_sid, f"{parent_sid}:agent:{session_id}"}:
+  return True
+ return False
 def _escalation_directive(project: Path | None = None) -> str:
  up = _sibling_module("user_paths.py", "_ce_arch_esc_user_paths")
  if up is not None and hasattr(up, "rewrite_cli_paths"):
@@ -260,6 +303,7 @@ def record_replan(
  rca: str,
  plan_task: str = "",
  retrieved: list[str] | None = None,
+ cascade: bool = True,
 ) -> dict:
  """Clear an active Architect escalation after explicit RCA and replan."""
  cleaned_rca = str(rca or "").strip()
@@ -279,15 +323,17 @@ def record_replan(
   state["lastRetrieved"] = [str(item).strip() for item in retrieved if str(item).strip()]
  _save_streak(project, session_id, state)
  intake = _architect_intake()
+ parent_sid = _lineage_parent_id(project, session_id)
  if intake is not None and hasattr(intake, "clear_escalation"):
   intake.clear_escalation(project, session_id)
-  for active_sid in _active_escalated_sessions(project):
-   if active_sid == session_id or active_sid.startswith(f"{session_id}:agent:"):
-    intake.clear_escalation(project, active_sid)
-    if active_sid != session_id:
-     child = load_streak(project, active_sid)
-     child.update({"escalated": False, "consecutiveFailures": 0, "editedSinceLastPass": False, "failures": [], "clearedByReplanAt": now, "lastRca": cleaned_rca})
-     _save_streak(project, active_sid, child)
+  if cascade:
+   for active_sid in _active_escalated_sessions(project):
+    if _matches_lineage(active_sid, session_id, parent_sid):
+     intake.clear_escalation(project, active_sid)
+     if active_sid != session_id:
+      child = load_streak(project, active_sid)
+      child.update({"escalated": False, "consecutiveFailures": 0, "editedSinceLastPass": False, "failures": [], "clearedByReplanAt": now, "lastRca": cleaned_rca})
+      _save_streak(project, active_sid, child)
  _update_plan_note(str(plan_task or "").strip(), cleaned_rca)
  return state
 def _discover_project_root(start: Path | None = None) -> Path:
@@ -302,7 +348,8 @@ def _discover_project_root(start: Path | None = None) -> Path:
  return here
 def _active_escalated_sessions(project: Path) -> list[str]:
  found: list[str] = []
- intake_dir = Path(project) / ".chaos-engine-state" / "architect-intake"
+ sdir = _state_dir(project)
+ intake_dir = sdir / "architect-intake"
  if intake_dir.is_dir():
   for path in sorted(intake_dir.glob("*.escalation.json")):
    try:
@@ -313,7 +360,7 @@ def _active_escalated_sessions(project: Path) -> list[str]:
     sid = str(payload.get("sessionId") or "").strip()
     if sid and sid not in found:
      found.append(sid)
- refl_dir = Path(project) / ".chaos-engine-state" / "reflection"
+ refl_dir = sdir / "reflection"
  if refl_dir.is_dir():
   for path in sorted(refl_dir.glob("*.patch-streak.json")):
    try:
@@ -351,7 +398,7 @@ def main(argv: list[str] | None = None, *, installed_root: Path | None = None) -
  projects = [project]
  if args.project is None:
   cwd_root = _discover_project_root(Path.cwd())
-  if cwd_root != project and (cwd_root / ".chaos-engine-state").is_dir():
+  if cwd_root != project and ((cwd_root / ".chaos-engine-state").is_dir() or (cwd_root / ".git").is_file() or _state_dir(cwd_root).is_dir()):
    projects.append(cwd_root)
  explicit_arg = str(args.session or "").strip()
  if up is not None and hasattr(up, "resolve_env_session_id"):
@@ -372,18 +419,31 @@ def main(argv: list[str] | None = None, *, installed_root: Path | None = None) -
       explicit_sid = _s.strip()
     elif _res and _res.casefold() != "none":
      explicit_sid = _res
- cleared: list[str] = []
- last_state: dict = {}
+ plan_entries: list[tuple[Path, list[str]]] = []
+ unmatched_active: list[str] = []
  for proj in projects:
   active = _active_escalated_sessions(proj)
   if explicit_sid:
-   sessions = [explicit_sid, *(s for s in active if s.startswith(f"{explicit_sid}:agent:"))]
+   parent_sid = _lineage_parent_id(proj, explicit_sid)
+   matched = [s for s in active if _matches_lineage(s, explicit_sid, parent_sid)]
+   if not explicit_arg and not matched and active:
+    unmatched_active.extend(s for s in active if s not in unmatched_active)
+    continue
+   sessions = list(dict.fromkeys([explicit_sid, *matched])) if (matched or explicit_arg) else []
   else:
    sessions = list(dict.fromkeys(active))
-  if not sessions and proj == project:
-   sessions = ["session"]
+  if sessions:
+   plan_entries.append((proj, sessions))
+ if not plan_entries and unmatched_active:
+  print(f"architect replan: session {explicit_sid!r} has no verified lineage to active escalated session(s): {', '.join(unmatched_active)}. Pass --session <id> or set CHAOS_ENGINE_PARENT_SESSION_ID.", file=sys.stderr)
+  return 2
+ if not plan_entries:
+  plan_entries.append((project, [explicit_sid] if explicit_sid else ["session"]))
+ cleared: list[str] = []
+ last_state: dict = {}
+ for proj, sessions in plan_entries:
   for sid in sessions:
-   last_state = record_replan(proj, sid, rca=args.rca, plan_task=args.plan, retrieved=list(args.retrieved or []))
+   last_state = record_replan(proj, sid, rca=args.rca, plan_task=args.plan, retrieved=list(args.retrieved or []), cascade=(not explicit_sid or sid == explicit_sid))
    if sid not in cleared:
     cleared.append(sid)
  print(json.dumps({"ok": True, "clearedSessions": cleared, "state": last_state}, sort_keys=True))

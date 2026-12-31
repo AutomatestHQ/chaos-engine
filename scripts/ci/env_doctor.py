@@ -96,6 +96,13 @@ _NULL_PACKAGE = re.compile(
 _SAFE_SERIAL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
 _CONTEXT = re.compile(r"context=(\S+)")
 _ROOTLESS = re.compile(r"rootless=(true|false)")
+_SYSTEMD_ECO_UNITS = frozenset({
+ "chaos-control-relay.service",
+ "chaos-terminal.service",
+ "chaos-vr-companion.service",
+ "chaos-hub-tunnel.service",
+})
+_RELEASE_CADENCE_IDS = frozenset({"shaft-engine"})
 _EXACT = frozenset(
  {
   ("python", "--version"),
@@ -121,9 +128,14 @@ _EXACT = frozenset(
   ("chaos-terminal", "--version"),
   ("chaos-terminal", "doctor", "--json"),
   ("chaos-daemon", "--version"),
+  ("chaos-vr", "--version"),
+  ("chaos-vr-companion", "--version"),
+  ("chaos-cut", "--version"),
   ("shaft-mcp", "--version"),
   ("shaft-cli", "--version"),
   ("mit-client", "--version"),
+  *(("systemctl", "--user", "is-active", u) for u in _SYSTEMD_ECO_UNITS),
+  *(("systemctl", "--user", "show", "-p", "ExecStart", "--value", u) for u in _SYSTEMD_ECO_UNITS),
  }
 )
 GRID_FIX = (
@@ -1120,15 +1132,79 @@ def _probe_chaos_engine(repo_root: Path | None, **ctx) -> dict[str, str]:
    continue
  return _eco_row("chaos-engine", "unready", source="version-file", evidence="VERSION file missing or invalid CalVer", fix_next="Verify Chaos Engine VERSION file matches <MAJOR>.<YYYYMMDD>.<INDEX>.", **ctx)
 
+def _is_trusted_local_path(p: Path) -> bool:
+ """Verify absolute resolved file & parent dir are owned by root/self and not group/world-writable."""
+ try:
+  if not p.is_absolute(): return False
+  rp = p.resolve()
+  st = os.stat(rp)
+  if os.name != "nt":
+   uid = os.getuid() if hasattr(os, "getuid") else 0
+   if st.st_uid not in (0, uid) or (st.st_mode & 0o022): return False
+   pst = os.stat(rp.parent)
+   if pst.st_uid not in (0, uid) or (pst.st_mode & 0o022): return False
+  return True
+ except OSError:
+  return False
+
+def _version_from_execstart(exec_line: str, timeout: float) -> tuple[str, str]:
+ """Safely derive a CalVer/SemVer from a trusted absolute user systemd unit ExecStart path."""
+ raw = ""
+ if m := re.search(r'path="([^"\n]+)"', exec_line): raw = m.group(1).strip()
+ elif m := re.search(r"path=([^;\s}]+)", exec_line): raw = m.group(1).strip()
+ elif exec_line.strip():
+  raw = exec_line.strip().split()[0].strip("\"'")
+ if not raw: return "", ""
+ p = Path(raw)
+ if not p.is_absolute() or _basename(str(p)) == "env": return "", ""
+ try: rp = p.resolve()
+ except OSError: return "", ""
+ if not _is_trusted_local_path(rp): return "", ""
+ for parent in (rp.parent, rp.parent.parent if len(rp.parents) > 1 else rp.parent):
+  vp = parent / "VERSION"
+  try:
+   if vp.is_file() and not vp.is_symlink() and _is_trusted_local_path(vp) and vp.stat().st_size <= 128:
+    ver, cdate = parse_calver(vp.read_text(encoding="utf-8", errors="replace").strip())
+    if ver: return ver, cdate
+  except OSError:
+   pass
+ if _basename(str(rp)) in {"chaos-control", "chaos-terminal", "chaos-daemon", "chaos-vr", "chaos-vr-companion", "chaos-cut", "mit-client"} and rp.is_file():
+  code, out = run_probe([str(rp), "--version"], timeout=min(timeout, 1.5))
+  if code == 0:
+   ver, cdate = parse_calver(out)
+   if ver: return ver, cdate
+   vt = parse_version(out)
+   if vt: return f"{vt[0]}.{vt[1]}.{vt[2]}", ""
+ return "", ""
+
+def _probe_user_systemd_unit(check_id: str, unit: str, timeout: float, **ctx) -> dict[str, str] | None:
+ """Discover an active user systemd unit from the strict 4-unit Automatest allowlist (#1483)."""
+ if unit not in _SYSTEMD_ECO_UNITS or not (sc := which("systemctl")):
+  return None
+ code, out = run_probe([sc, "--user", "is-active", unit], timeout=min(timeout, 1.5))
+ if code != 0 or out.strip() != "active":
+  return None
+ _, ex_out = run_probe([sc, "--user", "show", "-p", "ExecStart", "--value", unit], timeout=min(timeout, 1.5))
+ ver, cdate = _version_from_execstart(ex_out, timeout)
+ ev = f"systemd={unit} active" + (f" version={ver}" if ver else "")
+ return _eco_row(check_id, "ready", version=ver, calver_date=cdate, source="systemd-user", evidence=ev, **ctx)
+
 def _probe_chaos_control(url: str, timeout: float, **ctx) -> dict[str, str]:
  fix = "Install or start Chaos Control daemon, or pass --chaos-control-url http://127.0.0.1:<port>/healthz."
  if url: return _probe_http_daemon("chaos-control", url, timeout, fallback_paths=("/healthz", "/health"), fix_next=fix, **ctx)
  path = which("chaos-control")
- if not path: return _eco_row("chaos-control", "absent", source="none", evidence="chaos-control not on PATH and no loopback health URL configured", fix_next=fix, **ctx)
+ if not path:
+  if sd := _probe_user_systemd_unit("chaos-control", "chaos-control-relay.service", timeout, **ctx): return sd
+  return _eco_row("chaos-control", "absent", source="none", evidence="chaos-control not on PATH and no loopback health URL configured", fix_next=fix, **ctx)
  code, out = run_probe([path, "doctor", "--skip-systemd", "--json"], timeout=timeout, include_stderr=False)
  payload = parse_embedded_json(out)
  if isinstance(payload, dict):
   ver, cdate, extra, healthy = _extract_safe_health_fields(payload)
+  if not ver:
+   vcode, vout = run_probe([path, "--version"], timeout=min(timeout, 1.5))
+   if vcode == 0:
+    ver, cdate = parse_calver(vout)
+    if not ver and (vt := parse_version(vout)): ver = f"{vt[0]}.{vt[1]}.{vt[2]}"
   state = "ready" if code == 0 and (healthy is True or (healthy is None and bool(ver))) else "unready"
   ev = f"cli=doctor exit={code}" + (f" version={ver}" if ver else "") + (f" {extra}" if extra else "")
   return _eco_row("chaos-control", state, version=ver, calver_date=cdate, source="cli", evidence=ev, fix_next="" if state == "ready" else fix, **ctx)
@@ -1152,6 +1228,7 @@ def _probe_chaos_terminal(url: str, timeout: float, **ctx) -> dict[str, str]:
    vt = parse_version(out); ver = f"{vt[0]}.{vt[1]}.{vt[2]}" if vt else ""
   if code == 0 and ver: return _eco_row("chaos-terminal", "ready", version=ver, calver_date=cdate, source="cli", evidence=f"cli={name} version={ver}", **ctx)
   return _eco_row("chaos-terminal", "unready", source="cli", evidence=f"{name} --version exit={code}", fix_next=fix, **ctx)
+ if sd := _probe_user_systemd_unit("chaos-terminal", "chaos-terminal.service", timeout, **ctx): return sd
  return _eco_row("chaos-terminal", "absent", source="none", evidence="chaos-terminal not on PATH and no loopback health URL configured", fix_next=fix, **ctx)
 
 def _probe_shaft_engine(url: str, timeout: float, **ctx) -> dict[str, str]:
@@ -1199,29 +1276,62 @@ def _probe_chaos_hub(url: str, timeout: float, **ctx) -> dict[str, str]:
   if code == 124: return _eco_row("chaos-hub", "unready", source="cli", evidence=f"mit-client --version timeout after {timeout:g}s", fix_next=fix, **ctx)
   if code == 0 and ver: return _eco_row("chaos-hub", "ready", version=ver, calver_date=cdate, source="cli", evidence=f"mit-client={ver}", **ctx)
   return _eco_row("chaos-hub", "unready", source="cli", evidence=f"mit-client --version exit={code}", fix_next=fix, **ctx)
+ if sd := _probe_user_systemd_unit("chaos-hub", "chaos-hub-tunnel.service", timeout, **ctx):
+  hp = _probe_http_daemon("chaos-hub", "https://127.0.0.1:8443/api/v1/health", min(timeout, 0.8), fallback_paths=(), fix_next=fix, **ctx)
+  if hp["state"] == "ready" or (hp["state"] == "unready" and hp["evidence"].startswith("http=")):
+   return hp
+  return sd
  return _eco_row("chaos-hub", "skipped", source="none", evidence="optional Chaos Hub (mit-client) endpoint not configured", **ctx)
+
+def _probe_chaos_vr(url: str, timeout: float, **ctx) -> dict[str, str]:
+ fix = "Optional: start chaos-vr-companion.service or pass --chaos-vr-url http://127.0.0.1:<port>/health."
+ if url: return _probe_http_daemon("chaos-vr", url, timeout, fallback_paths=("/health", "/healthz"), fix_next=fix, **ctx)
+ for name in ("chaos-vr", "chaos-vr-companion"):
+  if not (path := which(name)): continue
+  code, out = run_probe([path, "--version"], timeout=timeout)
+  ver, cdate = parse_calver(out)
+  if not ver and (vt := parse_version(out)): ver = f"{vt[0]}.{vt[1]}.{vt[2]}"
+  if code == 0 and ver: return _eco_row("chaos-vr", "ready", version=ver, calver_date=cdate, source="cli", evidence=f"cli={name} version={ver}", **ctx)
+  return _eco_row("chaos-vr", "unready", source="cli", evidence=f"{name} --version exit={code}", fix_next=fix, **ctx)
+ if sd := _probe_user_systemd_unit("chaos-vr", "chaos-vr-companion.service", timeout, **ctx): return sd
+ return _eco_row("chaos-vr", "skipped", source="none", evidence="optional Chaos VR companion not detected", **ctx)
+
+def _probe_chaos_cut(url: str, timeout: float, **ctx) -> dict[str, str]:
+ fix = "Optional: install chaos-cut CLI or pass --chaos-cut-url http://127.0.0.1:<port>/health."
+ if url: return _probe_http_daemon("chaos-cut", url, timeout, fallback_paths=("/health", "/healthz"), fix_next=fix, **ctx)
+ if path := which("chaos-cut"):
+  code, out = run_probe([path, "--version"], timeout=timeout)
+  ver, cdate = parse_calver(out)
+  if not ver and (vt := parse_version(out)): ver = f"{vt[0]}.{vt[1]}.{vt[2]}"
+  if code == 0 and ver: return _eco_row("chaos-cut", "ready", version=ver, calver_date=cdate, source="cli", evidence=f"cli=chaos-cut version={ver}", **ctx)
+  return _eco_row("chaos-cut", "unready", source="cli", evidence=f"chaos-cut --version exit={code}", fix_next=fix, **ctx)
+ return _eco_row("chaos-cut", "skipped", source="none", evidence="optional Chaos Cut CLI not detected", **ctx)
 
 def compute_calver_parity(rows: list[dict[str, str]]) -> dict[str, object]:
  eng = next((r for r in rows if r["id"] == "chaos-engine"), None)
  engine_ver, engine_date = (eng["version"], eng["calverDate"]) if eng else ("", "")
- checked, aligned, drifted = 0, 0, []
+ checked, aligned, drifted, cadence_notes = 0, 0, [], []
  for r in rows:
   if r["id"] == "chaos-engine": r["calverParity"] = "baseline" if engine_date else "unknown"
   elif r["id"] == "xtool": r["calverParity"] = "not-applicable"
   elif engine_date and (cdate := r.get("calverDate", "")):
-   checked += 1
-   if cdate == engine_date: aligned += 1; r["calverParity"] = "aligned"
-   else: r["calverParity"] = "drift"; drifted.append(f"{r['product']} ({cdate} vs {engine_date})")
+   if cdate == engine_date: checked += 1; aligned += 1; r["calverParity"] = "aligned"
+   elif r["id"] in _RELEASE_CADENCE_IDS:
+    r["calverParity"] = "release-cadence"
+    cadence_notes.append(f"{r['product']} ({cdate} vs {engine_date}, release-cadence)")
+   else: checked += 1; r["calverParity"] = "drift"; drifted.append(f"{r['product']} ({cdate} vs {engine_date})")
   else: r["calverParity"] = "unknown"
  status = "drift" if drifted else ("aligned" if checked else "insufficient-data")
- return {"engineProduct": ECOSYSTEM_PRODUCT_NAMES["chaos-engine"], "engineVersion": engine_ver, "engineDate": engine_date, "status": status, "checkedCount": checked, "alignedCount": aligned, "driftCount": len(drifted), "drifted": drifted}
+ return {"engineProduct": ECOSYSTEM_PRODUCT_NAMES["chaos-engine"], "engineVersion": engine_ver, "engineDate": engine_date, "status": status, "checkedCount": checked, "alignedCount": aligned, "driftCount": len(drifted), "drifted": drifted, "releaseCadenceNotes": cadence_notes}
 
-def resolve_ecosystem_urls(*, chaos_control_url: str = "", chaos_terminal_url: str = "", chaos_hub_url: str = "", shaft_mcp_url: str = "") -> dict[str, str]:
+def resolve_ecosystem_urls(*, chaos_control_url: str = "", chaos_terminal_url: str = "", chaos_hub_url: str = "", shaft_mcp_url: str = "", chaos_vr_url: str = "", chaos_cut_url: str = "") -> dict[str, str]:
  return {
   "chaos-control": (chaos_control_url or os.environ.get("CHAOS_CONTROL_HEALTH_URL", "")).strip(),
   "chaos-terminal": (chaos_terminal_url or os.environ.get("CHAOS_TERMINAL_HEALTH_URL", "")).strip(),
   "shaft-engine": (shaft_mcp_url or os.environ.get("SHAFT_MCP_HEALTH_URL", "")).strip(),
   "chaos-hub": _normalize_hub_url((chaos_hub_url or os.environ.get("CHAOS_HUB_URL", "") or os.environ.get("CHAOSHUB_URL", "")).strip()),
+  "chaos-vr": (chaos_vr_url or os.environ.get("CHAOS_VR_HEALTH_URL", "")).strip(),
+  "chaos-cut": (chaos_cut_url or os.environ.get("CHAOS_CUT_HEALTH_URL", "")).strip(),
  }
 
 def validate_ecosystem_urls(urls: dict[str, str], allow_remote: bool) -> tuple[str, str]:
@@ -1229,12 +1339,12 @@ def validate_ecosystem_urls(urls: dict[str, str], allow_remote: bool) -> tuple[s
   if url and (reason := url_block_reason(url, allow_remote)): return key, reason
  return "", ""
 
-def build_ecosystem_report(*, chaos_control_url: str = "", chaos_terminal_url: str = "", chaos_hub_url: str = "", shaft_mcp_url: str = "", timeout: float = DEFAULT_PROBE_TIMEOUT, strict: bool = False, project: Path | None = None, repo_root: Path | None = None) -> dict[str, object]:
+def build_ecosystem_report(*, chaos_control_url: str = "", chaos_terminal_url: str = "", chaos_hub_url: str = "", shaft_mcp_url: str = "", chaos_vr_url: str = "", chaos_cut_url: str = "", timeout: float = DEFAULT_PROBE_TIMEOUT, strict: bool = False, project: Path | None = None, repo_root: Path | None = None) -> dict[str, object]:
  if t_err := validate_timeout(timeout): raise ValueError(t_err)
  ws_excl, excluded_names = check_workspace_exclusion(project)
  allowed_ws = bool(ws_excl["currentWorkspaceAllowed"])
  ctx = {"project": project, "read_project_denylist": allowed_ws, "excluded_names": excluded_names}
- urls = resolve_ecosystem_urls(chaos_control_url=chaos_control_url, chaos_terminal_url=chaos_terminal_url, chaos_hub_url=chaos_hub_url, shaft_mcp_url=shaft_mcp_url)
+ urls = resolve_ecosystem_urls(chaos_control_url=chaos_control_url, chaos_terminal_url=chaos_terminal_url, chaos_hub_url=chaos_hub_url, shaft_mcp_url=shaft_mcp_url, chaos_vr_url=chaos_vr_url, chaos_cut_url=chaos_cut_url)
  rows = [
   _probe_chaos_engine(repo_root if allowed_ws else None, **ctx),
   _probe_chaos_control(urls["chaos-control"], timeout, **ctx),
@@ -1243,6 +1353,9 @@ def build_ecosystem_report(*, chaos_control_url: str = "", chaos_terminal_url: s
   _probe_xtool_ecosystem(timeout, **ctx),
   _probe_chaos_hub(urls["chaos-hub"], timeout, **ctx),
  ]
+ for opt_row in (_probe_chaos_vr(urls["chaos-vr"], timeout, **ctx), _probe_chaos_cut(urls["chaos-cut"], timeout, **ctx)):
+  if opt_row["state"] != "skipped":
+   rows.append(opt_row)
  parity = compute_calver_parity(rows)
  active = [r for r in rows if r["state"] != "skipped"]
  overall = "unhealthy" if any(r["state"] == "unready" for r in active) else ("degraded" if any(r["state"] == "absent" for r in active) or parity["status"] == "drift" else "healthy")
@@ -1285,6 +1398,8 @@ def build_parser() -> argparse.ArgumentParser:
  parser.add_argument("--chaos-control-url", default="")
  parser.add_argument("--chaos-terminal-url", default="")
  parser.add_argument("--chaos-hub-url", default="")
+ parser.add_argument("--chaos-vr-url", default="")
+ parser.add_argument("--chaos-cut-url", default="")
  parser.add_argument("--shaft-mcp-url", default="")
  parser.add_argument("--probe-timeout", "--timeout", dest="probe_timeout", type=float, default=DEFAULT_PROBE_TIMEOUT)
  parser.add_argument("--project", default="")
@@ -1319,7 +1434,7 @@ def main(argv: list[str] | None = None) -> int:
  if args.json and args.text:
   print("error: choose either --json or --text", file=sys.stderr)
   return 2
- eco_mode = bool(args.ecosystem or args.strict == "ecosystem" or args.strict_parity or any((args.chaos_control_url, args.chaos_terminal_url, args.chaos_hub_url, args.shaft_mcp_url)))
+ eco_mode = bool(args.ecosystem or args.strict == "ecosystem" or args.strict_parity or any((args.chaos_control_url, args.chaos_terminal_url, args.chaos_hub_url, args.chaos_vr_url, args.chaos_cut_url, args.shaft_mcp_url)))
  if eco_mode:
   t_err = validate_timeout(args.probe_timeout)
   if t_err:
@@ -1329,6 +1444,8 @@ def main(argv: list[str] | None = None) -> int:
    chaos_control_url=args.chaos_control_url,
    chaos_terminal_url=args.chaos_terminal_url,
    chaos_hub_url=args.chaos_hub_url,
+   chaos_vr_url=args.chaos_vr_url,
+   chaos_cut_url=args.chaos_cut_url,
    shaft_mcp_url=args.shaft_mcp_url,
   )
   bad_key, bad_reason = validate_ecosystem_urls(urls, args.allow_remote_status)
@@ -1340,6 +1457,8 @@ def main(argv: list[str] | None = None) -> int:
    chaos_control_url=urls["chaos-control"],
    chaos_terminal_url=urls["chaos-terminal"],
    chaos_hub_url=urls["chaos-hub"],
+   chaos_vr_url=urls["chaos-vr"],
+   chaos_cut_url=urls["chaos-cut"],
    shaft_mcp_url=urls["shaft-engine"],
    timeout=args.probe_timeout,
    strict=args.strict == "ecosystem",
