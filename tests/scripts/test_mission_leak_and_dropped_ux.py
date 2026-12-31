@@ -49,6 +49,8 @@ class TestPlanWave1(unittest.TestCase):
   caps = plan_render.fixed_caps(unicode=True, width=80, tty=True, color="truecolor")
   out = plan_render.render_tui(pl, caps)
   for tok in ("1/1 done", "100%", "Skipped: 1"): self.assertIn(tok, out)
+  out_nc = plan_render.render_tui(pl, plan_render.fixed_caps(unicode=True, width=80, tty=True, color="none"))
+  for tok in ("1/1", "100%", "Skipped: 1"): self.assertIn(tok, out_nc)
   out0 = plan_render.render_tui(plan_model.fresh_plan("z", [plan_model.blank_step("s1", "X", "skipped")], now=1.0), caps)
   for tok in ("0/0 done", "0%", "Skipped: 1"): self.assertIn(tok, out0)
 

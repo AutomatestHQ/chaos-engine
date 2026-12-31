@@ -402,7 +402,7 @@ def _is_shared_tasks_dir(tasks_dir: Path) -> bool:
  try:
   import task_ledger
   return Path(tasks_dir).resolve() == task_ledger.tasks_root().resolve()
- except Exception:
+ except (ImportError, OSError):
   return False
 def plan_matches_root(tasks_dir: Path, task: str, root: Path | None) -> bool:
  """False when *task* belongs to another repo root (fail closed on shared tasks root)."""

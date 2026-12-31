@@ -1653,7 +1653,7 @@ def _session_start_output(event: dict, event_name: str, session_id: str, token) 
     os.environ["CHAOS_ENGINE_HOOK_EVENT"] = hook_event_name
     activation = ACTIVATION
     raw_payload = os.environ.get("CHAOS_ENGINE_USER_PAYLOAD", "").strip()
-    if os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user" and not (cwd_path / ".chaos-engine").is_dir() and raw_payload and Path(raw_payload).is_dir():
+    if os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user" and not (_plan_repo_root(cwd_path) / ".chaos-engine").is_dir() and raw_payload and Path(raw_payload).is_dir():
         activation = f"Follow {(Path(raw_payload) / 'skills' / 'chaos-engine' / 'SKILL.md').as_posix()} before continuing."
     try:
         context = _lifecycle.session_start_context(

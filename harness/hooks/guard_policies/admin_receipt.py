@@ -435,12 +435,14 @@ def _extract_substs(cmd: str) -> list[str]:
         i += 1
     return found
 _GH_ENV_PREFIX = r"(?:[A-Za-z_][A-Za-z0-9_]*=(?:\"[^\"$`]*\"|'[^']*'|[^\s;|&$`<>\"']+)\s+)*"
-_GH_HEREDOC_TAIL_RE = re.compile(r"\s*(?P<op><<-?)\s*(?:'(?P<d1>[^'\n]+)'|\"(?P<d2>[^\"\n]+)\"|\\(?P<d3>[A-Za-z0-9_.-]+))\s*$")
+_GH_HEREDOC_TAIL_RE = re.compile(r"^<<(?P<dash>-?)[ \t]*(?:'(?P<d1>[A-Za-z0-9_.-]+)'|\"(?P<d2>[A-Za-z0-9_.-]+)\"|\\(?P<d3>[A-Za-z0-9_.-]+))[ \t]*$")
 def _match_inert_bodyfile(bare_line: str) -> tuple[str, bool] | None:
-    if "\r" in bare_line or "<<" not in bare_line: return None
-    m = _GH_HEREDOC_TAIL_RE.search(bare_line)
+    if "\r" in bare_line: return None
+    pos = bare_line.rfind("<<")
+    if pos < 0: return None
+    m = _GH_HEREDOC_TAIL_RE.match(bare_line[pos:])
     if not m: return None
-    prefix = bare_line[: m.start()]
+    prefix = bare_line[:pos].rstrip(" \t")
     if not prefix or not _line_keeps_top_level(prefix): return None
     mask = _unquoted_mask(prefix)
     if any(mask[idx] and ch in ";|&$`<>#()" for idx, ch in enumerate(prefix)): return None
@@ -459,13 +461,13 @@ def _match_inert_bodyfile(bare_line: str) -> tuple[str, bool] | None:
     if i + 1 >= len(toks) or toks[i].casefold() not in {"pr", "issue"} or toks[i + 1].casefold() not in {"create", "edit", "comment"}: return None
     rest = toks[i + 2 :]
     if not any((tok in {"--body-file", "-F"} and k + 1 < len(rest) and rest[k + 1] == "-") or tok in {"--body-file=-", "-F-", "-F=-"} for k, tok in enumerate(rest)): return None
-    return (m.group("d1") or m.group("d2") or m.group("d3"), m.group("op") == "<<-")
+    return (m.group("d1") or m.group("d2") or m.group("d3"), bool(m.group("dash")))
 _GH_INERT_CAT_BODY_RE = re.compile(
     r"^\s*" + _GH_ENV_PREFIX
     + r"gh(?:\.exe)?\s+(?:(?:-R|--repo)(?:=|\s+)[^\s;|&$`<>\"']+\s+)*"
     + r"(?:pr|issue)\s+(?:create|edit|comment)\b"
     + r"(?:[^;|&$`<>\"'\n]|\"[^\"]*\"|'[^']*')*"
-    + r"(?:--body|-b)(?:=|\s+)\"\$\(cat\s+(?P<op><<-?)\s*(?:'(?P<d1>[^'\n]+)'|\"(?P<d2>[^\"\n]+)\"|\\(?P<d3>[A-Za-z0-9_.-]+))\s*$",
+    + r"(?:--body|-b)(?:=|\s+)\"\$\(cat\s+(?P<op><<-?)[ \t]*(?:'(?P<d1>[A-Za-z0-9_.-]+)'|\"(?P<d2>[A-Za-z0-9_.-]+)\"|\\(?P<d3>[A-Za-z0-9_.-]+))[ \t]*$",
     re.I,
 )
 _GH_BODY_HINT_RE = re.compile(r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*gh(?:\.exe)?\s+(?:(?:-R|--repo)(?:=|\s+)\S+\s+)*(pr|issue)\s+(create|edit)\b", re.I)

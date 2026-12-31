@@ -825,7 +825,7 @@ def _trailing_backslashes(chars: list[str]) -> int:
         count += 1
     return count
 _GH_DATA_HEREDOC_OP_RE = _LazyPattern(
-    r"(?P<prefix>.*?)\s*<<(?P<dash>-?)\s*(?P<quote>['\"])(?P<delim>[A-Za-z_][A-Za-z0-9_]*)(?P=quote)\s*$"
+    r"^<<(?P<dash>-?)[ \t]*(?P<quote>['\"])(?P<delim>[A-Za-z_][A-Za-z0-9_]*)(?P=quote)[ \t]*$"
 )
 def _advance_shell_quote_state(line: str, quote: str, ansic: bool) -> tuple[str, bool]:
     i, n = 0, len(line)
@@ -944,8 +944,10 @@ def _strip_safe_gh_data_heredocs(command: str) -> str:
         if line.rstrip().endswith("\\"):
             return command
         if "<<" in line:
-            m = _GH_DATA_HEREDOC_OP_RE.match(line)
-            if m is None or not _is_safe_gh_body_file_opener(m.group("prefix")):
+            pos = line.rfind("<<")
+            prefix = line[:pos].rstrip(" \t")
+            m = _GH_DATA_HEREDOC_OP_RE.match(line[pos:])
+            if m is None or not _is_safe_gh_body_file_opener(prefix):
                 return command
             delim, strip_tabs = m.group("delim"), bool(m.group("dash"))
             close_idx = next(
@@ -954,7 +956,7 @@ def _strip_safe_gh_data_heredocs(command: str) -> str:
             )
             if close_idx == -1:
                 return command
-            out.append(m.group("prefix").rstrip())
+            out.append(prefix)
             index = close_idx + 1
             continue
         if any(tok in line for tok in ("$(", "`", "<(", ">(")):

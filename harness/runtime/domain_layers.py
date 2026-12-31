@@ -106,10 +106,14 @@ def _discover_subprojects(project: Path) -> list[tuple[str, Path, str, str]]:
   return ""
  def _reg(rel: str, eco: str) -> None:
   clean = rel.strip().strip("/").replace("\\", "/")
-  if not clean or clean == "." or clean.startswith(".") or clean.startswith(("plugins/chaos-engine", "plugins/caveman", "plugins/ponytail", "plugins/icm-architect")):
+  if not clean or clean == "." or clean.startswith("."):
    return
+  proj_res = project.resolve()
   cand = (project / clean).resolve()
-  if cand.is_dir() and cand not in seen and project.resolve() in cand.parents and cand.name not in domain_vault._SKIP_SCAN_DIRS:
+  if cand.is_dir() and cand not in seen and proj_res in cand.parents and cand.name not in domain_vault._SKIP_SCAN_DIRS:
+   rel_res = cand.relative_to(proj_res).as_posix()
+   if any(rel_res == p or rel_res.startswith(p + "/") for p in ("plugins/chaos-engine", "plugins/caveman", "plugins/ponytail", "plugins/icm-architect")):
+    return
    seen.add(cand)
    found.append((_slug(cand.name), cand, eco, _desc(cand)))
  if (pj := project / "package.json").is_file():

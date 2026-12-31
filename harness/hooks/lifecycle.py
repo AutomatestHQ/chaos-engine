@@ -223,7 +223,7 @@ COMPANION_CARDS = {
 }
 def _locate(relatives: tuple[str, ...]) -> str | None:
     raw_payload = os.environ.get("CHAOS_ENGINE_USER_PAYLOAD", "").strip()
-    if _user_hook_layer() and raw_payload and not (Path.cwd() / ".chaos-engine").is_dir():
+    if _user_hook_layer() and raw_payload and not (_state_root() / ".chaos-engine").is_dir():
         pdir = Path(raw_payload)
         if pdir.is_dir():
             for relative in relatives:

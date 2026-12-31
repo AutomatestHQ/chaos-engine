@@ -240,17 +240,19 @@ def activate_owner_finish_goal_from_prompt(event: dict) -> Path | None:
     return ledger.write_owner_finish_goal(cwd, active=True, source="/goal")
 def _workspace_state_g00(cwd: Path) -> Path:
     import hashlib, sys
-    proj, user_iso = Path(cwd), os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user" and not (Path(cwd) / ".chaos-engine").exists()
+    proj, user_iso = Path(cwd), os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user" and not (Path(cwd) / ".chaos-engine").is_dir()
     for mod_name in ("_ce_user_paths_g00", "_ce_user_paths_g03", "harness.runtime.user_paths", "runtime.user_paths"):
         if (mod := sys.modules.get(mod_name)) is not None and hasattr(mod, "workspace_state_dir"):
-            return mod.workspace_state_dir(proj, user_state_root=mod.state_dir()) if user_iso else mod.workspace_state_dir(proj)
+            return mod.workspace_state_dir(proj)
     for parent_idx in (1, 2):
         if parent_idx < len(Path(__file__).resolve().parents) and (cand := Path(__file__).resolve().parents[parent_idx] / "runtime" / "user_paths.py").is_file():
-            mod = _ce_load_module("_ce_user_paths_g00", cand, cache=True)
-            return mod.workspace_state_dir(proj, user_state_root=mod.state_dir()) if user_iso else mod.workspace_state_dir(proj)
+            return _ce_load_module("_ce_user_paths_g00", cand, cache=True).workspace_state_dir(proj)
     if user_iso:
-        base = (Path(os.path.expanduser("~")) / ".local" / "state") / "chaos-engine" / "workspaces"
-        return base / f"{re.sub(r'[^A-Za-z0-9._-]+', '-', proj.name or 'workspace').strip('-')[:32] or 'workspace'}-{hashlib.sha256(os.path.normcase(str(proj)).encode()).hexdigest()[:12]}"
+        try: res = proj.resolve()
+        except OSError: res = proj
+        se, xe = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip(), os.environ.get("XDG_STATE_HOME", "").strip()
+        base = (Path(se).expanduser() if se else (Path(xe).expanduser() / "chaos-engine" if xe else Path(os.path.expanduser("~")) / ".local" / "state" / "chaos-engine")) / "workspaces"
+        return base / f"{re.sub(r'[^A-Za-z0-9._-]+', '-', res.name or 'workspace').strip('-')[:32] or 'workspace'}-{hashlib.sha256(os.path.normcase(str(res)).encode()).hexdigest()[:12]}"
     return proj / ".chaos-engine-state"
 def _out_of_scope_state_path(cwd: Path) -> Path:
     return _workspace_state_g00(cwd) / _OUT_OF_SCOPE_STATE
@@ -1236,12 +1238,14 @@ def _entrypoint_ack_due(
     gate = _entry_gate_module()
     if gate is not None and hasattr(gate, "is_entrypoint_ack"):
         return bool(gate.is_entrypoint_ack(tool_name, tool_input, commands, event_name=event_name))
+    canon = re.sub(r"[^a-z0-9]+", "", str(tool_name or "").casefold())
     blob = tool_input if isinstance(tool_input, str) else json.dumps(tool_input, ensure_ascii=False)
-    folded = f"{tool_name}\n{blob}\n" + "\n".join(commands)
-    folded = folded.casefold()
-    if "skills/chaos-engine/skill.md" in folded.replace("\\", "/"):
-        return True
-    return bool(re.search(r"""(?:^|[\s"'/\\])tool\.py["']?\s+["']?entry(?:\b|$)""", folded))
+    folded = f"{blob}\n" + "\n".join(commands)
+    if canon in {"read", "readfile", "view", "viewfile", "readmanyfiles", "cat", "notebookread"}:
+        return bool(re.search(r"""(?:^|[\s"'/\\])skills/chaos-engine/skill\.md(?:["'\s]|$)""", folded.replace("\\", "/").casefold()))
+    if canon in {"bash", "shell", "powershell", "exec", "execcommand", "shellcommand", "runcmd", "run", "runcommand", "runterminalcommand", "runshellcommand", "runinterminal", "terminal", "console"}:
+        return bool(re.search(r"""(?:^|&&|\|\||;|\n)\s*(?:[\w./\\:\"-]*python(?:3(?:\.\d+)?)?(?:\.exe)?|py(?:\.exe)?|chaos-engine)\b[^\n|<>`$]*tool\.py["']?\s+["']?entry(?:\b|$)""", folded, re.I))
+    return False
 def note_entrypoint_ack(event: dict, event_name: str, commands: tuple[str, ...] = ()) -> None:
     """PreToolUse/PostToolUse: ack after SKILL.md is read or ``tool.py entry`` runs."""
     if event_name not in {"PreToolUse", "PostToolUse"}:

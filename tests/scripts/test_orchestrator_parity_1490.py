@@ -44,12 +44,18 @@ class TestOrchestratorParity1490(unittest.TestCase):
     self.assertEqual(p2.returncode, 0, f"{host}: {p2.stderr}")
     self.assertNotIn("orchestrator-mode:", p2.stdout, host)
     self.assertEqual(DG.execution_mode(proj, session_id=sid_neg), "single", host)
-   # Grok Bot & OpenBot CLI entrypoint parity
+   # Grok Bot & OpenBot CLI entrypoint parity + message/input event fallback
+   for key in ("message", "input"):
+    sid_k = f"s-1490-{key}"
+    pk = subprocess.run([sys.executable, str(hooks_root(ROOT) / "guard.py")], input=json.dumps({"hook_event_name": "UserPromptSubmit", "session_id": sid_k, "cwd": str(proj), key: "ask as orchestrator"}), capture_output=True, text=True, cwd=proj, env={**base_env, "CHAOS_ENGINE_HOST": "claude"}, check=False)
+    self.assertEqual(pk.returncode, 0, pk.stderr)
+    self.assertIn("orchestrator-mode:", pk.stdout, key)
    cli = subprocess.run([sys.executable, str(ROOT / "harness/tool.py"), "entry", "--full", "--orchestrated"], capture_output=True, text=True, cwd=ROOT, env=base_env, check=False)
    self.assertEqual(cli.returncode, 0, cli.stderr)
    self.assertIn("orchestrated", cli.stdout.casefold())
 
  def test_heredoc_issue_create_prose_no_merge_false_positive(self) -> None:
+  import time
   with _TD() as td:
    proj = Path(td) / "proj"; (proj / ".git").mkdir(parents=True); (proj / ".chaos-engine").mkdir()
    eg = load_path_mod(hooks_root(ROOT) / "entry_gate.py", "ce_eg_1490")
@@ -60,6 +66,13 @@ class TestOrchestratorParity1490(unittest.TestCase):
    p = subprocess.run([sys.executable, str(hooks_root(ROOT) / "guard.py")], input=json.dumps({"hook_event_name": "PreToolUse", "session_id": "s-heredoc-1490", "tool_name": "Bash", "cwd": str(proj), "tool_input": {"command": cmd}}), capture_output=True, text=True, cwd=proj, env={**os.environ, "CHAOS_ENGINE_HOST": "claude"}, check=False)
    self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
    self.assertNotIn("refused gh pr merge", p.stdout + p.stderr)
+   # Adversarial bypasses must remain fail-closed: escaped delimiter desync, squash, command substitution, and ReDoS.
+   desync = 'gh issue create -R o/r --title x -F - <<"EO\\\\F"\nbody\nEO\\F\ngh pr merge 123 --squash\nEO\\\\F\n'
+   for bad in (desync, "gh pr merge 123 --squash", "echo $(gh pr merge 123 --squash)"):
+    self.assertNotEqual("", AR.admin_merge_block((bad,), proj), bad)
+   t0 = time.monotonic()
+   self.assertEqual(" " * 10000 + "<<x\n", AR._strip_inert_heredocs(" " * 10000 + "<<x\n"))
+   self.assertLess(time.monotonic() - t0, 0.2)
 
 
 if __name__ == "__main__": unittest.main()

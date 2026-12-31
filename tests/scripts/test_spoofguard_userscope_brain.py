@@ -28,6 +28,9 @@ class SpoofGuardAndUserScopeBrainTest(unittest.TestCase):
   for r in (".chaos-engine/skills/chaos-engine/SKILL.md", "~/.grok/skills/chaos-engine/SKILL.md", "/opt/p/skills/chaos-engine/SKILL.md"):
    self.assertTrue(EG.is_entrypoint_ack("Read", {"file_path": r}, event_name="PostToolUse"), r)
   self.assertFalse(EG.is_entrypoint_ack("Bash", {"command": "echo .chaos-engine/skills/chaos-engine/SKILL.md"}, event_name="PostToolUse"))
+  self.assertFalse(EG.is_entrypoint_ack("Bash", {"command": "echo python3 .chaos-engine/tool.py entry"}, event_name="PostToolUse"))
+  self.assertFalse(EG.is_entrypoint_ack("Write", {"file_path": ".chaos-engine/skills/chaos-engine/SKILL.md"}, event_name="PostToolUse"))
+  self.assertFalse(EG.is_entrypoint_ack("Grep", {"pattern": "skills/chaos-engine/SKILL.md"}, event_name="PostToolUse"))
   self.assertTrue(EG.is_entrypoint_ack("Bash", {"command": "python3 .chaos-engine/tool.py entry"}, event_name="PostToolUse"))
 
  def test_hook02_and_hook05_user_scope_payload_and_xdg_state(self) -> None:
@@ -44,6 +47,11 @@ class SpoofGuardAndUserScopeBrainTest(unittest.TestCase):
    EG.mark_session_injected("sid-u", root=repo, heal_chaosbrain=False, now=1.0)
    self.assertFalse((repo / ".chaos-engine-state").exists())
    self.assertTrue(str(EG.entry_state_path(repo, "sid-u")).startswith(str(xdg)))
+   # Pre-existing .chaos-engine-state dir must not cause split-brain under user-layer hooks.
+   (repo / ".chaos-engine-state").mkdir()
+   up = _load("ce_up_w2", ROOT / "harness/runtime/user_paths.py")
+   self.assertEqual(EG._workspace_state_dir(repo), up.workspace_state_dir(repo))
+   self.assertTrue(str(up.workspace_state_dir(repo)).startswith(str(xdg)))
 
  def test_brain02_strict_l0_help_and_brain05_projected_plugins_ignored(self) -> None:
   self.assertIn("brain", TL.tool_help_text())
@@ -62,8 +70,12 @@ class SpoofGuardAndUserScopeBrainTest(unittest.TestCase):
   rels = [p.relative_to(app).as_posix() for p in DV._iter_product_files(app)]
   self.assertEqual(rels, ["src/app.py"])
   self.assertEqual([p.relative_to(app).as_posix() for p in DT._scan_manifest_paths(app)], [])
+  ui_p = app / "plugins" / "caveman-ui"; ui_p.mkdir(parents=True)
+  (ui_p / "package.json").write_text('{"name":"caveman-ui"}', encoding="utf-8")
+  (app / "package.json").write_text('{"workspaces":["plugins/*"]}', encoding="utf-8")
   ctxs = [c[0] for c in DL._discover_subprojects(app)]
   self.assertNotIn("caveman", ctxs); self.assertNotIn("ponytail", ctxs)
+  self.assertIn("caveman-ui", ctxs)
 
 
 if __name__ == "__main__": unittest.main()

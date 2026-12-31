@@ -523,7 +523,8 @@ def render_tui(
   tl, tr, bl, br = ("┌", "┐", "└", "┘") if uni else ("+", "+", "+", "+")
   top_line = tl + (h * inner) + tr
   bot_line = bl + (h * inner) + br
-  stats = f" {done}/{total} ({pct}%) {clock_str}" if width >= 44 else f" {done}/{total} {clock_str}"
+  skip_txt = f"{sep}Skipped: {skipped}" if skipped > 0 else ""
+  stats = f" {done}/{total} ({pct}%){skip_txt} {clock_str}" if width >= 44 else f" {done}/{total} {clock_str}"
   title_budget = max(4, content_w - _visible_len(stats))
   header_title = clip(disp_title if disp_title != "Plan" else label, title_budget)
   header = clip(f"{header_title}{stats}", content_w)
