@@ -10,7 +10,7 @@ _TF=r"(?:^|/)(?:test_[^/]+\.py|[^/]+_test\.py|[^/]+\.(?:spec|test)\.[cm]?[jt]sx?
 _RS={
 "pat":(r"^(?:\*\*\* (?:Update|Add|Delete) File:|\*\*\* Move to:|\+\+\+ b/|--- a/)\s*(.+)$",8),"hcf":(r"(?:^|/)(?:hooks|settings(?:\.local)?|chaos-engine)\.json$",2),
 "wrp":(r"\b(?:powershell|pwsh)(?:\.exe)?\s+(?:-\w+\s+)*-(?:file|command)\b|\b(?:/usr/bin/|/bin/)?(?:ba|z|da)?sh\s+(?:-\w+\s+)*-[a-z]*c\b|\bcmd(?:\.exe)?\s+/c\b",2),
-"svc":(r"mcp_server\.py|chaos[-_ ]control|shaft[-_ ]mcp",2),"bnd":(r"(?:--(?:host|http|bind)[= :\"]+|(?<![A-Za-z0-9_-])(?:[\"']?(?:host|bind)[\"']?\s*[:=]\s*[\"']?))([^\s:\"'&,;]+)",2),
+"svc":(r"mcp_server\.py|chaos[-_ ]control|shaft[-_ ]mcp",2),"bnd":(r"(?:--(?:host|http|bind)[= :\"']+|(?<![A-Za-z0-9_-])(?:[\"']?(?:host|bind)[\"']?\s*[:=]\s*[\"']?))([^\s:\"'&,;]+)",2),
 "tls":(r"--tls\b|--spki\b|CHAOS_MCP_SPKI|ssl_certfile",2),"ber":(r"(?:CHAOS_MCP_BEARER_TOKEN|--bearer-token)[= ]+[\"']?([^\s\"';&|]+)",0),
 "mut":(r"mcp__(?:chaos[-_]control|shaft)__(?!list_|find_|describe_|get_|read_|doctor|devices|investigate|plan_dry_run|status)([\w.-]+)|\b(shaft\.call_tool|campaign\.execute_approved|execute-leased)\b",2),
 "lse":(r"--(?:lease(?:[-_](?:token|id))?|approval[-_]token)\b",2),"cfg":(r"(?:^|/)"+_CS+"$",2),"shc":(r"(?:>>?|tee\b|sed\s+-i|cp\b|mv\b|install\b)[^\n;&|]{0,200}"+_CS,2),
@@ -381,6 +381,7 @@ def _strip_unquoted_comments(text):
   out.append(ch);i+=1
  return "".join(out)
 def _split_bound_segments(text):
+ text=text.replace("\r\n","\n")
  segs,buf,i,n,q,dp=[],[],0,len(text),"",0
  while i<n:
   ch=text[i]
@@ -981,6 +982,32 @@ def _line_ends_with_continuation(ln):
   if ch=="\\":bs+=1
   else:break
  return bs%2==1
+def _unwrap_exec_core(core):
+ for _ in range(6):
+  if (tp:=_parse_timeout_cmd(core)) is not None:
+   core=_strip_cmd_prefix(tp[2]);continue
+  scr,tr=_tool_py_run_info(core)
+  if scr and "--" in tr:
+   core=_strip_cmd_prefix(tr[tr.index("--")+1:]);continue
+  break
+ return core
+def _iter_mcp_segments(text,depth=0):
+ if depth>4 or not text:
+  if text and text.strip():yield text
+  return
+ for seg in _split_bound_segments(_strip_unquoted_comments(text)):
+  s,_=_unwrap_grouping(seg)
+  while s and (m:=_BOUND_RE_KW.match(s)):
+   s,_=_unwrap_grouping(s[m.end():].lstrip())
+  if not s:continue
+  if s!=seg and len(_split_bound_segments(_strip_unquoted_comments(s)))>1:
+   yield from _iter_mcp_segments(s,depth+1);continue
+  try:toks=shlex.split(s)
+  except ValueError:toks=s.split()
+  inner=_extract_shell_inner(_unwrap_exec_core(_strip_cmd_prefix(toks)))
+  if inner:
+   yield from _iter_mcp_segments(inner,depth+1);continue
+  yield s
 def _heredoc_exec_kind(ln):
  cleaned=_strip_unquoted_comments(ln)
  kind=""
@@ -991,13 +1018,14 @@ def _heredoc_exec_kind(ln):
   if not s:continue
   try:toks=shlex.split(s)
   except ValueError:toks=s.split()
-  core=_strip_cmd_prefix(toks)
+  core=_unwrap_exec_core(_strip_cmd_prefix(toks))
   if not core:continue
   hd=_strip_exe(core[0])
   if hd in _BOUND_HEREDOC_EXEC:return "shell"
   if _BOUND_RE_PY.match(hd):kind="python"
+  elif hd in {"node","perl","ruby"} and not kind:kind="script"
  return kind
-def _strip_heredocs(text):
+def _strip_heredocs(text,keep_script_body=False):
  if "<<" not in text:return text,[]
  lines=text.splitlines(keepends=True)
  out,extra,i,n=[],[],0,len(lines)
@@ -1031,6 +1059,8 @@ def _strip_heredocs(text):
     extra.append("pytest")
    elif not quoted and body:
     extra.extend(_extract_heredoc_substs(body))
+   if keep_script_body and exec_kind in {"python","script"} and body.strip():
+    extra.append(body)
  return "".join(out),extra
 def _check_cmd_bound(ev,tn,d,raw_cmds,cwd):
  if not raw_cmds or str(tn or "").strip().casefold() not in _BOUND_TOOLS or _is_bound_exempt(ev,d):return ""
@@ -1055,8 +1085,8 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
  if any(_oi(s.get("max_approvals")) and s["max_approvals"]>1 for s in (d,ev)):return "CE-MCP-LEASE-001"
  if cmds and _R["svc"].search(cmds):
   for _c in (c for c in raw_cmds if isinstance(c,str) and c.strip()):
-   _nh,_he=_strip_heredocs(_c)
-   for _sg in (*_split_bound_segments(_strip_unquoted_comments(_nh)),*(s for _e in _he for s in _split_bound_segments(_strip_unquoted_comments(_e)))):
+   _nh,_he=_strip_heredocs(_c,keep_script_body=True)
+   for _sg in (*_iter_mcp_segments(_nh),*(s for _e in _he for s in _iter_mcp_segments(_e))):
     if _R["svc"].search(_sg) and any((x:=m.group(1).strip("[]").casefold()) not in {"127.0.0.1","localhost","::1"} and not x.startswith("$") and not _R["tls"].search(_sg) for m in _R["bnd"].finditer(_sg)):return "CE-MCP-LOOPBACK-001"
   if any(not m.group(1).startswith(("$","%")) and len(m.group(1))<16 for m in _R["ber"].finditer(cmds)):return "CE-MCP-BEARER-001"
  if not (_R["lse"].search(cmds) or any(str(s.get(k) or "").strip() for s in (d,ev) for k in ("lease_id","lease_token","approval_token","approval_id"))) and any(_R["mut"].search(t) for t in (tn,cmds)):return "CE-MCP-LEASE-001"
