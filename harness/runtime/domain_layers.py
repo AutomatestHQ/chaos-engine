@@ -106,7 +106,7 @@ def _discover_subprojects(project: Path) -> list[tuple[str, Path, str, str]]:
   return ""
  def _reg(rel: str, eco: str) -> None:
   clean = rel.strip().strip("/").replace("\\", "/")
-  if not clean or clean == "." or clean.startswith("."):
+  if not clean or clean == "." or clean.startswith(".") or clean.startswith(("plugins/chaos-engine", "plugins/caveman", "plugins/ponytail", "plugins/icm-architect")):
    return
   cand = (project / clean).resolve()
   if cand.is_dir() and cand not in seen and project.resolve() in cand.parents and cand.name not in domain_vault._SKIP_SCAN_DIRS:

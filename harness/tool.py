@@ -827,7 +827,7 @@ def upgrade(installed_root: Path, arguments: list[str], *, runner=None) -> int:
  return int(runner(cmd, cwd=project, check=False).returncode)
 def tool_help_text() -> str:
  """One usage text for every host. There is no per-host help."""
- names = ", ".join(sorted(TOOLS | {"run", "agents", "architect", "contract", "retrieve", "entry", "env-doctor", "env-memory", "maintain", "upgrade", "self-heal", "update-check", "doctor", "pre-push", "operation-boundary", "dsl", "delegation", "job", "checkpoint", "resume", "delete-check", "backups-watch", "pre-done", "plan", "reflection", "force-push-approve", "output-search", "output-resume", "output-stats", "output-purge", "ethics-check", "supply-chain", "ce-version", "credits", "explore", "vault", "kb", "catalog", "state-path", "intake", "guide-video", "learning-session", "lessons", "issues", "local-runtime", "routing", "prompt", "eval", "spawn-gate", "release"}))
+ names = ", ".join(sorted(TOOLS | {"run", "agents", "architect", "brain", "contract", "retrieve", "entry", "env-doctor", "env-memory", "maintain", "upgrade", "self-heal", "update-check", "doctor", "pre-push", "operation-boundary", "dsl", "delegation", "job", "checkpoint", "resume", "delete-check", "backups-watch", "pre-done", "plan", "reflection", "force-push-approve", "output-search", "output-resume", "output-stats", "output-purge", "ethics-check", "supply-chain", "ce-version", "credits", "explore", "vault", "kb", "catalog", "state-path", "intake", "guide-video", "learning-session", "lessons", "issues", "local-runtime", "routing", "prompt", "eval", "spawn-gate", "release"}))
  render_fn = _load_help_renderer()
  return render_fn(names)
 def _load_help_renderer():

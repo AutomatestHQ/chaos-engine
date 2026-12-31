@@ -222,6 +222,14 @@ COMPANION_CARDS = {
     "radio_silence": "companions/style-card.md",
 }
 def _locate(relatives: tuple[str, ...]) -> str | None:
+    raw_payload = os.environ.get("CHAOS_ENGINE_USER_PAYLOAD", "").strip()
+    if _user_hook_layer() and raw_payload and not (Path.cwd() / ".chaos-engine").is_dir():
+        pdir = Path(raw_payload)
+        if pdir.is_dir():
+            for relative in relatives:
+                cand = pdir / relative.removeprefix(".chaos-engine/")
+                if cand.is_file():
+                    return cand.as_posix()
     for root in _search_roots():
         for relative in relatives:
             path = root / relative
@@ -252,13 +260,13 @@ def work_github_directive(text: str) -> str:
     """Return compact routing line for work github prompts; else empty."""
     s = str(text or "")
     return _WORK_GITHUB_DIRECTIVE if any(not _WORK_GITHUB_NEG_RE.search(s[:m.start()]) for m in _WORK_GITHUB_RE.finditer(s)) else ""
-_ORCHESTRATOR_MODE_RE = re.compile(r"(?<![/\\\w.=?&#:-])(?:act\s+as\s+(?:an?\s+)?orchestrator|orchestrator\s+(?:in\s+)?parallel|orchestrator-parallel|parallel[\s-]+implementation\s+mode|orchestrator\s+mode)(?![-/\\\w]|\.\w)", re.IGNORECASE)
-_ORCHESTRATOR_MODE_NEG_RE = re.compile(r"(?<!\bwhy\s)(?<!\bif\s)\b(?:(?:do\s+not|don['\u2019]t|dont|never|not(?!\s+only\b)|no|avoid|without|stop|skip|cannot|disable|leave|exit)\s+(?:(?:use|using|start|starting|run|running|do|doing|enter|entering|enable|enabling|activate|activating|act|acting|keep|keeping|turn\s+on|switch(?:ing)?\s+to|work(?:ing)?|operate|operating|be|being|try(?:ing)?\s+to|want(?:ing)?(?:\s+to)?)\s+){0,3}|turn(?:ing)?\s+off\s+)(?:(?:in|into|on)\s+)?(?:(?:the|an?|this)\s+)?[\"'`\u201c\u2018(]?$", re.IGNORECASE)
+_ORCHESTRATOR_MODE_RE = re.compile(r"(?<![/\\\w.=?&#:-])(?:(?:act|ask|work)\s+as\s+(?:an?\s+)?orchestrator|orchestrator\s+(?:in\s+)?parallel|orchestrator-parallel|parallel[\s-]+implementation\s+mode|orchestrator\s+mode)(?![-/\\\w]|\.\w)", re.IGNORECASE)
+_ORCHESTRATOR_MODE_NEG_RE = re.compile(r"(?<!\bwhy\s)(?<!\bif\s)\b(?:(?:do\s+not|don['\u2019]t|dont|never|not(?!\s+only\b)|no|avoid|without|stop|skip|cannot|disable|leave|exit)\s+(?:(?:use|using|start|starting|run|running|do|doing|enter|entering|enable|enabling|activate|activating|act|acting|ask(?:ing)?(?:\s+to)?|keep|keeping|turn\s+on|switch(?:ing)?\s+to|work(?:ing)?|operate|operating|be|being|try(?:ing)?\s+to|want(?:ing)?(?:\s+to)?)\s+){0,3}|turn(?:ing)?\s+off\s+)(?:(?:in|into|on)\s+)?(?:(?:the|an?|this)\s+)?[\"'`\u201c\u2018(]?$", re.IGNORECASE)
 _ORCHESTRATOR_MODE_TAIL_NEG_RE = re.compile(r"^\s*[\"'`\u201d\u2019)]?\s*(?:(?::|=)\s*(?:off|false|disabled|no|0)\b|(?:(?:is|are|should\s+be|stays?)\s+(?:off|disabled|inactive|false)|(?:(?:is|are)\s+not|should\s+not\s+be)\s+(?:on|enabled|active|allowed))\b)", re.IGNORECASE)
 _ORCHESTRATOR_MODE_DIRECTIVE = (
     "orchestrator-mode: opt-in parallel-implementation protocol (default=single; "
-    "PO groom >=5 epics/repo+wiki rehydrate->kill, Resource Watcher 2->3->4->max safe via spawn-gate, disjoint Leads+optional Owner-Proxy PO delegating Caliber v2.1+real E2E+consult, "
-    "X-PDCA default 3, 1x/2x seq review, --merge/merge_queue, APK/daemon/sideload linkage E2E when in scope, Learning Session) "
+    "PO groom >=5 epics/repo+wiki rehydrate->kill before Leads, Resource Watcher 2->3->4->max safe via spawn-gate, disjoint high-intel Leads delegating code/test/1x-2x seq review/consult+optional Owner-Proxy PO for Caliber v2.1+real E2E, "
+    "3-PDCA default [PDCA-1 closes open PRs/issues+RSI], --merge/merge_queue, APK/daemon/sideload linkage E2E when in scope, Learning Session) "
     "-> references/work-github-playbook.md#orchestrator-parallel-implementation-protocol")
 def orchestrator_mode_directive(text: str) -> str:
     """Return compact routing line for explicit orchestrator parallel-mode prompts; default stays single."""
@@ -744,6 +752,7 @@ def session_start_context(
                     if health_status != "pass" or health_reason == "not installed":
                         parity_note = "User-scope parity: run `tool.py self-heal` to wire git hooks into this project."
     shaft_note = ""
+    healed_cb = False
     if effective_event in {"SessionStart", "UserPromptSubmit", "PreInvocation"} and session_id not in {"silent-verify", "chaos-engine-doctor"}:
         with contextlib.suppress(Exception):
             target_proj = project if project is not None else _state_root()
@@ -757,6 +766,7 @@ def session_start_context(
                         heal_mod.ensure_user_scope_project_hooks(target_proj, payload_root=payload_dir)
                     if (target_proj / ".chaos-engine").is_dir() or os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user":
                         heal_mod.probe_and_heal_pillars(target_proj, auto_heal=True)
+                        healed_cb = True
             shaft_note = session_shaft_line(
                 target_proj,
                 trigger=("session-start" if effective_event == "SessionStart" else "prompt"),
@@ -775,6 +785,7 @@ def session_start_context(
                     root=root,
                     active_pillars=active_pillars(session_id),
                     reset_ack=reack,
+                    heal_chaosbrain=not healed_cb,
                 )
                 if hasattr(gate, "persist_latest_session"):
                     gate.persist_latest_session(session_id, root=root)

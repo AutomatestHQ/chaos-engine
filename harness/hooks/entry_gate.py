@@ -115,15 +115,20 @@ DENY_REASON = (
     "(read .chaos-engine/skills/chaos-engine/SKILL.md or run tool.py entry --full)"
 )
 def _workspace_state_dir(project: Path) -> Path:
-    import importlib.util
+    proj = Path(project)
+    user_iso = os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user" and not (proj / ".chaos-engine").exists()
+    parents = Path(__file__).resolve().parents
     for parent_idx in (1, 2):
-        parents = Path(__file__).resolve().parents
         if parent_idx < len(parents):
             cand = parents[parent_idx] / "runtime" / "user_paths.py"
             if cand.is_file():
                 mod = _ce_load_module("_ce_user_paths_eg", cand)
-                return mod.workspace_state_dir(project)
-    return Path(project) / ".chaos-engine-state"
+                return mod.workspace_state_dir(proj, user_state_root=mod.state_dir()) if user_iso else mod.workspace_state_dir(proj)
+    if user_iso:
+        base = (Path(os.path.expanduser("~")) / ".local" / "state") / "chaos-engine" / "workspaces"
+        slug = re.sub(r"[^A-Za-z0-9._-]+", "-", proj.name or "workspace").strip("-")[:32] or "workspace"
+        return base / f"{slug}-{hashlib.sha256(os.path.normcase(str(proj)).encode()).hexdigest()[:12]}"
+    return proj / ".chaos-engine-state"
 def resolve_entry_root(root: Path | None = None) -> Path:
     """Resolve canonical repo root for entry-gate state (strips .agents/, walks to .chaos-engine/.git)."""
     if root is not None:
@@ -421,7 +426,7 @@ _TOOL_PY_ENTRY_RE = re.compile(r"""(?:^|[\s"'/\\])tool\.py["']?\s+["']?entry(?:\
 _TOOL_PY_PROTECTED_RE = re.compile(
     r"""(?:^|[\s"'/\\])tool\.py["']?\s+["']?(?:entry|retrieve|brain|graphify|memory|plan|reflection)(?:\b|$)"""
 )
-_SKILL_MD_RE = re.compile(r"""(?:^|[\s"'/\\])skill\.md(?:["'\s]|$)""")
+_SKILL_MD_RE = re.compile(r"""(?:^|[\s"'/\\])skills[/\\]chaos-engine[/\\]skill\.md(?:["'\s]|$)""")
 _CHAIN_SPLIT_RE = re.compile(r"(?:&&|\|\||;|\n)+")
 _CD_PREFIX_RE = re.compile(r"^\s*(?:cd|pushd|set-location)\b")
 def _flatten_text(value: object) -> str:
@@ -505,7 +510,7 @@ def is_entrypoint_ack(
     has_skill = bool(_SKILL_MD_RE.search(text))
     has_entry = bool(_TOOL_PY_ENTRY_RE.search(text))
     if event_name == "PostToolUse":
-        return has_skill or has_entry
+        return has_entry if canonical in _SHELL_LIKE else (has_skill or has_entry)
     if event_name == "PreToolUse":
         return (canonical in READ_ONLY_TOOL_NAMES and has_skill) or (
             canonical in _SHELL_LIKE and has_entry

@@ -218,14 +218,28 @@ def latest_active_task(
    continue
   if sid and task.startswith(("session-", "win-")) and task != own_sess:
    continue
-  if fallback is None:
-   fallback = task
   try:
    plan = plan_model._load_from_dir(task, path.parent)
   except (OSError, plan_model.PlanError):
    continue
-  if plan and any(step.get("status") not in plan_model.TERMINAL_STATUSES for step in plan.get("steps") or []):
+  steps = (plan or {}).get("steps") or []
+  if steps and any(step.get("status") not in plan_model.TERMINAL_STATUSES for step in steps):
    return task
+  all_term = bool(steps) and all(step.get("status") in plan_model.TERMINAL_STATUSES for step in steps)
+  if all_term:
+   explicit_match = bool((clean_sid or explicit_tkey) and task == own_sess)
+   owner_match = False
+   if not clean_sid and not explicit_tkey and root is not None:
+    op = sticky.plan_owner_path(path.parent, task)
+    try:
+     odata = json.loads(op.read_text(encoding="utf-8")) if op.is_file() else {}
+     owner_match = isinstance(odata, dict) and str(odata.get("projectRoot") or "").strip() == sticky.normalize_project_root(root)
+    except (OSError, json.JSONDecodeError):
+     owner_match = False
+   if not (explicit_match or owner_match):
+    continue
+  if fallback is None:
+   fallback = task
  return fallback
 def _watch_mtimes(
     current: str,

@@ -885,6 +885,8 @@ def _is_safe_gh_body_file_opener(prefix: str) -> bool:
             if ch == "\\" and sl_q == '"' and i + 1 < n:
                 i += 2
                 continue
+            if sl_q == '"' and (ch == "`" or (ch == "$" and i + 1 < n and prefix[i + 1] == "(")):
+                return False
             if ch == sl_q:
                 sl_q = ""
             i += 1
@@ -939,7 +941,7 @@ def _strip_safe_gh_data_heredocs(command: str) -> str:
     while index < len(lines):
         line = lines[index]
         # Fail closed on any prior/inline substitution, continuation, quote, or non-allowlisted heredoc.
-        if any(tok in line for tok in ("$(", "`", "<(", ">(")) or line.rstrip().endswith("\\"):
+        if line.rstrip().endswith("\\"):
             return command
         if "<<" in line:
             m = _GH_DATA_HEREDOC_OP_RE.match(line)
@@ -955,6 +957,8 @@ def _strip_safe_gh_data_heredocs(command: str) -> str:
             out.append(m.group("prefix").rstrip())
             index = close_idx + 1
             continue
+        if any(tok in line for tok in ("$(", "`", "<(", ">(")):
+            return command
         q, a = _advance_shell_quote_state(line, "", False)
         if q or a:
             return command

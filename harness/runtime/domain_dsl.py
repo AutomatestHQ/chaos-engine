@@ -135,6 +135,8 @@ def lint_dsl(project: Path, *, update_ratchet: bool = False) -> dict[str, Any]:
  violations: list[dict[str, str]] = []
  for fp in domain_vault._iter_product_files(project):
   rel = fp.relative_to(project).as_posix()
+  if rel.startswith(("plugins/chaos-engine/", "plugins/caveman/", "plugins/ponytail/", "plugins/icm-architect/")):
+   continue
   try:
    txt = fp.read_text(encoding="utf-8", errors="replace")[:65536]
   except OSError:
