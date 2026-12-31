@@ -380,6 +380,14 @@ def checks_from_rollup_contexts(nodes: list) -> list:
                 item["steps"] = list(node["steps"])
             if isinstance(node.get("stepCount"), int) and not isinstance(node.get("stepCount"), bool):
                 item["stepCount"] = node["stepCount"]
+            if isinstance(node.get("labels"), list):
+                item["labels"] = [str(x) for x in node["labels"] if isinstance(x, str)]
+            for rk in ("runsOn", "runs_on"):
+                rv = node.get(rk)
+                if isinstance(rv, (str, list)):
+                    item[rk] = list(rv) if isinstance(rv, list) else rv
+            if isinstance(node.get("detailsUrl"), str) and node["detailsUrl"].strip():
+                item["detailsUrl"] = node["detailsUrl"].strip()
             for attempt_key in ("runAttempt", "emptyStepCancelCount"):
                 val = node.get(attempt_key)
                 if isinstance(val, int) and not isinstance(val, bool) and val >= 1:
@@ -773,26 +781,7 @@ def live_merge_probe(
         return {"error": mark_error}
     if marked is not None:
         checks = marked
-    for check in checks:
-        if (
-            isinstance(check, dict)
-            and _is_installer_contract_check(check)
-            and _check_conclusion(check) == "CANCELLED"
-            and "steps" not in check
-            and "stepCount" not in check
-        ):
-            job_id = check.get("databaseId")
-            if not (isinstance(job_id, int) and not isinstance(job_id, bool) and job_id > 0):
-                m = re.search(r"/job/(\d+)\b", str(check.get("detailsUrl") or ""))
-                job_id = int(m.group(1)) if m else 0
-            if isinstance(job_id, int) and not isinstance(job_id, bool) and job_id > 0:
-                job_payload, job_err = _call_gh_json(["api", f"repos/{owner}/{name}/actions/jobs/{job_id}"], cwd=cwd)
-                if not job_err and isinstance(job_payload, Mapping):
-                    if isinstance(job_payload.get("steps"), list):
-                        check["steps"] = list(job_payload["steps"])
-                    run_attempt = job_payload.get("run_attempt")
-                    if isinstance(run_attempt, int) and not isinstance(run_attempt, bool) and run_attempt >= 1:
-                        check["runAttempt"] = run_attempt
+    _enrich_actions_jobs(checks, owner, name, cwd=cwd, deadline=deadline)
     view_files = _file_paths(payload.get("files"))
     if graphql_files:
         combined_files = list(dict.fromkeys([*view_files, *graphql_files]))

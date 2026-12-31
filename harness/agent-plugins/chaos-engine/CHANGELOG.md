@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 2.20261231.0 - 2026-12-31
+
+- Plugin version follows the harness commit-date stamp `2.20261231.0`.
+
 ## 2.20261226.20 - 2026-12-26
 
 - Plugin version follows the harness commit-date stamp `2.20261226.20`.

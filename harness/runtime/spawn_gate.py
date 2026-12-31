@@ -91,9 +91,12 @@ def _ih():
    else:
     xdg=os.environ.get("XDG_STATE_HOME","").strip()
     base=(P(xdg).expanduser()if xdg else h/".local"/"state")/"chaos-engine"
-  f=base/"identity-health.jsonl"
-  st=os.lstat(f)
-  return round(st.st_size/1048576,2)if stat.S_ISREG(st.st_mode)else None
+  total=0;found=False
+  for cand in (base/"identity-health.jsonl",*base.glob("identity-health.*.jsonl.gz")):
+   try:st=os.lstat(cand)
+   except OSError:continue
+   if stat.S_ISREG(st.st_mode):total+=st.st_size;found=True
+  return round(total/1048576,2)if found else None
  return _t(r,OSError)
 def _fr():
  vs=[int(v)for x in _gv(_H+"fan*_input")if(v:=_t(lambda:float(x),ValueError))is not None and math.isfinite(v)and v>=0]

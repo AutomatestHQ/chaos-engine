@@ -785,6 +785,13 @@ def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, sha
      print(line)
    except Exception:
     pass
+  try:
+   from runtime import identity_audit as _id_audit, user_paths as _up
+   ihl = _id_audit.identity_health_log_status(_up.state_dir())
+   if ihl.get("needsRotation") or int(ihl.get("rotated") or 0) > 0:
+    print(f"identity-health-log: status={ihl['status']} rotated={ihl['rotated']} active_bytes={ihl['activeBytes']} total_bytes={ihl['totalBytes']}")
+  except Exception:
+   pass
  return rc
 def extra_tool_command(installed_root: Path, tool: str, arguments: list[str], resolve_proj, shared_root, runtime_module, runpy_fn, load_mod) -> int:
  """Dispatch `self-heal`, `update-check`, and `siblings` (#894; keeps tool.py under 1700 lines)."""

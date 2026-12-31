@@ -18,70 +18,70 @@ COPILOT_HOOKS = ".github/hooks/chaos-engine.json"
 GEMINI_HOOKS = ".gemini/settings.json"
 GROK_HOOKS = ".grok/hooks/lifecycle.json"
 HOOK_SURFACE_HOSTS = (
-    "claude",
-    "codex",
-    "copilot",
-    "gemini",
-    "grok",
-    "opencode",
-    "cursor",
-    "antigravity",
+ "claude",
+ "codex",
+ "copilot",
+ "gemini",
+ "grok",
+ "opencode",
+ "cursor",
+ "antigravity",
 )
 HOOK_SURFACE_PATHS = {
-    "claude": CLAUDE_HOOKS,
-    "codex": CODEX_HOOKS,
-    "copilot": COPILOT_HOOKS,
-    "gemini": GEMINI_HOOKS,
-    "grok": GROK_HOOKS,
-    "opencode": OPENCODE_PLUGIN,
-    "cursor": CURSOR_HOOKS,
-    "antigravity": ANTIGRAVITY_HOOKS,
+ "claude": CLAUDE_HOOKS,
+ "codex": CODEX_HOOKS,
+ "copilot": COPILOT_HOOKS,
+ "gemini": GEMINI_HOOKS,
+ "grok": GROK_HOOKS,
+ "opencode": OPENCODE_PLUGIN,
+ "cursor": CURSOR_HOOKS,
+ "antigravity": ANTIGRAVITY_HOOKS,
 }
 CURSOR_EVENTS = (
-    "sessionStart",
-    "beforeSubmitPrompt",
-    "preToolUse",
-    "postToolUse",
-    "postToolUseFailure",
-    "subagentStart",
-    "subagentStop",
-    "stop",
-    "preCompact",
-    "sessionEnd",
-    "beforeShellExecution",
-    "afterShellExecution",
-    "beforeMCPExecution",
-    "afterMCPExecution",
-    "beforeReadFile",
-    "afterFileEdit",
-    "beforeTabFileRead",
-    "afterTabFileEdit",
-    "afterAgentResponse",
-    "afterAgentThought",
-    "workspaceOpen",
+ "sessionStart",
+ "beforeSubmitPrompt",
+ "preToolUse",
+ "postToolUse",
+ "postToolUseFailure",
+ "subagentStart",
+ "subagentStop",
+ "stop",
+ "preCompact",
+ "sessionEnd",
+ "beforeShellExecution",
+ "afterShellExecution",
+ "beforeMCPExecution",
+ "afterMCPExecution",
+ "beforeReadFile",
+ "afterFileEdit",
+ "beforeTabFileRead",
+ "afterTabFileEdit",
+ "afterAgentResponse",
+ "afterAgentThought",
+ "workspaceOpen",
 )
 _OPENCODE_SESSION_OBSERVE = (
-    "context",
-    "compaction",
-    "generate",
-    "title",
-    "experimental.model.resolve",
-    "model.request",
-    "http.request",
-    "http.response",
-    "experimental.ws.handshake",
-    "experimental.ws.send",
-    "experimental.ws.receive",
-    "retry",
-    "fork",
+ "context",
+ "compaction",
+ "generate",
+ "title",
+ "experimental.model.resolve",
+ "model.request",
+ "http.request",
+ "http.response",
+ "experimental.ws.handshake",
+ "experimental.ws.send",
+ "experimental.ws.receive",
+ "retry",
+ "fork",
 )
 OPENCODE_NATIVE_EVENTS = (
-    "prompt",
-    *_OPENCODE_SESSION_OBSERVE,
-    "evaluate",
-    "create.before",
-    "execute.before",
-    "execute.after",
+ "prompt",
+ *_OPENCODE_SESSION_OBSERVE,
+ "evaluate",
+ "create.before",
+ "execute.before",
+ "execute.after",
 )
 ANTIGRAVITY_HOOK_NAME = "chaos-engine"
 ANTIGRAVITY_MATCHER_EVENTS = ("PreToolUse", "PostToolUse")
@@ -89,83 +89,83 @@ ANTIGRAVITY_FLAT_EVENTS = ("SessionStart", "PreInvocation", "PostInvocation", "S
 ANTIGRAVITY_EVENTS = (*ANTIGRAVITY_MATCHER_EVENTS, *ANTIGRAVITY_FLAT_EVENTS)
 _OWNED_MARKERS = ("hooks/launch.py", "receipt_shim.py")
 _OPENCODE_MARKERS = (
-    "// ChaosEngine guard bridge",
-    "// ChaosEngine research-receipt shim",
+ "// ChaosEngine guard bridge",
+ "// ChaosEngine research-receipt shim",
 )
 def _fail_closed(event: str) -> bool:
-    from runtime.gate_fail_closed import hook_event_fail_closed
-    return hook_event_fail_closed(event)
+ from runtime.gate_fail_closed import hook_event_fail_closed
+ return hook_event_fail_closed(event)
 def _locator(host: str, event: str | None = None) -> str:
-    from runtime.hosts import chaos_guard_locator_command
-    return chaos_guard_locator_command(
-        windows=os.name == "nt", host=host, event=event
-    )
+ from runtime.hosts import chaos_guard_locator_command
+ return chaos_guard_locator_command(
+  windows=os.name == "nt", host=host, event=event
+ )
 def generated_platform() -> str:
-    return platform.system().casefold()
+ return platform.system().casefold()
 def cursor_hooks_document() -> dict[str, object]:
-    """Version-1 Cursor hooks. failClosed on preToolUse, beforeShellExecution, and beforeReadFile."""
-    hooks: dict[str, list[dict[str, object]]] = {}
-    for event in CURSOR_EVENTS:
-        entry: dict[str, object] = {
-            "command": _locator("cursor", event),
-            "timeout": 30,
-        }
-        if _fail_closed(event):
-            entry["failClosed"] = True
-        hooks[event] = [entry]
-    return {
-        "version": 1,
-        "hooks": hooks,
-        "chaosEngineGeneratedOn": generated_platform(),
-    }
+ """Version-1 Cursor hooks. failClosed on preToolUse, beforeShellExecution, and beforeReadFile."""
+ hooks: dict[str, list[dict[str, object]]] = {}
+ for event in CURSOR_EVENTS:
+  entry: dict[str, object] = {
+   "command": _locator("cursor", event),
+   "timeout": 30,
+  }
+  if _fail_closed(event):
+   entry["failClosed"] = True
+  hooks[event] = [entry]
+ return {
+  "version": 1,
+  "hooks": hooks,
+  "chaosEngineGeneratedOn": generated_platform(),
+ }
 def _owned_command(entry: object) -> bool:
-    if not isinstance(entry, dict):
-        return False
-    command = entry.get("command")
-    if not isinstance(command, str):
-        return False
-    return any(marker in command for marker in _OWNED_MARKERS)
+ if not isinstance(entry, dict):
+  return False
+ command = entry.get("command")
+ if not isinstance(command, str):
+  return False
+ return any(marker in command for marker in _OWNED_MARKERS)
 def merge_cursor_hooks(existing: dict[str, object] | None) -> dict[str, object]:
-    """Keep foreign hooks. Replace shim and guard entries. Migrate a shim-only file."""
-    document = dict(existing) if isinstance(existing, dict) else {}
-    desired = cursor_hooks_document()
-    hooks = document.get("hooks")
-    hooks = dict(hooks) if isinstance(hooks, dict) else {}
-    for event, entries in list(hooks.items()):
-        if not isinstance(entries, list):
-            continue
-        kept = [entry for entry in entries if not _owned_command(entry)]
-        if kept:
-            hooks[event] = kept
-        else:
-            del hooks[event]
-    for event, entries in desired["hooks"].items():  # type: ignore[index]
-        hooks.setdefault(event, [])
-        current = hooks[event]
-        if not isinstance(current, list):
-            current = []
-            hooks[event] = current
-        for entry in entries:
-            if entry not in current:
-                current.append(entry)
-    document["version"] = 1
-    document["hooks"] = hooks
-    document["chaosEngineGeneratedOn"] = desired["chaosEngineGeneratedOn"]
-    return document
+ """Keep foreign hooks. Replace shim and guard entries. Migrate a shim-only file."""
+ document = dict(existing) if isinstance(existing, dict) else {}
+ desired = cursor_hooks_document()
+ hooks = document.get("hooks")
+ hooks = dict(hooks) if isinstance(hooks, dict) else {}
+ for event, entries in list(hooks.items()):
+  if not isinstance(entries, list):
+   continue
+  kept = [entry for entry in entries if not _owned_command(entry)]
+  if kept:
+   hooks[event] = kept
+  else:
+   del hooks[event]
+ for event, entries in desired["hooks"].items():  # type: ignore[index]
+  hooks.setdefault(event, [])
+  current = hooks[event]
+  if not isinstance(current, list):
+   current = []
+   hooks[event] = current
+  for entry in entries:
+   if entry not in current:
+    current.append(entry)
+ document["version"] = 1
+ document["hooks"] = hooks
+ document["chaosEngineGeneratedOn"] = desired["chaosEngineGeneratedOn"]
+ return document
 def cursor_platform_finding(document: dict[str, object], machine: str | None = None) -> str | None:
-    """Doctor: a hooks file generated on another OS is not this machine's command."""
-    recorded = str(document.get("chaosEngineGeneratedOn") or "")
-    current = (machine or generated_platform()).casefold()
-    if recorded and recorded != current:
-        return (
-            f"cursor hooks were generated on {recorded}; this machine is {current}"
-        )
-    return None
+ """Doctor: a hooks file generated on another OS is not this machine's command."""
+ recorded = str(document.get("chaosEngineGeneratedOn") or "")
+ current = (machine or generated_platform()).casefold()
+ if recorded and recorded != current:
+  return (
+   f"cursor hooks were generated on {recorded}; this machine is {current}"
+  )
+ return None
 def opencode_plugin_source() -> str:
-    """Plain JS directory plugin. No build and no npm. Current server hooks only."""
-    fail_closed = "true" if _fail_closed("PreToolUse") else "false"
-    session_observe = ", ".join(json.dumps(name) for name in _OPENCODE_SESSION_OBSERVE)
-    template = """// ChaosEngine guard bridge. Generated; rerun the installer instead of editing.
+ """Plain JS directory plugin. No build and no npm. Current server hooks only."""
+ fail_closed = "true" if _fail_closed("PreToolUse") else "false"
+ session_observe = ", ".join(json.dumps(name) for name in _OPENCODE_SESSION_OBSERVE)
+ template = """// ChaosEngine guard bridge. Generated; rerun the installer instead of editing.
 // execute.before throws when the guard denies. The prompt hook can change admitted text.
 // Other current hooks only observe. No npm build.
 import { Plugin } from '@opencode/plugin';
@@ -478,340 +478,340 @@ export default Plugin.define({
   },
 });
 """
-    return template.replace("@@FAIL@@", fail_closed).replace("@@OBSERVE@@", session_observe)
+ return template.replace("@@FAIL@@", fail_closed).replace("@@OBSERVE@@", session_observe)
 def _joined_matchers() -> tuple[str, str]:
-    """Read hooks/matchers.json directly. hosts.py already imports this module."""
-    path = Path(__file__).resolve().parents[1] / "hooks" / "matchers.json"
-    policy = json.loads(path.read_text(encoding="utf-8"))
-    return "|".join(policy["preventive"]), "|".join(policy["observational"])
+ """Read hooks/matchers.json directly. hosts.py already imports this module."""
+ path = Path(__file__).resolve().parents[1] / "hooks" / "matchers.json"
+ policy = json.loads(path.read_text(encoding="utf-8"))
+ return "|".join(policy["preventive"]), "|".join(policy["observational"])
 def antigravity_hooks_document() -> dict[str, object]:
-    """Named hook object for Antigravity (.agents/hooks.json).
+ """Named hook object for Antigravity (.agents/hooks.json).
     Top-level keys are hook names. Matcher groups wrap tool events; the other
     events are flat handler arrays (swapping shapes drops flat events).
     PostInvocation is one flat observe command, same locator shape as SessionStart.
     """
-    preventive, observational = _joined_matchers()
-    matchers = {"PreToolUse": preventive, "PostToolUse": observational}
-    spec: dict[str, object] = {}
-    for event in ANTIGRAVITY_MATCHER_EVENTS:
-        spec[event] = [{
-            "matcher": matchers[event],
-            "hooks": [{
-                "type": "command",
-                "command": _locator("antigravity", event),
-            }],
-        }]
-    for event in ANTIGRAVITY_FLAT_EVENTS:
-        spec[event] = [{
-            "type": "command",
-            "command": _locator("antigravity", event),
-        }]
-    return {ANTIGRAVITY_HOOK_NAME: spec}
+ preventive, observational = _joined_matchers()
+ matchers = {"PreToolUse": preventive, "PostToolUse": observational}
+ spec: dict[str, object] = {}
+ for event in ANTIGRAVITY_MATCHER_EVENTS:
+  spec[event] = [{
+   "matcher": matchers[event],
+   "hooks": [{
+    "type": "command",
+    "command": _locator("antigravity", event),
+   }],
+  }]
+ for event in ANTIGRAVITY_FLAT_EVENTS:
+  spec[event] = [{
+   "type": "command",
+   "command": _locator("antigravity", event),
+  }]
+ return {ANTIGRAVITY_HOOK_NAME: spec}
 def antigravity_hook_events(document: dict[str, object]) -> set[str]:
-    """Return event names registered inside the named Antigravity hook spec."""
-    spec = document.get(ANTIGRAVITY_HOOK_NAME)
-    if isinstance(spec, dict):
-        return {str(key) for key in spec if key in ANTIGRAVITY_EVENTS}
-    return {str(key) for key in document if key in ANTIGRAVITY_EVENTS}
+ """Return event names registered inside the named Antigravity hook spec."""
+ spec = document.get(ANTIGRAVITY_HOOK_NAME)
+ if isinstance(spec, dict):
+  return {str(key) for key in spec if key in ANTIGRAVITY_EVENTS}
+ return {str(key) for key in document if key in ANTIGRAVITY_EVENTS}
 def _antigravity_owned(entry: object) -> bool:
-    if not isinstance(entry, dict):
-        return False
-    if _owned_command(entry):
-        return True
-    hooks = entry.get("hooks")
-    if isinstance(hooks, list) and hooks and all(_owned_command(item) for item in hooks):
-        return True
-    return False
+ if not isinstance(entry, dict):
+  return False
+ if _owned_command(entry):
+  return True
+ hooks = entry.get("hooks")
+ if isinstance(hooks, list) and hooks and all(_owned_command(item) for item in hooks):
+  return True
+ return False
 def antigravity_hooks_findings(
-    document: object, *, require_chaos_engine: bool = True
+ document: object, *, require_chaos_engine: bool = True
 ) -> list[str]:
-    """Doctor checks for .agents/hooks.json named-hook schema and shapes."""
-    if not isinstance(document, dict):
-        return ["antigravity hooks document is not a JSON object"]
-    findings: list[str] = []
-    has_legacy = False
-    for event in ANTIGRAVITY_EVENTS:
-        legacy = document.get(event)
-        if isinstance(legacy, list) and any(_antigravity_owned(item) for item in legacy):
-            has_legacy = True
-            findings.append(
-                f"antigravity hooks use legacy top-level event key {event}; "
-                "must be nested under a named hook object (rerun installer)"
-            )
-            break
-    spec = document.get(ANTIGRAVITY_HOOK_NAME)
-    if spec is None and not require_chaos_engine and not has_legacy:
-        return findings
-    if not isinstance(spec, dict):
-        findings.append(
-            f"antigravity hooks missing named '{ANTIGRAVITY_HOOK_NAME}' hook object"
-        )
-        return findings
-    for event in ANTIGRAVITY_MATCHER_EVENTS:
-        groups = spec.get(event)
-        if not isinstance(groups, list) or not groups:
-            findings.append(f"antigravity hook '{ANTIGRAVITY_HOOK_NAME}' missing {event} matcher group")
-            continue
-        if any(
-            not isinstance(group, dict)
-            or "matcher" not in group
-            or not isinstance(group.get("hooks"), list)
-            for group in groups
-        ):
-            findings.append(f"antigravity hook '{ANTIGRAVITY_HOOK_NAME}' {event} must use matcher+hooks")
-        elif not any(_antigravity_owned(group) for group in groups):
-            findings.append(f"antigravity hook '{ANTIGRAVITY_HOOK_NAME}' {event} does not call hooks/launch.py")
-    for event in ANTIGRAVITY_FLAT_EVENTS:
-        handlers = spec.get(event)
-        if not isinstance(handlers, list) or not handlers:
-            findings.append(f"antigravity hook '{ANTIGRAVITY_HOOK_NAME}' missing {event} handler list")
-            continue
-        if any(
-            not isinstance(handler, dict) or "matcher" in handler or "hooks" in handler
-            for handler in handlers
-        ):
-            findings.append(f"antigravity hook '{ANTIGRAVITY_HOOK_NAME}' {event} must be a flat handler list")
-        elif not any(_antigravity_owned(handler) for handler in handlers):
-            findings.append(f"antigravity hook '{ANTIGRAVITY_HOOK_NAME}' {event} does not call hooks/launch.py")
-    return findings
+ """Doctor checks for .agents/hooks.json named-hook schema and shapes."""
+ if not isinstance(document, dict):
+  return ["antigravity hooks document is not a JSON object"]
+ findings: list[str] = []
+ has_legacy = False
+ for event in ANTIGRAVITY_EVENTS:
+  legacy = document.get(event)
+  if isinstance(legacy, list) and any(_antigravity_owned(item) for item in legacy):
+   has_legacy = True
+   findings.append(
+    f"antigravity hooks use legacy top-level event key {event}; "
+    "must be nested under a named hook object (rerun installer)"
+   )
+   break
+ spec = document.get(ANTIGRAVITY_HOOK_NAME)
+ if spec is None and not require_chaos_engine and not has_legacy:
+  return findings
+ if not isinstance(spec, dict):
+  findings.append(
+   f"antigravity hooks missing named '{ANTIGRAVITY_HOOK_NAME}' hook object"
+  )
+  return findings
+ for event in ANTIGRAVITY_MATCHER_EVENTS:
+  groups = spec.get(event)
+  if not isinstance(groups, list) or not groups:
+   findings.append(f"antigravity hook '{ANTIGRAVITY_HOOK_NAME}' missing {event} matcher group")
+   continue
+  if any(
+   not isinstance(group, dict)
+   or "matcher" not in group
+   or not isinstance(group.get("hooks"), list)
+   for group in groups
+  ):
+   findings.append(f"antigravity hook '{ANTIGRAVITY_HOOK_NAME}' {event} must use matcher+hooks")
+  elif not any(_antigravity_owned(group) for group in groups):
+   findings.append(f"antigravity hook '{ANTIGRAVITY_HOOK_NAME}' {event} does not call hooks/launch.py")
+ for event in ANTIGRAVITY_FLAT_EVENTS:
+  handlers = spec.get(event)
+  if not isinstance(handlers, list) or not handlers:
+   findings.append(f"antigravity hook '{ANTIGRAVITY_HOOK_NAME}' missing {event} handler list")
+   continue
+  if any(
+   not isinstance(handler, dict) or "matcher" in handler or "hooks" in handler
+   for handler in handlers
+  ):
+   findings.append(f"antigravity hook '{ANTIGRAVITY_HOOK_NAME}' {event} must be a flat handler list")
+  elif not any(_antigravity_owned(handler) for handler in handlers):
+   findings.append(f"antigravity hook '{ANTIGRAVITY_HOOK_NAME}' {event} does not call hooks/launch.py")
+ return findings
 def merge_antigravity_hooks(existing: dict[str, object] | None) -> dict[str, object]:
-    """Keep foreign named hooks, migrate legacy top-level entries, write chaos-engine hook."""
-    document = dict(existing) if isinstance(existing, dict) else {}
-    for event in ANTIGRAVITY_EVENTS:
-        legacy = document.get(event)
-        if not isinstance(legacy, list):
-            continue
-        kept = [entry for entry in legacy if not _antigravity_owned(entry)]
-        if kept:
-            document[event] = kept
-        else:
-            del document[event]
-    desired_spec = antigravity_hooks_document()[ANTIGRAVITY_HOOK_NAME]
-    assert isinstance(desired_spec, dict)
-    current_spec = document.get(ANTIGRAVITY_HOOK_NAME)
-    merged_spec = dict(current_spec) if isinstance(current_spec, dict) else {}
-    for event, groups in desired_spec.items():
-        current = merged_spec.get(event)
-        if not isinstance(current, list):
-            merged_spec[event] = groups
-            continue
-        kept = [entry for entry in current if not _antigravity_owned(entry)]
-        for entry in groups:
-            if entry not in kept:
-                kept.append(entry)
-        merged_spec[event] = kept
-    document[ANTIGRAVITY_HOOK_NAME] = merged_spec
-    return document
+ """Keep foreign named hooks, migrate legacy top-level entries, write chaos-engine hook."""
+ document = dict(existing) if isinstance(existing, dict) else {}
+ for event in ANTIGRAVITY_EVENTS:
+  legacy = document.get(event)
+  if not isinstance(legacy, list):
+   continue
+  kept = [entry for entry in legacy if not _antigravity_owned(entry)]
+  if kept:
+   document[event] = kept
+  else:
+   del document[event]
+ desired_spec = antigravity_hooks_document()[ANTIGRAVITY_HOOK_NAME]
+ assert isinstance(desired_spec, dict)
+ current_spec = document.get(ANTIGRAVITY_HOOK_NAME)
+ merged_spec = dict(current_spec) if isinstance(current_spec, dict) else {}
+ for event, groups in desired_spec.items():
+  current = merged_spec.get(event)
+  if not isinstance(current, list):
+   merged_spec[event] = groups
+   continue
+  kept = [entry for entry in current if not _antigravity_owned(entry)]
+  for entry in groups:
+   if entry not in kept:
+    kept.append(entry)
+  merged_spec[event] = kept
+ document[ANTIGRAVITY_HOOK_NAME] = merged_spec
+ return document
 def _write_json(path: Path, payload: dict[str, object]) -> None:
-    from runtime import atomic_io
-    atomic_io.atomic_write_json(path, payload, sort_keys=False, fsync=False, mode=0o644)
+ from runtime import atomic_io
+ atomic_io.atomic_write_json(path, payload, sort_keys=False, fsync=False, mode=0o644)
 def install_cursor(project: Path) -> Path:
-    target = project / CURSOR_HOOKS
-    try:
-        existing = json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        existing = {}
-    if not isinstance(existing, dict):
-        existing = {}
-    _write_json(target, merge_cursor_hooks(existing))
-    return target
+ target = project / CURSOR_HOOKS
+ try:
+  existing = json.loads(target.read_text(encoding="utf-8"))
+ except (OSError, ValueError):
+  existing = {}
+ if not isinstance(existing, dict):
+  existing = {}
+ _write_json(target, merge_cursor_hooks(existing))
+ return target
 def _drop_owned_js(path: Path) -> bool:
-    if not path.is_file() or path.is_symlink():
-        return False
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        return False
-    if not text.startswith(_OPENCODE_MARKERS):
-        return False
-    path.unlink()
-    return True
+ if not path.is_file() or path.is_symlink():
+  return False
+ try:
+  text = path.read_text(encoding="utf-8")
+ except OSError:
+  return False
+ if not text.startswith(_OPENCODE_MARKERS):
+  return False
+ path.unlink()
+ return True
 def install_opencode(project: Path, *, mirror_skills: bool | None = None) -> Path:
-    target = project / OPENCODE_PLUGIN
-    from runtime import atomic_io
-    atomic_io.atomic_write_text(target, opencode_plugin_source(), fsync=False, mode=0o644)
-    _drop_owned_js(project / _OPENCODE_LEGACY_PLUGIN)
-    should_mirror = (os.name == "nt") if mirror_skills is None else bool(mirror_skills)
-    if should_mirror:
-        from runtime.hosts import INSTALLED_TREE, skill_adapter_bytes
-        mirror = project / OPENCODE_SKILL_MIRROR
-        atomic_io.atomic_write_bytes(mirror, skill_adapter_bytes(INSTALLED_TREE, profile=None), fsync=False, mode=0o644)
-    return target
+ target = project / OPENCODE_PLUGIN
+ from runtime import atomic_io
+ atomic_io.atomic_write_text(target, opencode_plugin_source(), fsync=False, mode=0o644)
+ _drop_owned_js(project / _OPENCODE_LEGACY_PLUGIN)
+ should_mirror = (os.name == "nt") if mirror_skills is None else bool(mirror_skills)
+ if should_mirror:
+  from runtime.hosts import INSTALLED_TREE, skill_adapter_bytes
+  mirror = project / OPENCODE_SKILL_MIRROR
+  atomic_io.atomic_write_bytes(mirror, skill_adapter_bytes(INSTALLED_TREE, profile=None), fsync=False, mode=0o644)
+ return target
 def install_antigravity(project: Path) -> Path:
-    target = project / ANTIGRAVITY_HOOKS
-    try:
-        existing = json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        existing = {}
-    if not isinstance(existing, dict):
-        existing = {}
-    _write_json(target, merge_antigravity_hooks(existing))
-    return target
+ target = project / ANTIGRAVITY_HOOKS
+ try:
+  existing = json.loads(target.read_text(encoding="utf-8"))
+ except (OSError, ValueError):
+  existing = {}
+ if not isinstance(existing, dict):
+  existing = {}
+ _write_json(target, merge_antigravity_hooks(existing))
+ return target
 def uninstall_cursor(project: Path) -> bool:
-    target = project / CURSOR_HOOKS
-    try:
-        document = json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    hooks = document.get("hooks") if isinstance(document, dict) else None
-    if not isinstance(hooks, dict):
-        return False
-    changed = False
-    for event, entries in list(hooks.items()):
-        if not isinstance(entries, list):
-            continue
-        kept = [entry for entry in entries if not _owned_command(entry)]
-        if len(kept) != len(entries):
-            changed = True
-            if kept:
-                hooks[event] = kept
-            else:
-                del hooks[event]
-    if not changed:
-        return False
-    if not hooks and set(document) <= {"version", "hooks", "chaosEngineGeneratedOn"}:
-        target.unlink()
-    else:
-        document.pop("chaosEngineGeneratedOn", None)
-        _write_json(target, document)
-    return True
+ target = project / CURSOR_HOOKS
+ try:
+  document = json.loads(target.read_text(encoding="utf-8"))
+ except (OSError, ValueError):
+  return False
+ hooks = document.get("hooks") if isinstance(document, dict) else None
+ if not isinstance(hooks, dict):
+  return False
+ changed = False
+ for event, entries in list(hooks.items()):
+  if not isinstance(entries, list):
+   continue
+  kept = [entry for entry in entries if not _owned_command(entry)]
+  if len(kept) != len(entries):
+   changed = True
+   if kept:
+    hooks[event] = kept
+   else:
+    del hooks[event]
+ if not changed:
+  return False
+ if not hooks and set(document) <= {"version", "hooks", "chaosEngineGeneratedOn"}:
+  target.unlink()
+ else:
+  document.pop("chaosEngineGeneratedOn", None)
+  _write_json(target, document)
+ return True
 def uninstall_opencode(project: Path) -> bool:
-    removed = _drop_owned_js(project / OPENCODE_PLUGIN)
-    removed = _drop_owned_js(project / _OPENCODE_LEGACY_PLUGIN) or removed
-    mirror = project / OPENCODE_SKILL_MIRROR
-    if mirror.is_file() and not mirror.is_symlink():
-        mirror.unlink()
-        removed = True
-    directory = (project / OPENCODE_PLUGIN).parent
-    try:
-        directory.rmdir()
-    except OSError:
-        pass
-    return removed
+ removed = _drop_owned_js(project / OPENCODE_PLUGIN)
+ removed = _drop_owned_js(project / _OPENCODE_LEGACY_PLUGIN) or removed
+ mirror = project / OPENCODE_SKILL_MIRROR
+ if mirror.is_file() and not mirror.is_symlink():
+  mirror.unlink()
+  removed = True
+ directory = (project / OPENCODE_PLUGIN).parent
+ try:
+  directory.rmdir()
+ except OSError:
+  pass
+ return removed
 PROVIDER_SPECS_2026: dict[str, dict[str, object]] = {
-    "claude": {
-        "hook_surface": CLAUDE_HOOKS,
-        "hook_output": "hookSpecificOutput",
-        "rules_pattern": ".claude/rules/*.md",
-        "rules_frontmatter_key": "paths",
-    },
-    "codex": {
-        "hook_surface": CODEX_HOOKS,
-        "min_version": "0.176.0",
-        "skill_naming": "verb-domain",
-        "skill_manifest": "agents/openai.yaml",
-    },
-    "cursor": {
-        "hook_surface": CURSOR_HOOKS,
-        "fail_closed": True,
-        "rules_pattern": ".cursor/rules/*.mdc",
-        "rules_frontmatter_key": "globs",
-    },
-    "gemini": {
-        "hook_surface": GEMINI_HOOKS,
-        "stdout_policy": "silent-json",
-        "consolidated_export_host": "gemini-consolidated",
-        "max_skill_packages": 22,
-    },
-    "copilot": {
-        "hook_surface": COPILOT_HOOKS,
-        "os_split_keys": ("bash", "powershell"),
-        "session_end_max_ms": 1000,
-        "rules_pattern": ".github/instructions/*.instructions.md",
-    },
-    "opencode": {
-        "hook_surface": OPENCODE_PLUGIN,
-        "plugin_format": "esm-js",
-        "windows_skill_mirror": OPENCODE_SKILL_MIRROR,
-    },
-    "grok": {
-        "hook_surface": GROK_HOOKS,
-        "fail_closed": True,
-        "pretool_fail_closed_exit": 2,
-        "pretool_json_deny": True,
-        "compat_disable": ("compat.claude", "compat.cursor"),
-        "rules_pattern": ".grok/rules/*.md",
-        "rules_frontmatter_key": "paths",
-    },
-    "antigravity": {
-        "hook_surface": ANTIGRAVITY_HOOKS,
-        "fallback_event": "PreInvocation",
-        "rules_pattern": ".agents/rules/*.md",
-        "rules_frontmatter_key": "trigger",
-    },
+ "claude": {
+  "hook_surface": CLAUDE_HOOKS,
+  "hook_output": "hookSpecificOutput",
+  "rules_pattern": ".claude/rules/*.md",
+  "rules_frontmatter_key": "paths",
+ },
+ "codex": {
+  "hook_surface": CODEX_HOOKS,
+  "min_version": "0.176.0",
+  "skill_naming": "verb-domain",
+  "skill_manifest": "agents/openai.yaml",
+ },
+ "cursor": {
+  "hook_surface": CURSOR_HOOKS,
+  "fail_closed": True,
+  "rules_pattern": ".cursor/rules/*.mdc",
+  "rules_frontmatter_key": "globs",
+ },
+ "gemini": {
+  "hook_surface": GEMINI_HOOKS,
+  "stdout_policy": "silent-json",
+  "consolidated_export_host": "gemini-consolidated",
+  "max_skill_packages": 22,
+ },
+ "copilot": {
+  "hook_surface": COPILOT_HOOKS,
+  "os_split_keys": ("bash", "powershell"),
+  "session_end_max_ms": 1000,
+  "rules_pattern": ".github/instructions/*.instructions.md",
+ },
+ "opencode": {
+  "hook_surface": OPENCODE_PLUGIN,
+  "plugin_format": "esm-js",
+  "windows_skill_mirror": OPENCODE_SKILL_MIRROR,
+ },
+ "grok": {
+  "hook_surface": GROK_HOOKS,
+  "fail_closed": True,
+  "pretool_fail_closed_exit": 2,
+  "pretool_json_deny": True,
+  "compat_disable": ("compat.claude", "compat.cursor"),
+  "rules_pattern": ".grok/rules/*.md",
+  "rules_frontmatter_key": "paths",
+ },
+ "antigravity": {
+  "hook_surface": ANTIGRAVITY_HOOKS,
+  "fallback_event": "PreInvocation",
+  "rules_pattern": ".agents/rules/*.md",
+  "rules_frontmatter_key": "trigger",
+ },
 }
 def compile_host_bundle(host: str, *, windows: bool = False) -> dict[str, object]:
-    """Return compiled 2026 ChaosHooks + ChaosSkills specification bundle for `host`."""
-    key = host.strip().casefold()
-    if key not in PROVIDER_SPECS_2026:
-        raise ValueError(f"unsupported provider host: {host}")
-    from runtime import hosts as _hosts
-    spec = dict(PROVIDER_SPECS_2026[key])
-    if key == "cursor":
-        hook_doc: object = cursor_hooks_document()
-    elif key == "antigravity":
-        hook_doc = antigravity_hooks_document()
-    elif key == "opencode":
-        hook_doc = opencode_plugin_source()
-    elif key == "copilot":
-        hook_doc = json.loads(_hosts.copilot_hooks_document().decode("utf-8"))
-    elif key == "gemini":
-        hook_doc = json.loads(_hosts.gemini_hooks_document().decode("utf-8"))
-    elif key in {"claude", "codex", "grok"}:
-        hook_doc = json.loads(_hosts.lifecycle_hooks_document(key).decode("utf-8"))
-    else:
-        hook_doc = {}
-    return {
-        "host": key,
-        "windows": windows,
-        "spec": spec,
-        "hooks_document": hook_doc,
-        "skill_mirror": OPENCODE_SKILL_MIRROR if (key == "opencode" and windows) else None,
-    }
+ """Return compiled 2026 ChaosHooks + ChaosSkills specification bundle for `host`."""
+ key = host.strip().casefold()
+ if key not in PROVIDER_SPECS_2026:
+  raise ValueError(f"unsupported provider host: {host}")
+ from runtime import hosts as _hosts
+ spec = dict(PROVIDER_SPECS_2026[key])
+ if key == "cursor":
+  hook_doc: object = cursor_hooks_document()
+ elif key == "antigravity":
+  hook_doc = antigravity_hooks_document()
+ elif key == "opencode":
+  hook_doc = opencode_plugin_source()
+ elif key == "copilot":
+  hook_doc = json.loads(_hosts.copilot_hooks_document().decode("utf-8"))
+ elif key == "gemini":
+  hook_doc = json.loads(_hosts.gemini_hooks_document().decode("utf-8"))
+ elif key in {"claude", "codex", "grok"}:
+  hook_doc = json.loads(_hosts.lifecycle_hooks_document(key).decode("utf-8"))
+ else:
+  hook_doc = {}
+ return {
+  "host": key,
+  "windows": windows,
+  "spec": spec,
+  "hooks_document": hook_doc,
+  "skill_mirror": OPENCODE_SKILL_MIRROR if (key == "opencode" and windows) else None,
+ }
 def uninstall_antigravity(project: Path) -> bool:
-    target = project / ANTIGRAVITY_HOOKS
-    try:
-        document = json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    if not isinstance(document, dict):
-        return False
-    changed = False
-    spec = document.get(ANTIGRAVITY_HOOK_NAME)
-    if isinstance(spec, dict):
-        updated = dict(spec)
-        for event, entries in list(updated.items()):
-            if not isinstance(entries, list):
-                continue
-            kept = [entry for entry in entries if not _antigravity_owned(entry)]
-            if len(kept) != len(entries):
-                changed = True
-                if kept:
-                    updated[event] = kept
-                else:
-                    del updated[event]
-        remaining_events = [
-            key for key, value in updated.items() if isinstance(value, list) and value
-        ]
-        if changed:
-            if remaining_events:
-                document[ANTIGRAVITY_HOOK_NAME] = updated
-            else:
-                del document[ANTIGRAVITY_HOOK_NAME]
-    for event, entries in list(document.items()):
-        if not isinstance(entries, list):
-            continue
-        kept = [entry for entry in entries if not _antigravity_owned(entry)]
-        if len(kept) != len(entries):
-            changed = True
-            if kept:
-                document[event] = kept
-            else:
-                del document[event]
-    if not changed:
-        return False
-    if not document:
-        target.unlink()
+ target = project / ANTIGRAVITY_HOOKS
+ try:
+  document = json.loads(target.read_text(encoding="utf-8"))
+ except (OSError, ValueError):
+  return False
+ if not isinstance(document, dict):
+  return False
+ changed = False
+ spec = document.get(ANTIGRAVITY_HOOK_NAME)
+ if isinstance(spec, dict):
+  updated = dict(spec)
+  for event, entries in list(updated.items()):
+   if not isinstance(entries, list):
+    continue
+   kept = [entry for entry in entries if not _antigravity_owned(entry)]
+   if len(kept) != len(entries):
+    changed = True
+    if kept:
+     updated[event] = kept
     else:
-        _write_json(target, document)
-    return True
+     del updated[event]
+  remaining_events = [
+   key for key, value in updated.items() if isinstance(value, list) and value
+  ]
+  if changed:
+   if remaining_events:
+    document[ANTIGRAVITY_HOOK_NAME] = updated
+   else:
+    del document[ANTIGRAVITY_HOOK_NAME]
+ for event, entries in list(document.items()):
+  if not isinstance(entries, list):
+   continue
+  kept = [entry for entry in entries if not _antigravity_owned(entry)]
+  if len(kept) != len(entries):
+   changed = True
+   if kept:
+    document[event] = kept
+   else:
+    del document[event]
+ if not changed:
+  return False
+ if not document:
+  target.unlink()
+ else:
+  _write_json(target, document)
+ return True

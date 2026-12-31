@@ -1761,18 +1761,9 @@ def doctor_user_scope(project: Path | None = None, *, probe_hooks: bool = True, 
   if fast or (probe_hooks and launch.is_file()):
    probe_passed = hook_status == "healthy"
    baseline_ts = fast_ts if (fast and probe_passed) else (baseline_ts if probe_passed else 0.0)
-  components.update(
-   _id_audit.build_identity_components(
-    state_root=state_dir(),
-    data_root=data,
-    hooked_hosts=hooked_hosts,
-    hook_status=hook_status,
-    probe_passed=probe_passed,
-    baseline_ts=baseline_ts,
-    cursor_fail_closed=_cursor_has_fail_closed(user_home() / ".cursor" / "hooks.json"),
-    env=os.environ,
-   )
-  )
+  st_dir = state_dir()
+  components.update(_id_audit.build_identity_components(state_root=st_dir, data_root=data, hooked_hosts=hooked_hosts, hook_status=hook_status, probe_passed=probe_passed, baseline_ts=baseline_ts, cursor_fail_closed=_cursor_has_fail_closed(user_home() / ".cursor" / "hooks.json"), env=os.environ))
+  components["identity-health-log"] = _id_audit.doctor_health_log_component(st_dir)
  except Exception:
   pass
  for item in (receipt_doc.get("handoffs") or []) if isinstance(receipt_doc, dict) else ():
@@ -2037,18 +2028,12 @@ def heal_user_scope(project: Path | None = None, *, re_probe: bool = True) -> di
   if receipt_doc and receipt_path.is_file():
    receipt_doc["hooksProbe"] = probe_out
    atomic_write_text(receipt_path, json.dumps(receipt_doc, indent=2, sort_keys=True) + "\n")
- if probe_ok:
-  try:
-   from runtime import identity_audit as _id_audit
+ id_log_rot: dict[str, object] | None = None
+ with contextlib.suppress(Exception):
+  from runtime import identity_audit as _id_audit
+  id_log_rot = _id_audit.rotate_health_log(st_root)
+  if id_log_rot.get("rotated"): healed.append("identity-health-log:rotated")
+  if probe_ok:
    cleared_breakers.extend(_id_audit.clear_expired_circuit_breakers(st_root))
    healed.extend(f"circuit-breaker:{h}" for h in cleared_breakers)
-  except Exception:
-   pass
- return {
-  "status": "healed" if healed else "clean",
-  "scope": "user",
-  "healed": healed,
-  "orphanHooksRemoved": orphan_healed,
-  "clearedBreakers": cleared_breakers,
-  "skippedHandoffs": skipped_handoffs,
- }
+ return {"status": "healed" if healed else "clean", "scope": "user", "healed": healed, "orphanHooksRemoved": orphan_healed, "clearedBreakers": cleared_breakers, "skippedHandoffs": skipped_handoffs, **({"identityHealthLog": id_log_rot} if id_log_rot is not None else {})}
