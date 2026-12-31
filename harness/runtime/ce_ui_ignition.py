@@ -1,5 +1,6 @@
 """5-tier HiDPI terminal graphics & flicker-free frame engine for ChaosInstaller 3.0 (#1253)."""
 from __future__ import annotations
+
 import base64
 import math
 import os
@@ -10,20 +11,25 @@ import sys
 import time
 import unicodedata
 from dataclasses import dataclass
+
 CALIBER_GEOMETRY = "caliber-v1"
 CALIBER_PALETTE = {"bg": "#FFFFFF", "titanium": "#526378", "navy": "#00335C", "garnet": "#C4162A", "obsidian": "#0F172A"}
 CALM_CANVAS_HEX = "#FFFFFF"
 TITANIUM_HEX = "#526378"
 DEEP_NAVY_HEX = "#00335C"
 CYBER_GARNET_HEX = "#C4162A"
+
 SYNC_BEGIN = "\x1b[?2026h"
 SYNC_END = "\x1b[?2026l"
+
 _QUADRANT_GLYPHS = (
- " ", "\u2597", "\u2596", "\u2584",
- "\u259d", "\u2590", "\u259e", "\u259f",
- "\u2598", "\u259a", "\u258c", "\u2599",
- "\u2580", "\u259c", "\u259b", "\u2588",
+    " ", "\u2597", "\u2596", "\u2584",
+    "\u259d", "\u2590", "\u259e", "\u259f",
+    "\u2598", "\u259a", "\u258c", "\u2599",
+    "\u2580", "\u259c", "\u259b", "\u2588",
 )
+
+
 def _finite_num(val: object, *, lo: float | None = None, hi: float | None = None) -> float:
  if isinstance(val, bool) or not isinstance(val, (int, float)): raise ValueError(f"expected finite number, got {type(val).__name__}")
  f = float(val)
@@ -73,6 +79,8 @@ def _probe_kitty_tty(timeout_ms: int = 25) -> bool:
    except Exception: pass
    try: os.close(fd)
    except OSError: pass
+
+
 _TRUECOLOR_TERM_PROGRAMS = frozenset({"vscode", "warpterminal", "alacritty", "hyper", "tabby", "rio", "contour", "konsole", "ghostty", "wezterm", "iterm.app"})
 def _is_truecolor_terminal(env) -> bool:
  ct = (env.get("COLORTERM") or "").lower()
@@ -98,6 +106,8 @@ def detect_display_caps(*, environ: dict[str, str] | None = None, probe: bool = 
  if "sixel" in term or prog == "mlterm": return DisplayCaps(3, cols, compact, truecolor, vt_ok, osc94)
  if truecolor: return DisplayCaps(4, cols, compact, True, vt_ok, osc94)
  return DisplayCaps(5, cols, compact, False, False, False)
+
+
 def encode_kitty_png(png_bytes: bytes, *, cols: int = 10) -> str:
  """Emit chunked (<=4096 B) Kitty Graphics APC payload with C=1 cursor preservation."""
  c_val = int(_finite_num(cols, lo=1.0, hi=500.0))
@@ -153,6 +163,8 @@ def has_sixel_raster(payload: str) -> bool:
   return False
  tail = _re.sub(r'#\d+(?:;\d+)*|"\d+(?:;\d+)*', "", body[idx + 1 :])
  return bool(_re.search(r"[?-~]", tail))
+
+
 def render_quadrant_mark(grid: list[list[tuple[int, int, int]]], *, truecolor: bool = True) -> str:
  """Rasterize RGB pixel grid using 2x2 Unicode quadrant blocks (U+2580..U+259F) in linear-sRGB."""
  if not grid or not any(grid): return ""
@@ -186,18 +198,22 @@ def osc94_progress(percent: int | None = None, *, state: int = 1) -> str:
 def render_sync_frame(text: str, *, caps: DisplayCaps | None = None, stream=None) -> None:
  out = sys.stdout if stream is None else stream
  out.write(f"{SYNC_BEGIN}{text}{SYNC_END}" if caps and caps.sync_output else text); out.flush()
+
+
 COCKPIT_STAGES: tuple[tuple[str, str], ...] = (
- ("preflight", "Preflight"),
- ("source", "Source"),
- ("install", "Install"),
- ("verify", "Verify"),
+    ("preflight", "Preflight"),
+    ("source", "Source"),
+    ("install", "Install"),
+    ("verify", "Verify"),
 )
 _STAGE_KEYWORDS: tuple[tuple[int, tuple[str, ...]], ...] = (
- (3, ("verify", "doctor", "clean", "finalize", "roll back")),
- (1, ("resolve", "download", "fetch", "source")),
- (0, ("check", "preflight", "backup", "plan")),
- (2, ("install", "write", "activate", "overlay", "hook", "shim", "addon", "depend", "python")),
+    (3, ("verify", "doctor", "clean", "finalize", "roll back")),
+    (1, ("resolve", "download", "fetch", "source")),
+    (0, ("check", "preflight", "backup", "plan")),
+    (2, ("install", "write", "activate", "overlay", "hook", "shim", "addon", "depend", "python")),
 )
+
+
 def map_operation_to_cockpit_stage(operation: str) -> int:
  """Map an installer operation name to one of the 4 Caliber v2.0 cockpit stages (0..3)."""
  low = (operation or "").strip().casefold()
@@ -205,12 +221,16 @@ def map_operation_to_cockpit_stage(operation: str) -> int:
   if any(k in low for k in keys):
    return idx
  return 2
+
+
 def _ver_key(ver: str) -> tuple[int, ...] | None:
  v = ver.strip()
  if v[:1] in {"v", "V"}:
   v = v[1:]
  parts = v.split(".")
  return tuple(int(p) for p in parts) if parts and all(p.isascii() and p.isdigit() for p in parts) else None
+
+
 def format_version_transition(old_version: str = "", new_version: str = "") -> str:
  """Format explicit Upgrade / Downgrade / Already up to date / Install version transition text."""
  old_v, new_v = (old_version or "").strip(), (new_version or "").strip()
@@ -223,17 +243,21 @@ def format_version_transition(old_version: str = "", new_version: str = "") -> s
  if new_v:
   return f"Install {new_v}"
  return f"Installed {old_v}" if old_v else ""
+
+
 _ANSI_CTRL_RE = re.compile(
- r"\x1b[P_^X][\s\S]*?(?:\x1b\\|\x07|$)"
- r"|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\|$)"
- r"|\x1b\[[0-9;?]*[ -/]*[@-~]"
- r"|\x9b[0-9;?]*[ -/]*[@-~]"
- r"|\x9d[^\x07\x9c]*(?:\x07|\x9c|$)"
- r"|[\x90\x98\x9e\x9f][^\x9c]*(?:\x9c|$)"
- r"|\x1b[()][A-Za-z0-9]"
- r"|\x1b[@-~]"
- r"|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]"
+    r"\x1b[P_^X][\s\S]*?(?:\x1b\\|\x07|$)"
+    r"|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\|$)"
+    r"|\x1b\[[0-9;?]*[ -/]*[@-~]"
+    r"|\x9b[0-9;?]*[ -/]*[@-~]"
+    r"|\x9d[^\x07\x9c]*(?:\x07|\x9c|$)"
+    r"|[\x90\x98\x9e\x9f][^\x9c]*(?:\x9c|$)"
+    r"|\x1b[()][A-Za-z0-9]"
+    r"|\x1b[@-~]"
+    r"|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]"
 )
+
+
 def _cell_width(s: str) -> int:
  t=pw=0
  for c in s:
@@ -268,13 +292,15 @@ def clamp_notice_lines(text: str, *, cols: int = 80) -> list[str]:
   if cur:
    lines.append(cur)
  return lines
+
+
 def render_cockpit_summary(
- stages_done: int,
- *,
- current_stage: int = 0,
- transition: str = "",
- cols: int = 80,
- unicode: bool = True,
+    stages_done: int,
+    *,
+    current_stage: int = 0,
+    transition: str = "",
+    cols: int = 80,
+    unicode: bool = True,
 ) -> list[str]:
  """Render compact 4-stage Caliber v2.0 cockpit summary clamped for mobile portrait."""
  total = len(COCKPIT_STAGES)
