@@ -982,18 +982,33 @@ def _line_ends_with_continuation(ln):
   if ch=="\\":bs+=1
   else:break
  return bs%2==1
+def _strip_leading_redirs(toks):
+ i,n=0,len(toks)
+ while i<n:
+  t=toks[i]
+  if re.match(r"^(?:\d*<<-?|\d*[<>]{1,2}|&>|>&)$",t):i+=2;continue
+  if re.match(r"^(?:\d*<<-?|\d*[<>]{1,2}|&>|>&)\S",t):i+=1;continue
+  break
+ return toks[i:]
 def _unwrap_exec_core(core):
- for _ in range(6):
+ while core:
+  prev=len(core)
   if (tp:=_parse_timeout_cmd(core)) is not None:
-   core=_strip_cmd_prefix(tp[2]);continue
+   nxt=_strip_cmd_prefix(tp[2])
+   if len(nxt)<prev:core=nxt;continue
   scr,tr=_tool_py_run_info(core)
   if scr and "--" in tr:
-   core=_strip_cmd_prefix(tr[tr.index("--")+1:]);continue
+   nxt=_strip_cmd_prefix(tr[tr.index("--")+1:])
+   if len(nxt)<prev:core=nxt;continue
+  if len(core)>=3 and _strip_exe(core[0]) in {"chaos-engine","chaosengine"} and core[1]=="tool" and core[2]=="run" and "--" in core[3:]:
+   nxt=_strip_cmd_prefix(core[core.index("--",3)+1:])
+   if len(nxt)<prev:core=nxt;continue
   break
  return core
 def _iter_mcp_segments(text,depth=0):
- if depth>4 or not text:
-  if text and text.strip():yield text
+ if not text:return
+ if depth>4:
+  if text.strip():yield (text,False)
   return
  for seg in _split_bound_segments(_strip_unquoted_comments(text)):
   s,_=_unwrap_grouping(seg)
@@ -1002,12 +1017,14 @@ def _iter_mcp_segments(text,depth=0):
   if not s:continue
   if s!=seg and len(_split_bound_segments(_strip_unquoted_comments(s)))>1:
    yield from _iter_mcp_segments(s,depth+1);continue
+  for sub in _extract_cmd_substs(s):
+   yield from _iter_mcp_segments(sub,depth+1)
   try:toks=shlex.split(s)
   except ValueError:toks=s.split()
   inner=_extract_shell_inner(_unwrap_exec_core(_strip_cmd_prefix(toks)))
   if inner:
    yield from _iter_mcp_segments(inner,depth+1);continue
-  yield s
+  yield (s,True)
 def _heredoc_exec_kind(ln):
  cleaned=_strip_unquoted_comments(ln)
  kind=""
@@ -1015,10 +1032,15 @@ def _heredoc_exec_kind(ln):
   s,_=_unwrap_grouping(seg)
   while s and (m:=_BOUND_RE_KW.match(s)):
    s,_=_unwrap_grouping(s[m.end():].lstrip())
+  s=s.lstrip("({ \t")
   if not s:continue
   try:toks=shlex.split(s)
   except ValueError:toks=s.split()
-  core=_unwrap_exec_core(_strip_cmd_prefix(toks))
+  while toks:
+   nxt=_strip_cmd_prefix(_strip_leading_redirs(toks))
+   if len(nxt)>=len(toks):break
+   toks=nxt
+  core=_unwrap_exec_core(toks)
   if not core:continue
   hd=_strip_exe(core[0])
   if hd in _BOUND_HEREDOC_EXEC:return "shell"
@@ -1086,8 +1108,8 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
  if cmds and _R["svc"].search(cmds):
   for _c in (c for c in raw_cmds if isinstance(c,str) and c.strip()):
    _nh,_he=_strip_heredocs(_c,keep_script_body=True)
-   for _sg in (*_iter_mcp_segments(_nh),*(s for _e in _he for s in _iter_mcp_segments(_e))):
-    if _R["svc"].search(_sg) and any((x:=m.group(1).strip("[]").casefold()) not in {"127.0.0.1","localhost","::1"} and not x.startswith("$") and not _R["tls"].search(_sg) for m in _R["bnd"].finditer(_sg)):return "CE-MCP-LOOPBACK-001"
+   for _sg,_tt in (*_iter_mcp_segments(_nh),*(t for _e in _he for t in _iter_mcp_segments(_e))):
+    if _R["svc"].search(_sg) and any((x:=m.group(1).strip("[]").casefold()) not in {"127.0.0.1","localhost","::1"} and not x.startswith("$") and not (_tt and _R["tls"].search(_sg)) for m in _R["bnd"].finditer(_sg)):return "CE-MCP-LOOPBACK-001"
   if any(not m.group(1).startswith(("$","%")) and len(m.group(1))<16 for m in _R["ber"].finditer(cmds)):return "CE-MCP-BEARER-001"
  if not (_R["lse"].search(cmds) or any(str(s.get(k) or "").strip() for s in (d,ev) for k in ("lease_id","lease_token","approval_token","approval_id"))) and any(_R["mut"].search(t) for t in (tn,cmds)):return "CE-MCP-LEASE-001"
  if r:=(next((x for p in ps if (x:=_cfg(p,add))),"") if wr else "") or next((x for c in raw_cmds if isinstance(c,str) for m in _R["shc"].finditer(c) if (x:=_cfg(m.group(1),c))),""):return r

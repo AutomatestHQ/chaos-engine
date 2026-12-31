@@ -295,3 +295,13 @@ def test_mcp_loopback_prefixed_env_and_segment_scoping_1476(tmp_path):
  assert "CE-MCP-LOOPBACK-001" in b("{ echo --tls; python3 mcp_server.py --host 0.0.0.0; }")
  assert "CE-MCP-LOOPBACK-001" in b("bash -c 'echo --tls && python3 mcp_server.py --host 0.0.0.0'")
  assert "CE-MCP-LOOPBACK-001" in b("python3 mcp_server.py \\\r\n  --host 0.0.0.0")
+ assert "CE-MCP-LOOPBACK-001" in b("(bash <<'EOF'\npython3 mcp_server.py --host 0.0.0.0\nEOF\n)")
+ assert "CE-MCP-LOOPBACK-001" in b("{ bash <<'EOF'\npython3 mcp_server.py --host 0.0.0.0\nEOF\n}")
+ assert "CE-MCP-LOOPBACK-001" in b("<<'EOF' bash\npython3 mcp_server.py --host 0.0.0.0\nEOF")
+ assert "CE-MCP-LOOPBACK-001" in b("chaos-engine tool run --timeout 60 -- bash <<'EOF'\npython3 mcp_server.py --host 0.0.0.0\nEOF")
+ assert "CE-MCP-LOOPBACK-001" in b(("timeout 60 "*7)+"bash <<'EOF'\npython3 mcp_server.py --host 0.0.0.0\nEOF")
+ assert "CE-MCP-LOOPBACK-001" in b("echo --tls $(python3 mcp_server.py --host 0.0.0.0)")
+ assert "CE-MCP-LOOPBACK-001" in b("echo --tls `python3 mcp_server.py --host 0.0.0.0`")
+ import shlex;nest="echo --tls && python3 mcp_server.py --host 0.0.0.0"
+ for _ in range(5):nest=f"bash -c {shlex.quote(nest)}"
+ assert "CE-MCP-LOOPBACK-001" in b(nest)
