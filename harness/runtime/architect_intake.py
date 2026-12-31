@@ -357,13 +357,18 @@ def _intake_state_dir(project: Path) -> Path:
   if (cand / ".chaos-engine").is_dir() or (cand / ".chaos-engine-state").is_dir() or (cand / ".git").exists():
    root = cand
    break
- try:
-  from runtime import user_paths as up
+ up_path = Path(__file__).resolve().with_name("user_paths.py")
+ up = None
+ if up_path.is_file():
+  try:
+   up = _ce_load_module("_ce_arch_intake_user_paths", up_path)
+  except Exception:
+   up = None
+ if up is not None and hasattr(up, "workspace_state_dir"):
   if (root / ".git").is_file():
    return up.workspace_state_dir(root, user_state_root=up.state_dir())
   return up.workspace_state_dir(root)
- except Exception:
-  return root / ".chaos-engine-state"
+ return root / ".chaos-engine-state"
 def marker_path(project: Path, session_id: str) -> Path:
  return _intake_state_dir(project) / "architect-intake" / _safe(session_id)
 def tier1_path(project: Path, session_id: str) -> Path:

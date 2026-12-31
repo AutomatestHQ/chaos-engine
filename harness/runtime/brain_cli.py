@@ -812,7 +812,7 @@ def doctor_command(installed_root: Path, arguments: list[str], resolve_proj, sha
   return 2
  eco_active = bool(eco_opts["ecosystem"] or eco_opts["strict_parity"])
  if eco_active and any(a in {"--help", "-h"} for a in install_rem):
-  print("usage: tool.py doctor --ecosystem [--json|--text] [--strict] [--strict-parity] [--timeout SEC] [--chaos-control-url URL] [--chaos-terminal-url URL] [--chaos-hub-url URL] [--shaft-mcp-url URL] [--allow-remote-status]")
+  print("usage: tool.py doctor --ecosystem [--json|--text] [--strict] [--strict-parity] [--timeout SEC] [--chaos-control-url URL] [--chaos-terminal-url URL] [--chaos-hub-url URL] [--chaos-vr-url URL] [--chaos-cut-url URL] [--shaft-mcp-url URL] [--allow-remote-status]")
   return 0
  if eco_active:
   unknown = [a for a in install_rem if a != "--json"]

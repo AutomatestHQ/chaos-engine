@@ -40,52 +40,52 @@ ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,63}$")
 CHECKBOX = re.compile(r"^[-*]\s+\[([ xX])\]\s+(.*)$")
 EXIT_LINE = re.compile(r"^exit(?:\s*[:=]\s*|\s+)(\d+)\s*$", re.IGNORECASE)
 _THREE = {
-"pending": "pending",
-"in_progress": "inProgress",
-"done": "completed",
-"failed": "pending",
-"skipped": "completed",
-"blocked": "pending",
+    "pending": "pending",
+    "in_progress": "inProgress",
+    "done": "completed",
+    "failed": "pending",
+    "skipped": "completed",
+    "blocked": "pending",
 }
 _ACP = {
-"pending": "pending",
-"in_progress": "in_progress",
-"done": "completed",
-"failed": "pending",
-"skipped": "completed",
-"blocked": "pending",
+    "pending": "pending",
+    "in_progress": "in_progress",
+    "done": "completed",
+    "failed": "pending",
+    "skipped": "completed",
+    "blocked": "pending",
 }
 HOST_STATUS = {
-"openbot": _THREE,
-"codex": _THREE,
-"acp": _ACP,
-"claude": _ACP,
-"opencode": _ACP,
-"gemini": _ACP,
-"grok": _ACP,
+    "openbot": _THREE,
+    "codex": _THREE,
+    "acp": _ACP,
+    "claude": _ACP,
+    "opencode": _ACP,
+    "gemini": _ACP,
+    "grok": _ACP,
 }
 _IN_STATUS = {
-"pending": "pending",
-"todo": "pending",
-"not_started": "pending",
-"notstarted": "pending",
-"open": "pending",
-"inprogress": "in_progress",
-"in_progress": "in_progress",
-"in-progress": "in_progress",
-"active": "in_progress",
-"running": "in_progress",
-"working": "in_progress",
-"completed": "done",
-"complete": "done",
-"done": "done",
-"finished": "done",
-"failed": "failed",
-"skipped": "skipped",
-"cancelled": "skipped",
-"canceled": "skipped",
-"dropped": "skipped",
-"blocked": "blocked",
+    "pending": "pending",
+    "todo": "pending",
+    "not_started": "pending",
+    "notstarted": "pending",
+    "open": "pending",
+    "inprogress": "in_progress",
+    "in_progress": "in_progress",
+    "in-progress": "in_progress",
+    "active": "in_progress",
+    "running": "in_progress",
+    "working": "in_progress",
+    "completed": "done",
+    "complete": "done",
+    "done": "done",
+    "finished": "done",
+    "failed": "failed",
+    "skipped": "skipped",
+    "cancelled": "skipped",
+    "canceled": "skipped",
+    "dropped": "skipped",
+    "blocked": "blocked",
 }
 ACTIVE_SESSION_FILE = ".active-session.json"
 SESSIONS_DIR = ".sessions"
@@ -192,17 +192,17 @@ def _canonical_step(raw: dict, index: int, errors: list[str]) -> dict:
    if built is not None:
     evidence.append(built)
  out = {
- "id": step_id,
- "title": title,
- "activeText": collapse(raw.get("activeText")),
- "intent": collapse(raw.get("intent")),
- "tools": _strings(raw.get("tools"), f"tools {step_id}", errors),
- "files": _strings(raw.get("files"), f"files {step_id}", errors),
- "dependsOn": _strings(raw.get("dependsOn"), f"dependsOn {step_id}", errors),
- "verify": verify,
- "status": status if status in STATUSES else "pending",
- "evidence": evidence,
- "note": collapse(raw.get("note")),
+     "id": step_id,
+     "title": title,
+     "activeText": collapse(raw.get("activeText")),
+     "intent": collapse(raw.get("intent")),
+     "tools": _strings(raw.get("tools"), f"tools {step_id}", errors),
+     "files": _strings(raw.get("files"), f"files {step_id}", errors),
+     "dependsOn": _strings(raw.get("dependsOn"), f"dependsOn {step_id}", errors),
+     "verify": verify,
+     "status": status if status in STATUSES else "pending",
+     "evidence": evidence,
+     "note": collapse(raw.get("note")),
  }
  for ts_key in ("startedAt", "createdAt", "completedAt"):
   ts_val = raw.get(ts_key)
@@ -295,22 +295,22 @@ def normalize(data: dict) -> dict:
   raise PlanError(errors)
  walkthrough = data.get("walkthrough")
  plan_out = {
- "schema": SCHEMA,
- "task": task,
- "goal": collapse(data.get("goal")),
- "explanation": collapse(data.get("explanation")),
- "revision": int(revision),
- "approval": {
- "required": bool(approval_raw.get("required")),
- "state": state,
- "revision": int(approval_revision),
- "by": collapse(approval_raw.get("by")),
- "at": str(approval_raw.get("at") or ""),
- "ref": collapse(approval_raw.get("ref")),
- "comments": comments,
- },
- "steps": steps,
- "walkthrough": None if walkthrough is None else str(walkthrough),
+     "schema": SCHEMA,
+     "task": task,
+     "goal": collapse(data.get("goal")),
+     "explanation": collapse(data.get("explanation")),
+     "revision": int(revision),
+     "approval": {
+         "required": bool(approval_raw.get("required")),
+         "state": state,
+         "revision": int(approval_revision),
+         "by": collapse(approval_raw.get("by")),
+         "at": str(approval_raw.get("at") or ""),
+         "ref": collapse(approval_raw.get("ref")),
+         "comments": comments,
+     },
+     "steps": steps,
+     "walkthrough": None if walkthrough is None else str(walkthrough),
  }
  for ts_key in ("startedAt", "createdAt", "completedAt"):
   ts_val = data.get(ts_key)
@@ -325,17 +325,17 @@ def validate(data: dict) -> list[str]:
  return []
 def blank_step(step_id: str, title: str, status: str = "pending") -> dict:
  return {
- "id": step_id,
- "title": collapse(title),
- "activeText": "",
- "intent": "",
- "tools": [],
- "files": [],
- "dependsOn": [],
- "verify": [],
- "status": status,
- "evidence": [],
- "note": "",
+     "id": step_id,
+     "title": collapse(title),
+     "activeText": "",
+     "intent": "",
+     "tools": [],
+     "files": [],
+     "dependsOn": [],
+     "verify": [],
+     "status": status,
+     "evidence": [],
+     "note": "",
  }
 def parse_markdown(text: str) -> tuple[str, list[dict]]:
  explanation: list[str] = []
@@ -354,38 +354,38 @@ def parse_markdown(text: str) -> tuple[str, list[dict]]:
 def _approval_for(required: bool, now: float | None = None) -> dict:
  moment = time.time() if now is None else now
  return {
- "required": required,
- "state": "awaiting" if required else "approved",
- "revision": 0 if required else 1,
- "by": "" if required else "owner",
- "at": "" if required else _iso(moment),
- "ref": "",
- "comments": [],
+     "required": required,
+     "state": "awaiting" if required else "approved",
+     "revision": 0 if required else 1,
+     "by": "" if required else "owner",
+     "at": "" if required else _iso(moment),
+     "ref": "",
+     "comments": [],
  }
 def fresh_plan(
-task: str,
-steps: list[dict],
-*,
-goal: str = "",
-explanation: str = "",
-triage: str = "",
-now: float | None = None,
+    task: str,
+    steps: list[dict],
+    *,
+    goal: str = "",
+    explanation: str = "",
+    triage: str = "",
+    now: float | None = None,
 ) -> dict:
  required = triage.strip().casefold() == "public-contract" or len(steps) >= 3
  stamp = time.time() if now is None else float(now)
  plan = normalize(
- {
- "schema": SCHEMA,
- "task": task,
- "goal": goal,
- "explanation": explanation,
- "revision": 1,
- "createdAt": round(stamp, 3),
- "startedAt": round(stamp, 3),
- "approval": _approval_for(required, now),
- "steps": steps,
- "walkthrough": None,
- }
+     {
+         "schema": SCHEMA,
+         "task": task,
+         "goal": goal,
+         "explanation": explanation,
+         "revision": 1,
+         "createdAt": round(stamp, 3),
+         "startedAt": round(stamp, 3),
+         "approval": _approval_for(required, now),
+         "steps": steps,
+         "walkthrough": None,
+     }
  )
  psteps = plan.get("steps") or []
  if psteps and all(s.get("status") in TERMINAL_STATUSES for s in psteps) and not plan.get("completedAt"):
@@ -430,9 +430,9 @@ def _repo_tasks_dir_from_cwd() -> Path | None:
  for cand in (cur, *cur.parents):
   tasks_dir = _state_dir_for(cand) / "tasks"
   if (
-  (tasks_dir / ACTIVE_SESSION_FILE).is_file()
-  or (tasks_dir / SESSIONS_DIR).is_dir()
-  or (tasks_dir / TERMINALS_DIR).is_dir()
+      (tasks_dir / ACTIVE_SESSION_FILE).is_file()
+      or (tasks_dir / SESSIONS_DIR).is_dir()
+      or (tasks_dir / TERMINALS_DIR).is_dir()
   ):
    return tasks_dir
   if (cand / ".chaos-engine").is_dir() or (cand / ".chaos-engine-state").is_dir() or (cand / ".git").exists():
@@ -616,11 +616,11 @@ def _scope_ids(session_id: str, terminal_key: str, root: Path | None) -> tuple[s
  tkey = explicit_tkey or current_terminal_key(root)
  return explicit_sid, explicit_tkey, sid, tkey
 def has_foreign_terminal_binding(
-task: str = "",
-*,
-root: Path | None = None,
-terminal_key: str = "",
-session_id: str = "",
+    task: str = "",
+    *,
+    root: Path | None = None,
+    terminal_key: str = "",
+    session_id: str = "",
 ) -> bool:
  """True if another distinct live terminal or session currently binds an open non-terminal plan."""
  _, _, sid, tkey = _scope_ids(session_id, terminal_key, root)
@@ -647,10 +647,10 @@ session_id: str = "",
     return True
  return False
 def foreign_bound_tasks(
-*,
-root: Path | None = None,
-session_id: str = "",
-terminal_key: str = "",
+    *,
+    root: Path | None = None,
+    session_id: str = "",
+    terminal_key: str = "",
 ) -> set[str]:
  """Return plan task names bound exclusively to other sessions or other terminals."""
  _, _, sid, tkey = _scope_ids(session_id, terminal_key, root)
@@ -771,12 +771,12 @@ def begin_session(session_id: str, *, root: Path | None = None, terminal_key: st
  ts = round(time.time() if now is None else float(now), 3)
  _prune_stale_registries(_active_tasks_dir(root=root), root=root, now=ts)
  payload: dict = {
- "sessionId": sid,
- "task": "",
- "terminalKey": tkey,
- "startedAt": ts,
- "updatedAt": ts,
- **_sticky_mod().binding_owner_meta(root),
+     "sessionId": sid,
+     "task": "",
+     "terminalKey": tkey,
+     "startedAt": ts,
+     "updatedAt": ts,
+     **_sticky_mod().binding_owner_meta(root),
  }
  if sid:
   atomic_io.atomic_write_json(session_record_path(sid, root=root), payload, indent=2, sort_keys=True)
@@ -788,12 +788,12 @@ def begin_session(session_id: str, *, root: Path | None = None, terminal_key: st
  prev_sid = str(existing.get("sessionId") or "").strip()
  prev_tkey = str(existing.get("terminalKey") or "").strip()
  protect_foreign_tab = bool(
- prev_task
- and prev_tkey
- and (not tkey or prev_tkey != tkey)
- and (not sid or not prev_sid or prev_sid != sid)
- and _record_fresh(existing, now=ts)
- and _plan_has_open_steps(prev_task, root=root)
+     prev_task
+     and prev_tkey
+     and (not tkey or prev_tkey != tkey)
+     and (not sid or not prev_sid or prev_sid != sid)
+     and _record_fresh(existing, now=ts)
+     and _plan_has_open_steps(prev_task, root=root)
  )
  if not protect_foreign_tab:
   atomic_io.atomic_write_json(legacy_path, payload, indent=2, sort_keys=True)
@@ -826,8 +826,8 @@ def bind_active_task(task: str, *, session_id: str = "", terminal_key: str = "",
  if clean_task:
   _sticky_mod().write_plan_owner(_active_tasks_dir(root=root), clean_task, root=root, session_id=sid, terminal_key=tkey, explicit_root=bool(root is not None))
   headless_clobber = bool(
-  not tkey and prev_task and prev_tkey and prev_task != clean_task
-  and _record_fresh(prior_adoc, now=ts) and _plan_has_open_steps(prev_task, root=root)
+      not tkey and prev_task and prev_tkey and prev_task != clean_task
+      and _record_fresh(prior_adoc, now=ts) and _plan_has_open_steps(prev_task, root=root)
   )
   if not headless_clobber and not foreign_open:
    atomic_io.atomic_write_json(legacy_path, payload, indent=2, sort_keys=True)
@@ -843,11 +843,11 @@ def bind_active_task(task: str, *, session_id: str = "", terminal_key: str = "",
    write_active_checklist_projection(bound_plan, root=root, terminal_key=tkey, session_id=sid)
  else:
   if not (
-  prev_task
-  and prev_tkey
-  and (not tkey or prev_tkey != tkey)
-  and _record_fresh(prior_adoc, now=ts)
-  and _plan_has_open_steps(prev_task, root=root)
+      prev_task
+      and prev_tkey
+      and (not tkey or prev_tkey != tkey)
+      and _record_fresh(prior_adoc, now=ts)
+      and _plan_has_open_steps(prev_task, root=root)
   ):
    atomic_io.atomic_write_json(legacy_path, payload, indent=2, sort_keys=True)
  return payload
@@ -978,12 +978,12 @@ def _append_row(task: str, row: dict) -> None:
   handle.write(json.dumps(row, separators=(",", ":")) + "\n")
 def _status_row(task: str, step: dict, *, now: float | None = None) -> None:
  row = {
- "t": round(time.time() if now is None else now),
- "step": step["id"],
- "kind": "plan-step",
- "status": step["status"],
- "evidence": step.get("evidence") or [],
- "note": step.get("note") or "",
+     "t": round(time.time() if now is None else now),
+     "step": step["id"],
+     "kind": "plan-step",
+     "status": step["status"],
+     "evidence": step.get("evidence") or [],
+     "note": step.get("note") or "",
  }
  if step.get("activeText"):
   row["activeText"] = step["activeText"]
@@ -1011,11 +1011,11 @@ def _exit_code(payload: bytes) -> int | None:
 def _head_sha(root: Path) -> str:
  try:
   completed = subprocess.run(  # nosec B603 - fixed git argv, no shell.
-  ["git", "-C", str(root), "rev-parse", "HEAD"],
-  capture_output=True,
-  text=True,
-  check=False,
-  timeout=5,
+      ["git", "-C", str(root), "rev-parse", "HEAD"],
+      capture_output=True,
+      text=True,
+      check=False,
+      timeout=5,
   )
  except (OSError, subprocess.TimeoutExpired):
   return "unknown"
@@ -1065,14 +1065,14 @@ def evidence_mark(item: dict, root: Path | None = None) -> str:
 def _waived(note: str) -> bool:
  return str(note or "").startswith("no-evidence:")
 def set_status(
-plan: dict,
-step_id: str,
-status: str,
-*,
-evidence: list[str] | None = None,
-note: str | None = None,
-root: Path | None = None,
-now: float | None = None,
+    plan: dict,
+    step_id: str,
+    status: str,
+    *,
+    evidence: list[str] | None = None,
+    note: str | None = None,
+    root: Path | None = None,
+    now: float | None = None,
 ) -> dict:
  if status not in STATUSES:
   raise PlanError([f"unknown status: {status}"])
@@ -1087,17 +1087,17 @@ now: float | None = None,
  if built is not None:
   prior = step.get("evidence") or []
   if (
-  isinstance(prior, list)
-  and len(prior) == len(built)
-  and all(
-  isinstance(old, dict)
-  and old.get("kind") == new.get("kind")
-  and old.get("ref") == new.get("ref")
-  and old.get("sha256") == new.get("sha256")
-  and old.get("exit") == new.get("exit")
-  and old.get("headSha") == new.get("headSha")
-  for old, new in zip(prior, built)
-  )
+      isinstance(prior, list)
+      and len(prior) == len(built)
+      and all(
+          isinstance(old, dict)
+          and old.get("kind") == new.get("kind")
+          and old.get("ref") == new.get("ref")
+          and old.get("sha256") == new.get("sha256")
+          and old.get("exit") == new.get("exit")
+          and old.get("headSha") == new.get("headSha")
+          for old, new in zip(prior, built)
+      )
   ):
    built = prior
   step["evidence"] = built
@@ -1197,7 +1197,7 @@ def blocks(plan: dict) -> bool:
  if not approval.get("required"):
   return False
  return not (
- approval.get("state") == "approved" and int(approval.get("revision") or -1) == int(plan.get("revision") or -2)
+     approval.get("state") == "approved" and int(approval.get("revision") or -1) == int(plan.get("revision") or -2)
  )
 def verified_items(plan: dict) -> list[dict]:
  """Handoff verified rows taken from step evidence. No second list."""
@@ -1205,9 +1205,9 @@ def verified_items(plan: dict) -> list[dict]:
  for step in plan.get("steps") or []:
   for item in step.get("evidence") or []:
    row = {
-   "command": f"{item.get('kind')}:{item.get('ref')}",
-   "howObtained": "measured",
-   "step": step.get("id"),
+       "command": f"{item.get('kind')}:{item.get('ref')}",
+       "howObtained": "measured",
+       "step": step.get("id"),
    }
    if "exit" in item:
     row["exit"] = item["exit"]
@@ -1239,14 +1239,14 @@ def _canonical_step_id(raw: object) -> str:
  return text
 def _fold_step(item: dict, index: int, used: set[str]) -> dict | None:
  title = (
- item.get("content")
- or item.get("subject")
- or item.get("step")
- or item.get("title")
- or item.get("text")
- or item.get("name")
- or item.get("description")
- or item.get("label")
+     item.get("content")
+     or item.get("subject")
+     or item.get("step")
+     or item.get("title")
+     or item.get("text")
+     or item.get("name")
+     or item.get("description")
+     or item.get("label")
  )
  status = _incoming_status(item.get("status") or "pending")
  if not str(title or "").strip() or not status:
@@ -1260,9 +1260,9 @@ def _fold_step(item: dict, index: int, used: set[str]) -> dict | None:
  step["activeText"] = collapse(item.get("activeForm") or item.get("activeText") or "")
  return step
 _FULL_LIST_TODO_TOOLS_FOLDED = frozenset({
-"todowrite", "todo_write", "write_todos", "update_todos", "update_todo_list", "manage_todo_list",
-"update_plan", "create_plan", "createplan", "cursor/create_plan", "cursor/update_todos",
-"set_plan", "set_steps", "update_steps", "plan_write", "plan_steps", "task_boundary", "plan", "session/update",
+    "todowrite", "todo_write", "write_todos", "update_todos", "update_todo_list", "manage_todo_list",
+    "update_plan", "create_plan", "createplan", "cursor/create_plan", "cursor/update_todos",
+    "set_plan", "set_steps", "update_steps", "plan_write", "plan_steps", "task_boundary", "plan", "session/update",
 })
 def _strip_frontmatter_meta(text: str) -> tuple[str, str]:
  lines = text.splitlines()
@@ -1351,18 +1351,18 @@ def fold_tool_call(tool: str, payload: object, steps: list[dict]) -> list[dict] 
   task_name = str(payload.get("TaskName") or "").strip()
   if task_name:
    entries = [
-   {
-   "title": task_name,
-   "status": payload.get("TaskStatus") or "in_progress",
-   "activeText": payload.get("TaskSummary") or "",
-   }
+       {
+           "title": task_name,
+           "status": payload.get("TaskStatus") or "in_progress",
+           "activeText": payload.get("TaskSummary") or "",
+       }
    ]
  if isinstance(entries, list):
   used = set()
   by_id = {
-  str(step.get("id")): step
-  for step in steps
-  if isinstance(step, dict) and step.get("id")
+      str(step.get("id")): step
+      for step in steps
+      if isinstance(step, dict) and step.get("id")
   }
   is_merge = payload.get("merge") is True
   folded = []
@@ -1370,8 +1370,8 @@ def fold_tool_call(tool: str, payload: object, steps: list[dict]) -> list[dict] 
    if not isinstance(item, dict):
     return None
    if is_merge and not any(
-   item.get(k)
-   for k in ("content", "subject", "step", "title", "text", "name", "description", "label")
+       item.get(k)
+       for k in ("content", "subject", "step", "title", "text", "name", "description", "label")
    ):
     cid = _canonical_step_id(item.get("id") or item.get("taskId") or "")
     if cid in by_id:
@@ -1400,10 +1400,10 @@ def _preserve_terminal_delegation(old: dict | None, step: dict) -> dict:
   return kept
  return step
 def merge_folded_steps(
-existing: list[dict],
-folded: list[dict],
-*,
-preserve_missing: bool = False,
+    existing: list[dict],
+    folded: list[dict],
+    *,
+    preserve_missing: bool = False,
 ) -> list[dict]:
  """Merge folded todo steps into existing steps.
     Keeps delegation steps missing from folded payload so a todo snapshot
@@ -1457,7 +1457,7 @@ def apply_fold(task: str, tool: str, payload: dict, *, session_id: str = "") -> 
   is_merge = payload.get("merge") is True
   existing = plan.get("steps") or []
   all_existing_terminal = bool(existing) and all(
-  isinstance(step, dict) and step.get("status") in TERMINAL_STATUSES for step in existing
+      isinstance(step, dict) and step.get("status") in TERMINAL_STATUSES for step in existing
   )
   has_autoseed = any(isinstance(s, dict) and s.get("intent") == "autoseeded" for s in existing)
   if tool.strip().casefold() in _FULL_LIST_TODO_TOOLS_FOLDED and folded:

@@ -235,6 +235,32 @@ def note_verification_failure(
   "streak": int(state["consecutiveFailures"]),
   "directive": _escalation_directive(project) if tripped else "",
  }
+def _lineage_parent_id(project: Path, session_id: str) -> str:
+ """Resolve verified parent session ID from env or liveness registry (#1477)."""
+ penv = str(os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID") or os.environ.get("ANTIGRAVITY_PARENT_CONVERSATION_ID") or "").strip()
+ if penv:
+  return penv
+ if ":agent:" in session_id:
+  return session_id.split(":agent:", 1)[0]
+ lv = _sibling_module("liveness.py", "_ce_arch_esc_liveness")
+ if lv is not None and hasattr(lv, "list_sessions"):
+  try:
+   for row in lv.list_sessions(project):
+    if str(row.get("session_id") or "") == session_id:
+     par = str(row.get("parent_session_id") or "").strip()
+     if par:
+      return par
+  except Exception:
+   pass
+ return ""
+def _matches_lineage(active_sid: str, session_id: str, parent_sid: str) -> bool:
+ if active_sid == session_id or active_sid.startswith(f"{session_id}:agent:"):
+  return True
+ if len(session_id) >= 8 and active_sid.endswith(f":agent:{session_id}"):
+  return True
+ if parent_sid and (active_sid == parent_sid or active_sid.startswith(f"{parent_sid}:agent:")):
+  return True
+ return False
 def _escalation_directive(project: Path | None = None) -> str:
  up = _sibling_module("user_paths.py", "_ce_arch_esc_user_paths")
  if up is not None and hasattr(up, "rewrite_cli_paths"):
@@ -287,19 +313,11 @@ def record_replan(
   state["lastRetrieved"] = [str(item).strip() for item in retrieved if str(item).strip()]
  _save_streak(project, session_id, state)
  intake = _architect_intake()
- parent_env = str(os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID") or os.environ.get("ANTIGRAVITY_PARENT_CONVERSATION_ID") or "").strip()
- base_sid = session_id.split(":agent:", 1)[0] if ":agent:" in session_id else ""
+ parent_sid = _lineage_parent_id(project, session_id)
  if intake is not None and hasattr(intake, "clear_escalation"):
   intake.clear_escalation(project, session_id)
   for active_sid in _active_escalated_sessions(project):
-   rel = (
-    active_sid == session_id
-    or active_sid.startswith(f"{session_id}:agent:")
-    or active_sid.endswith(f":agent:{session_id}")
-    or (bool(base_sid) and (active_sid == base_sid or active_sid.startswith(f"{base_sid}:agent:")))
-    or (bool(parent_env) and (active_sid == parent_env or active_sid.startswith(f"{parent_env}:agent:")))
-   )
-   if rel:
+   if _matches_lineage(active_sid, session_id, parent_sid):
     intake.clear_escalation(project, active_sid)
     if active_sid != session_id:
      child = load_streak(project, active_sid)
@@ -369,7 +387,7 @@ def main(argv: list[str] | None = None, *, installed_root: Path | None = None) -
  projects = [project]
  if args.project is None:
   cwd_root = _discover_project_root(Path.cwd())
-  if cwd_root != project and (cwd_root / ".chaos-engine-state").is_dir():
+  if cwd_root != project and ((cwd_root / ".chaos-engine-state").is_dir() or (cwd_root / ".git").is_file() or _state_dir(cwd_root).is_dir()):
    projects.append(cwd_root)
  explicit_arg = str(args.session or "").strip()
  if up is not None and hasattr(up, "resolve_env_session_id"):
@@ -390,24 +408,17 @@ def main(argv: list[str] | None = None, *, installed_root: Path | None = None) -
       explicit_sid = _s.strip()
     elif _res and _res.casefold() != "none":
      explicit_sid = _res
- parent_env = str(os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID") or os.environ.get("ANTIGRAVITY_PARENT_CONVERSATION_ID") or "").strip()
  cleared: list[str] = []
  last_state: dict = {}
+ unmatched_active: list[str] = []
  for proj in projects:
   active = _active_escalated_sessions(proj)
   if explicit_sid:
-   base_sid = explicit_sid.split(":agent:", 1)[0] if ":agent:" in explicit_sid else ""
-   matched = [
-    s for s in active
-    if s == explicit_sid
-    or s.startswith(f"{explicit_sid}:agent:")
-    or s.endswith(f":agent:{explicit_sid}")
-    or (bool(base_sid) and (s == base_sid or s.startswith(f"{base_sid}:agent:")))
-    or (bool(parent_env) and (s == parent_env or s.startswith(f"{parent_env}:agent:")))
-   ]
+   parent_sid = _lineage_parent_id(proj, explicit_sid)
+   matched = [s for s in active if _matches_lineage(s, explicit_sid, parent_sid)]
    if not explicit_arg and not matched and active:
-    # Subagent env (e.g. Antigravity child conversation ID) may differ from hook's parent session key (#1477).
-    matched = list(active)
+    unmatched_active.extend(s for s in active if s not in unmatched_active)
+    continue
    sessions = list(dict.fromkeys([explicit_sid, *matched]))
   else:
    sessions = list(dict.fromkeys(active))
@@ -417,6 +428,9 @@ def main(argv: list[str] | None = None, *, installed_root: Path | None = None) -
    last_state = record_replan(proj, sid, rca=args.rca, plan_task=args.plan, retrieved=list(args.retrieved or []))
    if sid not in cleared:
     cleared.append(sid)
+ if not cleared and unmatched_active:
+  print(f"architect replan: session {explicit_sid!r} has no verified lineage to active escalated session(s): {', '.join(unmatched_active)}. Pass --session <id> or set CHAOS_ENGINE_PARENT_SESSION_ID.", file=sys.stderr)
+  return 2
  print(json.dumps({"ok": True, "clearedSessions": cleared, "state": last_state}, sort_keys=True))
  return 0
 if __name__ == "__main__":

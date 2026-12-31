@@ -430,7 +430,7 @@ def _bound_alert_state(state: dict[str, dict[str, object]]) -> dict[str, dict[st
    del bounded[oldest_vk]
  return bounded
 def _filter_cooldown(root: Path, viewer: str, rows: list[dict], *, cooldown_s: float, ts: float, known_sids: set[str] | None = None) -> list[dict]:
- if cooldown_s <= 0 or not rows:
+ if not rows or (cooldown_s <= 0 and not any(r.get("expired") for r in rows)):
   return rows
  vkey = safe_session_id(viewer) or "default"
  exp_vkey = "exp/" + ((vkey.split(":agent:", 1)[0] or vkey) if ":agent:" in vkey else vkey)
@@ -480,35 +480,46 @@ def _filter_cooldown(root: Path, viewer: str, rows: list[dict], *, cooldown_s: f
     changed = True
     continue
    last = _finite_float(prev.get("at") if isinstance(prev, dict) else prev)
-   if last is not None and (ts - last) < cooldown_s:
+   if cooldown_s > 0 and last is not None and (ts - last) < cooldown_s:
     continue
-   bucket[csid] = ts
-   cleaned[tkey] = bucket
+   if cooldown_s > 0:
+    bucket[csid] = ts
+    cleaned[tkey] = bucket
+    changed = True
    emit.append(r)
-   changed = True
   if changed:
    _atomic_write_json(cpath, _bound_alert_state(cleaned), root)
   return emit
 
 
 def _row_has_dead_pid(row: dict) -> bool:
- """True when row records an explicit positive child/owner PID/PGID that is no longer alive."""
- raw_pid = row.get("pid")
- pid = raw_pid if (type(raw_pid) is int and raw_pid > 1) else (row.get("pgid") if (type(row.get("pgid")) is int and row["pgid"] > 1) else None)
- if pid is None:
+ """True when row records >=1 positive child/owner PID/PGID and NONE of them are alive."""
+ pids = [v for v in (row.get("pid"), row.get("pgid")) if type(v) is int and v > 1]
+ if not pids:
   return False
- return not _proc_utils().pid_alive(pid)
+ pu = _proc_utils()
+ return all(not pu.pid_alive(p) for p in pids)
 
 
-def _retire_expired_liveness(root: Path, sid: str) -> None:
- """Auto-prune an expired/dead-subagent .liveness.json record after one final display (#1482)."""
+def _retire_expired_liveness(root: Path, sid: str, *, expected_last_at: float | None = None) -> None:
+ """Auto-prune an expired/dead-subagent .liveness.json record under lock after one final display (#1482)."""
  if not sid:
   return
  p = liveness_path(root, sid)
+ if p is None:
+  return
+ lp = p.with_name(f".{safe_session_id(sid)}.liveness.lock")
  try:
-  if not _has_link_in_chain(p, root) and not p.is_symlink() and p.is_file():
-   p.unlink(missing_ok=True)
-  lp = p.with_suffix(".lock")
+  with _try_lock(lp, root) as got:
+   if not got:
+    return
+   if not _has_link_in_chain(p, root) and not p.is_symlink() and p.is_file():
+    if expected_last_at is not None:
+     rec = _read_json(p, root)
+     cur_at = _finite_float(rec.get("last_event_at")) if rec else None
+     if cur_at is not None and cur_at != expected_last_at:
+      return
+    p.unlink(missing_ok=True)
   if not _has_link_in_chain(lp, root) and not lp.is_symlink() and lp.is_file():
    lp.unlink(missing_ok=True)
  except OSError:
@@ -554,23 +565,24 @@ def stall_alerts(
  all_rows = list_sessions(root, stale_seconds=stale_seconds, now=ts)
  known_sids = {str(r.get("session_id") or "") for r in all_rows}
  stale_rows: list[dict] = []
- retired_sids: list[str] = []
+ retired: list[tuple[str, float | None]] = []
  for r in all_rows:
   if not r.get("stale") or (skip and r.get("session_id") == skip) or not _in_scope(r):
    continue
   rsid = str(r.get("session_id") or "")
-  is_orphan_exp = orphan_ttl_s > 0 and float(r.get("age_s") or 0.0) >= orphan_ttl_s and not _row_has_live_pid(r)
-  is_dead_agent = (":agent:" in rsid or bool(r.get("parent_session_id"))) and _row_has_dead_pid(r)
+  is_agent = ":agent:" in rsid or bool(r.get("parent_session_id"))
+  age_s = float(r.get("age_s") or 0.0)
+  is_orphan_exp = orphan_ttl_s > 0 and age_s >= orphan_ttl_s and not _row_has_live_pid(r)
+  is_dead_agent = is_agent and _row_has_dead_pid(r)
   if is_orphan_exp or is_dead_agent:
    stale_rows.append({**r, "expired": True})
-   if rsid:
-    retired_sids.append(rsid)
+   if rsid and (is_dead_agent or (is_agent and age_s >= max(orphan_ttl_s, 10800.0))):
+    retired.append((rsid, _finite_float(r.get("last_event_at"))))
   else:
    stale_rows.append(r)
- if cooldown_s > 0:
-  stale_rows = _filter_cooldown(root, viewer_session or exclude_session, stale_rows, cooldown_s=cooldown_s, ts=ts, known_sids=known_sids)
- for rsid in retired_sids:
-  _retire_expired_liveness(root, rsid)
+ stale_rows = _filter_cooldown(root, viewer_session or exclude_session, stale_rows, cooldown_s=cooldown_s, ts=ts, known_sids=known_sids)
+ for rsid, last_at in retired:
+  _retire_expired_liveness(root, rsid, expected_last_at=last_at)
  return [format_stall_alert(r) for r in stale_rows]
 
 

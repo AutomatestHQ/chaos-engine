@@ -1,26 +1,43 @@
 #!/usr/bin/env python3
 """Lint .github/dependabot.yml grouping/PR-limit & workflow concurrency for single-runner repos (#1479)."""
 from __future__ import annotations
-import argparse, json, re, sys
+import argparse, json, sys
 from pathlib import Path
 
 DEFAULT_MAX_OPEN_PRS = 3
 
+def _strip_yaml_comment(raw: str) -> str:
+ q = ""
+ for i, ch in enumerate(raw):
+  if q:
+   if ch == q: q = ""
+  elif ch in {"'", '"'}: q = ch
+  elif ch == "#" and (i == 0 or raw[i - 1].isspace()): return raw[:i].rstrip()
+ return raw.rstrip()
+
 def _parse_updates_fallback(text: str) -> list[dict[str, object]]:
- """Minimal stdlib parser for Dependabot v2 updates entries when PyYAML is absent."""
+ """Indent-aware stdlib parser for Dependabot v2 updates entries when PyYAML is absent."""
  entries: list[dict[str, object]] = []
  cur: dict[str, object] | None = None
  in_updates = False
+ item_indent: int | None = None
+ in_groups_indent: int | None = None
  for raw in text.splitlines():
-  s = raw.split("#", 1)[0].rstrip()
+  s = _strip_yaml_comment(raw)
   if not s.strip(): continue
   indent = len(s) - len(s.lstrip(" "))
   st = s.strip()
   if indent == 0:
    in_updates = st.startswith("updates:")
+   item_indent, in_groups_indent = None, None
    continue
   if not in_updates: continue
-  if st.startswith("- "):
+  if in_groups_indent is not None:
+   if indent > in_groups_indent and cur is not None: cur["groups"] = True
+   else: in_groups_indent = None
+  if st.startswith("- ") and (item_indent is None or indent == item_indent):
+   item_indent = indent
+   in_groups_indent = None
    if cur is not None: entries.append(cur)
    cur = {"package-ecosystem": "", "open-pull-requests-limit": None, "groups": False}
    st = st[2:].strip()
@@ -29,7 +46,10 @@ def _parse_updates_fallback(text: str) -> list[dict[str, object]]:
   elif st.startswith("open-pull-requests-limit:"):
    val = st.split(":", 1)[1].strip()
    cur["open-pull-requests-limit"] = int(val) if val.isdigit() else val
-  elif st.startswith("groups:"): cur["groups"] = True
+  elif st.startswith("groups:"):
+   rest = st.split(":", 1)[1].strip()
+   if rest and rest != "{}": cur["groups"] = True
+   elif not rest: in_groups_indent = indent
  if cur is not None: entries.append(cur)
  return entries
 
@@ -39,11 +59,13 @@ def lint_dependabot_config(text: str, *, max_open_prs: int = DEFAULT_MAX_OPEN_PR
  updates: list[dict[str, object]] = []
  try:
   import yaml
-  doc = yaml.safe_load(text)
+ except ImportError:
+  updates = _parse_updates_fallback(text)
+ else:
+  try: doc = yaml.safe_load(text)
+  except Exception as exc: return [f"dependabot.yml: invalid YAML: {exc}"]
   if isinstance(doc, dict) and isinstance(doc.get("updates"), list):
    updates = [u for u in doc["updates"] if isinstance(u, dict)]
- except Exception:
-  updates = _parse_updates_fallback(text)
  if not updates:
   return ["dependabot.yml: no updates entries found"]
  for idx, entry in enumerate(updates, 1):
@@ -57,12 +79,37 @@ def lint_dependabot_config(text: str, *, max_open_prs: int = DEFAULT_MAX_OPEN_PR
  return findings
 
 def lint_workflow_concurrency(text: str, *, name: str = "workflow.yml") -> list[str]:
- """Check that PR workflows define concurrency with cancel-in-progress to drop superseded Dependabot runs."""
- if not re.search(r"(?m)^concurrency\s*:", text):
+ """Check top-level workflow concurrency defines enabled cancel-in-progress (not false)."""
+ try:
+  import yaml
+ except ImportError:
+  pass
+ else:
+  try: doc = yaml.safe_load(text)
+  except Exception as exc: return [f"{name}: invalid YAML: {exc}"]
+  if not isinstance(doc, dict) or not isinstance(doc.get("concurrency"), dict):
+   return [f"{name}: missing top-level `concurrency:` mapping (superseded Dependabot runs can starve single runner)"]
+  cip = doc["concurrency"].get("cancel-in-progress")
+  if cip is None or cip is False or (isinstance(cip, str) and cip.strip().casefold() == "false"):
+   return [f"{name}: top-level concurrency missing enabled `cancel-in-progress`"]
+  return []
+ in_conc = saw_conc = False
+ for raw in text.splitlines():
+  s = _strip_yaml_comment(raw)
+  if not s.strip(): continue
+  indent = len(s) - len(s.lstrip(" "))
+  st = s.strip()
+  if indent == 0:
+   in_conc = st.startswith("concurrency:")
+   if in_conc: saw_conc = True
+   continue
+  if in_conc and st.startswith("cancel-in-progress:"):
+   val = st.split(":", 1)[1].strip().strip("'\"").casefold()
+   if val and val != "false": return []
+   return [f"{name}: top-level concurrency `cancel-in-progress` is disabled"]
+ if not saw_conc:
   return [f"{name}: missing top-level `concurrency:` block (superseded Dependabot runs can starve single runner)"]
- if not re.search(r"(?m)^\s+cancel-in-progress\s*:", text):
-  return [f"{name}: concurrency block missing `cancel-in-progress`"]
- return []
+ return [f"{name}: top-level concurrency block missing `cancel-in-progress`"]
 
 def main(argv: list[str] | None = None) -> int:
  ap = argparse.ArgumentParser(description=__doc__)

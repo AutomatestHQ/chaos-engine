@@ -1132,22 +1132,44 @@ def _probe_chaos_engine(repo_root: Path | None, **ctx) -> dict[str, str]:
    continue
  return _eco_row("chaos-engine", "unready", source="version-file", evidence="VERSION file missing or invalid CalVer", fix_next="Verify Chaos Engine VERSION file matches <MAJOR>.<YYYYMMDD>.<INDEX>.", **ctx)
 
+def _is_trusted_local_path(p: Path) -> bool:
+ """Verify absolute resolved file & parent dir are owned by root/self and not group/world-writable."""
+ try:
+  if not p.is_absolute(): return False
+  rp = p.resolve()
+  st = os.stat(rp)
+  if os.name != "nt":
+   uid = os.getuid() if hasattr(os, "getuid") else 0
+   if st.st_uid not in (0, uid) or (st.st_mode & 0o022): return False
+   pst = os.stat(rp.parent)
+   if pst.st_uid not in (0, uid) or (pst.st_mode & 0o022): return False
+  return True
+ except OSError:
+  return False
+
 def _version_from_execstart(exec_line: str, timeout: float) -> tuple[str, str]:
- """Safely derive a CalVer/SemVer from a user systemd unit ExecStart path or sibling VERSION file."""
- m = re.search(r"path=([^;\s}]+)", exec_line)
- raw = m.group(1).strip() if m else (exec_line.strip().split()[0] if exec_line.strip() else "")
+ """Safely derive a CalVer/SemVer from a trusted absolute user systemd unit ExecStart path."""
+ raw = ""
+ if m := re.search(r'path="([^"\n]+)"', exec_line): raw = m.group(1).strip()
+ elif m := re.search(r"path=([^;\s}]+)", exec_line): raw = m.group(1).strip()
+ elif exec_line.strip():
+  raw = exec_line.strip().split()[0].strip("\"'")
  if not raw: return "", ""
  p = Path(raw)
- for parent in (p.parent, p.parent.parent if len(p.parents) > 1 else p.parent):
+ if not p.is_absolute() or _basename(str(p)) == "env": return "", ""
+ try: rp = p.resolve()
+ except OSError: return "", ""
+ if not _is_trusted_local_path(rp): return "", ""
+ for parent in (rp.parent, rp.parent.parent if len(rp.parents) > 1 else rp.parent):
   vp = parent / "VERSION"
   try:
-   if vp.is_file() and not vp.is_symlink() and vp.stat().st_size <= 128:
+   if vp.is_file() and not vp.is_symlink() and _is_trusted_local_path(vp) and vp.stat().st_size <= 128:
     ver, cdate = parse_calver(vp.read_text(encoding="utf-8", errors="replace").strip())
     if ver: return ver, cdate
   except OSError:
    pass
- if _basename(str(p)) in {"chaos-control", "chaos-terminal", "chaos-daemon", "chaos-vr", "chaos-vr-companion", "chaos-cut", "mit-client"} and p.is_file():
-  code, out = run_probe([str(p), "--version"], timeout=min(timeout, 1.5))
+ if _basename(str(rp)) in {"chaos-control", "chaos-terminal", "chaos-daemon", "chaos-vr", "chaos-vr-companion", "chaos-cut", "mit-client"} and rp.is_file():
+  code, out = run_probe([str(rp), "--version"], timeout=min(timeout, 1.5))
   if code == 0:
    ver, cdate = parse_calver(out)
    if ver: return ver, cdate
@@ -1255,7 +1277,7 @@ def _probe_chaos_hub(url: str, timeout: float, **ctx) -> dict[str, str]:
   if code == 0 and ver: return _eco_row("chaos-hub", "ready", version=ver, calver_date=cdate, source="cli", evidence=f"mit-client={ver}", **ctx)
   return _eco_row("chaos-hub", "unready", source="cli", evidence=f"mit-client --version exit={code}", fix_next=fix, **ctx)
  if sd := _probe_user_systemd_unit("chaos-hub", "chaos-hub-tunnel.service", timeout, **ctx):
-  hp = _probe_http_daemon("chaos-hub", "http://127.0.0.1:8443/api/v1/health", min(timeout, 1.0), fallback_paths=("/api/v1/health", "/health"), fix_next=fix, **ctx)
+  hp = _probe_http_daemon("chaos-hub", "https://127.0.0.1:8443/api/v1/health", min(timeout, 0.8), fallback_paths=(), fix_next=fix, **ctx)
   if hp["state"] == "ready":
    return hp
   return sd
