@@ -30,6 +30,8 @@ jobs:
       - name: Nightly bot-compat skill audit (#1302)
         run: python3 scripts/ci/check_bot_compat.py
       - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -eu
@@ -37,8 +39,16 @@ jobs:
           [ -n "$t" ] || t="$(git tag --list '1.*' --sort=-v:refname | head -n 1 || true)"
           [ -n "$t" ] || t="$(git tag --sort=-v:refname | head -n 1 || true)"
           echo "last_tag=$t" >> "$GITHUB_OUTPUT"
-          c="$([ -n "$t" ] && git rev-list "${t}..HEAD" --count || git rev-list HEAD --count)"
-          echo "should_release=$([ -n "$t" ] && [ "$c" -eq 0 ] && echo false || echo true)" >> "$GITHUB_OUTPUT"
+          # Per-merge tagging (#1511) keeps the latest tag == HEAD, so gate on
+          # release existence, not commit count: release when no GitHub Release
+          # object exists for the latest tag (decouple tag vs release).
+          if [ -z "$t" ]; then
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          elif gh release view "$t" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
       - if: steps.gate.outputs.should_release == 'true'
         id: build
         env:
@@ -59,8 +69,16 @@ jobs:
               pass
           else:
               ver = ce_version.derive_commit_version(Path("."), ref="HEAD")
-              if ver in tags:
-                  raise SystemExit(f"release tag {ver} already exists for HEAD")
+              # Per-merge tagging (#1511): the derived tag normally already
+              # exists; gate on release existence instead and skip idempotently.
+              has_release = subprocess.run(
+                  ["gh", "release", "view", ver, "--repo", os.environ["GITHUB_REPOSITORY"]],
+                  capture_output=True,
+              ).returncode == 0
+              if has_release:
+                  with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as fh:
+                      fh.write("skip=true\n")
+                  sys.exit(0)
           d = Path(os.environ.get("RUNNER_TEMP") or tempfile.mkdtemp(prefix="ce-release-")) / "dist"; d.mkdir(parents=True, exist_ok=True)
           b = d / f"chaos-engine-{ver}.zip"
           subprocess.check_call([sys.executable, "install.py", "bundle", "--source", ".", "--commit", sha, "--output", str(b)], env={**os.environ, "CHAOS_ENGINE_DERIVED_VERSION": ver})
@@ -77,7 +95,7 @@ jobs:
           with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as fh:
               fh.write(f"tag={ver}\nbundle={b.as_posix()}\nsha_file={sf.as_posix()}\nnotes_file={nf.as_posix()}\nversion_lags_tag={'true' if lags else 'false'}\n")
           PY
-      - if: steps.gate.outputs.should_release == 'true'
+      - if: steps.gate.outputs.should_release == 'true' && steps.build.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.build.outputs.tag }}

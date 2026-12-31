@@ -138,7 +138,8 @@ BUNDLE_CAP = 9500
 # 2026-12-31 (#1466 OUI-CE-E1): Measured census 22145899, 21653 B slack; pruning: none (+0 B L1).
 # 2026-12-31 (macos-nightly): Measured census 22146515, 21037 B slack; pruning: none (+0 B L1).
 # 2026-12-31 (#1488,#1489): Measured census 22165098, 2454 B slack; pruning: AST-identical indent (-63705 B), +0 B L1.
-SIZE_CAP = 15 * 1024 * 1024 + 6288 * 1024
+# 2026-12-31 (#1511): Measured census 22167853, 723 B slack; pruning: none (+0 B L1, ratchet 6288->6289 KiB).
+SIZE_CAP = 15 * 1024 * 1024 + 6289 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 _CONSOLIDATED_TEST_FILES = frozenset(
  {

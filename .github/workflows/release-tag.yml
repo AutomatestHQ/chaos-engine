@@ -1,0 +1,50 @@
+name: release-tag
+
+# Per-merge tag-only CI (#1511): on every push to main, tag HEAD with the
+# derived CalVer (same formula as release-daily.yml) so tags never lag the
+# resolver. Tag-only: no bundle, no release assets, no notes, no VERSION sync.
+# Idempotent: an existing tag is a no-op; concurrency group serializes rapid merges.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-tag-main
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Tag HEAD with derived CalVer (idempotent)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          ver="$(python3 -c 'import sys; from pathlib import Path; sys.path[:0] = [str(Path("scripts/ci").resolve()), str(Path("harness").resolve())]; import ce_version; print(ce_version.derive_commit_version(Path("."), ref="HEAD"))')"
+          echo "derived version: $ver"
+          if git tag --list "$ver" | grep -q .; then
+            echo "tag $ver already exists; nothing to do"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$ver" -m "CalVer $ver"
+          gh auth setup-git
+          git push origin "refs/tags/$ver"
+          echo "pushed tag $ver"
