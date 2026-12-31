@@ -4,7 +4,6 @@
 Layer 1 pure-stdlib module. Clean-room implementation inspired by cursor/plugins/pstack (MIT).
 """
 from __future__ import annotations
-
 import ast
 import hashlib
 import io
@@ -14,7 +13,6 @@ import tokenize
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
-
 SUPPORTED_HOSTS: tuple[str, ...] = (
  "claude",
  "codex",
@@ -27,7 +25,6 @@ SUPPORTED_HOSTS: tuple[str, ...] = (
  "grok-bot",
  "openbot",
 )
-
 _NATIVE_FM_HOSTS = frozenset({"claude", "copilot", "cursor"})
 _TRUTHY = frozenset({"true", "yes", "on"})
 _FALSY = frozenset({"false", "no", "off"})
@@ -49,7 +46,6 @@ _BLANKET_KILL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
  ("stop-process-name", re.compile(r"(?i)\bStop-Process\b[^\n]*-Name\b")),
 )
 _IGNORE_DIGEST_DIRS = frozenset({".git", "__pycache__", ".pytest_cache", ".mypy_cache", "node_modules"})
-
 # 24 clean-room pstack principles: 20 already-have, 3 improve-existing, 1 new.
 PSTACK_PRINCIPLE_CROSSWALK: tuple[dict[str, str], ...] = (
  {"id": "P01", "principle": "explicit-user-only-skill-trigger", "disposition": "improve-existing", "surface": "skill_sync.py + skill_invocation_policy.py"},
@@ -77,8 +73,6 @@ PSTACK_PRINCIPLE_CROSSWALK: tuple[dict[str, str], ...] = (
  {"id": "P23", "principle": "bounded-command-execution", "disposition": "already-have", "surface": "harness/runtime/bounded_exec.py"},
  {"id": "P24", "principle": "sticky-plan-checklist-tracking", "disposition": "already-have", "surface": "harness/runtime/plan_sticky.py"},
 )
-
-
 def _parse_bool_flag(raw: Any, key: str, errors: list[str], *, default: bool) -> bool:
  if raw is None or raw == "":
   return default
@@ -95,8 +89,6 @@ def _parse_bool_flag(raw: Any, key: str, errors: list[str], *, default: bool) ->
   return False
  errors.append(f"frontmatter '{key}' must be boolean true/false, got {raw!r}")
  return default
-
-
 def validate_invocation_frontmatter(frontmatter: Mapping[str, Any], *, slug: str = "") -> dict[str, Any]:
  """Validate disable-model-invocation / user-invocable 2x2 matrix and host conflicts."""
  errors: list[str] = []
@@ -117,8 +109,6 @@ def validate_invocation_frontmatter(frontmatter: Mapping[str, Any], *, slug: str
   "errors": errors,
   "warnings": warnings,
  }
-
-
 def compile_host_invocation_matrix(frontmatter: Mapping[str, Any], *, slug: str = "") -> dict[str, dict[str, Any]]:
  """Compile 2x2 invocation visibility across all 10 ChaosEngine supported hosts."""
  v = validate_invocation_frontmatter(frontmatter, slug=slug)
@@ -152,8 +142,6 @@ def compile_host_invocation_matrix(frontmatter: Mapping[str, Any], *, slug: str 
    entry["note"] = "opencode #11972: enforce via L1 discovery filter"
   matrix[host] = entry
  return matrix
-
-
 def filter_l1_discovery_skills(skills: Iterable[Mapping[str, Any]], *, host: str = "claude") -> list[dict[str, Any]]:
  """Exclude disable-model-invocation skills from L1 auto-discovery lists."""
  kept: list[dict[str, Any]] = []
@@ -163,8 +151,6 @@ def filter_l1_discovery_skills(skills: Iterable[Mapping[str, Any]], *, host: str
   if not _parse_bool_flag(raw, "disable-model-invocation", errs, default=False):
    kept.append(dict(item))
  return kept
-
-
 def render_codex_openai_policy(slug: str, description: str, *, disable_model_invocation: bool = False) -> str:
  """Render Codex agents/openai.yaml policy with unquoted YAML boolean."""
  display = " ".join(p.capitalize() for p in slug.split("-") if p) or "ChaosEngine Skill"
@@ -177,8 +163,6 @@ def render_codex_openai_policy(slug: str, description: str, *, disable_model_inv
   "policy:\n"
   f"  allow_implicit_invocation: {allow}\n"
  )
-
-
 def interview_workspace(root: Path) -> dict[str, Any]:
  """Statically interview a repo to infer stack, build/test commands, and app slug."""
  base = Path(root).resolve()
@@ -223,18 +207,12 @@ def interview_workspace(root: Path) -> dict[str, Any]:
   "test_commands": test_cmds,
   "build_commands": build_cmds,
  }
-
-
 def _load_source(source: str | Path) -> str:
  if isinstance(source, Path):
   return source.read_text(encoding="utf-8", errors="replace")
  return str(source)
-
-
 def _node_mentions_dry_run(node: ast.AST) -> bool:
  return any(isinstance(n, ast.Name) and n.id == "dry_run" for n in ast.walk(node))
-
-
 def _dry_run_polarity(test: ast.AST) -> int:
  if isinstance(test, ast.Name) and test.id == "dry_run":
   return 1
@@ -252,12 +230,8 @@ def _dry_run_polarity(test: ast.AST) -> int:
    if isinstance(op, (ast.IsNot, ast.NotEq)):
     return -left_p if right.value else left_p
  return 0
-
-
 def _block_unconditionally_exits(stmts: list[ast.stmt]) -> bool:
  return any(isinstance(s, (ast.Return, ast.Raise)) for s in stmts)
-
-
 def _scan_mutations_in_stmts(fn_name: str, stmts: list[ast.stmt], findings: list[dict[str, Any]]) -> None:
  for stmt in stmts:
   for call in ast.walk(stmt):
@@ -266,8 +240,6 @@ def _scan_mutations_in_stmts(fn_name: str, stmts: list[ast.stmt], findings: list
    cname = call.func.attr if isinstance(call.func, ast.Attribute) else getattr(call.func, "id", "")
    if cname in _MUTATING_CALLS:
     findings.append({"kind": "unguarded-dry-run-mutation", "line": call.lineno, "detail": f"{fn_name}: unguarded {cname}()"})
-
-
 def audit_dry_run_honesty(source: str | Path) -> dict[str, Any]:
  """Flag functions accepting dry_run that execute mutating calls outside a dry_run guard."""
  text = _load_source(source)
@@ -308,12 +280,8 @@ def audit_dry_run_honesty(source: str | Path) -> dict[str, Any]:
       continue
    _scan_mutations_in_stmts(fn.name, [stmt], findings)
  return {"ok": not findings, "findings": findings}
-
-
 _NEGATED_PROSE_RE = re.compile(r"(?i)\b(?:never|do\s+not|don'?t|avoid)\s+(?:run|use|call|invoke)\b")
 _CLAUSE_SEP_RE = re.compile(r"(?:&&|\|\||[;|])")
-
-
 def audit_pid_scoped_teardown(source: str | Path) -> dict[str, Any]:
  """Ban blanket pkill/killall/taskkill-by-image; require PID-scoped teardown."""
  text = _load_source(source)
@@ -330,8 +298,6 @@ def audit_pid_scoped_teardown(source: str | Path) -> dict[str, Any]:
     findings.append({"kind": f"blanket-kill:{kind}", "line": lineno, "detail": stripped[:120]})
     break
  return {"ok": not findings, "findings": findings}
-
-
 def scaffold_verify_skill(root: Path, *, app_name: str | None = None, write: bool = False) -> dict[str, Any]:
  """Generate .chaos-engine-user/skills/verify-<app>/SKILL.md (0 L1 tokens, honest dry-run)."""
  base = Path(root).resolve()
@@ -369,8 +335,6 @@ def scaffold_verify_skill(root: Path, *, app_name: str | None = None, write: boo
   target.write_text(content, encoding="utf-8")
   written = True
  return {"slug": slug, "path": str(target), "written": written, "content": content, "interview": info}
-
-
 def directory_content_digest(root: Path, *, ignore_names: frozenset[str] = _IGNORE_DIGEST_DIRS) -> str:
  """Compute deterministic SHA-256 over sorted non-symlink relative paths and file bytes."""
  base = Path(root).resolve()
@@ -389,8 +353,6 @@ def directory_content_digest(root: Path, *, ignore_names: frozenset[str] = _IGNO
   h.update(rel.encode("utf-8") + b"\0")
   h.update(fpath.read_bytes() + b"\0")
  return h.hexdigest()
-
-
 def check_cache_digest_drift(source_dir: Path, cached_digest: str) -> dict[str, Any]:
  """Detect whether directory content has drifted from a cached SHA-256 digest."""
  current = directory_content_digest(source_dir)
@@ -399,8 +361,6 @@ def check_cache_digest_drift(source_dir: Path, cached_digest: str) -> dict[str, 
   "current_digest": current,
   "cached_digest": str(cached_digest or ""),
  }
-
-
 def scan_code_deslop(source: str | Path) -> dict[str, Any]:
  """AST + token deslop gate: narrating comments (>=0.6 overlap), tautological except:raise, _old_* shims."""
  text = _load_source(source)

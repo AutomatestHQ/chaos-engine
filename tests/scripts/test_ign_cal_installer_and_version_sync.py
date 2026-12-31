@@ -1,32 +1,25 @@
 """Regression tests for Wave IGN-CAL version parity, update offer text, and piped-TTY tier detection."""
 from __future__ import annotations
 from tests.support import _TD, _rt, _wt
-
 import os
 import pathlib
 import sys
 import tempfile
 import unittest
-
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "harness"))
-
 from runtime import ce_ui, ce_ui_ignition, update_check, user_layer, version_resolver  # noqa: E402
-
-
 class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
  def test_version_and_embedded_version_parity(self) -> None:
   ver = _rt(ROOT / "VERSION").strip()
   bp1 = _rt(ROOT / "installer/bootstrap_parts/01.py")
   self.assertIn(f'_EMBEDDED_VERSION = "{ver}"', bp1)
   self.assertNotEqual(ver, "2.20261223.22")
-
  def test_update_offer_uses_space_separated_title_case_and_real_commands(self) -> None:
   msg = update_check.format_update_offer("update available: 2.20261226.1", "2.20261226.0")
   self.assertIn("Chaos Engine update available: 2.20261226.1", msg)
   self.assertIn("chaosengine-harness upgrade", msg)
   self.assertIn("https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install", msg)
-
  def test_piped_stdin_respects_force_tty_for_tier4_quadrants(self) -> None:
   env = {
    "TERM": "xterm-256color",
@@ -35,7 +28,6 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
    "CHAOS_ENGINE_FORCE_TTY": "1",
   }
   self.assertEqual(ce_ui.detect_caliber_hidpi_tier(env, tty=False, probe=False), 4)
-
  def test_release_meta_resolution_and_commit_match_suppresses_nag(self) -> None:
   import json
   with _TD() as td:
@@ -51,7 +43,6 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
     version_file=root / "VERSION",
    )
    self.assertEqual(status, "up-to-date")
-
  def test_user_shim_installs_chaos_engine_alias(self) -> None:
   with _TD() as td:
    data = pathlib.Path(td)
@@ -59,7 +50,6 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
    alias = data / "bin" / ("chaos-engine.cmd" if os.name == "nt" else "chaos-engine")
    self.assertTrue(shim.is_file())
    self.assertTrue(alias.is_file())
-
  def test_sixel_raster_guard_distinguishes_stub_from_raster(self) -> None:
   self.assertFalse(ce_ui_ignition.has_sixel_raster(ce_ui_ignition.encode_sixel_stub()))
   self.assertFalse(ce_ui_ignition.has_sixel_raster("not-sixel#0!32~\x1b\\"))
@@ -68,22 +58,18 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
   self.assertFalse(ce_ui_ignition.has_sixel_raster("\x1bPq!10\x1b\\"))
   self.assertFalse(ce_ui_ignition.has_sixel_raster('\x1bPq"1;1;10;10\x1b\\'))
   self.assertTrue(ce_ui_ignition.has_sixel_raster(ce_ui_ignition.encode_sixel_stub(raster_band="#0!32~")))
-
  def test_install_sh_notice_wraps_under_52_cols_title_case(self) -> None:
   txt = _rt(ROOT / "install.sh")
   self.assertIn("Chaos Engine: install.sh sunsets 2027-01-23.", txt)
   self.assertIn("\\nMigrate to:\\n  https://docs.automatest.org/install", txt)
-
  def test_force_tty_suppressed_on_quiet_or_json(self) -> None:
   base = {"TERM": "xterm-256color", "COLORTERM": "truecolor", "CHAOS_ENGINE_FORCE_TTY": "1"}
   self.assertEqual(ce_ui.detect_caliber_hidpi_tier({**base, "CHAOS_ENGINE_QUIET": "1"}, tty=False, probe=False), 5)
   self.assertEqual(ce_ui.detect_caliber_hidpi_tier({**base, "CHAOS_ENGINE_JSON": "1"}, tty=False, probe=False), 5)
-
  def test_commits_match_requires_hex_and_casefolds(self) -> None:
   self.assertFalse(update_check._commits_match("abc", "abcdef1"))
   self.assertFalse(update_check._commits_match("main", "main"))
   self.assertTrue(update_check._commits_match("1489285B8361", "1489285b8361db29dcd61447f1b4a341e2ddbf13"))
-
  def test_release_meta_rejects_symlink_and_receipt_mismatch(self) -> None:
   import json
   with _TD() as td:
@@ -113,7 +99,6 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
    _wt(sym_rec / "RELEASE_META.json", json.dumps({"schema": 1, "version": "2.20261226.1", "commit": "1489285b8361db29dcd61447f1b4a341e2ddbf13"}))
    (sym_rec / "user-receipt.json").symlink_to(root / "user-receipt.json")
    self.assertEqual(version_resolver.resolve_version(sym_rec).source, "offline-fallback")
-
  def test_user_shim_respects_foreign_alias_ownership(self) -> None:
   with _TD() as td:
    data = pathlib.Path(td)
@@ -128,7 +113,6 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
    self.assertFalse(user_layer._is_owned_alias_shim(alias))
    user_layer._write_shim(data)
    self.assertIn("echo user", _rt(alias))
-
  def test_stage_dir_rejects_mismatched_commit_metadata(self) -> None:
   import importlib.util, json
   spec = importlib.util.spec_from_file_location("bp_r2", ROOT / "installer" / "bootstrap.py")
@@ -175,7 +159,6 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
     else:
      os.environ["CHAOS_ENGINE_BRANCH"] = old_branch
  # assert-justified: remove accidental duplicate insertion from edit_file multi-match; canonical test kept below
-
  def test_stage_dir_reextracts_from_verified_tarball_ignoring_tampered_tree(self) -> None:
   import hashlib, importlib.util, io, json, tarfile
   spec = importlib.util.spec_from_file_location("bp_r2_f1", ROOT / "installer" / "bootstrap.py")
@@ -222,7 +205,6 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
      os.environ.pop("CHAOS_ENGINE_STAGE_DIR", None)
     else:
      os.environ["CHAOS_ENGINE_STAGE_DIR"] = old_stage
-
  def test_bootstrap_avoids_ps1_shim_marker_and_same_commit_reinstall(self) -> None:
   import json
   from runtime import install_backup
@@ -257,19 +239,15 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
      os.environ.pop("CHAOS_ENGINE_DERIVED_VERSION", None)
     else:
      os.environ["CHAOS_ENGINE_DERIVED_VERSION"] = old_dv
-
-
  _SHA = "41c7e7410d609c0537884cfda6cedd460c3867fb"
  _REPO = "AutomatestHQ/chaos-engine"
  _BAD = {"status": "recovery-required", "scope": "user", "commit": _SHA, "components": {"core": {"status": "recovery-required", "taskImpact": "required", "detail": "missing user payload artifact(s): /home/box/.local/share/chaos-engine/payload/41c7e741/scripts/ci/env_doctor.py", "fixNext": "Rerun the ChaosEngine user-scope installer (`--scope user`)."}, "hooks": {"status": "healthy", "taskImpact": "required"}}}
-
  def _mod(self, name: str, rel: str):
   import importlib.util
   sp = importlib.util.spec_from_file_location(name, ROOT / rel)
   assert sp and sp.loader
   m = importlib.util.module_from_spec(sp); sys.modules[name] = m; sp.loader.exec_module(m)
   return m
-
  def test_pdca1_stage_tarball_and_launcher_preserve_required_user_payload_and_shim_fallback(self) -> None:
   import hashlib, io, json, tarfile
   from unittest import mock
@@ -307,7 +285,6 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
    shim = user_layer._write_shim(dat)
    if os.name != "nt": self.assertIn("installer/$ENTRY", _rt(shim))
    self.assertIn("'installer' / entry", user_layer._windows_shim_py())
-
  def test_pdca2_verify_before_cleanup_preserves_backup_isolates_user_cwd_and_handles_readonly(self) -> None:
   import io, json
   from types import SimpleNamespace
@@ -338,7 +315,6 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
      bp.emit_install_failure("CE-INSTALL-FAILED", RuntimeError("x"), self._REPO, reporter=r2, project=ro, state_root=st / "rf")
      self.assertTrue((st / "rf" / "failure-report.txt").is_file())
     finally: ro.chmod(0o755)
-
  def test_pdca3_e2e_tarball_clean_workspace_tui_rail_and_rollback_exit_code(self) -> None:
   import hashlib, io, json, subprocess, tarfile
   from unittest import mock
@@ -381,6 +357,5 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
      if prev: self.assertEqual(cmd.read_bytes(), prev)
   finally:
    rep.close()
-
 if __name__ == "__main__":
  unittest.main()

@@ -6,12 +6,12 @@ from pathlib import Path
 design_qc = load_mod('design_qc_wordcue', ROOT / 'addons/design-qc/scripts/design_qc.py')
 def _line(**overrides: object) -> dict:
  line = {
-   "text": "Fluent waits.",
-   "words": [{"text": "Fluent", "start": 0.0, "end": 0.42}, {"text": "waits", "start": 0.42, "end": 0.9}, ],
-   "picture": "queue holds one job",
-   "take": "vo/01-fluent.wav",
-   "word": "Fluent",
-   "overflow": False,
+  "text": "Fluent waits.",
+  "words": [{"text": "Fluent", "start": 0.0, "end": 0.42}, {"text": "waits", "start": 0.42, "end": 0.9}, ],
+  "picture": "queue holds one job",
+  "take": "vo/01-fluent.wav",
+  "word": "Fluent",
+  "overflow": False,
  }
  line.update(overrides)
  return line
@@ -76,13 +76,13 @@ def test_shipped_fake_timing_passes_without_running_whisper(tmp_path: Path) -> N
  assert not marker.exists()
 def _review_line(**overrides: object) -> dict:
  line = {
-   "text": "Fluent waits.",
-   "words": [{"text": "Fluent", "start": 0.0, "end": 0.4}, {"text": "waits", "start": 0.4, "end": 0.8}, ],
-   "word": "Fluent",
-   "cue_at": 0.0,
-   "cues": ["Fluent"],
-   "picture": "queue holds one job",
-   "take": "vo/01-fluent.wav",
+  "text": "Fluent waits.",
+  "words": [{"text": "Fluent", "start": 0.0, "end": 0.4}, {"text": "waits", "start": 0.4, "end": 0.8}, ],
+  "word": "Fluent",
+  "cue_at": 0.0,
+  "cues": ["Fluent"],
+  "picture": "queue holds one job",
+  "take": "vo/01-fluent.wav",
  }
  line.update(overrides)
  return line
@@ -92,11 +92,11 @@ def _aspect(**overrides: object) -> dict:
  return block
 def _good_review(**overrides: object) -> dict:
  payload = {
-   "fps": 30,
-   "lines": [_review_line()],
-   "formats": {"16:9": _aspect(), "9:16": _aspect()},
-   "hero": {"16:9": {"x": 0.3, "y": 0.2, "w": 0.4, "h": 0.4}, "9:16": {"x": 0.2, "y": 0.15, "w": 0.6, "h": 0.5}, },
-   "score_payoff": {"start": 8.0, "end": 10.0, "score_db": -28.0, "vo_db": -16.0},
+  "fps": 30,
+  "lines": [_review_line()],
+  "formats": {"16:9": _aspect(), "9:16": _aspect()},
+  "hero": {"16:9": {"x": 0.3, "y": 0.2, "w": 0.4, "h": 0.4}, "9:16": {"x": 0.2, "y": 0.15, "w": 0.6, "h": 0.5}, },
+  "score_payoff": {"start": 8.0, "end": 10.0, "score_db": -28.0, "vo_db": -16.0},
  }
  payload.update(overrides)
  return payload
@@ -240,11 +240,11 @@ def test_d24_card_example_and_wordtiming_gates(tmp_path: Path, capsys) -> None:
  assert design_qc.main(["wordreview", str(ex_path)]) != 0
  wt_path = tmp_path / "wt.json"
  for raw, reason in (
-   ("", "empty-file"), ("{}", "missing-lines"), (json.dumps({"lines": []}), "missing-lines"),
-   (json.dumps({"lines": [{"text": "Fluent waits.", "words": [], "picture": "queue holds"}]}), "no-words"),
-   (json.dumps({"lines": [{"text": "Fluent waits.", "words": [{"text": "Fluent", "start": 0.0, "end": 0.4}], "picture": ""}]}), "no-picture"),
-   (json.dumps({"lines": [{"text": "  ", "words": [{"text": "Fluent", "start": 0.0, "end": 0.4}], "picture": "queue holds"}]}), "empty-text"),
-   (json.dumps({"lines": [{"text": "Fluent waits.", "words": [{"text": "Fluent", "start": 0.4, "end": 0.4}], "picture": "queue holds"}]}), "end-not-after-start"),
+  ("", "empty-file"), ("{}", "missing-lines"), (json.dumps({"lines": []}), "missing-lines"),
+  (json.dumps({"lines": [{"text": "Fluent waits.", "words": [], "picture": "queue holds"}]}), "no-words"),
+  (json.dumps({"lines": [{"text": "Fluent waits.", "words": [{"text": "Fluent", "start": 0.0, "end": 0.4}], "picture": ""}]}), "no-picture"),
+  (json.dumps({"lines": [{"text": "  ", "words": [{"text": "Fluent", "start": 0.0, "end": 0.4}], "picture": "queue holds"}]}), "empty-text"),
+  (json.dumps({"lines": [{"text": "Fluent waits.", "words": [{"text": "Fluent", "start": 0.4, "end": 0.4}], "picture": "queue holds"}]}), "end-not-after-start"),
  ):
   _wt(wt_path, raw)
   assert design_qc.main(["wordtiming", str(wt_path)]) != 0 and reason in capsys.readouterr().out
@@ -330,10 +330,10 @@ def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Pa
  decontam = matte_mod.decontaminate_foreground_halo_rgb((0.75, 0.75, 0.75), (0.9, 0.9, 0.9), 0.5)
  assert decontam[0] < 0.75 and "cas=0.45" in matte_mod.hd_portrait_restore_filterchain("lut.png")
  v7_errs = sp.audit_studio_master_v7_guards(
-   spoken_script="FromSoftware crafted Gothic environmental mysteries.",
-   visible_logos=["PlayStation 4", "FromSoftware"],
-   callouts=[{"duration_s": 1.2}, {"duration_s": 2.7}],
-   sprite_sequences=[{"frames": ["a.png", "b.png"], "loop": True}, {"frames": ["1.png", "2.png", "3.png"], "loop": False}],
+  spoken_script="FromSoftware crafted Gothic environmental mysteries.",
+  visible_logos=["PlayStation 4", "FromSoftware"],
+  callouts=[{"duration_s": 1.2}, {"duration_s": 2.7}],
+  sprite_sequences=[{"frames": ["a.png", "b.png"], "loop": True}, {"frames": ["1.png", "2.png", "3.png"], "loop": False}],
  )
  assert len(v7_errs) == 3 and any("PlayStation 4" in e for e in v7_errs)
  ep_zip_buf = tmp_path / "bundle_v7.zip"
@@ -369,9 +369,9 @@ def test_issue_711_avatar_rig_shorts_dubbing_c2pa_and_course_studio(tmp_path: Pa
     self._json(200, {"id": "fold_1234567890", "name": state["folder_name"], "mimeType": "application/vnd.google-apps.folder"})
    elif self.path.startswith("/drive/v3/files?"):
     self._json(200, {"files": [
-      {"id": "old_z", "name": "old.superseded", "mimeType": "application/zip", "modifiedTime": "2026-12-09T01:00:00Z"},
-      {"id": "doc_1", "name": "Script", "mimeType": "application/vnd.google-apps.document", "modifiedTime": "2026-12-09T02:00:00Z"},
-      {"id": "zip_1", "name": "all_in_one.zip", "mimeType": "application/zip", "modifiedTime": "2026-12-09T03:00:00Z"},
+     {"id": "old_z", "name": "old.superseded", "mimeType": "application/zip", "modifiedTime": "2026-12-09T01:00:00Z"},
+     {"id": "doc_1", "name": "Script", "mimeType": "application/vnd.google-apps.document", "modifiedTime": "2026-12-09T02:00:00Z"},
+     {"id": "zip_1", "name": "all_in_one.zip", "mimeType": "application/zip", "modifiedTime": "2026-12-09T03:00:00Z"},
     ]})
    else:
     self._json(404, {})

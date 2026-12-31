@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Course preflight (AI disclosure, coupon window, audio/caption completeness, 1920x1080 deck WCAG, pure-OOXML EMU overlap/motion gates & SPDX distillation budget) (#711)."""
 from __future__ import annotations
-
 import argparse
 import datetime as dt
 import json
@@ -10,7 +9,6 @@ import re
 from typing import Any
 import xml.etree.ElementTree as ET  # nosec B405
 import zipfile
-
 _OOXML_NS = {
  "p": "http://schemas.openxmlformats.org/presentationml/2006/main",
  "a": "http://schemas.openxmlformats.org/drawingml/2006/main",
@@ -19,19 +17,14 @@ _BLOCKED_LICENSE_RE = re.compile(r"\b(agpl|gpl|sspl|elv2|cc-by-nc|by-nc|non-comm
 _ALLOWED_SPDX = {"mit", "apache-2.0", "bsd-2-clause", "bsd-3-clause", "isc", "cc-by-4.0", "cc0-1.0"}
 _MAX_PPTX_ENTRIES = 1024
 _MAX_PPTX_UNCOMPRESSED_BYTES = 128 * 1024 * 1024
-
-
 def _contrast(fg: str, bg: str) -> float:
  def lum(h: str) -> float:
   s = h.strip().lstrip("#")
   rgb = [int(s[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
   lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
   return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
-
  l1, l2 = lum(fg), lum(bg)
  return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
-
-
 def _aabb_overlap_ratio(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
  ax, ay, aw, ah = a
  bx, by, bw, bh = b
@@ -41,8 +34,6 @@ def _aabb_overlap_ratio(a: tuple[float, float, float, float], b: tuple[float, fl
  ix1, iy1 = max(ax, bx), max(ay, by)
  ix2, iy2 = min(ax + aw, bx + bw), min(ay + ah, by + bh)
  return 0.0 if (ix2 <= ix1 or iy2 <= iy1) else ((ix2 - ix1) * (iy2 - iy1)) / min_area
-
-
 def _read_zip_bounded(zf: zipfile.ZipFile, name: str, remaining: int) -> tuple[bytes, int]:
  cap = min(remaining, 16 * 1024 * 1024)
  chunks: list[bytes] = []
@@ -57,20 +48,14 @@ def _read_zip_bounded(zf: zipfile.ZipFile, name: str, remaining: int) -> tuple[b
     raise ValueError(f"pptx archive exceeds safety bounds: {name}")
    chunks.append(buf)
  return b"".join(chunks), remaining - got
-
-
 def _parse_xml_safe(raw: bytes) -> ET.Element:
  head = raw[:4096].lower()
  if b"<!doctype" in head or b"<!entity" in head:
   raise ValueError("unsafe XML DOCTYPE/ENTITY rejected")
  return ET.fromstring(raw)  # nosec B314
-
-
 def _parse_motion_delta(path_attr: str, canvas_w: float = 1920.0, canvas_h: float = 1080.0) -> tuple[float, float]:
  nums = [float(t) for t in re.findall(r"[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?", path_attr or "")]
  return ((nums[-2] - nums[0]) * canvas_w, (nums[-1] - nums[1]) * canvas_h) if len(nums) >= 4 else (0.0, 0.0)
-
-
 def _swept_bbox(box: tuple[float, float, float, float], path_attr: str, dx: float = 0.0, dy: float = 0.0) -> tuple[float, float, float, float]:
  x, y, w, h = box
  nums = [float(t) for t in re.findall(r"[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?", path_attr or "")]
@@ -81,8 +66,6 @@ def _swept_bbox(box: tuple[float, float, float, float], path_attr: str, dx: floa
    pts.append((x + (nums[i] - x0) * 1920.0, y + (nums[i + 1] - y0) * 1080.0))
  mx, my = min(px for px, _ in pts), min(py for _, py in pts)
  return (mx, my, max(px + w for px, _ in pts) - mx, max(py + h for _, py in pts) - my)
-
-
 def inspect_pptx_ooxml_gates(
  pptx_path: Path,
  *,
@@ -187,8 +170,6 @@ def inspect_pptx_ooxml_gates(
       if other["id"] != tid and _aabb_overlap_ratio(swept, other["box"]) > max_overlap_ratio:
        errors.append(f"slide {sidx}: gate_motion_overlap swept path of shape {tid} collides with shape {other['id']}")
  return errors
-
-
 def _inspect_declarative_deck_gates(cid: Any, deck: dict[str, Any], *, safe_margin_px: float = 64.0, max_overlap_ratio: float = 0.02, max_animations_per_slide: int = 6) -> list[str]:
  errors, fg = [], []
  for idx, sh in enumerate(deck.get("shapes") or []):
@@ -217,8 +198,6 @@ def _inspect_declarative_deck_gates(cid: Any, deck: dict[str, Any], *, safe_marg
     if other["id"] != tid and _aabb_overlap_ratio(swept, other["box"]) > max_overlap_ratio:
      errors.append(f"chapter {cid}: gate_motion_overlap swept path of {tid} collides with {other['id']}")
  return errors
-
-
 def _check_distill_budget_and_spdx(meta: dict[str, Any]) -> list[str]:
  errors: list[str] = []
  b = meta.get("distill_budget")
@@ -251,20 +230,14 @@ def _check_distill_budget_and_spdx(meta: dict[str, Any]) -> list[str]:
     errors.append(f"source_resource {sid}: blocked or non-commercial/copyleft license {lic!r}")
     break
  return errors
-
-
 def _finite_float(val: Any) -> float | None:
  if isinstance(val, bool) or not isinstance(val, (int, float)):
   return None
  f = float(val)
  import math
  return f if math.isfinite(f) else None
-
-
 def _nonneg_int(val: Any) -> int | None:
  return val if isinstance(val, int) and not isinstance(val, bool) and val >= 0 else None
-
-
 def _check_ligature(label: str, val: Any, errors: list[str]) -> None:
  if isinstance(val, list):
   if val:
@@ -275,8 +248,6 @@ def _check_ligature(label: str, val: Any, errors: list[str]) -> None:
   errors.append(f"{label}pdf_ligature_errors must be a non-negative int or list, got {val!r}")
  elif n > 0:
   errors.append(f"{label}pdf ligature defects detected: {val!r}")
-
-
 def check_course_preflight(meta: dict[str, Any], *, today: str | None = None, base_dir: Path | None = None) -> dict[str, Any]:
  """Verify AI disclosure, pricing/coupon validity window, loudness/captions, 1920x1080 deck WCAG + OOXML EMU gates, and SPDX budget."""
  errors: list[str] = []
@@ -362,8 +333,6 @@ def check_course_preflight(meta: dict[str, Any], *, today: str | None = None, ba
     for perr in inspect_pptx_ooxml_gates(pp, safe_margin_px=sm, max_overlap_ratio=mo, max_animations_per_slide=ma):
      errors.append(f"chapter {cid}: {perr}")
  return {"status": "FAIL" if errors else "PASS", "errors": errors}
-
-
 def main(argv: list[str] | None = None) -> int:
  p = argparse.ArgumentParser(description=__doc__)
  p.add_argument("manifest", type=Path)
@@ -372,7 +341,5 @@ def main(argv: list[str] | None = None) -> int:
  res = check_course_preflight(json.loads(a.manifest.read_text(encoding="utf-8")), today=a.today, base_dir=a.manifest.parent)
  print(json.dumps(res, indent=2))
  return 2 if res["status"] == "FAIL" else 0
-
-
 if __name__ == "__main__":
  raise SystemExit(main())

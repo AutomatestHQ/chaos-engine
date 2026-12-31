@@ -4,9 +4,7 @@
 Offline unittest and pytest tasks measure wall time only. A cost that was not
 measured stays null and is never added as zero.
 """
-
 from __future__ import annotations
-
 import argparse
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -18,13 +16,11 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
-
 _PARENT_USER_BASE = (
  site.getuserbase()
  if site.ENABLE_USER_SITE and Path(site.getusersitepackages()).is_dir()
  else None
 )
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -35,14 +31,12 @@ MANIFEST_RELATIVE = Path("evals/harness-suite/manifest.json")
 ALLOWED_SETS = frozenset({"capability", "regression"})
 ALLOWED_AREAS = frozenset({"installer", "doctor", "entry", "hooks", "retrieve"})
 ALLOWED_RUNNERS = frozenset({"unittest", "pytest"})
-
 def load_manifest(path: Path | None = None) -> dict[str, Any]:
  target = path or (ROOT / MANIFEST_RELATIVE)
  document = json.loads(target.read_text(encoding="utf-8"))
  if not isinstance(document, dict):
   raise ValueError("manifest must be an object")
  return document
-
 def _validate_thresholds(thresholds: dict[str, Any], defects: list[str]) -> None:
  for key in ("pass_at_k", "default_k", "min_tasks", "min_capability", "min_regression"):
   if key not in thresholds:
@@ -52,7 +46,6 @@ def _validate_thresholds(thresholds: dict[str, Any], defects: list[str]) -> None
   defects.append("thresholds.pass_at_k must be exactly 1.0 for the PR gate")
  if thresholds.get("default_k") != 1:
   defects.append("thresholds.default_k must be 1 until nondeterministic tasks exist")
-
 def _validate_task(
  task: dict[str, Any],
  *,
@@ -84,7 +77,6 @@ def _validate_task(
  if task_set == "regression" and not isinstance(task.get("source_issue"), int):
   defects.append(f"{prefix}.source_issue must be an int for regression tasks")
  return task_set if isinstance(task_set, str) else None
-
 def validate_manifest(document: dict[str, Any]) -> list[str]:
  defects: list[str] = []
  if document.get("schema_version") != 1:
@@ -126,13 +118,10 @@ def validate_manifest(document: dict[str, Any]) -> list[str]:
  if isinstance(min_regression, int) and regression < min_regression:
   defects.append(f"need at least {min_regression} regression tasks, found {regression}")
  return defects
-
 def _module_path(module: str) -> str:
  return "/".join(module.split(".")) + ".py"
-
 def _stdlib_fast_temp_base() -> Path:
  return Path(tempfile.gettempdir())
-
 def _stdlib_isolated_worker_env(
  environ: dict[str, str] | os._Environ[str],
  *,
@@ -163,7 +152,6 @@ def _stdlib_isolated_worker_env(
  for key, path in xdg_dirs.items():
   worker_env[key] = str(path)
  return worker_env
-
 def _fast_harness():
  """Import test-only temp/env isolation lazily, with stdlib fallback when tests/ is absent."""
  try:
@@ -171,7 +159,6 @@ def _fast_harness():
  except ImportError:
   return _stdlib_fast_temp_base, _stdlib_isolated_worker_env
  return fast_temp_base, isolated_worker_env
-
 def _run_command(argv: list[str], *, root: Path, timeout: int) -> tuple[bool, str]:
  fast_temp_base, isolated_worker_env = _fast_harness()
  with tempfile.TemporaryDirectory(prefix="ce-eval-run-", dir=fast_temp_base()) as temp_dir:
@@ -197,37 +184,31 @@ def _run_command(argv: list[str], *, root: Path, timeout: int) -> tuple[bool, st
    return False, f"timeout after {timeout}s"
  output = (completed.stderr or "") + (completed.stdout or "")
  return completed.returncode == 0, output.strip()
-
 def _run_unittest(module: str, *, root: Path, timeout: int) -> tuple[bool, str]:
  return _run_command(
   [sys.executable, "-m", "unittest", module],
   root=root,
   timeout=timeout,
  )
-
 def _run_pytest(module: str, *, root: Path, timeout: int) -> tuple[bool, str]:
  return _run_command(
   [sys.executable, "-m", "pytest", "-q", "--tb=line", _module_path(module)],
   root=root,
   timeout=timeout,
  )
-
 def pass_at_k(successes: list[bool]) -> float:
  """1 when any of the k attempts passed, else 0. Empty is 0."""
  if not successes:
   return 0.0
  return 1.0 if any(successes) else 0.0
-
 def pass_pow_k(successes: list[bool]) -> float:
  """1 only when every attempt passed. Empty is 0."""
  if not successes:
   return 0.0
  return 1.0 if all(successes) else 0.0
-
 def flakiness(successes: list[bool]) -> float:
  """pass@k minus pass^k. A task that sometimes passes and sometimes fails is 1."""
  return pass_at_k(successes) - pass_pow_k(successes)
-
 def _blank_usage(wall_s: float | None) -> dict[str, Any]:
  return {
   "input_tokens": None,
@@ -235,7 +216,6 @@ def _blank_usage(wall_s: float | None) -> dict[str, Any]:
   "cost_usd": None,
   "wall_s": wall_s,
  }
-
 def summarize_usage(usages: list[dict[str, Any]]) -> str:
  """Print unknown when any cost is null. Never treat null as zero."""
  total = len(usages)
@@ -253,12 +233,10 @@ def summarize_usage(usages: list[dict[str, Any]]) -> str:
  if unmeasured or not measured:
   return f"cost: unknown ({unmeasured} of {total} trials unmeasured)"
  return f"cost: {sum(measured):.6f}"
-
 def _mean(values: list[float]) -> float:
  if not values:
   return 0.0
  return sum(values) / len(values)
-
 def evaluate_task(
  task: dict[str, Any],
  *,
@@ -286,11 +264,11 @@ def evaluate_task(
     usage["wall_s"] = elapsed
   attempts.append(
    {
-    "attempt": attempt + 1,
-    "passed": ok,
-    "seconds": elapsed,
-    "usage": usage,
-    "tail": "\n".join(output.splitlines()[-30:]),
+   "attempt": attempt + 1,
+   "passed": ok,
+   "seconds": elapsed,
+   "usage": usage,
+   "tail": "\n".join(output.splitlines()[-30:]),
    }
   )
  at_k = pass_at_k(successes)
@@ -308,14 +286,12 @@ def evaluate_task(
   "passed": at_k >= 1.0,
   "attempts": attempts,
  }
-
 def _workers(jobs: int | str | None, total: int) -> int:
  if jobs in (None, "auto"):
   count = os.cpu_count() or 4
  else:
   count = int(jobs)  # type: ignore[arg-type]
  return max(1, min(count, total or 1))
-
 def evaluate_suite(
  document: dict[str, Any] | None = None,
  *,
@@ -351,10 +327,10 @@ def evaluate_suite(
   with ThreadPoolExecutor(max_workers=workers) as pool:
    results = list(
     pool.map(
-     lambda task: evaluate_task(
-      task, root=root, default_k=default_k, timeout=timeout
-     ),
-     tasks,
+    lambda task: evaluate_task(
+    task, root=root, default_k=default_k, timeout=timeout
+    ),
+    tasks,
     )
    )
  passed_count = sum(1 for row in results if row["passed"])
@@ -367,8 +343,8 @@ def evaluate_suite(
  required = float(thresholds["pass_at_k"])
  by_set = {
   name: {
-   "passed": sum(1 for row in results if row["set"] == name and row["passed"]),
-   "total": sum(1 for row in results if row["set"] == name),
+  "passed": sum(1 for row in results if row["set"] == name and row["passed"]),
+  "total": sum(1 for row in results if row["set"] == name),
   }
   for name in ("capability", "regression")
  }
@@ -386,7 +362,6 @@ def evaluate_suite(
   "threshold_pass_at_k": required,
   "cost": summarize_usage(usages),
  }
-
 def main(argv: list[str] | None = None) -> int:
  parser = argparse.ArgumentParser(description=__doc__)
  parser.add_argument("--manifest", type=Path, default=ROOT / MANIFEST_RELATIVE)
@@ -456,6 +431,5 @@ def main(argv: list[str] | None = None) -> int:
    f"{report['cost']}"
   )
  return 0 if report["passed"] else 1
-
 if __name__ == "__main__":
  raise SystemExit(main())

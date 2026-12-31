@@ -5,9 +5,7 @@ Linux enforces the initial p50/p95 table. Windows and macOS record a baseline
 on the first run and then fail when p95 exceeds that baseline by more than 20%.
 Windows kernel.py median <= 80 ms stays a separate CI step. No Rust dispatcher.
 """
-
 from __future__ import annotations
-
 import json
 import math
 import os
@@ -18,13 +16,11 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 LAUNCH = ROOT / "harness" / "hooks" / "launch.py"
 if not LAUNCH.is_file():
  LAUNCH = ROOT / "hooks" / "launch.py"
 BASELINES = Path(__file__).with_name("hook_latency_baselines.json")
-
 # Initial Linux budgets sit just above the 2026-12-04 HEAD figures.
 LINUX_BUDGETS = {
  "pre_unmatched": {"p50": 45.0, "p95": 55.0},
@@ -40,21 +36,18 @@ OLD_LOADER_BASH_P50_MS = 232.8
 LINUX_REF_FLOOR_MS = 10.5
 MAX_FLOOR_SCALE = 1.5
 WARMUPS = 3
-
 def _payloads(read_path: str, cwd: Path | None = None) -> dict[str, tuple[str, str]]:
  """event, stdin json. Read is an in-repo file. Edit uses a path the fast path must refuse."""
  work = str(cwd or ROOT)
-
  def body(event: str, tool: str, tool_input: dict) -> str:
   return json.dumps(
    {
-    "hook_event_name": event,
-    "tool_name": tool,
-    "tool_input": tool_input,
-    "cwd": work,
+   "hook_event_name": event,
+   "tool_name": tool,
+   "tool_input": tool_input,
+   "cwd": work,
    }
   )
-
  return {
   "pre_unmatched": ("PreToolUse", body("PreToolUse", "WebFetch", {"url": "https://example.invalid"})),
   "pre_read": ("PreToolUse", body("PreToolUse", "Read", {"file_path": read_path})),
@@ -64,18 +57,16 @@ def _payloads(read_path: str, cwd: Path | None = None) -> dict[str, tuple[str, s
   "post_edit": ("PostToolUse", body("PostToolUse", "Edit", {"file_path": "README.md"})),
   "stop": ("Stop", body("Stop", "", {})),
   "user_prompt": (
-   "UserPromptSubmit",
-   json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "status", "cwd": work}),
+  "UserPromptSubmit",
+  json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "status", "cwd": work}),
   ),
  }
-
 def _percentile(samples: list[float], pct: float) -> float:
  if not samples:
   return 0.0
  ordered = sorted(samples)
  index = min(len(ordered) - 1, max(0, int(round((pct / 100.0) * (len(ordered) - 1)))))
  return ordered[index]
-
 _STRIP_HOST_EXACT = frozenset({
  "PYTHONDONTWRITEBYTECODE",
  "CE_HOOK_TRACE",
@@ -97,10 +88,8 @@ _STRIP_HOST_EXACT = frozenset({
  "COPILOT_HOME",
 })
 _STRIP_HOST_PREFIXES = ("CHAOS_", "CE_HOOK_", "GITHUB_COPILOT_", "ANTIGRAVITY_")
-
 def _bench_env(project: Path) -> dict[str, str]:
  import shutil as _shutil
-
  env = {
   k: v
   for k, v in os.environ.items()
@@ -133,7 +122,6 @@ def _bench_env(project: Path) -> dict[str, str]:
    pass
  env["PYTHONPYCACHEPREFIX"] = tempfile.mkdtemp(dir=str(pyc_base), prefix="ce-hook-latency-pyc-")
  return env
-
 def _once(event: str, payload: str, cwd: Path, env: dict[str, str] | None = None) -> float:
  started = time.perf_counter()
  subprocess.run(
@@ -146,7 +134,6 @@ def _once(event: str, payload: str, cwd: Path, env: dict[str, str] | None = None
   check=False,
  )
  return (time.perf_counter() - started) * 1000.0
-
 def _bench_project() -> tempfile.TemporaryDirectory[str]:
  """A project whose hooks are the source tree, not a stale local overlay."""
  hooks = ROOT / "harness" / "hooks"
@@ -164,10 +151,8 @@ def _bench_project() -> tempfile.TemporaryDirectory[str]:
  (overlay / "install.py").write_text("# bench\n", encoding="utf-8")
  (project / "README.md").write_text("bench\n", encoding="utf-8")
  return temporary
-
 def measure(samples_n: int) -> dict[str, dict[str, float]]:
  import shutil as _shutil
-
  bench = _bench_project()
  project = Path(bench.name)
  env = _bench_env(project)
@@ -203,7 +188,6 @@ def measure(samples_n: int) -> dict[str, dict[str, float]]:
    _shutil.rmtree(pyc_dir, ignore_errors=True)
   bench.cleanup()
  return report
-
 def floor_ms(samples: int = 5) -> float:
  probes: list[float] = []
  for _ in range(max(1, samples)):
@@ -211,14 +195,12 @@ def floor_ms(samples: int = 5) -> float:
   subprocess.run([sys.executable, "-c", "pass"], capture_output=True, check=False)
   probes.append((time.perf_counter() - started) * 1000.0)
  return statistics.median(probes)
-
 def _exceeds_cap(value: object, cap: float) -> bool:
  try:
   num = float(value)  # type: ignore[arg-type]
  except (TypeError, ValueError):
   return True
  return not math.isfinite(num) or not math.isfinite(cap) or num > cap
-
 def linux_failures(
  report: dict[str, dict[str, float]],
  *,
@@ -244,13 +226,11 @@ def linux_failures(
   if _exceeds_cap(p95, p95_cap):
    failures.append(f"{name} p95 {p95:.1f} > {p95_cap:.1f}")
  return failures
-
 def _safe_floor_scale(floor_ms_val: float) -> float:
  val = float(floor_ms_val)
  if not math.isfinite(val) or val <= 0.0:
   return 1.0
  return max(1.0, min(MAX_FLOOR_SCALE, val / LINUX_REF_FLOOR_MS))
-
 def _os_key() -> str:
  system = platform.system().lower()
  if system.startswith("linux"):
@@ -260,7 +240,6 @@ def _os_key() -> str:
  if system == "windows":
   return "windows"
  return system or "unknown"
-
 def other_os_failures(report: dict[str, dict[str, float]]) -> list[str]:
  """20% p95 cap after a committed baseline. A missing baseline does not fail."""
  try:
@@ -281,7 +260,6 @@ def other_os_failures(report: dict[str, dict[str, float]]) -> list[str]:
   if _exceeds_cap(row.get("p95"), cap):
    failures.append(f"{name} p95 {row.get('p95')!r} > {cap:.1f}")
  return failures
-
 def self_check() -> int:
  """The old compile() loader's Bash p50 must fail the Linux budget."""
  failed = linux_failures({"pre_bash": {"p50": OLD_LOADER_BASH_P50_MS, "p95": 257.6}})
@@ -301,7 +279,6 @@ def self_check() -> int:
   return 1
  print("self-check: old loader bash p50 fails; HEAD-sized sample passes")
  return 0
-
 def main(argv: list[str]) -> int:
  if "--self-check" in argv:
   return self_check()
@@ -315,7 +292,7 @@ def main(argv: list[str]) -> int:
   "floor_ms": _rnd(interpreter_floor),
   "launch": "<wt>/hooks/launch.py",
   "payloads": {
-   name: {key: _rnd(value) for key, value in row.items()} for name, row in report.items()
+  name: {key: _rnd(value) for key, value in row.items()} for name, row in report.items()
   },
  }
  text = json.dumps(summary, indent=2, sort_keys=True)
@@ -334,7 +311,6 @@ def main(argv: list[str]) -> int:
  if _os_key() != "linux":
   record_first_baseline(report)
  return 0
-
 def compare_exit(
  report: dict[str, dict[str, float]],
  os_key: str,
@@ -353,7 +329,6 @@ def compare_exit(
   if _exceeds_cap(row.get("p95"), float(baseline["p95"]) * 1.2):
    return 1
  return 0
-
 def record_first_baseline(report: dict[str, dict[str, float]], os_key: str | None = None) -> bool:
  """Write p50/p95 for Windows or macOS when that key is still missing."""
  key = os_key or _os_key()
@@ -384,6 +359,5 @@ def record_first_baseline(report: dict[str, dict[str, float]], os_key: str | Non
  except OSError:
   return False
  return True
-
 if __name__ == "__main__":
  raise SystemExit(main(sys.argv[1:]))

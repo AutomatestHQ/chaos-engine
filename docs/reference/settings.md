@@ -329,14 +329,14 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_ENGINE_EVIDENCE_BUILD_ID` | maint | str | `unset` |  | value | Override build id recorded in mobile_retro evidence. | [owner](../../harness/runtime/mobile_retro.py#L47) |
 | `CHAOS_ENGINE_FORCE` | maint | str | `unset` |  | value | Set to 1 to force overwrite/sync operations. | [owner](../../installer/bootstrap_parts/04.py#L479) |
 | `CHAOS_ENGINE_GRAPHIFY_OUT` | maint | str | `unset` |  | value | Override path to the Graphify output directory. | [owner](../../harness/hooks/retrieve_justification_parts/00.py#L436) |
-| `CHAOS_ENGINE_HOOK_LATENCY_N` | maint | str | `30` |  | value | Sample count for scripts/ci/hook_latency.py. | [owner](../../scripts/ci/hook_latency.py#L308) |
+| `CHAOS_ENGINE_HOOK_LATENCY_N` | maint | str | `30` |  | value | Sample count for scripts/ci/hook_latency.py. | [owner](../../scripts/ci/hook_latency.py#L285) |
 | `CHAOS_ENGINE_INSTALL_URL` | maint | str | `unset` |  | value | Override installer download URL in install.sh. | [owner](../../install.sh#L256) |
 | `CHAOS_ENGINE_JOBS_DIR` | maint | str | `unset` |  | value | Override directory storing durable job state. | [owner](../../harness/runtime/jobs.py#L13) |
 | `CHAOS_ENGINE_LANDLOCK_SELF` | maint | bool | `0` | 0\|1 | opt-in | Apply Linux Landlock task write restriction in current process. | [owner](../../harness/runtime/lease_peer.py#L100) |
 | `CHAOS_ENGINE_LAUNCH_JS_DIRECT` | maint | str | `unset` | 1 | opt-in | Force Node hook launcher direct JS path in parity tests (#696). | [owner](../../harness/hooks/launch.js#L797) |
 | `CHAOS_ENGINE_LOCAL_CLONE` | maint | str | `unset` |  | value | Path to a local ChaosEngine clone used by bootstrap. | [owner](../../installer/bootstrap_parts/00.py#L226) |
 | `CHAOS_ENGINE_MARKETPLACES_ROOT` | maint | str | `unset` | directory path | value | Override parent directory for ChaosEngine client-marketplaces (#1243). | [owner](../../harness/runtime/hosts_parts/01.py#L708) |
-| `CHAOS_ENGINE_MAVEN_REPO_LOCAL` | maint | str | `unset` | directory path | value | Shared Maven local repository path injected via MAVEN_OPTS=-Dmaven.repo.local=... inside isolated installer-contract cells (#999). | [owner](../../scripts/ci/installer_contract_cell.py#L426) |
+| `CHAOS_ENGINE_MAVEN_REPO_LOCAL` | maint | str | `unset` | directory path | value | Shared Maven local repository path injected via MAVEN_OPTS=-Dmaven.repo.local=... inside isolated installer-contract cells (#999). | [owner](../../scripts/ci/installer_contract_cell.py#L397) |
 | `CHAOS_ENGINE_MEMPALACE` | maint | str | `unset` |  | value | Override path to the MemPalace store directory. | [owner](../../harness/runtime/retrieve_parts/00.py#L779) |
 | `CHAOS_ENGINE_MEMPALACE_MAX_FILE_BYTES` | maint | int | `2097152` | >=1024 | value | Max file bytes scanned by MemPalace fast-mine. | [owner](../../harness/runtime/mempalace_fast_mine.py#L368) |
 | `CHAOS_ENGINE_OWNER_CONFIRM_TOKEN` | maint | str | `unset` |  | value | Owner confirmation token used when hooks.disable_requires_owner_code is enabled. | [owner](../../harness/runtime/hooks_cli.py#L98) |
@@ -359,7 +359,7 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOS_ENGINE_WT_WINDOW` | maint | str | `0` |  | value | Override Windows Terminal window target passed to `wt -w` when spawning a plan watch pane. | [owner](../../harness/runtime/plan_pane.py#L629) |
 | `CHAOS_HUB_URL` | maint | str | `unset` | http(s) loopback URL | value | Optional Chaos Hub (mit-client) health URL probed by tool.py doctor --ecosystem (#1459). | [owner](../../scripts/ci/env_doctor.py#L1190) |
 | `CHAOS_PROGRESS_LOG` | maint | str | `unset` |  | value | Override path to the progress log file. | [owner](../../harness/runtime/progress_log.py#L6) |
-| `CHAOS_READ_ONLY` | maint | bool | `0` | 0\|1 | opt-in | When 1, mark SPEC v2 contract read-only mode active and enforce fail-closed mutation refusal (#1250). | [owner](../../harness/runtime/spec_contract.py#L304) |
+| `CHAOS_READ_ONLY` | maint | bool | `0` | 0\|1 | opt-in | When 1, mark SPEC v2 contract read-only mode active and enforce fail-closed mutation refusal (#1250). | [owner](../../harness/runtime/spec_contract.py#L271) |
 | `CHAOS_SKILL_OWNER_REPO` | maint | str | `AutomatestHQ/chaos-engine` | owner/repo | value | Fallback owner repo for skill learning attribution. | [owner](../../harness/runtime/learning.py#L561) |
 | `CHAOS_TERMINAL_HEALTH_URL` | maint | str | `unset` | http(s) loopback URL | value | Optional Chaos Terminal daemon loopback health URL probed by tool.py doctor --ecosystem (#1459). | [owner](../../scripts/ci/env_doctor.py#L1248) |
 | `CHAOS_VR_HEALTH_URL` | maint | str | `unset` | http(s) loopback URL | value | Optional Chaos VR companion loopback health URL probed by tool.py doctor --ecosystem (#1483). | [owner](../../scripts/ci/env_doctor.py#L1251) |
@@ -375,7 +375,7 @@ The harness sets these itself. They are not owner switches.
 | `CE_OPENCODE_IDLE_COOLDOWN_MS` | Base cooldown in milliseconds between OpenCode idle continuation prompts (#495 REQ-5). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/hook_surfaces.py#L377) |
 | `CHAOS_AGENT_ID` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/backups_watch.py#L27) |
 | `CHAOS_CONTEXT_REMAINING_CHARS` | Remaining context budget in chars capping mcp describe output to 80% of remaining space. | Set by the harness, not an owner switch. | [owner](../../harness/runtime/mcp_cli.py#L181) |
-| `CHAOS_CONTROL_ATSPI_PYTHON` | gi-capable Python for chaos-control AT-SPI2 (#1489). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/chaos_control_detect.py#L143) |
+| `CHAOS_CONTROL_ATSPI_PYTHON` | gi-capable Python for chaos-control AT-SPI2 (#1489). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/chaos_control_detect.py#L126) |
 | `CHAOS_ENGINE_AGENT_ID` | Subagent id appended as :agent:<id> in resolve_strong_session_id (#1389). | Set by the harness, not an owner switch. | [owner](../../harness/runtime/session_identity.py#L154) |
 | `CHAOS_ENGINE_ARGV_ONLY` | see read site | Set by the harness, not an owner switch. | [owner](../../installer/bootstrap_parts/06.py#L736) |
 | `CHAOS_ENGINE_BOOT_TIME` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/runtime/task_ledger.py#L104) |

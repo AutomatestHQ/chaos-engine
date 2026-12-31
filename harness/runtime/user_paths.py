@@ -119,13 +119,13 @@ def prefer_existing(preferred: Path, legacy: Path) -> Path:
   return preferred
  return preferred
 SESSION_ID_ENV_KEYS = (
-    "CHAOS_ENGINE_SESSION_ID",
-    "CODEX_THREAD_ID",
-    "OPENCODE_SESSION_ID",
-    "ANTIGRAVITY_CONVERSATION_ID",
-    "CLAUDE_SESSION_ID",
-    "CURSOR_CONVERSATION_ID",
-    "GROK_SESSION_ID",
+ "CHAOS_ENGINE_SESSION_ID",
+ "CODEX_THREAD_ID",
+ "OPENCODE_SESSION_ID",
+ "ANTIGRAVITY_CONVERSATION_ID",
+ "CLAUDE_SESSION_ID",
+ "CURSOR_CONVERSATION_ID",
+ "GROK_SESSION_ID",
 )
 def resolve_env_session_id(explicit: str | None = None) -> str:
  """Resolve explicit session id, else host/harness session env vars."""
@@ -369,10 +369,10 @@ def env_doctor_cli_for_root(installed_root: Path | None = None, project: Path | 
  """Render `.chaos-engine/scripts/ci/env_doctor.py` for project or active user-scope installs."""
  return _payload_rel_cli("scripts/ci/env_doctor.py", installed_root=installed_root, project=project)
 def rewrite_cli_paths(
-    text: str,
-    *,
-    installed_root: Path | None = None,
-    project: Path | None = None,
+ text: str,
+ *,
+ installed_root: Path | None = None,
+ project: Path | None = None,
 ) -> str:
  """Rewrite `.chaos-engine/{tool,install,scripts/ci/env_doctor}.py` prompts when user scope is active."""
  if ".chaos-engine/" not in text:

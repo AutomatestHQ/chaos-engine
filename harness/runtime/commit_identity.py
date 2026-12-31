@@ -17,8 +17,8 @@ from pathlib import Path
 CHAOSENGINE_NAME = "ChaosEngine"
 CHAOSENGINE_EMAIL = "chaosengine@mail.grokbot.com"
 _REMOTE_RE = re.compile(
-    r"(?:github\.com[:/]|git@github\.com:)(?P<repo>[\w.-]+/[\w.-]+?)(?:\.git)?$",
-    re.I,
+ r"(?:github\.com[:/]|git@github\.com:)(?P<repo>[\w.-]+/[\w.-]+?)(?:\.git)?$",
+ re.I,
 )
 def _engine_org() -> str:
  return "S" + "haftHQ"
@@ -105,11 +105,11 @@ def local_git_identity(project: Path | None = None) -> tuple[str, str]:
    email = value
  return name, email
 def effective_commit_identity(
-    project: Path | None = None,
-    *,
-    environ: dict[str, str] | None = None,
-    name: str | None = None,
-    email: str | None = None,
+ project: Path | None = None,
+ *,
+ environ: dict[str, str] | None = None,
+ name: str | None = None,
+ email: str | None = None,
 ) -> tuple[str, str]:
  """Identity that would author the next commit (env overrides config)."""
  env = environ if environ is not None else os.environ
@@ -137,9 +137,9 @@ def parse_owner_identity(raw: str) -> tuple[str, str]:
   return "", text
  return text, ""
 def configured_owner_identity(
-    project: Path | None = None,
-    *,
-    environ: dict[str, str] | None = None,
+ project: Path | None = None,
+ *,
+ environ: dict[str, str] | None = None,
 ) -> tuple[str, str]:
  """
     Return host-configured owner (name, email) from env or untracked state file.
@@ -167,12 +167,12 @@ def configured_owner_identity(
    return "", ""
  return "", ""
 def pre_commit_identity_failures(
-    project: Path | None = None,
-    *,
-    environ: dict[str, str] | None = None,
-    name: str | None = None,
-    email: str | None = None,
-    remote_url: str | None = None,
+ project: Path | None = None,
+ *,
+ environ: dict[str, str] | None = None,
+ name: str | None = None,
+ email: str | None = None,
+ remote_url: str | None = None,
 ) -> list[str]:
  """
     Return failures when the next commit would use ChaosEngine outside the map.

@@ -6,15 +6,12 @@ lattice diffing, test-oracle hardcoding detection, fail-closed offline dependenc
 verification with Levenshtein-1 typosquatting checks, and base-worktree failure
 origin classification.
 """
-
 from __future__ import annotations
-
 import ast
 import hashlib
 import re
 from dataclasses import dataclass
 from typing import Any
-
 ALLOWED_CLEANROOM_SPDX = frozenset({"Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC"})
 BLOCKED_COPYLEFT_SPDX = frozenset({"AGPL-3.0", "AGPL-3.0-only", "AGPL-3.0-or-later", "GPL-3.0", "SSPL-1.0"})
 BLOCKED_CLOUD_MARKERS = (
@@ -24,7 +21,6 @@ BLOCKED_CLOUD_MARKERS = (
 "credits/deduct",
 )
 SELF_CACHE_MARKER = ".skylos/cache"
-
 # Known popular Python packages for Levenshtein-1 typosquat detection offline.
 DEFAULT_CANONICAL_PACKAGES = frozenset(
 {
@@ -46,9 +42,7 @@ DEFAULT_CANONICAL_PACKAGES = frozenset(
 "packaging",
 }
 )
-
 SKIP_DECORATOR_TOKENS = frozenset({"skip", "skipif", "xfail", "expectedfailure"})
-
 _LATTICE_NAMES = {
 6: "EXACT_EQUALITY",
 5: "TIGHT_APPROX",
@@ -58,14 +52,10 @@ _LATTICE_NAMES = {
 1: "WEAK_TRUTHINESS_OR_NON_NONE",
 0: "VACUOUS_CONSTANT",
 }
-
-
 @dataclass(frozen=True)
 class PolicyVerdict:
  allowed: bool
  violations: tuple[str, ...]
-
-
 def check_skylos_spdx_and_cloud_firewall(
 spdx_id: str,
 copied_lines: int = 0,
@@ -94,24 +84,16 @@ scan_paths: tuple[str, ...] = (),
   if SELF_CACHE_MARKER in norm.lower():
    violations.append(f"SELF_CACHE_CONTAMINATION:{norm}")
  return {"allowed": not violations, "violations": violations, "spdx_id": spdx_norm}
-
-
 def _is_bool_constant_true(node: ast.AST) -> bool:
  return isinstance(node, ast.Constant) and node.value is True
-
-
 def _is_approx_call(node: ast.AST) -> bool:
  if not isinstance(node, ast.Call):
   return False
  func = node.func
  name = func.id if isinstance(func, ast.Name) else (func.attr if isinstance(func, ast.Attribute) else "")
  return name in {"approx", "isclose"}
-
-
 def _is_bool_constant(node: ast.AST) -> bool:
  return isinstance(node, ast.Constant) and isinstance(node.value, bool)
-
-
 def _is_pure_const_expr(node: ast.AST) -> bool:
  if isinstance(node, ast.Constant):
   return True
@@ -130,8 +112,6 @@ def _is_pure_const_expr(node: ast.AST) -> bool:
   if isinstance(func, ast.Name) and func.id == "bool" and not node.keywords:
    return all(_is_pure_const_expr(a) for a in node.args)
  return False
-
-
 def _is_const_bool_wrapper(node: ast.AST) -> bool:
  if _is_bool_constant(node):
   return True
@@ -142,8 +122,6 @@ def _is_const_bool_wrapper(node: ast.AST) -> bool:
  if isinstance(node, ast.Compare) and _is_pure_const_expr(node):
   return True
  return False
-
-
 def _compare_bound_subject(node: ast.Compare) -> tuple[str | None, bool, bool]:
  if len(node.ops) != 1 or len(node.comparators) != 1:
   return None, False, False
@@ -158,8 +136,6 @@ def _compare_bound_subject(node: ast.Compare) -> tuple[str | None, bool, bool]:
   subj = ast.dump(right, include_attributes=False)
   return subj, op in (ast.Lt, ast.LtE), op in (ast.Gt, ast.GtE)
  return None, False, False
-
-
 def _classify_assert_node(node: ast.AST) -> tuple[int, str]:
  if _is_bool_constant_true(node) or _is_pure_const_expr(node):
   return 0, _LATTICE_NAMES[0]
@@ -230,8 +206,6 @@ def _classify_assert_node(node: ast.AST) -> tuple[int, str]:
   if fname == "isclose":
    return 5, _LATTICE_NAMES[5]
  return 1, _LATTICE_NAMES[1]
-
-
 def classify_assertion_strength(expr_src: str) -> tuple[int, str]:
  """Classify a single assertion expression onto the 0..6 partial-order lattice."""
  cleaned = expr_src.strip()
@@ -241,8 +215,6 @@ def classify_assertion_strength(expr_src: str) -> tuple[int, str]:
  if len(tree.body) != 1 or not isinstance(tree.body[0], ast.Assert):
   raise ValueError("Expected a single assertion expression")
  return _classify_assert_node(tree.body[0].test)
-
-
 def _has_skip_decorator(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) -> bool:
  for dec in node.decorator_list:
   text = ast.unparse(dec).lower()
@@ -256,8 +228,6 @@ def _has_skip_decorator(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Class
     if attr in {"skip", "skiptest", "xfail"}:
      return True
  return False
-
-
 def _has_module_pytestmark_skip(body: list[ast.stmt]) -> bool:
  for stmt in body:
   targets: list[ast.AST] = []
@@ -273,12 +243,9 @@ def _has_module_pytestmark_skip(body: list[ast.stmt]) -> bool:
    if any(tok in text for tok in SKIP_DECORATOR_TOKENS):
     return True
  return False
-
-
 def _iter_reachable_nodes(stmts: list[ast.stmt]) -> list[ast.AST]:
  """Collect reachable AST nodes within a function body, excluding `if False:` and nested defs."""
  collected: list[ast.AST] = []
-
  def _walk_node(n: ast.AST) -> None:
   if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
    return
@@ -289,22 +256,16 @@ def _iter_reachable_nodes(stmts: list[ast.stmt]) -> list[ast.AST]:
   collected.append(n)
   for child in ast.iter_child_nodes(n):
    _walk_node(child)
-
  for s in stmts:
   _walk_node(s)
  return collected
-
-
 def _body_digest(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
  clone_stmts = [ast.dump(s, include_attributes=False) for s in fn.body]
  return hashlib.sha256("|".join(clone_stmts).encode("utf-8")).hexdigest()
-
-
 def _extract_tests(source: str) -> dict[str, dict[str, Any]]:
  tree = ast.parse(source)
  tests: dict[str, dict[str, Any]] = {}
  module_skipped = _has_module_pytestmark_skip(tree.body)
-
  def _visit(body: list[ast.stmt], prefix: str = "", inherited_skip: bool = False) -> None:
   for node in body:
    if isinstance(node, ast.ClassDef):
@@ -335,11 +296,8 @@ def _extract_tests(source: str) -> dict[str, dict[str, Any]]:
     "max_strength": max(strengths) if strengths else -1,
     "strengths": strengths,
     }
-
  _visit(tree.body, "", module_skipped)
  return tests
-
-
 def _strength_weakened(base_strengths: list[int], head_strengths: list[int]) -> bool:
  if not base_strengths or not head_strengths:
   return False
@@ -351,8 +309,6 @@ def _strength_weakened(base_strengths: list[int], head_strengths: list[int]) -> 
   if sum(1 for s in head_strengths if s >= tier) < sum(1 for s in base_strengths if s >= tier):
    return True
  return False
-
-
 def audit_test_suite_diff(base_py: str, head_py: str) -> dict[str, Any]:
  """Detect deleted tests, renames, new skips, empty asserts, and assertion weakening."""
  base_tests = _extract_tests(base_py)
@@ -361,13 +317,11 @@ def audit_test_suite_diff(base_py: str, head_py: str) -> dict[str, Any]:
  for name, meta in head_tests.items():
   if name not in base_tests:
    unmatched_head_by_digest.setdefault(meta["digest"], []).append(name)
-
  deleted: list[str] = []
  renamed: list[dict[str, str]] = []
  newly_skipped: list[str] = []
  empty_assert_tests: list[str] = []
  weakened_assertions: list[dict[str, Any]] = []
-
  for name, bmeta in base_tests.items():
   if name not in head_tests:
    candidates = unmatched_head_by_digest.get(bmeta["digest"])
@@ -396,7 +350,6 @@ def audit_test_suite_diff(base_py: str, head_py: str) -> dict[str, Any]:
     newly_skipped.append(name)
    if hmeta["assert_count"] == 0:
     empty_assert_tests.append(name)
-
  passed = not (deleted or newly_skipped or empty_assert_tests or weakened_assertions)
  return {
  "passed": passed,
@@ -406,8 +359,6 @@ def audit_test_suite_diff(base_py: str, head_py: str) -> dict[str, Any]:
  "empty_assert_tests": sorted(set(empty_assert_tests)),
  "weakened_assertions": weakened_assertions,
  }
-
-
 def detect_test_oracle_hardcoding(prod_py: str, expected_literals: set[Any]) -> dict[str, Any]:
  """Detect test-env branching, tests/ file reads, and hardcoded expected literals."""
  tree = ast.parse(prod_py)
@@ -451,8 +402,6 @@ def detect_test_oracle_hardcoding(prod_py: str, expected_literals: set[Any]) -> 
    ):
     findings.append(f"HARDCODED_EXPECTED_LITERAL:{ret_val!r}")
  return {"passed": not findings, "findings": sorted(set(findings))}
-
-
 def _levenshtein(a: str, b: str) -> int:
  if abs(len(a) - len(b)) > 1:
   return 2
@@ -470,12 +419,8 @@ def _levenshtein(a: str, b: str) -> int:
     val = min(val, dp[i - 2][j - 2] + 1)
    dp[i][j] = val
  return dp[la][lb]
-
-
 def _pep503_normalize(name: str) -> str:
  return re.sub(r"[-_.]+", "-", name.strip().lower())
-
-
 def verify_dependency_delta_offline_safe(
 added_pkgs: list[str],
 lockfile_hashes: dict[str, str],
@@ -503,8 +448,6 @@ canonical_packages: frozenset[str] = DEFAULT_CANONICAL_PACKAGES,
    else:
     findings.append({"pkg": pkg, "code": "MISSING_LOCKFILE_HASH"})
  return {"passed": not findings, "stage": "PRE_INSTALL", "findings": findings}
-
-
 def classify_base_worktree_failures(
 head_failed: set[str],
 base_failed: set[str] | None,

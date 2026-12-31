@@ -27,48 +27,48 @@ CLI_EQUIVALENT_MCP_IDS = frozenset({"chaosengine-memory", "chaosengine-mempalace
 OPTIONAL_MCP_IDS = ("chaosengine-memory", "chaosengine-mempalace", "context7", "chrome-devtools-mcp")
 EXPECTED_MCP_TOOL_NAMES: dict[str, frozenset[str]] = {
  "maven-tools-mcp": frozenset(
-  {
-   "analyze_dependency_age",
-   "analyze_pom_dependencies",
-   "analyze_project_health",
-   "analyze_release_patterns",
-   "check_multiple_dependencies",
-   "check_version_exists",
-   "compare_dependency_versions",
-   "get_latest_version",
-   "recommend_pom_upgrades",
-   "scan_transitive_vulnerabilities",
-  }
+ {
+ "analyze_dependency_age",
+ "analyze_pom_dependencies",
+ "analyze_project_health",
+ "analyze_release_patterns",
+ "check_multiple_dependencies",
+ "check_version_exists",
+ "compare_dependency_versions",
+ "get_latest_version",
+ "recommend_pom_upgrades",
+ "scan_transitive_vulnerabilities",
+ }
  ),
 }
 MCP_STDIO_PROBES: dict[str, dict[str, dict[str, object]]] = {
  "maven-tools-mcp": {
-  "read_only": {
-   "name": "check_version_exists",
-   "arguments": {"dependency": "junit:junit", "version": "4.13.2"},
-  },
-  "negative": {
-   "name": "chaosengine-refused-tool",
-   "arguments": {},
-  },
+ "read_only": {
+ "name": "check_version_exists",
+ "arguments": {"dependency": "junit:junit", "version": "4.13.2"},
+ },
+ "negative": {
+ "name": "chaosengine-refused-tool",
+ "arguments": {},
+ },
  },
 }
 MCP_PROBE_SKIPS: dict[str, str] = {
  "chaosengine-memory": (
-  "stdio launch is tool.py memory-mcp, but the tool catalog is owned by "
-  "the external memory package and is not pinned here; skipped, not an empty allowlist"
+ "stdio launch is tool.py memory-mcp, but the tool catalog is owned by "
+ "the external memory package and is not pinned here; skipped, not an empty allowlist"
  ),
  "chaosengine-mempalace": (
-  "stdio launch is tool.py mempalace-mcp, but the tool catalog is owned by "
-  "the external mempalace package and is not pinned here; skipped, not an empty allowlist"
+ "stdio launch is tool.py mempalace-mcp, but the tool catalog is owned by "
+ "the external mempalace package and is not pinned here; skipped, not an empty allowlist"
  ),
  "context7": (
-  "published as an HTTP URL, not a stdio process; this probe stays stdio-only "
-  "and does not add a gateway"
+ "published as an HTTP URL, not a stdio process; this probe stays stdio-only "
+ "and does not add a gateway"
  ),
  "chrome-devtools-mcp": (
-  "npx launch needs a live npm fetch and Chrome; no offline pinned tool list "
-  "for the opt-in server, so the probe is skipped"
+ "npx launch needs a live npm fetch and Chrome; no offline pinned tool list "
+ "for the opt-in server, so the probe is skipped"
  ),
 }
 def _profile_named(path: Path, profile: str) -> bool:
@@ -181,21 +181,21 @@ HEAL_PROMPT = (
 )
 COLLIDING_USER_SKILL_NAMES = frozenset(
  {
-  "graphify",
-  "find-docs",
-  "caveman",
-  "ponytail",
-  "chaos-engine",
-  "learn",
-  "learn-traces",
-  "deep-research",
+ "graphify",
+ "find-docs",
+ "caveman",
+ "ponytail",
+ "chaos-engine",
+ "learn",
+ "learn-traces",
+ "deep-research",
  }
 )
 FORBIDDEN_GROK_BUNDLED_SKILL_NAMES = frozenset(
  {
-  "pdf",
-  "pptx",
-  "imagine",
+ "pdf",
+ "pptx",
+ "imagine",
  }
 )
 FORBIDDEN_GROK_BUNDLED_SKILL_PREFIXES = ("game-",)
@@ -393,8 +393,8 @@ def user_mcp_paths(home: Path | None = None) -> tuple[tuple[str, Path], ...]:
   ("gemini", gemini / "settings.json"),
   ("copilot", Path(os.environ.get("COPILOT_HOME") or root / ".copilot") / "mcp-config.json"),
   (
-   "copilot-intellij",
-   xdg / "github-copilot" / "intellij" / "mcp.json",
+  "copilot-intellij",
+  xdg / "github-copilot" / "intellij" / "mcp.json",
   ),
   ("opencode", xdg / "opencode" / "opencode.json"),
   ("cursor", root / ".cursor" / "mcp.json"),
@@ -898,8 +898,8 @@ def grok_host_product_status() -> dict[str, object]:
   "extrasDisabled": False,
   "limit": GROK_HOST_PRODUCT_LIMIT,
   "policy": (
-   "Overlay-only skills; prefer gh; strip user GitHub MCP when gh healthy; "
-   "never vendor pdf/pptx/imagine/game-* into ChaosEngine."
+  "Overlay-only skills; prefer gh; strip user GitHub MCP when gh healthy; "
+  "never vendor pdf/pptx/imagine/game-* into ChaosEngine."
   ),
  }
 _INSTRUCTION_START = "<!-- CHAOSENGINE:START -->"

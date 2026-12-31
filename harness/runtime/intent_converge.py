@@ -25,10 +25,10 @@ def obligations(text: str) -> list[dict[str, str]]:
   evidence = _EVIDENCE.search(body)
   found.append(
    {
-    "id": match.group("id"),
-    "body": body,
-    "source": match.group(0).strip(),
-    "evidence": evidence.group("path") if evidence else "",
+   "id": match.group("id"),
+   "body": body,
+   "source": match.group(0).strip(),
+   "evidence": evidence.group("path") if evidence else "",
    }
   )
  return found
@@ -105,23 +105,23 @@ def converge(root: Path, work_item: str) -> dict[str, object]:
   kind = "partial" if path is not None and path.is_file() else "missing"
   findings.append(
    _finding(
-    item["id"],
-    kind,
-    item["source"],
-    evidence,
-    f"{item['id']} is not satisfied in the current tree",
-    severity="HIGH",
+   item["id"],
+   kind,
+   item["source"],
+   evidence,
+   f"{item['id']} is not satisfied in the current tree",
+   severity="HIGH",
    )
   )
  for left, right, phrase in _phrase_conflicts(items):
   findings.append(
    _finding(
-    f"{left}/{right}",
-    "contradicts",
-    phrase,
-    "",
-    f"{left} and {right} disagree on {phrase}",
-    severity="HIGH",
+   f"{left}/{right}",
+   "contradicts",
+   phrase,
+   "",
+   f"{left} and {right} disagree on {phrase}",
+   severity="HIGH",
    )
   )
  if base.is_dir():
@@ -131,12 +131,12 @@ def converge(root: Path, work_item: str) -> dict[str, object]:
     continue
    findings.append(
     _finding(
-     rel,
-     "unrequested",
-     rel,
-     rel,
-     f"{rel} is not named by an obligation",
-     severity="LOW",
+    rel,
+    "unrequested",
+    rel,
+    rel,
+    f"{rel} is not named by an obligation",
+    severity="LOW",
     )
    )
  actionable = [item for item in findings if item["kind"] in {"missing", "partial", "contradicts"}]
@@ -155,33 +155,33 @@ def analyze(work_item: str, tasks: str) -> dict[str, object]:
    continue
   findings.append(
    _finding(
-    item["id"],
-    "coverage",
-    item["source"],
-    "",
-    f"{item['id']} has no task",
-    severity="HIGH",
-    category="coverage",
+   item["id"],
+   "coverage",
+   item["source"],
+   "",
+   f"{item['id']} has no task",
+   severity="HIGH",
+   category="coverage",
    )
   )
  for left, right, phrase in _phrase_conflicts(items):
   findings.append(
    _finding(
-    f"{left}/{right}",
-    "inconsistency",
-    phrase,
-    "",
-    f"{left} and {right} disagree on {phrase}",
-    severity="HIGH",
-    category="inconsistency",
+   f"{left}/{right}",
+   "inconsistency",
+   phrase,
+   "",
+   f"{left} and {right} disagree on {phrase}",
+   severity="HIGH",
+   category="inconsistency",
    )
   )
  return {
   "findings": findings[:50],
   "coverage": {
-   "obligations": len(items),
-   "tasks": len(task_lines),
-   "covered": covered,
+  "obligations": len(items),
+  "tasks": len(task_lines),
+  "covered": covered,
   },
  }
 def apply_clarification(work_item: str, answers: list[str]) -> str:

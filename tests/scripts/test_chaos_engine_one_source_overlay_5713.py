@@ -53,9 +53,9 @@ class OneSourceOverlayTests(unittest.TestCase):
  def test_origin_does_not_track_generated_overlay(self):
   result = subprocess.run(  # nosec B607 - fixed git argv against this checkout.
    ["git", "ls-files", "--", ".chaos-engine", ".agents", ".claude",
-             ".claude-plugin", ".codex", ".gemini", ".grok/hooks",
-             ".github/skills", ".github/hooks", "plugins/chaos-engine",
-             "plugins/caveman", "plugins/ponytail", "agent-plugins/chaos-engine"],
+   ".claude-plugin", ".codex", ".gemini", ".grok/hooks",
+   ".github/skills", ".github/hooks", "plugins/chaos-engine",
+   "plugins/caveman", "plugins/ponytail", "agent-plugins/chaos-engine"],
    cwd=ROOT,
    check=True,
    capture_output=True,

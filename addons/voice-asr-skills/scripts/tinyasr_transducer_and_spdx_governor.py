@@ -1,6 +1,6 @@
 """TinyASR transducer, SPDX firewall, TZF header, and hybrid routing governor."""
 from __future__ import annotations
-import math, re
+import math, re, unicodedata
 from typing import Any
 
 DEFAULT_BIAS_SCORE = 2.2
@@ -15,31 +15,50 @@ MIN_DEREVERB_FREE_SNR_DB = 18.0
 MIN_CODE_SWITCH_RATIO = 0.05
 
 _SHA40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
-_TRAILING_SYNTHETIC_ELLIPSIS_RE = re.compile(r"\.\.\.\s*$")
-_UZBEK_TOKEN_RE = re.compile(r"(?:^|[^a-z0-9])uz(?:[^a-z0-9]|$)")
+_TRAILING_SYNTHETIC_ELLIPSIS_RE = re.compile(r"(?:\.{3,}|\u2026)\s*$")
+_UZBEK_TOKEN_RE = re.compile(r"(?:^|[^a-z0-9])(?:uz|uzb|uzbek)(?:[^a-z0-9]|$)")
+_UNICODE_DASH_RE = re.compile(r"[\u2010-\u2015\u2212]")
+_PRE_RELICENSE_RE = re.compile(r"pre[-_\s/]?(?:ded454f|relicense)")
+_LICENSE_EXCEPTION_RE = re.compile(r"license[-_]exception\.md")
 ALLOWED_APACHE_REPOS = frozenset({"dkaraush/tinyasr", "telegrammessenger/tinyasr", "litert-community/tinyasr"})
 BLOCKED_GPL_REPOS = frozenset({"aminghaseminia/telegram-offline-asr-tinyasr", "ampl0/tinyasr"})
 SUPPORTED_TZF_MAGIC = {b"TZF2": "Zipformer v9a TDT/LSTM", b"TZF7": "Zapformer v10 c6"}
 MANDATORY_COMMERCIAL_NOTICES = ("Apache-2.0 (TinyASR)", "MIT (Silero VAD)", "CC-BY-3.0 (YODAS v3 / ESPnet)")
-_PRE_RELICENSE_MARKERS = ("pre-ded454f", "pre_ded454f", "pre-relicense", "pre_relicense")
 
 def _is_finite_real(value: Any) -> bool:
- return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+ if not isinstance(value, (int, float)) or isinstance(value, bool):
+  return False
+ try:
+  return math.isfinite(value)
+ except OverflowError:
+  return False
+
+def _has_control_char(text: str) -> bool:
+ return any(ord(ch) < 32 or ord(ch) == 127 for ch in text)
+
+def _normalize_hint(text: str) -> str:
+ nfkc = unicodedata.normalize("NFKC", text)
+ stripped = "".join(ch for ch in nfkc if unicodedata.category(ch) != "Cf")
+ return _UNICODE_DASH_RE.sub("-", stripped).strip().replace("\\", "/").lower()
 
 def check_tinyasr_spdx_and_firewall(repo_slug: str, commit_sha: str, path_hint: str = "") -> dict[str, Any]:
  """Validate repository SPDX allowlist, 40-hex pinning, and GPL firewall."""
- normalized_repo = (repo_slug or "").strip().lower()
- normalized_sha = (commit_sha or "").strip()
- normalized_hint = (path_hint or "").strip().replace("\\", "/").lower()
+ if not isinstance(repo_slug, str) or not isinstance(commit_sha, str) or not isinstance(path_hint, str):
+  return {"allowed": False, "reason_code": "INVALID_INPUT_TYPE_BLOCKED", "repo_slug": repo_slug, "commit_sha": commit_sha, "license": None, "notices": []}
+ if _has_control_char(repo_slug) or _has_control_char(commit_sha) or _has_control_char(path_hint):
+  return {"allowed": False, "reason_code": "CONTROL_CHAR_INPUT_BLOCKED", "repo_slug": repo_slug, "commit_sha": commit_sha, "license": None, "notices": []}
+ normalized_repo = repo_slug.strip().lower()
+ normalized_sha = commit_sha.strip()
+ normalized_hint = _normalize_hint(path_hint)
  if not _SHA40_RE.fullmatch(normalized_sha):
   return {"allowed": False, "reason_code": "UNPINNED_MUTABLE_REF_BLOCKED", "repo_slug": repo_slug, "commit_sha": commit_sha, "license": None, "notices": []}
  sha_lc = normalized_sha.lower()
- if normalized_repo in BLOCKED_GPL_REPOS or any(m in normalized_hint for m in _PRE_RELICENSE_MARKERS):
+ if normalized_repo.removesuffix(".git") in BLOCKED_GPL_REPOS or _PRE_RELICENSE_RE.search(normalized_hint):
   return {"allowed": False, "reason_code": "PRE_RELICENSE_GPL_SNAPSHOT_BLOCKED", "repo_slug": repo_slug, "commit_sha": sha_lc, "license": "GPL-BLOCKED", "notices": []}
  if normalized_repo not in ALLOWED_APACHE_REPOS:
   return {"allowed": False, "reason_code": "UNAPPROVED_REPO_BLOCKED", "repo_slug": repo_slug, "commit_sha": sha_lc, "license": None, "notices": []}
- if "license-exception.md" in normalized_hint:
-  return {"allowed": False, "reason_code": "ORPHANED_GPL_EXCEPTION_FILE_BLOCKED", "repo_slug": repo_slug, "commit_sha": sha_lc, "license": "Apache-2.0", "notices": []}
+ if _LICENSE_EXCEPTION_RE.search(normalized_hint):
+  return {"allowed": False, "reason_code": "ORPHANED_GPL_EXCEPTION_FILE_BLOCKED", "repo_slug": repo_slug, "commit_sha": sha_lc, "license": "GPL-BLOCKED", "notices": []}
  notices = list(MANDATORY_COMMERCIAL_NOTICES)
  if _UZBEK_TOKEN_RE.search(normalized_hint):
   notices.append("kotib.ai (Uzbek pack)")
@@ -47,14 +66,14 @@ def check_tinyasr_spdx_and_firewall(repo_slug: str, commit_sha: str, path_hint: 
 
 def validate_tzf_pack_header_and_quant_spec(magic_bytes: bytes, quant_spec: str, beam_size: int, bias_score: float) -> dict[str, Any]:
  """Validate TZF pack magic bytes, INT4/INT8 QAT spec, beam size, and bias score."""
- if magic_bytes not in SUPPORTED_TZF_MAGIC:
+ if not isinstance(magic_bytes, bytes) or magic_bytes not in SUPPORTED_TZF_MAGIC:
   return {"valid": False, "reason_code": "UNSUPPORTED_TZF_MAGIC", "magic": magic_bytes, "architecture": None}
- if quant_spec != REQUIRED_QUANT_SPEC:
+ if not isinstance(quant_spec, str) or quant_spec != REQUIRED_QUANT_SPEC:
   return {"valid": False, "reason_code": "INVALID_QUANT_SPEC", "magic": magic_bytes, "quant_spec": quant_spec}
  if not isinstance(beam_size, int) or isinstance(beam_size, bool):
   return {"valid": False, "reason_code": "INVALID_BEAM_SIZE", "beam_size": beam_size}
  if beam_size < 1 or beam_size > MAX_BEAM_SIZE:
-  return {"valid": False, "reason_code": "BEAM_SIZE_OUT_OF_RANGE", "beam_size": beam_size, "detail": "beam_size must be in [1, 8]; beam=16 degrades ar-EG WER 16.88% -> 17.32%"}
+  return {"valid": False, "reason_code": "BEAM_SIZE_OUT_OF_RANGE", "beam_size": beam_size, "detail": "beam_size must be in [1, 8]"}
  if not _is_finite_real(bias_score):
   return {"valid": False, "reason_code": "INVALID_BIAS_SCORE", "bias_score": bias_score}
  if bias_score >= 5.0:
@@ -67,11 +86,15 @@ def plan_trailing_silence_and_eou_normalization(sample_rate_hz: int, trailing_ze
  """Compute trailing silence padding floor and normalize TinyASR EOU output."""
  if not isinstance(sample_rate_hz, int) or isinstance(sample_rate_hz, bool) or sample_rate_hz != REQUIRED_SAMPLE_RATE_HZ:
   raise ValueError(f"sample_rate_hz must be {REQUIRED_SAMPLE_RATE_HZ}, got {sample_rate_hz}")
- if not isinstance(trailing_zero_samples, int) or isinstance(trailing_zero_samples, bool):
-  raise ValueError(f"trailing_zero_samples must be an int, got {trailing_zero_samples!r}")
+ if not isinstance(trailing_zero_samples, int) or isinstance(trailing_zero_samples, bool) or trailing_zero_samples < 0:
+  raise ValueError(f"trailing_zero_samples must be a non-negative int, got {trailing_zero_samples!r}")
+ if not isinstance(transcript, str):
+  raise ValueError(f"transcript must be a str, got {type(transcript).__name__}")
+ if not isinstance(bounded_clip, bool):
+  raise ValueError(f"bounded_clip must be a bool, got {bounded_clip!r}")
  if eou_prob is not None and (not _is_finite_real(eou_prob) or eou_prob < 0.0 or eou_prob > 1.0):
   raise ValueError(f"eou_prob must be in [0.0, 1.0] or None, got {eou_prob!r}")
- existing_zeros = max(0, trailing_zero_samples)
+ existing_zeros = trailing_zero_samples
  pad_samples_needed = max(0, MIN_TRAILING_SILENCE_SAMPLES - existing_zeros)
  total_trailing_samples = existing_zeros + pad_samples_needed
  eou_state = "SILENCE_1600MS_FALLBACK" if eou_prob is None else ("COMMITTED_TURN" if eou_prob > 0.5 else "OPEN_TURN")
@@ -90,5 +113,6 @@ def route_dual_pass_hybrid_asr(lang_tag: str, code_switch_ratio: float, snr_db: 
  projected_vram_mib = current_vram_mib + whisper_vram_mib if valid_vram else MAX_VRAM_MIB + 1
  vram_headroom_ok = valid_vram and (projected_vram_mib <= MAX_VRAM_MIB)
  valid_ratio = _is_finite_real(code_switch_ratio) and (0.0 <= float(code_switch_ratio) <= 1.0)
- mode = "TINYASR_CPU_ONLY" if (cloud_cpu_failover or not valid_ratio or float(code_switch_ratio) < MIN_CODE_SWITCH_RATIO or not vram_headroom_ok) else "HYBRID_TINYASR_STAGE0_PLUS_WHISPER_SPANS"
- return {"lang_tag": lang_tag, "mode": mode, "requires_upstream_dereverb": requires_upstream_dereverb, "projected_vram_mib": projected_vram_mib, "max_vram_mib": MAX_VRAM_MIB, "vram_headroom_ok": vram_headroom_ok, "code_switch_ratio": float(code_switch_ratio) if _is_finite_real(code_switch_ratio) else 0.0, "cloud_cpu_failover": cloud_cpu_failover}
+ valid_failover = isinstance(cloud_cpu_failover, bool)
+ mode = "TINYASR_CPU_ONLY" if ((not valid_failover) or cloud_cpu_failover or not valid_ratio or float(code_switch_ratio) < MIN_CODE_SWITCH_RATIO or not vram_headroom_ok) else "HYBRID_TINYASR_STAGE0_PLUS_WHISPER_SPANS"
+ return {"lang_tag": lang_tag, "mode": mode, "requires_upstream_dereverb": requires_upstream_dereverb, "projected_vram_mib": projected_vram_mib, "max_vram_mib": MAX_VRAM_MIB, "vram_headroom_ok": vram_headroom_ok, "code_switch_ratio": float(code_switch_ratio) if valid_ratio else 0.0, "cloud_cpu_failover": bool(cloud_cpu_failover) if valid_failover else True}

@@ -32,14 +32,14 @@ sys.path.insert(0, str(_script_dir))
 from budget import (analyze_memory_budget, build_local_endpoint_config, validate_no_literal_cloud_keys)
 from verify import (evaluate_benchmark, run_tool_call_smoke, run_verify, validate_benchmark_receipt)
 _MIXED_DIMM_HARDWARE: dict[str, Any] = {
-  "total_ram_bytes": 24 * (1024 ** 3),
-  "usable_ram_bytes": 22 * (1024 ** 3),   # 22 GiB usable RAM
-  "vram_bytes": 8 * (1024 ** 3),           # 8 GiB VRAM
-  "free_disk_bytes": 100 * (1024 ** 3),    # 100 GiB free disk
-  "dimms": [
-  {"size_bytes": 16 * (1024 ** 3)},     # 16 GiB DIMM
-  {"size_bytes": 8 * (1024 ** 3)},      # 8 GiB DIMM
-  ],
+ "total_ram_bytes": 24 * (1024 ** 3),
+ "usable_ram_bytes": 22 * (1024 ** 3),   # 22 GiB usable RAM
+ "vram_bytes": 8 * (1024 ** 3),           # 8 GiB VRAM
+ "free_disk_bytes": 100 * (1024 ** 3),    # 100 GiB free disk
+ "dimms": [
+ {"size_bytes": 16 * (1024 ** 3)},     # 16 GiB DIMM
+ {"size_bytes": 8 * (1024 ** 3)},      # 8 GiB DIMM
+ ],
 }
 class _MockHandler(http.server.BaseHTTPRequestHandler):
  """Minimal HTTP handler that serves JSON responses."""
@@ -61,17 +61,17 @@ class _MockHandler(http.server.BaseHTTPRequestHandler):
   raw = self.rfile.read(length) if length else b"{}"
   payload = json.loads(raw.decode())
   tool_call_body = {
-    "model": "default",
-    "choices": [{"message": {"role": "assistant", "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "smoke_echo", "arguments": json.dumps({"ok": True}), }, }], }, "finish_reason": "tool_calls", }],
-    "usage": {"prompt_tokens": 10, "completion_tokens": 20},
-    "timings": {"prompt_per_second": 50.0, "predicted_per_second": 30.0},
+   "model": "default",
+   "choices": [{"message": {"role": "assistant", "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "smoke_echo", "arguments": json.dumps({"ok": True}), }, }], }, "finish_reason": "tool_calls", }],
+   "usage": {"prompt_tokens": 10, "completion_tokens": 20},
+   "timings": {"prompt_per_second": 50.0, "predicted_per_second": 30.0},
   }
   no_tool_call_body = {"model": "default", "choices": [{"message": {"role": "assistant", "content": "echo ok"}, "finish_reason": "stop", }], "usage": {"prompt_tokens": 10, "completion_tokens": 5}, }
   coding_body = {
-    "model": "default",
-    "choices": [{"message": {"role": "assistant", "content": "def fib(n):\n    a, b = 0, 1\n    for _ in range(n):\n        yield a\n        a, b = b, a + 1", }, "finish_reason": "stop", }],
-    "usage": {"prompt_tokens": 30, "completion_tokens": 50},
-    "timings": {"prompt_per_second": 40.0, "predicted_per_second": 25.0},
+   "model": "default",
+   "choices": [{"message": {"role": "assistant", "content": "def fib(n):\n    a, b = 0, 1\n    for _ in range(n):\n        yield a\n        a, b = b, a + 1", }, "finish_reason": "stop", }],
+   "usage": {"prompt_tokens": 30, "completion_tokens": 50},
+   "timings": {"prompt_per_second": 40.0, "predicted_per_second": 25.0},
   }
   if self.path == "/v1/chat/completions":
    messages = payload.get("messages", [])
@@ -295,14 +295,14 @@ def _load_07_module():
  _stub_install_parts.INSTALL_DIRECTORY = INSTALL_DIRECTORY
  _stub_install_parts.MANIFEST_NAME = MANIFEST_NAME
  mod.__dict__.update(
-   dict(
-   re=re, os=os, json=json, zipfile=zipfile, hashlib=hashlib, Path=Path,
-   sys=sys, shutil=shutil, subprocess=subprocess, importlib=_importlib,
-   install_parts=_stub_install_parts,
-   MANIFEST_NAME=MANIFEST_NAME, INSTALL_DIRECTORY=INSTALL_DIRECTORY,
-   _ENGINE_PACK=_ENGINE_PACK,
-   checkout_root=lambda: _repo,
-   )
+  dict(
+  re=re, os=os, json=json, zipfile=zipfile, hashlib=hashlib, Path=Path,
+  sys=sys, shutil=shutil, subprocess=subprocess, importlib=_importlib,
+  install_parts=_stub_install_parts,
+  MANIFEST_NAME=MANIFEST_NAME, INSTALL_DIRECTORY=INSTALL_DIRECTORY,
+  _ENGINE_PACK=_ENGINE_PACK,
+  checkout_root=lambda: _repo,
+  )
  )
  spec.loader.exec_module(mod)
  return mod
@@ -476,14 +476,14 @@ class LocalRuntimeKV495Test(unittest.TestCase):
     raise RuntimeError("simulated crash")
    with self.assertRaises(RuntimeError):
     mod.run_guarded_session(
-      ["tool with spaces", "--arg"],
-      lease_path=lease,
-      service_name="local llm",
-      sample_interval=0.01,
-      service_runner=lambda act, name: (actions.append((act, name)), 0)[1],
-      telemetry_probe=probe_tel,
-      health_probe=lambda _url: True,
-      workload_runner=fake_workload,
+     ["tool with spaces", "--arg"],
+     lease_path=lease,
+     service_name="local llm",
+     sample_interval=0.01,
+     service_runner=lambda act, name: (actions.append((act, name)), 0)[1],
+     telemetry_probe=probe_tel,
+     health_probe=lambda _url: True,
+     workload_runner=fake_workload,
     )
    self.assertEqual([("stop", "local llm"), ("start", "local llm")], actions)
    self.assertFalse(lease.exists())
@@ -494,15 +494,15 @@ class LocalRuntimeKV495Test(unittest.TestCase):
    self.assertTrue(row["health_ok"])
    restored_ev = threading.Event()
    deadman = mod.run_guarded_session(
-     ["wait-for-deadman"],
-     lease_path=lease,
-     service_name="local llm",
-     heartbeat_timeout=0.05,
-     sample_interval=0.01,
-     service_runner=lambda act, _name: (restored_ev.set() if act == "start" else None, 0)[1],
-     telemetry_probe=lambda: {"vram_free_mib": 4096.0, "temp_c": 60.0},
-     health_probe=lambda _url: True,
-     workload_runner=lambda _cmd: (restored_ev.wait(timeout=2.0), 0)[1],
+    ["wait-for-deadman"],
+    lease_path=lease,
+    service_name="local llm",
+    heartbeat_timeout=0.05,
+    sample_interval=0.01,
+    service_runner=lambda act, _name: (restored_ev.set() if act == "start" else None, 0)[1],
+    telemetry_probe=lambda: {"vram_free_mib": 4096.0, "temp_c": 60.0},
+    health_probe=lambda _url: True,
+    workload_runner=lambda _cmd: (restored_ev.wait(timeout=2.0), 0)[1],
    )
    self.assertTrue(deadman["health_ok"])
    self.assertIn("deadman-timeout", (root / "service_downtime.log").read_text(encoding="utf-8"))
