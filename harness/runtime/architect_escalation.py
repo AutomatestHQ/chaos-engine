@@ -236,12 +236,12 @@ def note_verification_failure(
   "directive": _escalation_directive(project) if tripped else "",
  }
 def _lineage_parent_id(project: Path, session_id: str) -> str:
- """Resolve verified parent session ID from env or liveness registry (#1477)."""
+ """Resolve verified parent session ID from scoped session, env, or liveness registry (#1477)."""
+ if ":agent:" in session_id:
+  return session_id.split(":agent:", 1)[0]
  penv = str(os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID") or os.environ.get("ANTIGRAVITY_PARENT_CONVERSATION_ID") or "").strip()
  if penv:
   return penv
- if ":agent:" in session_id:
-  return session_id.split(":agent:", 1)[0]
  lv = _sibling_module("liveness.py", "_ce_arch_esc_liveness")
  if lv is not None and hasattr(lv, "list_sessions"):
   try:
@@ -267,11 +267,12 @@ def _lineage_parent_id(project: Path, session_id: str) -> str:
 def _matches_lineage(active_sid: str, session_id: str, parent_sid: str) -> bool:
  if not session_id:
   return False
- import hashlib as _hl
- digest = _hl.sha256(session_id.encode("utf-8")).hexdigest()[:24]
- if active_sid == session_id or active_sid.startswith(f"{session_id}:agent:") or active_sid.endswith((f":agent:{session_id}", f":agent:{digest}")):
+ if active_sid == session_id or active_sid.startswith(f"{session_id}:agent:"):
   return True
- if parent_sid and active_sid in {parent_sid, f"{parent_sid}:agent:{session_id}", f"{parent_sid}:agent:{digest}"}:
+ digest = hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:24]
+ if parent_sid:
+  return active_sid in {parent_sid, f"{parent_sid}:agent:{session_id}", f"{parent_sid}:agent:{digest}"}
+ if ":agent:" not in session_id and len(session_id) >= 12 and active_sid.endswith((f":agent:{session_id}", f":agent:{digest}")):
   return True
  return False
 def _escalation_directive(project: Path | None = None) -> str:

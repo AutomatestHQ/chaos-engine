@@ -304,75 +304,88 @@ def paginate(fetch, key: str) -> list:
   if cursor in seen:
    raise RuntimeError("CE_MCP_PAGINATION_OVERFLOW")
   seen.add(cursor)
+def _oauth_atomic():
+ from runtime import atomic_io as _aio
+ return _aio
+def _oauth_subkeys(key: bytes) -> tuple[bytes, bytes]:
+ return (
+  hmac.new(key, b"ce-oauth-v1-enc", hashlib.sha256).digest(),
+  hmac.new(key, b"ce-oauth-v1-mac", hashlib.sha256).digest(),
+ )
 def _oauth_key(state_dir: Path) -> bytes:
+ aio = _oauth_atomic()
  key_path = Path(state_dir) / "mcp-oauth.key"
  key_path.parent.mkdir(parents=True, exist_ok=True)
- if key_path.is_file() and not key_path.is_symlink():
-  raw = key_path.read_bytes()
+ if key_path.is_symlink():
+  raise OSError("refusing symlinked mcp-oauth.key")
+ if key_path.exists():
+  raw = aio.read_regular_file(key_path, limit=64)
   if len(raw) == 32:
+   if os.name == "posix":
+    os.chmod(key_path, 0o600)
    return raw
  key = secrets.token_bytes(32)
- flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
- fd = os.open(str(key_path), flags, 0o600)
- try:
-  os.write(fd, key)
- finally:
-  os.close(fd)
- if os.name == "posix":
-  os.chmod(key_path, 0o600)
+ aio.atomic_write_bytes(key_path, key, mode=0o600)
  return key
-def _oauth_stream(key: bytes, nonce: bytes, length: int) -> bytes:
+def _oauth_stream(enc_key: bytes, nonce: bytes, length: int) -> bytes:
  out = bytearray()
  counter = 0
  while len(out) < length:
-  out.extend(hmac.new(key, nonce + counter.to_bytes(4, "big"), hashlib.sha256).digest())
+  out.extend(hmac.new(enc_key, b"ce-oauth-v1-ctr:" + nonce + counter.to_bytes(4, "big"), hashlib.sha256).digest())
   counter += 1
  return bytes(out[:length])
 def store_oauth_token(state_dir: Path, token: dict) -> Path:
+ aio = _oauth_atomic()
  path = Path(state_dir) / "mcp-oauth.json"
  path.parent.mkdir(parents=True, exist_ok=True)
+ if path.is_symlink():
+  raise OSError("refusing symlinked mcp-oauth.json")
  key = _oauth_key(state_dir)
+ enc_key, mac_key = _oauth_subkeys(key)
  nonce = secrets.token_bytes(16)
  plaintext = json.dumps(token, sort_keys=True).encode("utf-8")
- pad = _oauth_stream(key, nonce, len(plaintext))
+ pad = _oauth_stream(enc_key, nonce, len(plaintext))
  ciphertext = bytes(a ^ b for a, b in zip(plaintext, pad))
- mac = hmac.new(key, b"ce-oauth-v1:" + nonce + ciphertext, hashlib.sha256).hexdigest()
+ mac = hmac.new(mac_key, b"ce-oauth-v1:" + nonce + ciphertext, hashlib.sha256).hexdigest()
  envelope = json.dumps({"v": 1, "nonce": base64.b64encode(nonce).decode("ascii"), "mac": mac, "ct": base64.b64encode(ciphertext).decode("ascii")}).encode("utf-8")
- flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
- fd = os.open(str(path), flags, 0o600)
- try:
-  os.write(fd, envelope)
- finally:
-  os.close(fd)
- if os.name == "posix":
-  os.chmod(path, 0o600)
+ aio.atomic_write_bytes(path, envelope, mode=0o600)
  return path
 def load_oauth_token(state_dir: Path) -> dict:
+ aio = _oauth_atomic()
  path = Path(state_dir) / "mcp-oauth.json"
- if not path.is_file() or path.is_symlink():
+ key_path = Path(state_dir) / "mcp-oauth.key"
+ if path.is_symlink() or not path.is_file():
   return {}
  try:
-  data = json.loads(path.read_text(encoding="utf-8"))
- except (OSError, ValueError):
+  data = json.loads(aio.read_regular_file(path, limit=262144).decode("utf-8"))
+ except (OSError, ValueError, UnicodeDecodeError):
   return {}
  if not isinstance(data, dict):
   return {}
- if data.get("v") == 1 and isinstance(data.get("nonce"), str) and isinstance(data.get("ct"), str) and isinstance(data.get("mac"), str):
-  key_path = Path(state_dir) / "mcp-oauth.key"
-  if not key_path.is_file() or key_path.is_symlink():
+ is_v1 = type(data.get("v")) is int and data.get("v") == 1
+ has_env_keys = any(k in data for k in ("v", "nonce", "ct", "mac"))
+ if is_v1 and isinstance(data.get("nonce"), str) and isinstance(data.get("ct"), str) and isinstance(data.get("mac"), str):
+  if key_path.is_symlink() or not key_path.is_file():
    return {}
   try:
-   key = key_path.read_bytes()
-   nonce = base64.b64decode(data["nonce"].encode("ascii"))
-   ciphertext = base64.b64decode(data["ct"].encode("ascii"))
-   expected = hmac.new(key, b"ce-oauth-v1:" + nonce + ciphertext, hashlib.sha256).hexdigest()
-   if not hmac.compare_digest(expected, data["mac"]):
+   key = aio.read_regular_file(key_path, limit=64)
+   if len(key) != 32:
     return {}
-   pad = _oauth_stream(key, nonce, len(ciphertext))
+   nonce = base64.b64decode(data["nonce"].encode("ascii"), validate=True)
+   ciphertext = base64.b64decode(data["ct"].encode("ascii"), validate=True)
+   if len(nonce) != 16:
+    return {}
+   enc_key, mac_key = _oauth_subkeys(key)
+   expected = hmac.new(mac_key, b"ce-oauth-v1:" + nonce + ciphertext, hashlib.sha256).hexdigest().encode("ascii")
+   if not hmac.compare_digest(expected, data["mac"].encode("utf-8")):
+    return {}
+   pad = _oauth_stream(enc_key, nonce, len(ciphertext))
    decoded = json.loads(bytes(a ^ b for a, b in zip(ciphertext, pad)).decode("utf-8"))
    return decoded if isinstance(decoded, dict) else {}
-  except (OSError, ValueError):
+  except (OSError, ValueError, TypeError, UnicodeError):
    return {}
+ if key_path.exists() or key_path.is_symlink() or has_env_keys:
+  return {}
  return data
 def nested_commands(command: str) -> tuple[str, ...]:
  text = str(command or "")

@@ -262,9 +262,14 @@ _SAFE_TEARDOWN_CMD = _LazyPattern(
 )
 _GIT_BRANCH_RO = frozenset({"-l", "--list", "-a", "--all", "-r", "--remotes", "-v", "-vv", "--verbose", "--show-current", "--merged", "--no-merged", "--contains", "--no-contains", "--no-color", "--color", "--abbrev", "--no-abbrev"})
 _SAFE_ADB_RAW_CMD = _LazyPattern(
- r"^\s*adb\s+(?:-s\s+[A-Za-z0-9._:-]+\s+)?(?:devices(?:\s+-l)?|get-state|get-serialno|disconnect(?:\s+[A-Za-z0-9._:-]+)?|emu\s+kill|shell\s+(?:am\s+force-stop\s+[A-Za-z0-9._-]+|wm\s+(?:size|density)\s+reset|(?:dumpsys|getprop|pidof|pm\s+(?:list|path)|logcat\s+-d)(?:\s+[A-Za-z0-9._:/=+-]+)*))\s*$",
+ r"^\s*adb\s+(?:-s\s+[A-Za-z0-9._:-]+\s+)?(?:devices(?:\s+-l)?|get-state|get-serialno|disconnect(?:\s+[A-Za-z0-9._:-]+)?|emu\s+kill|shell\s+(?:am\s+force-stop\s+[A-Za-z0-9._-]+|wm\s+(?:size|density)\s+reset|(?:dumpsys|getprop|pidof|pm\s+(?:list|path)|logcat\s+-d)(?:\s+[A-Za-z0-9._:/=+-]+)*))\s*\Z",
  re.IGNORECASE,
 )
+_UNSAFE_ADB_MUTATE_ARG = _LazyPattern(
+ r"(?:^|\s)(?:-f\b|--file(?:=|\b)|-c\b|-G\b|--reset\b|--clear\b|\breset\b|\bclear\b)",
+ re.IGNORECASE,
+)
+_SAFE_ADB_WM_RESET = _LazyPattern(r"^\s*adb\s+(?:-s\s+[A-Za-z0-9._:-]+\s+)?shell\s+wm\s+(?:size|density)\s+reset\s*\Z", re.IGNORECASE)
 _SHELL_MUTATION_MARKER = _LazyPattern(
  r"(?:>>?|\b(?:rm|mv|cp|tee|touch|mkdir|chmod|chown|sed\s+-i|git\s+(?:add|commit|push|merge|rebase|reset|checkout|switch|clean)|apply_patch)\b|\bgit\s+branch\b.*\s(?:-[dDfMm]|--(?:delete|force|move|copy|set-upstream|unset-upstream))\b|\s--(?:output|pre)(?:=|\s)|\s-(?:delete|exec|execdir|ok|okdir|fprint0?|fprintf|fls)\b)",
  re.IGNORECASE,
@@ -669,6 +674,8 @@ def _architect_diagnostic_command(command: str, *, allow_upgrade: bool = False) 
   if vis.lstrip().casefold().startswith("adb"):
    if _SAFE_ADB_RAW_CMD.match(raw) is None:
     return False
+   if _SAFE_ADB_WM_RESET.match(raw) is None and _UNSAFE_ADB_MUTATE_ARG.search(raw) is not None:
+    return False
    continue
   try:
    toks = shlex.split(raw, posix=True)
@@ -793,16 +800,15 @@ def _escalation_block_reason(
   return denial
  return ""
 def scope_event_session(event: Mapping[str, object], session_id: str, parent_session_id: str = "") -> tuple[str, bool]:
- agent = str(event.get("agent_id") or event.get("agentId") or event.get("subagent_id") or event.get("subagentId") or "").strip() if isinstance(event, Mapping) else ""
- sid = str(session_id or "").strip()
+ ev = event if isinstance(event, Mapping) else {}
+ agent = str(ev.get("agent_id") or ev.get("agentId") or ev.get("subagent_id") or ev.get("subagentId") or "").strip()
+ sid = str(session_id or ev.get("conversation_id") or ev.get("conversationId") or "").strip()
  if sid and ":agent:" not in sid:
   if agent:
-   import hashlib as _hl
-   return f"{sid}:agent:{_hl.sha256(agent.encode('utf-8')).hexdigest()[:24]}", True
+   return f"{sid}:agent:{hashlib.sha256(agent.encode('utf-8')).hexdigest()[:24]}", True
   parent = str(parent_session_id or "").strip()
   if parent and parent != sid:
-   import hashlib as _hl
-   return f"{parent}:agent:{_hl.sha256(sid.encode('utf-8')).hexdigest()[:24]}", False
+   return f"{parent}:agent:{hashlib.sha256(sid.encode('utf-8')).hexdigest()[:24]}", True
  return sid, bool(agent)
 def write_block(
  tool_name: str,
