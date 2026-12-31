@@ -679,7 +679,7 @@ def build_catalog() -> tuple[InstallOption, ...]:
  env_kind="bool-default-true",
  flags=("--no-auto-self-heal",),
  dest="no_auto_self_heal",
- action="secret_guard_off",
+ action="auto_self_heal_off",
  flag_value=False,
  optin='opt-out',
  effect='Auto self-heal projects. --no-auto-self-heal disables.',
@@ -976,6 +976,11 @@ class _SecretGuardOff(argparse.Action):
  def __call__(self, parser, namespace, values, option_string=None):
   setattr(namespace, self.dest, True)
   os.environ["CHAOS_ENGINE_SECRET_GUARD"] = "0"
+class _AutoSelfHealOff(argparse.Action):
+ """``--no-auto-self-heal`` matches ``CHAOS_ENGINE_AUTO_SELF_HEAL=0``."""
+ def __call__(self, parser, namespace, values, option_string=None):
+  setattr(namespace, self.dest, True)
+  os.environ["CHAOS_ENGINE_AUTO_SELF_HEAL"] = "0"
 def add_install_flags(parser: argparse.ArgumentParser, *, entry: str) -> None:
  """Add the shared install flags. ``entry`` is ``bootstrap`` or ``install``."""
  del entry  # both entries receive the same shared set
@@ -1015,6 +1020,10 @@ def _add_row(parser: argparse.ArgumentParser, row: InstallOption) -> None:
    kwargs["default"] = None
   elif row.action == "secret_guard_off":
    kwargs["action"] = _SecretGuardOff
+   kwargs["nargs"] = 0
+   kwargs["default"] = False
+  elif row.action == "auto_self_heal_off":
+   kwargs["action"] = _AutoSelfHealOff
    kwargs["nargs"] = 0
    kwargs["default"] = False
   elif row.choices:

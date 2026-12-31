@@ -37,6 +37,7 @@ def _init_git(repo: Path, *, gitignore: str = "*.log\n") -> None:
 class TestAutoHealAndChaosControlRouting(unittest.TestCase):
  def setUp(self) -> None:
   AH._WARM_MEMO.clear()
+  AH._FAST_WARM.clear()
   CC._ATSPI_PY_CACHE.clear()
 
  def test_1488_guard_health_detects_all_6_hook_files_exec_manifest_and_shims(self) -> None:
@@ -76,6 +77,19 @@ class TestAutoHealAndChaosControlRouting(unittest.TestCase):
     mf.unlink()
     self.assertEqual(GH.guard_health(repo)[0], "fail")
     mf.write_bytes(orig_mf)
+    # Manifest path traversal key rejected (R1 P1 #6)
+    mf.write_text(json.dumps({"schemaVersion": 1, "files": {"../config": "0" * 64}}), encoding="utf-8")
+    st, reason = GH.guard_health(repo)
+    self.assertEqual(st, "fail")
+    self.assertIn("invalid entry name", reason)
+    mf.write_bytes(orig_mf)
+    # #448 backstop install updates manifest and passes guard_health + preserved across auto_heal (R1 P1 #2)
+    bs = GH.install_backstop(repo, ["cursor"])
+    self.assertEqual(bs["status"], "installed")
+    self.assertEqual(GH.guard_health(repo), ("pass", ""))
+    re_res = GH.install_secret_guard(repo, GUARD_SRC, commit="abc124")
+    self.assertTrue(re_res.get("backstop"))
+    self.assertEqual(GH.guard_health(repo), ("pass", ""))
     shim = target / "commit-msg"
     self.assertTrue(shim.is_file())
     shim.unlink()
@@ -186,16 +200,31 @@ class TestAutoHealAndChaosControlRouting(unittest.TestCase):
      outs = list(pool.map(lambda p: AH.ensure_project_healed(p, trigger="stress", commit="v3", payload_root=ROOT / "harness", force=True), targets))
     self.assertTrue(all(o["status"] == "healed" for o in outs), outs)
     self.assertEqual(GH.guard_health(repo), ("pass", ""))
-    # Opt-out switches
+    # Opt-out switches + --no-auto-self-heal leaves CHAOS_ENGINE_SECRET_GUARD untouched (R1 P1 #1)
     self.assertIn("self_heal.auto", IO.BY_KEY)
     self.assertTrue(IO.BY_KEY["self_heal.auto"].default)
+    import argparse
+    p = argparse.ArgumentParser()
+    IO.add_install_flags(p, entry="install")
+    with mock.patch.dict(os.environ, {"CHAOS_ENGINE_SECRET_GUARD": "1"}, clear=False):
+     ns = p.parse_args(["--no-auto-self-heal"])
+     self.assertTrue(ns.no_auto_self_heal)
+     self.assertEqual(os.environ.get("CHAOS_ENGINE_AUTO_SELF_HEAL"), "0")
+     self.assertEqual(os.environ.get("CHAOS_ENGINE_SECRET_GUARD"), "1")
+    # apply_ignore(user_scope_only=True) never mutates .gitignore even when exclude is None (R1 P1 #3)
+    nongit = base / "nongit_user"
+    nongit.mkdir()
+    _wt(nongit / ".gitignore", "keep\n")
+    UO.apply_ignore(nongit, commit=False, user_scope_only=True)
+    self.assertEqual((nongit / ".gitignore").read_text(encoding="utf-8"), "keep\n")
     with mock.patch.dict(os.environ, {"CHAOS_ENGINE_AUTO_SELF_HEAL": "0"}, clear=False):
      self.assertFalse(AH.auto_self_heal_enabled(repo))
      self.assertEqual(AH.ensure_project_healed(repo, trigger="SessionStart")["status"], "skipped-disabled")
     _wt(repo / ".chaos-engine.toml", "[self_heal]\nauto = false\n")
     self.assertFalse(AH.auto_self_heal_enabled(repo))
-    # CLI --all-known --check --json
+    # CLI --all-known --check --json + unknown flag returns exit 2 (R1 P1 #4)
     self.assertEqual(AH.self_heal_cli(repo, ["--all-known", "--check", "--json"], GUARD_SRC), 0)
+    self.assertEqual(AH.self_heal_cli(repo, ["--bogus-flag"], GUARD_SRC), 2)
 
  def test_1489_chaos_control_detection_routing_atspi_and_safety(self) -> None:
   with _TD() as td:
@@ -263,9 +292,9 @@ class TestAutoHealAndChaosControlRouting(unittest.TestCase):
     self.assertEqual(built_env.get("CHAOS_CONTROL_ATSPI_PYTHON"), str(sys_py))
     parts = built_env["PATH"].split(os.pathsep)
     self.assertLess(parts.index(str(sys_bin)), parts.index(str(ce_bin)))
-    # CC-ROUTE-05: policy safety guards
+    # CC-ROUTE-05: policy safety guards + traversal/dotted-op/whitespace-lease bypass defense (R1 P1 #5)
     bad_act = CC.validate_browser_action_policy(
-     {"op": "export_cookies", "bypass_captcha": True, "app": "1Password", "target_path": "/secret/repo/a", "mutating": True},
+     {"op": "browser.export-cookies", "solve_captcha": True, "app": "1Password", "target_path": "/secret/repo/sub/../a", "mutating": True, "approval_lease_id": "   "},
      blocked_apps=("1password",),
      protected_checkouts=("/secret/repo",),
     )

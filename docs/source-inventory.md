@@ -97,7 +97,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | email | stdlib | 497,498 | required | all | python | runtime | fails closed |
 | enum | stdlib | 186,355 | required | all | python | runtime | fails closed |
 | errno | stdlib | 28,63,91,92,119,127,130,131,146,147,150,160,192,208,233,275,281,305,310,359,411,415,432,453,511 | required | all | python | runtime | fails closed |
-| fcntl | stdlib | 28,123,145,153,160,192,193,211,233,235,256,258,281,300,305,351,352,411,415,417,507 | required | all | python | runtime | fails closed |
+| fcntl | stdlib | 28,123,145,153,160,192,211,233,235,258,281,300,305,351,352,411,415,417,507 | required | all | python | runtime | fails closed |
 | fnmatch | stdlib | 10,31,229,251,389,431,450,497,498 | required | all | python | runtime | fails closed |
 | functools | stdlib | 322,344 | required | all | python | runtime | fails closed |
 | glob | stdlib | 31,195,229,411 | required | all | python | runtime | fails closed |
@@ -117,7 +117,7 @@ usable without Mermaid; unknown source entries fail the inventory validator.
 | math | stdlib | 10,11,14,18,19,20,23,27,28,31,32,34,35,36,38,40,46,47,49,51,53,58,59,60,61,62,64,65,66,67,68,70,71,72,73,74,76,78,80,81,86,89,90,91,92,97,114,119,121,140,170,186,191,195,198,204,208,211,220,233,243,246,260,272,283,294,303,305,317,365,369,372,389,390,393,406,411,413,415,418,422,433,448,450,453,454,471,474,478,485,488,503 | required | all | python | runtime | fails closed |
 | mimetypes | stdlib | 50 | required | all | python | runtime | fails closed |
 | mmap | stdlib | 386 | required | all | python | runtime | fails closed |
-| msvcrt | stdlib | 28,145,153,160,192,193,211,233,235,256,258,281,300,305,411,415,417,507 | required | all | python | runtime | fails closed |
+| msvcrt | stdlib | 28,145,153,160,192,211,233,235,258,281,300,305,411,415,417,507 | required | all | python | runtime | fails closed |
 | multiprocessing | stdlib | 322 | required | all | python | runtime | fails closed |
 | ntpath | stdlib | 229 | required | all | python | runtime | fails closed |
 | os | stdlib | 1,7,10,12,23,27,28,31,43,46,50,63,66,81,82,86,91,92,99,110,114,116,117,119,121,124,127,133,134,135,140,141,144,145,146,147,149,150,153,155,159,160,161,162,163,170,186,187,188,190,191,192,193,194,195,198,199,200,202,203,204,206,207,208,210,211,214,215,217,219,221,222,229,230,233,238,239,240,241,242,244,246,248,251,256,258,259,260,264,265,269,271,272,273,275,281,284,285,286,287,288,290,291,292,293,294,297,298,300,302,303,304,305,307,308,309,310,311,312,314,317,319,322,326,327,330,332,341,347,348,349,350,351,352,353,358,359,360,361,363,364,365,366,367,369,372,373,374,376,378,379,381,383,387,389,390,391,392,393,394,395,397,398,399,403,404,406,407,410,411,412,413,415,417,419,420,422,425,427,429,430,431,432,433,434,435,436,437,438,439,441,442,445,446,447,449,450,451,453,454,455,458,459,461,463,470,473,474,477,478,481,482,483,488,490,491,493,495,497,498,503,504,506,514 | required | all | python | runtime | fails closed |

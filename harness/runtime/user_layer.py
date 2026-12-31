@@ -1272,7 +1272,7 @@ def install_user_layer(
  defer_cleanup: bool = False,
  progress_cb=None,
 ) -> dict[str, object]:
- """Write the user-layer home files atomically. The project directory is not touched."""
+ """Write user-layer home files atomically; tracked project files stay untouched while git hooks/info/exclude are auto-healed unless opted out (#1488)."""
  selected = _selected_hosts(hosts)
  data = data_dir()
  prior: dict[str, dict[str, object]] = {}

@@ -177,7 +177,15 @@ def _exclude_path(project: Path) -> Path | None:
   except OSError:
    return None
   if raw.startswith("gitdir:"):
-   git = Path(raw.split(":", 1)[1].strip())
+   raw_gd = raw.split(":", 1)[1].strip()
+   git = (Path(project) / raw_gd).resolve() if not Path(raw_gd).is_absolute() else Path(raw_gd).resolve()
+   cd_file = git / "commondir"
+   if cd_file.is_file():
+    try:
+     rel_cd = cd_file.read_text(encoding="utf-8").strip()
+     git = (git / rel_cd).resolve() if not Path(rel_cd).is_absolute() else Path(rel_cd).resolve()
+    except OSError:
+     pass
  if git.is_dir():
   return git / "info" / "exclude"
  return None
@@ -204,7 +212,11 @@ def _write_block(path: Path, rel: str, *, present: bool) -> None:
  if body == existing:
   return
  path.parent.mkdir(parents=True, exist_ok=True)
- path.write_text(body, encoding="utf-8")
+ try:
+  from runtime.atomic_io import atomic_write_text
+  atomic_write_text(path, body, mode=0o644)
+ except Exception:
+  path.write_text(body, encoding="utf-8")
 def _consumer_covers(rel: str) -> bool:
  name = rel.strip("/").split("/", 1)[0]
  return name.startswith(".chaos-engine-")
@@ -232,7 +244,7 @@ def apply_ignore(project: Path, *, commit: bool | None = None, user_scope_only: 
  owns = _host_owns_gitignore(project)
  user_only = (not (project / ".chaos-engine").is_dir()) if user_scope_only is None else bool(user_scope_only)
  present = not (enabled or (_consumer(project) and _consumer_covers(rel)))
- if not owns and not (user_only and exclude is not None):
+ if not owns and not user_only:
   _write_block(project / ".gitignore", rel, present=present)
  if exclude is not None:
   _write_block(exclude, rel, present=present)

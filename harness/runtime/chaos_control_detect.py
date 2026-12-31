@@ -32,6 +32,12 @@ def _state_root() -> Path:
 
 
 def _atomic_write_text(path: Path, text: str) -> None:
+ try:
+  from runtime.atomic_io import atomic_write_text
+  atomic_write_text(path, text, mode=0o600)
+  return
+ except Exception:
+  pass
  path.parent.mkdir(parents=True, exist_ok=True)
  tmp: Path | None = None
  try:
@@ -65,11 +71,14 @@ def find_chaos_control_binary(*, environ: Mapping[str, str] | None = None, home:
 
 def _is_ce_managed_python_dir(entry: str) -> bool:
  norm = entry.replace("\\", "/").casefold().rstrip("/")
- return (
-  norm.endswith("/chaos-engine/bin")
-  or "/chaos-engine/bin/" in norm
-  or "/uv/python/" in norm
- )
+ if norm.endswith("/chaos-engine/bin") or "/chaos-engine/bin/" in norm or "/uv/python/" in norm:
+  return True
+ custom_dir = os.environ.get("CHAOS_ENGINE_USER_DIR", "").strip()
+ if custom_dir:
+  c_bin = (Path(custom_dir).expanduser() / "bin").as_posix().casefold().rstrip("/")
+  if norm == c_bin or norm.startswith(c_bin + "/"):
+   return True
+ return False
 
 
 def _python_has_gi(py_bin: str, *, runner=None) -> bool:
@@ -109,7 +118,7 @@ def resolve_atspi_python(*, path_env: str | None = None, chaos_control_home: Pat
  for py in candidates:
   if _python_has_gi(py, runner=runner):
    return py
- return "/usr/bin/python3" if Path("/usr/bin/python3").is_file() else ""
+ return ""
 
 
 def build_chaos_control_env(base_env: Mapping[str, str] | None = None, *, chaos_control_home: Path | None = None, runner=None) -> dict[str, str]:
@@ -289,6 +298,13 @@ def select_browser_route(
  return {"route": "isolated", "profile": "isolated", "mode": "isolated", "reason": "unauthenticated public workflow fallback"}
 
 
+def _norm_path_for_prefix(raw: str) -> Path:
+ resolved = Path(raw).expanduser().resolve(strict=False)
+ if os.name == "nt":
+  return Path(os.path.normcase(str(resolved)))
+ return resolved
+
+
 def validate_browser_action_policy(
  action: Mapping[str, Any],
  *,
@@ -297,10 +313,11 @@ def validate_browser_action_policy(
 ) -> dict[str, Any]:
  """Enforce ADR-003/ADR-005 single-approval, blocked_apps, zero cookie export, and auth/CAPTCHA stop laws (CC-ROUTE-05)."""
  violations: list[str] = []
- op = str(action.get("op") or action.get("action") or "").strip().lower()
- if op in _COOKIE_KEYS or action.get("export_cookies") is True or action.get("read_profile_cookies") is True:
+ raw_op = str(action.get("op") or action.get("action") or "").strip().lower()
+ op_norm = raw_op.rsplit(".", 1)[-1].replace("-", "_")
+ if op_norm in _COOKIE_KEYS or any(action.get(k) is True for k in (*_COOKIE_KEYS, "read_profile_cookies")):
   violations.append("LIVE_PROFILE_COOKIE_EXPORT_FORBIDDEN")
- if op in _BYPASS_KEYS or any(action.get(k) is True for k in ("bypass_captcha", "solve_captcha", "bypass_2fa", "bypass_login")):
+ if op_norm in _BYPASS_KEYS or any(action.get(k) is True for k in (*_BYPASS_KEYS, "bypass_captcha")):
   violations.append("AUTH_OR_CAPTCHA_HANDOFF_REQUIRED")
  blocked = {str(a).strip().casefold() for a in blocked_apps if a and str(a).strip()}
  target_app = str(action.get("app") or action.get("target_app") or "").strip().casefold()
@@ -308,12 +325,22 @@ def validate_browser_action_policy(
   violations.append("BLOCKED_APP_FORBIDDEN")
  raw_path = str(action.get("target_path") or "").strip()
  if raw_path:
+  try:
+   target_resolved = _norm_path_for_prefix(raw_path)
+  except OSError:
+   target_resolved = None
   for prot in protected_checkouts:
    p_str = str(prot).strip()
-   if p_str and (raw_path == p_str or raw_path.startswith(p_str.rstrip("/\\") + os.sep)):
+   if not p_str or target_resolved is None:
+    continue
+   try:
+    prot_resolved = _norm_path_for_prefix(p_str)
+   except OSError:
+    continue
+   if target_resolved == prot_resolved or target_resolved.is_relative_to(prot_resolved):
     violations.append("PROTECTED_CHECKOUT_FORBIDDEN")
     break
- if action.get("mutating") is True and not action.get("approval_lease_id"):
+ if action.get("mutating") is True and not str(action.get("approval_lease_id") or "").strip():
   violations.append("SINGLE_APPROVAL_LEASE_REQUIRED")
  deduped = list(dict.fromkeys(violations))
  return {"ok": len(deduped) == 0, "status": "ALLOW" if not deduped else "BLOCKED", "violations": deduped}

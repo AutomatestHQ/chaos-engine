@@ -1001,11 +1001,21 @@ def extra_tool_command(installed_root: Path, tool: str, arguments: list[str], re
  import json
  if tool == "self-heal":
   raw_project, rem = resolve_proj(installed_root, arguments)
-  ah = runtime_module(installed_root, "auto_heal.py")
-  if ah.is_file():
-   return int(load_mod("_chaos_engine_auto_heal_cli", ah).self_heal_cli(shared_root(raw_project), rem, runtime_module(installed_root, "secret_guard.py")))
+  proj = shared_root(raw_project)
+  if "--all-known" in rem:
+   ah = runtime_module(installed_root, "auto_heal.py")
+   if ah.is_file():
+    return int(load_mod("_chaos_engine_auto_heal_cli", ah).self_heal_cli(proj, rem, runtime_module(installed_root, "secret_guard.py")))
   p = runtime_module(installed_root, "git_hooks.py")
-  return int(runpy_fn(p, "_chaos_engine_git_hooks")["self_heal_cli"](shared_root(raw_project), rem, runtime_module(installed_root, "secret_guard.py"))) if p.is_file() else 1
+  rc = int(runpy_fn(p, "_chaos_engine_git_hooks")["self_heal_cli"](proj, rem, runtime_module(installed_root, "secret_guard.py"))) if p.is_file() else 1
+  if rc == 0 and "--check" not in rem:
+   try:
+    ah = runtime_module(installed_root, "auto_heal.py")
+    if ah.is_file():
+     load_mod("_chaos_engine_auto_heal_cli", ah).ensure_project_healed(proj, trigger="cli", payload_root=installed_root)
+   except Exception:
+    pass
+  return rc
  if tool == "update-check":
   raw_project, rem = resolve_proj(installed_root, arguments)
   p = runtime_module(installed_root, "update_check.py")

@@ -17,6 +17,8 @@ KNOWN_PROJECTS_FILE = "known-projects.json"
 SELF_HEAL_STAMP_FILE = "self-heal-stamp.json"
 HEAL_HANDOFF_FILE = "heal-handoff.md"
 _WARM_MEMO: dict[tuple[str, str, str], float] = {}
+_FAST_WARM: dict[str, tuple[tuple[int, int], tuple[int, int], str, str]] = {}
+_PROMPT_STOPWORDS = frozenset({"test", "tests", "app", "api", "docs", "doc", "code", "repo", "main", "work", "home", "src", "bin", "lib", "core", "web", "dev", "prod", "build", "check", "fix", "run", "edit", "read", "write", "file", "files", "data", "state", "config", "help", "plan", "list", "show", "pull", "push"})
 _PATH_RE = re.compile(r"(?:(?<=[\s'\"(\[])|^)(~/(?:[^\s'\"`<>|;,)]+)|/(?:[^\s'\"`<>|;,)]+)|[A-Za-z]:\\(?:[^\s'\"`<>|;,)]+))")
 _SLUG_RE = re.compile(r"\b([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\b")
 _WORD_RE = re.compile(r"\b([A-Za-z0-9][A-Za-z0-9_.-]{1,63})\b")
@@ -54,6 +56,12 @@ def _workspace_state_dir(project: Path) -> Path:
 
 
 def _atomic_write_text(path: Path, text: str) -> None:
+ try:
+  from runtime.atomic_io import atomic_write_text
+  atomic_write_text(path, text, mode=0o600)
+  return
+ except Exception:
+  pass
  path.parent.mkdir(parents=True, exist_ok=True)
  tmp: Path | None = None
  try:
@@ -71,36 +79,14 @@ def _atomic_write_text(path: Path, text: str) -> None:
 
 @contextlib.contextmanager
 def _advisory_lock(lock_path: Path):
- lock_path.parent.mkdir(parents=True, exist_ok=True)
- fh = lock_path.open("a+b")
- locked = False
  try:
-  if os.name == "nt":
-   import msvcrt
-   fh.seek(0)
-   if os.path.getsize(lock_path) == 0:
-    fh.write(b"0")
-    fh.flush()
-   fh.seek(0)
-   msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
-   locked = True
-  else:
-   import fcntl
-   fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
-   locked = True
-  yield
- finally:
-  if locked:
-   with contextlib.suppress(OSError):
-    if os.name == "nt":
-     import msvcrt
-     fh.seek(0)
-     msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
-    else:
-     import fcntl
-     fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
-  with contextlib.suppress(OSError):
-   fh.close()
+  from runtime.atomic_io import file_lock
+  with file_lock(lock_path, timeout=30.0):
+   yield
+  return
+ except Exception:
+  pass
+ yield
 
 
 def _parse_bool_env(val: str | None) -> bool | None:
@@ -205,22 +191,32 @@ def _git_config_has_hooks_path(common_dir: Path, expected_hooks: Path) -> bool:
   text = cfg.read_text(encoding="utf-8", errors="ignore")
  except OSError:
   return False
- exp_norm = str(expected_hooks.resolve()).replace("\\", "/")
+ exp_resolved = expected_hooks.resolve()
+ exp_norm = str(exp_resolved).replace("\\", "/")
+ base_dir = common_dir.parent if common_dir.name == ".git" else common_dir
  in_core = False
  for line in text.splitlines():
   s = line.strip()
   if s.startswith("["):
-   in_core = s.casefold().startswith("[core]")
+   in_core = s.casefold() == "[core]"
    continue
-  if in_core and s.casefold().startswith("hookspath"):
-   _, sep, val = s.partition("=")
-   if sep:
-    got = val.strip().strip('"').strip("'").replace("\\", "/")
-    if got == exp_norm:
-     return True
-    with contextlib.suppress(OSError):
-     if Path(got).resolve() == expected_hooks.resolve():
-      return True
+  if not in_core or "=" not in s:
+   continue
+  key, _, val = s.partition("=")
+  if key.strip().casefold() != "hookspath":
+   continue
+  raw = val.strip()
+  if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in {"\"", "'"}:
+   raw = raw[1:-1].replace("\\\\", "\\")
+  got = raw.replace("\\", "/")
+  if got == exp_norm:
+   return True
+  with contextlib.suppress(OSError):
+   cand = Path(raw)
+   if not cand.is_absolute():
+    cand = base_dir / cand
+   if cand.resolve() == exp_resolved:
+    return True
  return False
 
 
@@ -316,6 +312,20 @@ def _append_handoff(project: Path, reason: str) -> None:
    _atomic_write_text(hp, existing + line)
 
 
+def _clear_handoff(project: Path) -> None:
+ hp = _state_root() / HEAL_HANDOFF_FILE
+ if not hp.is_file():
+  return
+ prefix = f"- `{project}`:"
+ with _advisory_lock(hp.with_suffix(".lock")):
+  if not hp.is_file():
+   return
+  lines = hp.read_text(encoding="utf-8").splitlines(keepends=True)
+  kept = [ln for ln in lines if not ln.startswith(prefix)]
+  if len(kept) != len(lines):
+   _atomic_write_text(hp, "".join(kept))
+
+
 def _stamp_path(common_dir: Path) -> Path:
  return _workspace_state_dir(common_dir.parent if common_dir.name == ".git" else common_dir) / SELF_HEAL_STAMP_FILE
 
@@ -368,6 +378,14 @@ def _canonical_py_digest(guard_source: Path) -> str:
  return h.hexdigest()[:16]
 
 
+def _stat_sig(path: Path) -> tuple[int, int] | None:
+ try:
+  st = path.stat()
+  return (int(st.st_mtime_ns), int(st.st_size))
+ except OSError:
+  return None
+
+
 def ensure_project_healed(
  project: Path,
  *,
@@ -378,15 +396,27 @@ def ensure_project_healed(
  force: bool = False,
 ) -> dict[str, Any]:
  """Fast, idempotent, zero-tracked-diff project self-heal (#1488)."""
- enabled = auto_self_heal_enabled(project) if auto_enabled is None else bool(auto_enabled)
- if not enabled:
+ if auto_enabled is False:
+  return {"status": "skipped-disabled", "trigger": trigger, "project": str(project)}
+ if auto_enabled is None and _parse_bool_env(os.environ.get("CHAOS_ENGINE_AUTO_SELF_HEAL")) is False:
   return {"status": "skipped-disabled", "trigger": trigger, "project": str(project)}
  resolved_git = resolve_git_common_dir(project)
  if resolved_git is None:
   return {"status": "skipped-non-git", "trigger": trigger, "project": str(project)}
  proj_root, common_dir = resolved_git
+ ckey = str(common_dir)
+ if not force and auto_enabled is None and not commit and payload_root is None and not _is_protected_checkout(proj_root):
+  fast = _FAST_WARM.get(ckey)
+  if fast is not None:
+   mf_sig = _stat_sig(common_dir / "chaos-engine-hooks" / "hooks-manifest.json")
+   cfg_sig = _stat_sig(common_dir / "config")
+   if mf_sig is not None and cfg_sig is not None and fast[0] == mf_sig and fast[1] == cfg_sig:
+    return {"status": "clean", "warm": True, "trigger": trigger, "scope": fast[2], "project": str(proj_root), "gitCommonDir": ckey}
+ enabled = auto_self_heal_enabled(proj_root) if auto_enabled is None else bool(auto_enabled)
+ if not enabled:
+  return {"status": "skipped-disabled", "trigger": trigger, "project": str(proj_root)}
  if _is_protected_checkout(proj_root):
-  return {"status": "skipped-protected", "trigger": trigger, "project": str(proj_root), "gitCommonDir": str(common_dir)}
+  return {"status": "skipped-protected", "trigger": trigger, "project": str(proj_root), "gitCommonDir": ckey}
  active_commit, eff_payload = _active_commit_and_payload(commit, payload_root)
  guard_source, scope = _canonical_guard_source(proj_root, eff_payload)
  if guard_source is None:
@@ -396,21 +426,29 @@ def ensure_project_healed(
  effective_commit = f"project:{_canonical_py_digest(guard_source)}" if scope == "project" else f"{active_commit}:{_canonical_py_digest(guard_source)}"
  hooks_dir = (common_dir / "chaos-engine-hooks").resolve()
  disk_msha = _manifest_sha_on_disk(common_dir)
- memo_key = (str(common_dir), effective_commit, disk_msha)
+ memo_key = (ckey, effective_commit, disk_msha)
 
  # Ultra-fast O(1) warm hit path (<= 1 ms, zero subprocesses)
  if not force and disk_msha and _git_config_has_hooks_path(common_dir, hooks_dir):
   if memo_key in _WARM_MEMO:
-   return {"status": "clean", "warm": True, "trigger": trigger, "scope": scope, "project": str(proj_root), "gitCommonDir": str(common_dir)}
+   mf_sig = _stat_sig(hooks_dir / "hooks-manifest.json")
+   cfg_sig = _stat_sig(common_dir / "config")
+   if mf_sig and cfg_sig:
+    _FAST_WARM[ckey] = (mf_sig, cfg_sig, scope, effective_commit)
+   return {"status": "clean", "warm": True, "trigger": trigger, "scope": scope, "project": str(proj_root), "gitCommonDir": ckey}
   stamp = _read_stamp(common_dir)
   if (
-   stamp.get("gitCommonDir") == str(common_dir)
+   stamp.get("gitCommonDir") == ckey
    and stamp.get("activeCommit") == effective_commit
    and stamp.get("hooksManifestSha256") == disk_msha
    and stamp.get("status") in {"clean", "healed"}
   ):
    _WARM_MEMO[memo_key] = time.time()
-   return {"status": "clean", "warm": True, "trigger": trigger, "scope": scope, "project": str(proj_root), "gitCommonDir": str(common_dir)}
+   mf_sig = _stat_sig(hooks_dir / "hooks-manifest.json")
+   cfg_sig = _stat_sig(common_dir / "config")
+   if mf_sig and cfg_sig:
+    _FAST_WARM[ckey] = (mf_sig, cfg_sig, scope, effective_commit)
+   return {"status": "clean", "warm": True, "trigger": trigger, "scope": scope, "project": str(proj_root), "gitCommonDir": ckey}
 
  # Cold or drifted path: verify health & repair deterministically
  try:
@@ -434,11 +472,13 @@ def ensure_project_healed(
    healed_actions.append("git-hooks")
   if scope == "user":
    # HEAL-05: write local excludes ONLY to <git-common-dir>/info/exclude, never tracked .gitignore
-   user_overlay.apply_ignore(proj_root, user_scope_only=True)
+   with git_hooks._repo_hook_lock(common_dir):
+    user_overlay.apply_ignore(proj_root, user_scope_only=True)
+  _clear_handoff(proj_root)
   status_out = "healed" if healed_actions else "clean"
   _write_stamp(common_dir, {
    "schemaVersion": 1,
-   "gitCommonDir": str(common_dir),
+   "gitCommonDir": ckey,
    "projectRoot": str(proj_root),
    "scope": scope,
    "activeCommit": effective_commit,
@@ -448,7 +488,11 @@ def ensure_project_healed(
    "checkedAt": round(time.time(), 3),
   })
   if manifest_sha:
-   _WARM_MEMO[(str(common_dir), effective_commit, manifest_sha)] = time.time()
+   _WARM_MEMO[(ckey, effective_commit, manifest_sha)] = time.time()
+   mf_sig = _stat_sig(hooks_dir / "hooks-manifest.json")
+   cfg_sig = _stat_sig(common_dir / "config")
+   if mf_sig and cfg_sig:
+    _FAST_WARM[ckey] = (mf_sig, cfg_sig, scope, effective_commit)
   register_known_project(proj_root, common_dir, scope=scope, commit=effective_commit, status=status_out, manifest_sha256=manifest_sha)
   return {
    "status": status_out,
@@ -456,7 +500,7 @@ def ensure_project_healed(
    "trigger": trigger,
    "scope": scope,
    "project": str(proj_root),
-   "gitCommonDir": str(common_dir),
+   "gitCommonDir": ckey,
    "healed": healed_actions,
    "manifestSha256": manifest_sha,
   }
@@ -582,7 +626,12 @@ def extract_target_repos_from_prompt(prompt: str, known_projects: Mapping[str, M
    if hit is not None:
     seen.setdefault(hit[0], hit[1])
   for m in _WORD_RE.finditer(text):
-   hit = by_name.get(m.group(1).casefold())
+   w = m.group(1).casefold()
+   if w in _PROMPT_STOPWORDS:
+    continue
+   if len(w) < 4 and not any(ch in w for ch in ("-", "_", ".")):
+    continue
+   hit = by_name.get(w)
    if hit is not None:
     seen.setdefault(hit[0], hit[1])
  return list(seen.values())
@@ -598,8 +647,11 @@ def extract_target_repos_from_tool_input(tool_name: str, tool_input: Mapping[str
  def _consider(raw_val: object) -> None:
   if not isinstance(raw_val, str) or not raw_val.strip():
    return
+  cleaned = raw_val.strip()
+  if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in {"\"", "'"}:
+   cleaned = cleaned[1:-1]
   try:
-   p = Path(raw_val.strip()).expanduser()
+   p = Path(cleaned).expanduser()
    if not p.is_absolute():
     p = base_cwd / p
    if not p.exists():
@@ -720,7 +772,10 @@ def self_heal_cli(project: Path, argv: list[str], guard_source: Path | None = No
  parser.add_argument("--check", action="store_true")
  parser.add_argument("--json", action="store_true", dest="as_json")
  parser.add_argument("--force", action="store_true")
- args, _unknown = parser.parse_known_args(argv)
+ try:
+  args = parser.parse_args(argv)
+ except SystemExit as exc:
+  return int(exc.code) if isinstance(exc.code, int) else 2
  target = Path(args.project) if args.project is not None else Path(project)
  payload_root = guard_source.parent.parent if guard_source is not None and guard_source.parent.name == "runtime" else None
  if args.check:

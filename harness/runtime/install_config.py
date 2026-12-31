@@ -323,7 +323,7 @@ def _cli_value(row: InstallOption, args: object) -> object | None:
   for item in raw:
    parts.extend(_csv(str(item)))
   return tuple(parts)
- if row.action in {"store_true", "secret_guard_off"}:
+ if row.action in {"store_true", "secret_guard_off", "auto_self_heal_off"}:
   if getattr(args, row.dest, False):
    return row.flag_value
   if row.enable_dest and getattr(args, row.enable_dest, False):
@@ -430,7 +430,7 @@ def apply_namespace(args: object, resolved: Resolved) -> None:
   if row.action == "append" and isinstance(value, tuple):
    setattr(args, row.dest, list(value))
    continue
-  if row.action in {"store_true", "secret_guard_off"}:
+  if row.action in {"store_true", "secret_guard_off", "auto_self_heal_off"}:
    setattr(args, row.dest, value == row.flag_value)
    if row.enable_dest:
     if row.key == "ui.verbosity":

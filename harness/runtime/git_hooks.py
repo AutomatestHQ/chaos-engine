@@ -269,11 +269,27 @@ def install_backstop(project: Path, hosts: tuple[str, ...] | list[str] | set[str
  target = _absolute(project, current)
  if target.name != HOOKS_DIRECTORY:
   return {"status": "skipped", "reason": f"not the guard hook dir: {current}"}
- for name in ("pre-commit", "pre-push"):
-  _write_executable(target / name, hook_text(name, backstop=True))
- status, reason = guard_health(project)
- if status != "pass":
-  raise RuntimeError(f"installed host backstop is broken: {reason}")
+ common_dir = target.parent
+ with _repo_hook_lock(common_dir):
+  mf_path = target / HOOKS_MANIFEST
+  mf_doc: dict[str, object] = {}
+  if mf_path.is_file():
+   with contextlib.suppress(OSError, ValueError):
+    loaded = json.loads(mf_path.read_text(encoding="utf-8"))
+    if isinstance(loaded, dict):
+     mf_doc = loaded
+  files_map = dict(mf_doc.get("files") or {}) if isinstance(mf_doc.get("files"), dict) else {}
+  for name in ("pre-commit", "pre-push"):
+   h_bytes = hook_text(name, backstop=True).encode("utf-8")
+   _atomic_write_bytes(target / name, h_bytes, executable=True)
+   files_map[name] = hashlib.sha256(h_bytes).hexdigest()
+  mf_doc["schemaVersion"] = 1
+  mf_doc["backstop"] = True
+  mf_doc["files"] = files_map
+  _atomic_write_bytes(mf_path, (json.dumps(mf_doc, indent=2, sort_keys=True) + "\n").encode("utf-8"))
+  status, reason = guard_health(project)
+  if status != "pass":
+   raise RuntimeError(f"installed host backstop is broken: {reason}")
  return {"status": "installed", "hooksPath": str(target), "hosts": sorted(hosts)}
 def doctor_line(project: Path) -> str:
  """Doctor row for the opt-out backstop layer and optional adopter pre-push config."""
@@ -343,6 +359,13 @@ def _husk_failure(common_dir: Path) -> dict[str, object]:
   ),
  }
 def _atomic_write_bytes(path: Path, data: bytes, *, executable: bool = False) -> None:
+ mode = 0o755 if executable else 0o644
+ try:
+  from runtime.atomic_io import atomic_write_bytes
+  atomic_write_bytes(path, data, mode=mode)
+  return
+ except Exception:
+  pass
  path.parent.mkdir(parents=True, exist_ok=True)
  tmp_path: Path | None = None
  try:
@@ -372,36 +395,26 @@ def _repo_hook_lock(common_dir: Path):
  lock_dir.mkdir(parents=True, exist_ok=True)
  key = hashlib.sha256(str(common_dir.resolve()).encode("utf-8")).hexdigest()[:16]
  lock_path = lock_dir / f"{key}.lock"
- fh = lock_path.open("a+b")
- locked = False
  try:
-  if os.name == "nt":
-   import msvcrt
-   fh.seek(0)
-   if fh.tell() == 0 and os.path.getsize(lock_path) == 0:
-    fh.write(b"0")
-    fh.flush()
-   fh.seek(0)
-   msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
-   locked = True
-  else:
-   import fcntl
-   fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
-   locked = True
-  yield
- finally:
-  if locked:
-   with contextlib.suppress(OSError):
-    if os.name == "nt":
-     import msvcrt
-     fh.seek(0)
-     msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
-    else:
-     import fcntl
-     fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
-  with contextlib.suppress(OSError):
-   fh.close()
-def install_secret_guard(project: Path, guard_source: Path, *, commit: str = "") -> dict[str, object]:
+  from runtime.atomic_io import file_lock
+  with file_lock(lock_path, timeout=30.0):
+   yield
+  return
+ except Exception:
+  pass
+ yield
+def _existing_backstop_active(target: Path) -> bool:
+ mf = target / HOOKS_MANIFEST
+ if mf.is_file():
+  with contextlib.suppress(OSError, ValueError):
+   doc = json.loads(mf.read_text(encoding="utf-8"))
+   if isinstance(doc, dict) and isinstance(doc.get("backstop"), bool):
+    return doc["backstop"]
+ pc = target / "pre-commit"
+ with contextlib.suppress(OSError):
+  return pc.is_file() and "BLOCKED:" in pc.read_text(encoding="utf-8")
+ return False
+def install_secret_guard(project: Path, guard_source: Path, *, commit: str = "", backstop: bool | None = None) -> dict[str, object]:
  """Wire the guard into the clone at ``project``; return what was done."""
  if os.environ.get("CHAOS_ENGINE_SECRET_GUARD", "1").strip().casefold() in {"0", "false", "no", "off"}:
   return {"status": "skipped", "reason": "CHAOS_ENGINE_SECRET_GUARD=0"}
@@ -429,6 +442,7 @@ def install_secret_guard(project: Path, guard_source: Path, *, commit: str = "")
   return {"status": "skipped", "reason": "not the root of its git repository"}
  target = (common_dir / HOOKS_DIRECTORY).resolve()
  with _repo_hook_lock(common_dir):
+  use_backstop = _existing_backstop_active(target) if backstop is None else bool(backstop)
   current = _git(project, "config", "--get", "core.hooksPath")
   chained = _git(project, "config", "--get", CHAIN_KEY)
   if current and _absolute(project, current) != target:
@@ -448,7 +462,7 @@ def install_secret_guard(project: Path, guard_source: Path, *, commit: str = "")
     _atomic_write_bytes(target / sibling, sib_bytes)
     manifest_files[sibling] = hashlib.sha256(sib_bytes).hexdigest()
   for name in GUARDED:
-   h_bytes = hook_text(name).encode("utf-8")
+   h_bytes = hook_text(name, backstop=use_backstop).encode("utf-8")
    _atomic_write_bytes(target / name, h_bytes, executable=True)
    manifest_files[name] = hashlib.sha256(h_bytes).hexdigest()
   shims = [
@@ -460,6 +474,7 @@ def install_secret_guard(project: Path, guard_source: Path, *, commit: str = "")
   manifest_doc = {
    "schemaVersion": 1,
    "commit": str(commit or ""),
+   "backstop": use_backstop,
    "chainedHooksPath": chained or "",
    "shims": sorted(shims),
    "files": manifest_files,
@@ -479,6 +494,7 @@ def install_secret_guard(project: Path, guard_source: Path, *, commit: str = "")
   "hooksPath": str(target),
   "chained": chained or None,
   "shims": shims,
+  "backstop": use_backstop,
   "manifestSha256": hashlib.sha256(manifest_bytes).hexdigest(),
  }
 def guard_health(project: Path, *, canonical_dir: Path | None = None) -> tuple[str, str]:
@@ -511,20 +527,6 @@ def guard_health(project: Path, *, canonical_dir: Path | None = None) -> tuple[s
     if py_name == "secret_guard.py":
      return "fail", "secret_guard.py differs from the canonical guard"
     return "fail", f"{py_name} differs from the canonical hook bundle"
- for hook_name in GUARDED:
-  hp = target / hook_name
-  try:
-   h_bytes = hp.read_bytes()
-  except OSError as error:
-   return "fail", f"{hook_name} unreadable: {type(error).__name__}"
-  if h_bytes != hook_text(hook_name).encode("utf-8"):
-   return "fail", f"{hook_name} differs from canonical hook template"
-  if os.name != "nt":
-   try:
-    if not (hp.stat().st_mode & stat.S_IXUSR):
-     return "fail", f"{hook_name} is not executable"
-   except OSError as error:
-    return "fail", f"{hook_name} stat failed: {type(error).__name__}"
  manifest_path = target / HOOKS_MANIFEST
  try:
   manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -532,9 +534,29 @@ def guard_health(project: Path, *, canonical_dir: Path | None = None) -> tuple[s
   return "fail", f"{HOOKS_MANIFEST} missing or invalid"
  if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), dict):
   return "fail", f"{HOOKS_MANIFEST} schema invalid"
- for fname, expected_sha in manifest["files"].items():
-  fp = target / str(fname)
+ is_backstop = bool(manifest.get("backstop", False))
+ for hook_name in GUARDED:
+  hp = target / hook_name
   try:
+   h_bytes = hp.read_bytes()
+  except OSError as error:
+   return "fail", f"{hook_name} unreadable: {type(error).__name__}"
+  if h_bytes != hook_text(hook_name, backstop=is_backstop).encode("utf-8"):
+   return "fail", f"{hook_name} differs from canonical hook template"
+  if os.name != "nt":
+   try:
+    if not (hp.stat().st_mode & stat.S_IXUSR):
+     return "fail", f"{hook_name} is not executable"
+   except OSError as error:
+    return "fail", f"{hook_name} stat failed: {type(error).__name__}"
+ target_resolved = target.resolve()
+ for fname, expected_sha in manifest["files"].items():
+  if not isinstance(fname, str) or not fname or Path(fname).name != fname or "/" in fname or "\\" in fname or fname in {".", ".."}:
+   return "fail", f"{HOOKS_MANIFEST} invalid entry name: {fname!r}"
+  fp = target / fname
+  try:
+   if fp.is_symlink() or fp.resolve().parent != target_resolved:
+    return "fail", f"{fname} escapes hook directory"
    actual_sha = hashlib.sha256(fp.read_bytes()).hexdigest()
   except OSError:
    return "fail", f"{fname} missing from hook bundle"
