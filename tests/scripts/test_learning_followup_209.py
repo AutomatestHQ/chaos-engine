@@ -46,15 +46,15 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
   mvn.chmod(0o755)
   return mvn
  def _run_build(
-   self,
-   root: Path,
-   *,
-   wrapper_error: subprocess.CalledProcessError | None = None,
-   managed_error: subprocess.CalledProcessError | None = None,
-   include_wrapper: bool = True,
-   managed_return: Path | None = None,
-   module=INSTALL,
-   trace: dict[str, list] | None = None,
+  self,
+  root: Path,
+  *,
+  wrapper_error: subprocess.CalledProcessError | None = None,
+  managed_error: subprocess.CalledProcessError | None = None,
+  include_wrapper: bool = True,
+  managed_return: Path | None = None,
+  module=INSTALL,
+  trace: dict[str, list] | None = None,
  ):
   java = self._make_jdk(root)
   git = root / "git"
@@ -73,13 +73,13 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
    managed_calls.append({"spec": spec, "opener": opener, "reporter": reporter, "confirmer": confirmer})
    return managed_return
   hosts = SimpleNamespace(
-    maven_tools_cache_root=lambda: cache,
-    MAVEN_TOOLS_MCP_RECEIPT="install-receipt.json",
-    publish_maven_tools_cache=lambda staging: published.append(staging),
-    java_major=lambda _path: 25,
-    java_compiler_present=lambda _path: True,
-    ensure_managed_temurin_jdk=lambda *_a, **_k: None,
-    ensure_managed_maven=ensure_managed_maven,
+   maven_tools_cache_root=lambda: cache,
+   MAVEN_TOOLS_MCP_RECEIPT="install-receipt.json",
+   publish_maven_tools_cache=lambda staging: published.append(staging),
+   java_major=lambda _path: 25,
+   java_compiler_present=lambda _path: True,
+   ensure_managed_temurin_jdk=lambda *_a, **_k: None,
+   ensure_managed_maven=ensure_managed_maven,
   )
   def runner(command, **kwargs):
    if "clone" in command:
@@ -127,8 +127,8 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
     self.assertEqual([], trace["managed_calls"])
     self.assertEqual(1, len(trace["build_clis"]))
   cases = (
-    ("curl_error", "curl: (22) The requested URL returned error: 503 " "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.0/" "apache-maven-3.10.0-bin.zip\n", ""),
-    ("maven_wrapper_fetch", "", "Error: maven-wrapper fetch failed (HTTP 404)\n"),
+   ("curl_error", "curl: (22) The requested URL returned error: 503 " "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.0/" "apache-maven-3.10.0-bin.zip\n", ""),
+   ("maven_wrapper_fetch", "", "Error: maven-wrapper fetch failed (HTTP 404)\n"),
   )
   for label, stderr, stdout in cases:
    with self.subTest(case=label), tempfile.TemporaryDirectory() as temporary:
@@ -226,14 +226,14 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
    self.assertEqual(1, len(trace["build_clis"]))
  def test_review3_cross_line_maven_wrapper_jar_does_not_fall_back(self):
   cases = (
-    (
-    "download_line",
-    "Downloading https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/maven-wrapper/3.2.0/maven-wrapper.jar\n"
-    "[ERROR] COMPILATION ERROR :\n"
-    "[ERROR] /src/main/java/Foo.java:[10,5] cannot find symbol\n",
-    ),
-    ("classpath_line", "[DEBUG] classpath: /repo/.mvn/wrapper/maven-wrapper.jar:/opt/java/lib.jar\n" "[ERROR] /src/main/java/Foo.java:[10,5] cannot find symbol\n"),
-    ("jar_then_missing", "Using .mvn/wrapper/maven-wrapper.jar\n" "[ERROR] missing symbol Foo\n"),
+   (
+   "download_line",
+   "Downloading https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/maven-wrapper/3.2.0/maven-wrapper.jar\n"
+   "[ERROR] COMPILATION ERROR :\n"
+   "[ERROR] /src/main/java/Foo.java:[10,5] cannot find symbol\n",
+   ),
+   ("classpath_line", "[DEBUG] classpath: /repo/.mvn/wrapper/maven-wrapper.jar:/opt/java/lib.jar\n" "[ERROR] /src/main/java/Foo.java:[10,5] cannot find symbol\n"),
+   ("jar_then_missing", "Using .mvn/wrapper/maven-wrapper.jar\n" "[ERROR] missing symbol Foo\n"),
   )
   for label, output in cases:
    with self.subTest(case=label), tempfile.TemporaryDirectory() as temporary:
@@ -278,27 +278,27 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
  def test_issue_213_wrapper_fetch_markers_are_line_scoped(self):
   """#213: bootstrap lines only, and ``error`` does not match ``error-prone``."""
   negatives = (
-    (
-    "error_prone_download_and_compile",
-    "[INFO] Downloading from central: https://repo.maven.apache.org/maven2/"
-    "com/google/errorprone/error-prone-annotations/2.28.0/"
-    "error-prone-annotations-2.28.0.jar\n"
-    "[ERROR] COMPILATION ERROR\n",
-    ),
-    ("error_prone_on_wrapper_download_line", "[INFO] Downloading from central: https://repo.maven.apache.org/maven2/" "org/apache/maven/wrapper/maven-wrapper/3.2.0/" "error-prone-annotations-2.28.0.jar\n"),
-    ("unrelated_curl", "Running an unrelated build plugin test\ncurl: command failed\n"),
-    ("ordinary_artifact_download", "Failed to download artifact com.example:foo:1.0\n"),
-    ("bare_curl_503", "curl: (22) The requested URL returned error: 503\n"),
-    ("cross_line_wrapper_jar", "Downloading https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/" "maven-wrapper/3.2.0/maven-wrapper.jar\n" "[ERROR] cannot find symbol\n"),
+   (
+   "error_prone_download_and_compile",
+   "[INFO] Downloading from central: https://repo.maven.apache.org/maven2/"
+   "com/google/errorprone/error-prone-annotations/2.28.0/"
+   "error-prone-annotations-2.28.0.jar\n"
+   "[ERROR] COMPILATION ERROR\n",
+   ),
+   ("error_prone_on_wrapper_download_line", "[INFO] Downloading from central: https://repo.maven.apache.org/maven2/" "org/apache/maven/wrapper/maven-wrapper/3.2.0/" "error-prone-annotations-2.28.0.jar\n"),
+   ("unrelated_curl", "Running an unrelated build plugin test\ncurl: command failed\n"),
+   ("ordinary_artifact_download", "Failed to download artifact com.example:foo:1.0\n"),
+   ("bare_curl_503", "curl: (22) The requested URL returned error: 503\n"),
+   ("cross_line_wrapper_jar", "Downloading https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/" "maven-wrapper/3.2.0/maven-wrapper.jar\n" "[ERROR] cannot find symbol\n"),
   )
   positives = (
-    ("wget_apache_maven_zip", "wget: Failed to fetch https://repo.maven.apache.org/maven2/org/apache/maven/" "apache-maven/3.10.0/apache-maven-3.10.0-bin.zip\n"),
-    ("curl_503_fetching_apache_maven", "curl: (22) The requested URL returned error: 503 " "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.0/" "apache-maven-3.10.0-bin.zip\n"),
-    ("curl_503_fetching_maven_wrapper", "curl: (22) The requested URL returned error: 503 " "https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/maven-wrapper/" "3.2.0/maven-wrapper-3.2.0.jar\n"),
-    ("mvnw_failed_to_fetch", "mvnw: Failed to fetch https://repo.maven.apache.org/maven2/org/apache/maven/" "wrapper/maven-wrapper/3.2.0/maven-wrapper.jar\n"),
-    ("maven_wrapper_main", "Error: Could not find or load main class " "org.apache.maven.wrapper.MavenWrapperMain\n"),
-    ("missing_wrapper_jar", "Can't find .mvn/wrapper/maven-wrapper.jar\n"),
-    ("wrapper_download_error", "Error: maven-wrapper download failed (HTTP 503)\n"),
+   ("wget_apache_maven_zip", "wget: Failed to fetch https://repo.maven.apache.org/maven2/org/apache/maven/" "apache-maven/3.10.0/apache-maven-3.10.0-bin.zip\n"),
+   ("curl_503_fetching_apache_maven", "curl: (22) The requested URL returned error: 503 " "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.0/" "apache-maven-3.10.0-bin.zip\n"),
+   ("curl_503_fetching_maven_wrapper", "curl: (22) The requested URL returned error: 503 " "https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/maven-wrapper/" "3.2.0/maven-wrapper-3.2.0.jar\n"),
+   ("mvnw_failed_to_fetch", "mvnw: Failed to fetch https://repo.maven.apache.org/maven2/org/apache/maven/" "wrapper/maven-wrapper/3.2.0/maven-wrapper.jar\n"),
+   ("maven_wrapper_main", "Error: Could not find or load main class " "org.apache.maven.wrapper.MavenWrapperMain\n"),
+   ("missing_wrapper_jar", "Can't find .mvn/wrapper/maven-wrapper.jar\n"),
+   ("wrapper_download_error", "Error: maven-wrapper download failed (HTTP 503)\n"),
   )
   for label, output in negatives:
    with self.subTest(case=label):
@@ -313,20 +313,20 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
    managed_mvn = self._make_managed_mvn(root)
    trace: dict[str, list] = {}
    ordinary = subprocess.CalledProcessError(
-     1,
-     ["mvnw", "-B", "clean", "package"],
-     output=(
-     "[INFO] Downloading from central: https://repo.maven.apache.org/maven2/"
-     "com/google/errorprone/error-prone-annotations/2.28.0/"
-     "error-prone-annotations-2.28.0.jar\n"
-     "[ERROR] COMPILATION ERROR\n"
-     "curl: command failed\n"
-     "Failed to download artifact com.example:foo:1.0\n"
-     "Downloading https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/"
-     "maven-wrapper/3.2.0/maven-wrapper.jar\n"
-     "[ERROR] cannot find symbol\n"
-     ),
-     stderr="",
+    1,
+    ["mvnw", "-B", "clean", "package"],
+    output=(
+    "[INFO] Downloading from central: https://repo.maven.apache.org/maven2/"
+    "com/google/errorprone/error-prone-annotations/2.28.0/"
+    "error-prone-annotations-2.28.0.jar\n"
+    "[ERROR] COMPILATION ERROR\n"
+    "curl: command failed\n"
+    "Failed to download artifact com.example:foo:1.0\n"
+    "Downloading https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/"
+    "maven-wrapper/3.2.0/maven-wrapper.jar\n"
+    "[ERROR] cannot find symbol\n"
+    ),
+    stderr="",
    )
    with self.assertRaises(subprocess.CalledProcessError):
     self._run_build(root, wrapper_error=ordinary, managed_return=managed_mvn, module=INSTALL, trace=trace)
@@ -336,10 +336,10 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
    root = Path(temporary)
    managed_mvn = self._make_managed_mvn(root)
    wget_error = subprocess.CalledProcessError(
-     1,
-     ["mvnw", "-B", "clean", "package"],
-     output="",
-     stderr=("wget: Failed to fetch https://repo.maven.apache.org/maven2/org/apache/maven/" "apache-maven/3.10.0/apache-maven-3.10.0-bin.zip\n"),
+    1,
+    ["mvnw", "-B", "clean", "package"],
+    output="",
+    stderr=("wget: Failed to fetch https://repo.maven.apache.org/maven2/org/apache/maven/" "apache-maven/3.10.0/apache-maven-3.10.0-bin.zip\n"),
    )
    build_clis, managed_calls, published, *_rest = self._run_build(root, wrapper_error=wget_error, managed_return=managed_mvn, module=INSTALL)
    expected_wrapper = "mvnw.cmd" if os.name == "nt" else "mvnw"
@@ -382,25 +382,25 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
   self.assertEqual(("mvnw", "maven-wrapper", "apache-maven", "wrapper.properties"), JAVA_INSTALLER._MAVEN_WRAPPER_BOOTSTRAP_CONTEXT)
   self.assertEqual(JAVA_INSTALLER._MAVEN_WRAPPER_BOOTSTRAP_CONTEXT, INSTALL._MAVEN_WRAPPER_BOOTSTRAP_CONTEXT)
   negatives = (
-    "curl: (22) The requested URL returned error: 404 "
-    "https://repo.maven.apache.org/maven2/com/google/guava/guava/32.0.0/guava-32.0.0.jar\n",
-    "Failed to download artifact com.example:foo:1.0 from "
-    "https://repo.maven.apache.org/maven2/com/example/foo/1.0/foo-1.0.jar\n",
-    "Could not download https://repo.maven.apache.org/maven2/com/example/foo/1.0/foo-1.0.jar\n",
-    "curl: (22) The requested URL returned error: 404 https://archive.apache.org/dist/foo/foo.jar\n",
-    "wget: unable to resolve host\n",
+   "curl: (22) The requested URL returned error: 404 "
+   "https://repo.maven.apache.org/maven2/com/google/guava/guava/32.0.0/guava-32.0.0.jar\n",
+   "Failed to download artifact com.example:foo:1.0 from "
+   "https://repo.maven.apache.org/maven2/com/example/foo/1.0/foo-1.0.jar\n",
+   "Could not download https://repo.maven.apache.org/maven2/com/example/foo/1.0/foo-1.0.jar\n",
+   "curl: (22) The requested URL returned error: 404 https://archive.apache.org/dist/foo/foo.jar\n",
+   "wget: unable to resolve host\n",
   )
   for output in negatives:
    with self.subTest(output=output):
     self.assertFalse(JAVA_INSTALLER._is_maven_wrapper_fetch_failure(output))
     self.assertFalse(INSTALL._is_maven_wrapper_fetch_failure(output))
   positives = (
-    "mvnw: curl: (22) The requested URL returned error: 503\n",
-    "curl: (22) failed while fetching maven-wrapper.jar\n",
-    "Failed to download apache-maven distribution for the wrapper\n",
-    "could not download wrapper.properties\n",
-    "Error: Could not find or load main class org.apache.maven.wrapper.MavenWrapperMain\n",
-    "Failed to fetch https://example.invalid/maven-wrapper.jar\n",
+   "mvnw: curl: (22) The requested URL returned error: 503\n",
+   "curl: (22) failed while fetching maven-wrapper.jar\n",
+   "Failed to download apache-maven distribution for the wrapper\n",
+   "could not download wrapper.properties\n",
+   "Error: Could not find or load main class org.apache.maven.wrapper.MavenWrapperMain\n",
+   "Failed to fetch https://example.invalid/maven-wrapper.jar\n",
   )
   for output in positives:
    with self.subTest(output=output):
@@ -434,19 +434,19 @@ class MavenWrapperFetchFallback209Test(unittest.TestCase):
   self.assertIn(r"\berror\b(?!-)", install_doc)
   self.assertIn("error-prone", doc)
   negatives = (
-    "cannot download artifact com.example:foo:1.0\n",
-    "wget: unable to resolve host\n",
-    "Failed to fetch https://example.invalid/maven.zip\n",
-    ("Downloading https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/" "maven-wrapper/3.2.0/maven-wrapper.jar\n" "note\n" "note\n" "note\n" "wget: unable to resolve host\n"),
+   "cannot download artifact com.example:foo:1.0\n",
+   "wget: unable to resolve host\n",
+   "Failed to fetch https://example.invalid/maven.zip\n",
+   ("Downloading https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/" "maven-wrapper/3.2.0/maven-wrapper.jar\n" "note\n" "note\n" "note\n" "wget: unable to resolve host\n"),
   )
   positives = (
-    ("Downloading https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/" "maven-wrapper/3.2.0/maven-wrapper.jar\n" "wget: unable to resolve host\n"),
-    ("mvnw: starting wrapper bootstrap\n" "resolving distribution\n" "trying mirror\n" "cannot download https://example.invalid/dist.zip\n"),
-    ("Downloading https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/" "maven-wrapper/3.2.0/maven-wrapper.jar\n" "note\n" "note\n" "Failed to fetch https://example.invalid/dist.zip\n"),
-    "Failed to fetch https://example.invalid/maven-wrapper.jar\n",
-    "unable to download https://example.invalid/file.jar\n",
-    "Invoke-WebRequest failed without a wrapper token\n",
-    'Exception calling "DownloadFile" with no wrapper token\n',
+   ("Downloading https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/" "maven-wrapper/3.2.0/maven-wrapper.jar\n" "wget: unable to resolve host\n"),
+   ("mvnw: starting wrapper bootstrap\n" "resolving distribution\n" "trying mirror\n" "cannot download https://example.invalid/dist.zip\n"),
+   ("Downloading https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/" "maven-wrapper/3.2.0/maven-wrapper.jar\n" "note\n" "note\n" "Failed to fetch https://example.invalid/dist.zip\n"),
+   "Failed to fetch https://example.invalid/maven-wrapper.jar\n",
+   "unable to download https://example.invalid/file.jar\n",
+   "Invoke-WebRequest failed without a wrapper token\n",
+   'Exception calling "DownloadFile" with no wrapper token\n',
   )
   for output in negatives:
    with self.subTest(output=output):

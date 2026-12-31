@@ -1,6 +1,5 @@
 """O(1) version-stamped first-prompt worktree converger with git info/exclude isolation."""
 from __future__ import annotations
-
 import fnmatch
 import hashlib
 import json
@@ -9,23 +8,20 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-
 EXCLUDE_BEGIN = "# >>> chaos-engine-user-exclude >>>"
 EXCLUDE_END = "# <<< chaos-engine-user-exclude <<<"
 _DEFAULT_EXCLUDE_LINES = (
-    ".chaos-engine-state/",
-    ".chaos-engine-user/",
-    ".chaos-engine-user-overlay/",
-    ".shaft-mcp/",
-    ".agents/skills/chaos-engine/",
-    ".agents/skills/shaft-*/",
-    ".claude/skills/chaos-engine/",
-    ".claude/skills/shaft-*/",
-    "custom-skills-index.json",
-    "custom-skills-map.md",
+ ".chaos-engine-state/",
+ ".chaos-engine-user/",
+ ".chaos-engine-user-overlay/",
+ ".shaft-mcp/",
+ ".agents/skills/chaos-engine/",
+ ".agents/skills/shaft-*/",
+ ".claude/skills/chaos-engine/",
+ ".claude/skills/shaft-*/",
+ "custom-skills-index.json",
+ "custom-skills-map.md",
 )
-
-
 def _load_sibling(name: str):
  expected = Path(__file__).resolve().with_name(f"{name}.py")
  if not expected.is_file():
@@ -47,8 +43,6 @@ def _load_sibling(name: str):
   return _part_loader.load_module(f"_ce_conv_{name}", expected, cache=True)
  except Exception:
   return None
-
-
 def _is_link(path: Path) -> bool:
  try:
   if path.is_symlink():
@@ -57,8 +51,6 @@ def _is_link(path: Path) -> bool:
   return bool(callable(is_j) and is_j())
  except OSError:
   return True
-
-
 def _has_link_in_chain(path: Path, stop: Path | None = None) -> bool:
  cur = Path(os.path.abspath(str(path)))
  lim = Path(os.path.abspath(str(stop))) if stop is not None else None
@@ -71,13 +63,9 @@ def _has_link_in_chain(path: Path, stop: Path | None = None) -> bool:
    break
   cur = cur.parent
  return False
-
-
 def _worktree_id(project: Path) -> str:
  norm = os.path.normcase(str(Path(project).resolve()))
  return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:16]
-
-
 def _git_out(project: Path, *args: str) -> str:
  try:
   res = subprocess.run(
@@ -87,8 +75,6 @@ def _git_out(project: Path, *args: str) -> str:
   return res.stdout.strip() if res.returncode == 0 else ""
  except (OSError, subprocess.TimeoutExpired):
   return ""
-
-
 def _state_dir() -> Path:
  up = _load_sibling("user_paths")
  if up is not None and hasattr(up, "state_dir"):
@@ -97,20 +83,14 @@ def _state_dir() -> Path:
  if override:
   return Path(os.path.expandvars(os.path.expanduser(override)))
  return Path(os.path.expanduser("~")) / ".local" / "state" / "chaos-engine"
-
-
 def _stamp_path(project: Path) -> Path:
  return _state_dir() / "worktrees" / _worktree_id(project) / "convergence-stamp.json"
-
-
 def _atomic_write_text(path: Path, text: str, *, stop: Path | None = None) -> None:
  if _has_link_in_chain(path, stop) or _has_link_in_chain(path.parent, stop):
   raise PermissionError(f"Refusing to write symlink/junction path: {path}")
  aio = _load_sibling("atomic_io")
  if aio is None: raise ImportError("atomic_io.py unavailable")
  aio.atomic_write_text(path, text, fsync=False)
-
-
 def _current_key(project: Path, *, version: str = "", commit: str = "") -> dict[str, str]:
  shaft_fp = ""
  try:
@@ -126,8 +106,6 @@ def _current_key(project: Path, *, version: str = "", commit: str = "") -> dict[
  "worktree_id": _worktree_id(project),
  "shaft_fingerprint": shaft_fp,
  }
-
-
 def _rule_matches_tracked(rule: str, tracked: set[str]) -> bool:
  clean = rule.rstrip("/")
  if not clean:
@@ -138,8 +116,6 @@ def _rule_matches_tracked(rule: str, tracked: set[str]) -> bool:
   if "/" not in clean and Path(t).name == clean:
    return True
  return False
-
-
 def apply_git_info_exclude(project: Path) -> dict[str, object]:
  """Write idempotent ChaosEngine block to git info/exclude without editing .gitignore."""
  raw = str(project)
@@ -173,15 +149,13 @@ def apply_git_info_exclude(project: Path) -> dict[str, object]:
   return {"updated": False, "path": str(exc)}
  _atomic_write_text(exc, updated, stop=git_stop)
  return {"updated": True, "path": str(exc), "rules": len(lines)}
-
-
 def converge_worktree(
-    project: Path,
-    *,
-    scope: str = "user",
-    version: str = "",
-    commit: str = "",
-    auto_heal: bool = True,
+ project: Path,
+ *,
+ scope: str = "user",
+ version: str = "",
+ commit: str = "",
+ auto_heal: bool = True,
 ) -> dict[str, object]:
  """O(1) stamp check; on version/worktree change run exclude, skill scan & SHAFT check."""
  if not str(project) or "\x00" in str(project):

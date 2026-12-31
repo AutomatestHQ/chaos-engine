@@ -11,23 +11,18 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any, Iterable, Mapping
-
 CACHE_FILE = "chaos-control-detect.json"
 DEFAULT_CACHE_TTL_S = 30.0
 _ATSPI_PY_CACHE: dict[str, str] = {}
 _DESKTOP_DEVICE_RE = re.compile(r"\[desktop\]\s+([A-Za-z0-9_.-]+)\s+\(([^)]+)\).*status=active", re.IGNORECASE)
 _COOKIE_KEYS = frozenset({"export_cookies", "read_cookies", "storage_state_export", "dump_profile_db", "extract_session_cookies"})
 _BYPASS_KEYS = frozenset({"solve_captcha", "bypass_turnstile", "bypass_2fa", "bypass_login", "automate_auth_wall"})
-
-
 def _user_home() -> Path:
  try:
   from runtime.user_paths import home_dir
   return home_dir()
  except Exception:
   return Path("~").expanduser()
-
-
 def _state_root() -> Path:
  try:
   from runtime.user_paths import state_dir
@@ -37,8 +32,6 @@ def _state_root() -> Path:
   if ov:
    return Path(ov).expanduser()
   return Path(os.environ.get("XDG_STATE_HOME") or (_user_home() / ".local" / "state")).expanduser() / "chaos-engine"
-
-
 def _atomic_write_text(path: Path, text: str) -> None:
  try:
   from runtime.atomic_io import atomic_write_text
@@ -59,8 +52,6 @@ def _atomic_write_text(path: Path, text: str) -> None:
   if tmp is not None:
    with contextlib.suppress(OSError):
     tmp.unlink()
-
-
 def find_chaos_control_binary(*, environ: Mapping[str, str] | None = None, home: Path | None = None) -> str | None:
  """Locate chaos-control CLI on PATH or standard user install locations."""
  env = os.environ if environ is None else environ
@@ -75,8 +66,6 @@ def find_chaos_control_binary(*, environ: Mapping[str, str] | None = None, home:
    if cand.is_file() and (os.name == "nt" or os.access(cand, os.X_OK)):
     return str(cand)
  return None
-
-
 def _is_ce_managed_python_dir(entry: str, *, environ: Mapping[str, str] | None = None) -> bool:
  env = os.environ if environ is None else environ
  norm = entry.replace("\\", "/").casefold().rstrip("/")
@@ -88,8 +77,6 @@ def _is_ce_managed_python_dir(entry: str, *, environ: Mapping[str, str] | None =
   if norm == c_bin or norm.startswith(c_bin + "/"):
    return True
  return False
-
-
 def _python_has_gi(py_bin: str, *, runner=None) -> bool:
  if runner is None and py_bin in _ATSPI_PY_CACHE:
   return bool(_ATSPI_PY_CACHE[py_bin])
@@ -102,8 +89,6 @@ def _python_has_gi(py_bin: str, *, runner=None) -> bool:
  if runner is None:
   _ATSPI_PY_CACHE[py_bin] = py_bin if ok else ""
  return ok
-
-
 def resolve_atspi_python(*, path_env: str | None = None, chaos_control_home: Path | None = None, environ: Mapping[str, str] | None = None, runner=None) -> str:
  """Resolve a gi/Atspi-capable Python on Linux even when ChaosEngine's managed shim is first on PATH (CC-ROUTE-03)."""
  if sys.platform != "linux" and runner is None:
@@ -128,8 +113,6 @@ def resolve_atspi_python(*, path_env: str | None = None, chaos_control_home: Pat
   if _python_has_gi(py, runner=runner):
    return py
  return ""
-
-
 def build_chaos_control_env(base_env: Mapping[str, str] | None = None, *, chaos_control_home: Path | None = None, runner=None) -> dict[str, str]:
  """Build subprocess env for chaos-control ensuring ChaosEngine's managed Python shim never breaks gi.repository.Atspi."""
  env = dict(os.environ if base_env is None else base_env)
@@ -147,8 +130,6 @@ def build_chaos_control_env(base_env: Mapping[str, str] | None = None, *, chaos_
    non_ce.insert(0, py_dir)
  env["PATH"] = os.pathsep.join(non_ce + ce_dirs)
  return env
-
-
 def _platform_name() -> str:
  if sys.platform.startswith("linux"):
   return "linux"
@@ -157,8 +138,6 @@ def _platform_name() -> str:
  if os.name == "nt" or sys.platform.startswith("win"):
   return "windows"
  return sys.platform
-
-
 def _parse_doctor_and_devices(doctor_doc: Mapping[str, Any] | None, devices_text: str) -> dict[str, Any]:
  active = False
  live_attach = False
@@ -195,8 +174,6 @@ def _parse_doctor_and_devices(doctor_doc: Mapping[str, Any] | None, devices_text
  "native_os_ready": native_ready,
  "preferred_mode": preferred,
  }
-
-
 def detect_chaos_control(
  *,
  force_refresh: bool = False,
@@ -235,7 +212,6 @@ def detect_chaos_control(
     return out
   except (OSError, ValueError, TypeError):
    pass
-
  run = subprocess.run if runner is None else runner
  cc_env = build_chaos_control_env(environ, chaos_control_home=home, runner=runner)
  doctor_doc: dict[str, Any] | None = None
@@ -253,7 +229,6 @@ def detect_chaos_control(
   devices_text = p_dev.stdout or ""
  except (OSError, subprocess.SubprocessError):
   pass
-
  parsed = _parse_doctor_and_devices(doctor_doc, devices_text)
  result = {
  "schemaVersion": 1,
@@ -267,8 +242,6 @@ def detect_chaos_control(
  with contextlib.suppress(OSError):
   _atomic_write_text(cache_path, json.dumps(result, indent=2, sort_keys=True) + "\n")
  return result
-
-
 def select_browser_route(
  capabilities: Mapping[str, Any],
  *,
@@ -305,15 +278,11 @@ def select_browser_route(
   "reason": "authenticated workflow refuses fallback to isolated unauthenticated profile",
   }
  return {"route": "isolated", "profile": "isolated", "mode": "isolated", "reason": "unauthenticated public workflow fallback"}
-
-
 def _norm_path_for_prefix(raw: str) -> Path:
  resolved = Path(raw).expanduser().resolve(strict=False)
  if os.name == "nt":
   return Path(os.path.normcase(str(resolved)))
  return resolved
-
-
 def validate_browser_action_policy(
  action: Mapping[str, Any],
  *,
@@ -353,8 +322,6 @@ def validate_browser_action_policy(
   violations.append("SINGLE_APPROVAL_LEASE_REQUIRED")
  deduped = list(dict.fromkeys(violations))
  return {"ok": len(deduped) == 0, "status": "ALLOW" if not deduped else "BLOCKED", "violations": deduped}
-
-
 def session_hint(capabilities: Mapping[str, Any] | None) -> str:
  """Return compact SessionStart hint only when chaos-control is installed & active."""
  if not isinstance(capabilities, Mapping) or not (capabilities.get("installed") and capabilities.get("active")):

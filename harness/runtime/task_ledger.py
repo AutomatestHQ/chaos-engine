@@ -58,32 +58,32 @@ DEFAULT_BUDGET_MINUTES = 35
 BUDGET_WARN_MINUTES = 5
 HOST_CAP_MINUTES = 50
 KIND_BUDGET_MINUTES = {
-    "test-run": 90.0,
-    "testrun": 90.0,
-    "test_run": 90.0,
+ "test-run": 90.0,
+ "testrun": 90.0,
+ "test_run": 90.0,
 }
 TEST_RUN_LEAD_RE = re.compile(
-    r"(?i)^(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)|(?:cd\s+\S+\s*(?:&&|;)\s*))*"
+ r"(?i)^(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)|(?:cd\s+\S+\s*(?:&&|;)\s*))*"
 )
 TEST_RUN_REJECT_RE = re.compile(
-    r"(?i)^(?:echo|printf|true|false|cat|:|#)"
+ r"(?i)^(?:echo|printf|true|false|cat|:|#)"
 )
 TEST_RUN_CMD_RE = re.compile(
-    r"(?i)^(?:"
-    r"(?:\./)?gradlew?\s+(?:\S+\s+)*test\b|"
-    r"mvnw?(?:\s+\S+)*\s+test\b|"
-    r"pytest\b|"
-    r"python(?:3)?\s+-m\s+(?:pytest|unittest)\b|"
-    r"npm(?:\s+run)?\s+test\b|"
-    r"cargo\s+test\b|"
-    r"go\s+test\b"
-    r")"
+ r"(?i)^(?:"
+ r"(?:\./)?gradlew?\s+(?:\S+\s+)*test\b|"
+ r"mvnw?(?:\s+\S+)*\s+test\b|"
+ r"pytest\b|"
+ r"python(?:3)?\s+-m\s+(?:pytest|unittest)\b|"
+ r"npm(?:\s+run)?\s+test\b|"
+ r"cargo\s+test\b|"
+ r"go\s+test\b"
+ r")"
 )
 TEST_RUN_ABUSE_CLASSES = frozenset({
-    "cleanup", "pr", "design", "docs", "review", "chore", "release",
+ "cleanup", "pr", "design", "docs", "review", "chore", "release",
 })
 _SUREFIRE_SUMMARY_RE = re.compile(
-    r"Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+)"
+ r"Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+)"
 )
 _SKIP_ID_RE = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]+[0-9]+(?![A-Za-z0-9])")
 _SKIP_LINE_RE = re.compile(r"(?i)skipped|\bBLOCKED\b")
@@ -91,7 +91,7 @@ _TEST_RUN_NEXT_LABELS = ("methods:", "hypothesis:", "command:")
 MISSING_NEXT = "(missing: rerun checkpoint with --next \"<exact next step>\")"
 STOP_NOW = "stop: push WIP, checkpoint --next, end turn"
 OWNER_FINISH_CONTINUE = (
-    "owner finish-delivery goal active; checkpoint budget warning only (#7424)"
+ "owner finish-delivery goal active; checkpoint budget warning only (#7424)"
 )
 OWNER_FINISH_ENV = "CHAOS_ENGINE_OWNER_FINISH_GOAL"
 OWNER_FINISH_STATE = "owner-finish-goal.json"
@@ -291,10 +291,10 @@ def _resolve_env_session_id(explicit: str = "") -> str:
   except (OSError, ImportError, AttributeError, RuntimeError, ValueError, TypeError): pass
  return next((v for k in ("CHAOS_ENGINE_SESSION_ID", "CODEX_THREAD_ID", "OPENCODE_SESSION_ID", "ANTIGRAVITY_CONVERSATION_ID") if (v := os.environ.get(k, "").strip())), "")
 def record(name: str, step: str, *, branch: str = "", pr: str = "", next_action: str = "",
-           start: bool = False, now: float | None = None, spec: str = "", kind: str = "",
-           workdir: str = "", head: str = "", prereqs: list[str] | None = None,
-           triage: str = "", full_check: dict | None = None, session_id: str = "", ticket: str = "",
-           budget: dict | None = None) -> dict:
+ start: bool = False, now: float | None = None, spec: str = "", kind: str = "",
+ workdir: str = "", head: str = "", prereqs: list[str] | None = None,
+ triage: str = "", full_check: dict | None = None, session_id: str = "", ticket: str = "",
+ budget: dict | None = None) -> dict:
  sid = _resolve_env_session_id(session_id)
  row: dict = {"t": round(now if now is not None else time.time()), "step": step}
  for key, value in (("branch", branch), ("pr", pr), ("next", next_action), ("spec", spec), ("kind", kind), ("workdir", workdir), ("head", head), ("triage", triage), ("session_id", sid)):
@@ -309,11 +309,11 @@ def record(name: str, step: str, *, branch: str = "", pr: str = "", next_action:
  _sync_scratchpad(name); return row
 ITEM_STATUSES = ("todo", "in-progress", "pr", "merged", "blocked", "skipped", "done", "dropped")
 def record_item(
-    name: str, item: str, *, group: str = "", status: str = "todo", note: str = "",
-    now: float | None = None, files: list[str] | None = None, goal: str = "",
-    check: str = "", touched: list[str] | None = None, owner_note: str = "",
-    split_from: str = "", check_result: dict | None = None, workdir: str = "",
-    session_id: str = "", ticket: str = "",
+ name: str, item: str, *, group: str = "", status: str = "todo", note: str = "",
+ now: float | None = None, files: list[str] | None = None, goal: str = "",
+ check: str = "", touched: list[str] | None = None, owner_note: str = "",
+ split_from: str = "", check_result: dict | None = None, workdir: str = "",
+ session_id: str = "", ticket: str = "",
 ) -> dict:
  head = status.split(" ", 1)[0].split(":", 1)[0].casefold()
  if head not in ITEM_STATUSES:
@@ -541,8 +541,8 @@ def test_run_cmd_matches(cmd: str | None) -> bool:
   return False
  return TEST_RUN_CMD_RE.match(rest) is not None
 def test_run_proof_ok(
-    *, task_cmd: str | None = None, command: str | None = None, cmd: str | None = None,
-    ledger_has_test_cmd: bool = False, test_run_proof: bool = False, suite_id: str | None = None,
+ *, task_cmd: str | None = None, command: str | None = None, cmd: str | None = None,
+ ledger_has_test_cmd: bool = False, test_run_proof: bool = False, suite_id: str | None = None,
 ) -> bool:
  """L80: 90-minute test-run budget requires a recorded test-runner command."""
  del ledger_has_test_cmd, test_run_proof, suite_id
@@ -556,10 +556,10 @@ def evaluate_test_run_kind(obs: dict | None) -> dict:
   hits.append("test-run-missing-proof")
  return {"ok": not hits, "hits": hits, "error": None if not hits else "L80 test-run budget gate failed"}
 def resolve_budget_minutes(
-    *, kind: str | None = None, minutes: float | None = None, explicit: bool = False,
-    task_cmd: str | None = None, command: str | None = None, cmd: str | None = None,
-    ledger_has_test_cmd: bool = False, test_run_proof: bool = False, suite_id: str | None = None,
-    task_class: str | None = None,
+ *, kind: str | None = None, minutes: float | None = None, explicit: bool = False,
+ task_cmd: str | None = None, command: str | None = None, cmd: str | None = None,
+ ledger_has_test_cmd: bool = False, test_run_proof: bool = False, suite_id: str | None = None,
+ task_class: str | None = None,
 ) -> float:
  """Pick session budget: explicit minutes win; else kind override (with proof); else 35."""
  if explicit and minutes is not None: return float(minutes)
@@ -965,9 +965,9 @@ def unchecked_push(name: str, workdir: str = "") -> str:
  return (f"{name}: pushed {pushed[:12]} has no checkpoint; run "
  f"`tool.py checkpoint {name} STEP --head {pushed[:12]} --next \"...\"`")
 SPEC_REFUSAL = (
-    "{task}: no spec; write one before coding (problem, evidence/root cause, retrieved prior art, "
-    "plan steps, riskiest assumption + the test that proves it, files touched, out of scope) and pass "
-    "`--spec PATH` once, or save it as {default}"
+ "{task}: no spec; write one before coding (problem, evidence/root cause, retrieved prior art, "
+ "plan steps, riskiest assumption + the test that proves it, files touched, out of scope) and pass "
+ "`--spec PATH` once, or save it as {default}"
 )
 def spec_dir() -> Path:
  override = os.environ.get("CHAOS_ENGINE_SPEC_DIR")
@@ -1190,10 +1190,10 @@ def planned_stop(name: str, reason: str, now: float | None = None) -> dict:
  print(f"{name}: planned stop ({reason}) at step {step!r}; next {nxt}. Start no new step.", file=sys.stderr)
  return row
 def write_owner_finish_goal(
-    project: Path | None = None,
-    *,
-    active: bool = True,
-    source: str = "/goal",
+ project: Path | None = None,
+ *,
+ active: bool = True,
+ source: str = "/goal",
 ) -> Path:
  """Persist ``.chaos-engine-state/owner-finish-goal.json`` for #7424.
     Called when the owner starts a ``/goal`` finish-delivery session so the

@@ -1,7 +1,6 @@
 """Regression tests for #1306 (P0 merge pagination & guard FPs) and #1298 Wave B fixes (R1+R2 hardened)."""
 from __future__ import annotations
 from tests.support import ROOT, load_mod, _rt, _wt
-
 import hashlib
 import json
 import os
@@ -10,16 +9,9 @@ import subprocess
 import time
 from pathlib import Path
 from unittest import mock
-
 import pytest
-
-
-
-
 def _guard():
  return load_mod("ce_guard_1306", ROOT / "harness" / "hooks" / "guard.py")
-
-
 def _fake_check_node(idx: int, *, required: bool = True, conclusion: str = "SUCCESS") -> dict:
  return {
   "__typename": "CheckRun",
@@ -32,20 +24,16 @@ def _fake_check_node(idx: int, *, required: bool = True, conclusion: str = "SUCC
   "isRequired": required,
   "checkSuite": {"workflowRun": {"workflow": {"name": "CI"}}},
  }
-
-
 def _check_page(nodes: list[dict], has_next: bool, cursor: str, *, oid: str = "abc123") -> dict:
  return {
   "data": {"repository": {"pullRequest": {"commits": {"nodes": [{"commit": {
-   "oid": oid,
-   "statusCheckRollup": {"contexts": {
-    "pageInfo": {"hasNextPage": has_next, "endCursor": cursor},
-    "nodes": nodes,
-   }}
+  "oid": oid,
+  "statusCheckRollup": {"contexts": {
+  "pageInfo": {"hasNextPage": has_next, "endCursor": cursor},
+  "nodes": nodes,
+  }}
   }}]}}}}
  }
-
-
 def test_marked_required_checks_paginates_120_and_fails_closed() -> None:
  g = _guard()
  p1 = _check_page([_fake_check_node(i) for i in range(100)], True, "cur1")
@@ -75,15 +63,13 @@ def test_marked_required_checks_paginates_120_and_fails_closed() -> None:
  with mock.patch.object(g, "_call_gh_json", side_effect=_always_next):
   checks, err = g._marked_required_checks("AutomatestHQ", "shaft", "8659", "PR_kwDO123")
  assert checks is None and "page limit" in err
-
-
 def test_paginate_files_threads_comments_cycles_and_errors() -> None:
  g = _guard()
  t1 = [{"id": f"t{i}", "isResolved": True} for i in range(100)]
  t2_resp = {
   "data": {"repository": {"pullRequest": {"reviewThreads": {
-   "pageInfo": {"hasNextPage": False, "endCursor": "tc2"},
-   "nodes": [{"id": "t100", "isResolved": False}],
+  "pageInfo": {"hasNextPage": False, "endCursor": "tc2"},
+  "nodes": [{"id": "t100", "isResolved": False}],
   }}}}
  }
  with mock.patch.object(g, "_call_gh_json", return_value=(t2_resp, "")):
@@ -105,8 +91,6 @@ def test_paginate_files_threads_comments_cycles_and_errors() -> None:
  pf_c1 = {"data": {"repository": {"pullRequest": {"files": {"pageInfo": {"hasNextPage": True, "endCursor": "fc1"}, "nodes": []}}}}}
  with mock.patch.object(g, "_call_gh_json", side_effect=[(pf_c2, ""), (pf_c1, "")]):
   assert g._paginate_pr_files("o", "r", "1", [], "fc1")[1] is False
-
-
 def test_live_merge_probe_paginates_and_fails_closed_on_corrupt_pages() -> None:
  g = _guard()
  view = {
@@ -121,18 +105,18 @@ def test_live_merge_probe_paginates_and_fails_closed_on_corrupt_pages() -> None:
  }
  gql1 = {
   "data": {"repository": {
-   "workflowsDir": {"entries": [{"name": "ci.yml"}]},
-   "pullRequest": {
-    "files": {"pageInfo": {"hasNextPage": False, "endCursor": ""}, "nodes": [{"path": "README.md"}]},
-    "reviewThreads": {"pageInfo": {"hasNextPage": True, "endCursor": "tcur1"}, "nodes": [{"id": "t0", "isResolved": True}]},
-    "comments": {"pageInfo": {"hasNextPage": False, "endCursor": ""}, "nodes": []},
-   },
+  "workflowsDir": {"entries": [{"name": "ci.yml"}]},
+  "pullRequest": {
+  "files": {"pageInfo": {"hasNextPage": False, "endCursor": ""}, "nodes": [{"path": "README.md"}]},
+  "reviewThreads": {"pageInfo": {"hasNextPage": True, "endCursor": "tcur1"}, "nodes": [{"id": "t0", "isResolved": True}]},
+  "comments": {"pageInfo": {"hasNextPage": False, "endCursor": ""}, "nodes": []},
+  },
   }}
  }
  gql_threads2 = {
   "data": {"repository": {"pullRequest": {"reviewThreads": {
-   "pageInfo": {"hasNextPage": False, "endCursor": "tcur2"},
-   "nodes": [{"id": "t1", "isResolved": True}],
+  "pageInfo": {"hasNextPage": False, "endCursor": "tcur2"},
+  "nodes": [{"id": "t1", "isResolved": True}],
   }}}}
  }
  calls = [
@@ -150,9 +134,9 @@ def test_live_merge_probe_paginates_and_fails_closed_on_corrupt_pages() -> None:
  # Corrupt/null comments and failed empty files pagination fail closed (R2 #5)
  gql_null_comments = {
   "data": {"repository": {"pullRequest": {
-   "files": {"pageInfo": {"hasNextPage": True, "endCursor": ""}, "nodes": []},
-   "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": []},
-   "comments": None,
+  "files": {"pageInfo": {"hasNextPage": True, "endCursor": ""}, "nodes": []},
+  "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": []},
+  "comments": None,
   }}}
  }
  with mock.patch.object(g, "_call_gh_json", side_effect=[(view, ""), ([{"type": "merge_queue"}], ""), (gql_null_comments, ""), (None, "err")]):
@@ -160,9 +144,9 @@ def test_live_merge_probe_paginates_and_fails_closed_on_corrupt_pages() -> None:
  assert snap_bad["commentsHasNextPage"] is True and snap_bad["filesComplete"] is False
  gql_nonlist_comments = {
   "data": {"repository": {"pullRequest": {
-   "files": {"pageInfo": {"hasNextPage": False}, "nodes": []},
-   "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": []},
-   "comments": {"pageInfo": {"hasNextPage": False}, "nodes": "bad"},
+  "files": {"pageInfo": {"hasNextPage": False}, "nodes": []},
+  "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": []},
+  "comments": {"pageInfo": {"hasNextPage": False}, "nodes": "bad"},
   }}}
  }
  with mock.patch.object(g, "_call_gh_json", side_effect=[(view, ""), ([{"type": "merge_queue"}], ""), (gql_nonlist_comments, ""), (None, "err")]):
@@ -170,8 +154,6 @@ def test_live_merge_probe_paginates_and_fails_closed_on_corrupt_pages() -> None:
  # Stale wording updated (R2 #9)
  assert "could not be completely read" in g.merge_readiness_reason({"mergeStateStatus": "CLEAN", "commentsHasNextPage": True})
  assert "could not be completely read" in g.merge_readiness_reason({"mergeStateStatus": "CLEAN", "hasNextPage": True})
-
-
 def test_gh_data_heredoc_strict_allowlist_and_r2_bypass_blocks() -> None:
  g = _guard()
  comment = "gh pr comment 1306 --body-file - <<'EOF'\nDon't run gh pr merge 1306 yet!\nEOF"
@@ -190,8 +172,6 @@ def test_gh_data_heredoc_strict_allowlist_and_r2_bypass_blocks() -> None:
   "echo $'\\'' && gh pr merge 1306 --admin && echo '\\''",
  ):
   assert "refused gh pr merge" in g.merge_before_ready_reason(evil, probe=lambda *_a, **_k: {"error": "pending"}), evil
-
-
 def test_w2_barriers_heredoc_and_git_rm_cached_hardened() -> None:
  g = _guard()
  w2 = g._policy("w2_barriers")
@@ -223,8 +203,6 @@ def test_w2_barriers_heredoc_and_git_rm_cached_hardened() -> None:
   assert w2._state_delete_blocked(("git rm --cached .chaos-engine-state",), ROOT) is True
  finally:
   w2._G["_policy"] = orig_pol
-
-
 def test_shell_lex_readonly_sed_n_ansic_env_and_redos() -> None:
  g = _guard()
  sl = g._policy("shell_lex")
@@ -257,8 +235,6 @@ def test_shell_lex_readonly_sed_n_ansic_env_and_redos() -> None:
   assert not g._is_safe_inspection_or_gh_command(bad), bad
   assert g._anti_bypass_target_reason("Bash", {"command": bad}, (bad,), ROOT), bad
  assert sl.has_command_substitution("cat >(cat)") is True
-
-
 def test_pre_pr_probes_validate_skills_check_flag_strict(tmp_path: Path) -> None:
  brain_cli = load_mod("ce_brain_cli_1306", ROOT / "harness" / "runtime" / "brain_cli.py")
  (tmp_path / "scripts" / "ci").mkdir(parents=True)
@@ -269,8 +245,6 @@ def test_pre_pr_probes_validate_skills_check_flag_strict(tmp_path: Path) -> None
  assert brain_cli.pre_pr_command(ROOT / "harness", [], lambda _r, a: (tmp_path, []), lambda p: p) == 0
  _wt(vs, "import sys\nif '--help' in sys.argv: raise SystemExit(1)\nraise SystemExit(0 if '--check' in sys.argv else 3)\n")
  assert brain_cli.pre_pr_command(ROOT / "harness", [], lambda _r, a: (tmp_path, []), lambda p: p) == 0
-
-
 def test_pre_done_bootstrap_c1_linear_install_backup_and_user_layer(tmp_path: Path, capsys) -> None:
  pdr = load_mod("ce_pdr_1306", ROOT / "harness" / "runtime" / "pre_done_review.py")
  assert pdr.main(["--project", "."]) == 2
@@ -321,8 +295,6 @@ def test_pre_done_bootstrap_c1_linear_install_backup_and_user_layer(tmp_path: Pa
     ul.install_user_layer(home=tmp_path / "home", project=tmp_path, source=src, commit=commit, hooks=False)
   # Verify stage dir cleaned up on error
   assert not any(p.name.startswith(".stage-") for p in (data / "payload").iterdir())
-
-
 def test_codegraph_utf8_bytes_and_wal_without_shm_refused(tmp_path: Path) -> None:
  gov = load_mod("ce_cg_1298", ROOT / "harness" / "skills" / "explore" / "scripts" / "codegraph_cleanroom_governor.py")
  assert gov.estimate_codegraph_tokens("é" * 9) == 8
@@ -342,8 +314,6 @@ def test_codegraph_utf8_bytes_and_wal_without_shm_refused(tmp_path: Path) -> Non
   shm.symlink_to(tmp_path / "missing-shm")
   with pytest.raises(ValueError, match="SYMLINK_SHM_FORBIDDEN"):
    gov.open_graph_readonly_zero_write(db)
-
-
 def test_brand_svg_drift_manifest_sha_and_install_tls() -> None:
  mf = json.loads(_rt(ROOT / "docs" / "brand" / "brand-manifest.json"))
  for rel in (

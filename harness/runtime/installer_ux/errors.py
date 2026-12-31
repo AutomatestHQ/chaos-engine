@@ -27,14 +27,14 @@ class Failure(RuntimeError):
  def __str__(self) -> str:  # pragma: no cover - diagnostic rendering
   return f"[{self.code}] {self.what}"
 def format_failure(
-    failure: Failure | str | None = None,
-    *args: str,
-    what: str | None = None,
-    why: str | None = None,
-    fix: str | None = None,
-    verbose: bool = False,
-    include_traceback: bool = False,
-    error: BaseException | None = None,
+ failure: Failure | str | None = None,
+ *args: str,
+ what: str | None = None,
+ why: str | None = None,
+ fix: str | None = None,
+ verbose: bool = False,
+ include_traceback: bool = False,
+ error: BaseException | None = None,
 ) -> str:
  """Render one failure: [CODE] what / why / fix-next.
     The traceback is omitted unless verbose is true.
@@ -65,11 +65,11 @@ def format_failure(
    lines.append("".join(traceback.format_exception(type(error), error, error.__traceback__)).rstrip())
  return "\n".join(lines) + "\n"
 def report_failure(
-    failure: Failure,
-    *,
-    stream=None,
-    verbose: bool = False,
-    include_traceback: bool = False,
+ failure: Failure,
+ *,
+ stream=None,
+ verbose: bool = False,
+ include_traceback: bool = False,
 ) -> int:
  """Print the failure to ``stream`` (stderr default) and return exit code 1.
     The traceback is hidden unless --verbose.
@@ -94,10 +94,10 @@ def exception_to_failure(error: BaseException, *, phase: str | None = None) -> F
  phase=phase,
  )
 def failure_from_traceback(
-    error: BaseException,
-    *,
-    phase: str | None = None,
-    verbose: bool = False,
+ error: BaseException,
+ *,
+ phase: str | None = None,
+ verbose: bool = False,
 ) -> tuple[str, str]:
  """Return (visible_text, traceback_text). Visible text excludes the traceback unless verbose."""
  visible = "".join(traceback.format_exception_only(type(error), error))

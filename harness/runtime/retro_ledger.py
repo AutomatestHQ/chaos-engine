@@ -24,19 +24,19 @@ MAX_MEMORIES = 64
 MAX_WAKE_DIGEST_BYTES = 320
 MAX_INGESTED_KEYS = 500
 _ANTONYM_PAIRS: tuple[tuple[str, str], ...] = (
-    ("always", "never"),
-    ("keep", "stop"),
-    ("continue", "stop"),
-    ("enable", "disable"),
-    ("allow", "block"),
-    ("use", "avoid"),
-    ("run", "skip"),
-    ("include", "omit"),
-    ("require", "drop"),
-    ("preserve", "remove"),
+ ("always", "never"),
+ ("keep", "stop"),
+ ("continue", "stop"),
+ ("enable", "disable"),
+ ("allow", "block"),
+ ("use", "avoid"),
+ ("run", "skip"),
+ ("include", "omit"),
+ ("require", "drop"),
+ ("preserve", "remove"),
 )
 _STOPWORDS = frozenset(
-    {"the", "a", "an", "and", "or", "to", "of", "in", "on", "for", "with", "when", "is", "are", "be", "do"}
+ {"the", "a", "an", "and", "or", "to", "of", "in", "on", "for", "with", "when", "is", "are", "be", "do"}
 )
 def _sibling(name: str):
  path = Path(__file__).resolve().with_name(name)
@@ -201,11 +201,11 @@ def _empty_pending() -> dict[str, Any]:
 def _empty_ledger() -> dict[str, Any]:
  return {"schema_version": 2, "episodes": [], "day_seq": {}, "ingested_keys": []}
 def record_prospective_belief(
-    project: Path | None,
-    *,
-    confidence: str = "medium",
-    risk_surface: str = "general",
-    session_id: str = "",
+ project: Path | None,
+ *,
+ confidence: str = "medium",
+ risk_surface: str = "general",
+ session_id: str = "",
 ) -> Path:
  """Persist lightweight prospective prediction z_t at pre-done gate (#787 P3)."""
  rdir = _workspace_retro_dir(project)
@@ -461,17 +461,17 @@ def _next_episode_id(ledger: dict[str, Any], episodes: list[dict[str, Any]], day
  ledger["day_seq"] = seq_map
  return f"EP-{day_tag}-{day_seq:02d}"
 def enqueue_pending_approval(
-    project: Path | None,
-    title: str,
-    *,
-    origin: str = "learning_session",
-    kind: str = "explicit-awaiting-approval",
-    portability: str = "upstream-harness",
-    loop_depth: str = "single-loop",
-    surfaces: list[str] | None = None,
-    rationale: str = "",
-    proof_anchor: str = "",
-    source_id: str | None = None,
+ project: Path | None,
+ title: str,
+ *,
+ origin: str = "learning_session",
+ kind: str = "explicit-awaiting-approval",
+ portability: str = "upstream-harness",
+ loop_depth: str = "single-loop",
+ surfaces: list[str] | None = None,
+ rationale: str = "",
+ proof_anchor: str = "",
+ source_id: str | None = None,
 ) -> dict[str, Any] | None:
  """Persist a single awaiting-approval candidate into workspace and user-global queues."""
  clean_title = str(title or "").strip()
@@ -574,14 +574,14 @@ def commit_confirmed_memories(project: Path | None, rules: list[dict[str, Any]],
  _bridge_heuristics(project, rules, session_id)
  return {"memories": persisted_now, "superseded": superseded_now, "active_experiments": active_experiments}
 def ingest_retrospective(
-    project: Path | None,
-    message: str,
-    *,
-    session_id: str = "",
-    commit_sha: str = "",
-    changed_surfaces: list[str] | None = None,
-    failed_or_retried: bool = False,
-    stage_only: bool = True,
+ project: Path | None,
+ message: str,
+ *,
+ session_id: str = "",
+ commit_sha: str = "",
+ changed_surfaces: list[str] | None = None,
+ failed_or_retried: bool = False,
+ stage_only: bool = True,
 ) -> dict[str, Any]:
  """Parse retrospective text and stage (default) or persist episode + memories + pending queue (#787)."""
  if os.environ.get("CHAOSENGINE_RETRO_MEMORY", "1").strip() == "0":
@@ -700,11 +700,11 @@ def ingest_retrospective(
  "digest": digest, "digest_bytes": len(digest.encode("utf-8")),
  }
 def list_memories(
-    project: Path | None,
-    *,
-    polarity: str | None = None,
-    status: str | None = None,
-    scope: str = "all",
+ project: Path | None,
+ *,
+ polarity: str | None = None,
+ status: str | None = None,
+ scope: str = "all",
 ) -> list[dict[str, Any]]:
  ws_path = _workspace_retro_dir(project) / "behavioral-memories.json"
  if not ws_path.is_file() and (_git_tracked_retro_dir(project) / "rules.json").is_file():
@@ -741,12 +741,12 @@ def list_memories(
  collected.sort(key=_utility_score, reverse=True)
  return collected
 def match_memories_for_surfaces(
-    project: Path | None,
-    surfaces: list[str] | set[str],
-    *,
-    scope: str = "all",
-    include_workflow: bool = True,
-    limit: int = 8,
+ project: Path | None,
+ surfaces: list[str] | set[str],
+ *,
+ scope: str = "all",
+ include_workflow: bool = True,
+ limit: int = 8,
 ) -> list[dict[str, Any]]:
  """Return active memories scoped to the requested subsystem surfaces, ranked by relevance."""
  wanted = {str(s).strip().casefold() for s in surfaces if str(s).strip()}
@@ -768,9 +768,9 @@ def match_memories_for_surfaces(
  scored.sort(key=lambda row: (row[0], row[1], row[2]), reverse=True)
  return [row[3] for row in scored[: max(1, int(limit))]]
 _PENDING_SCOPE_ALIASES = {
-    "workspace": "workspace-local",
-    "user": "user-global",
-    "upstream": "upstream-harness",
+ "workspace": "workspace-local",
+ "user": "user-global",
+ "upstream": "upstream-harness",
 }
 def list_pending(project: Path | None, *, kind: str | None = None, scope: str | None = None) -> list[dict[str, Any]]:
  proj_tag = _proj_tag(project)
@@ -817,15 +817,15 @@ def list_pending(project: Path | None, *, kind: str | None = None, scope: str | 
    out.append(urow)
  return out
 def _apply_pending_action(
-    found: dict[str, Any],
-    action: str,
-    *,
-    target: str,
-    track_url: str | None,
-    reason: str,
-    sessions: int,
-    archive_dir: Path,
-    now: str,
+ found: dict[str, Any],
+ action: str,
+ *,
+ target: str,
+ track_url: str | None,
+ reason: str,
+ sessions: int,
+ archive_dir: Path,
+ now: str,
 ) -> None:
  if action == "approve":
   if target == "upstream":
@@ -863,14 +863,14 @@ def _apply_pending_action(
   found["defer_sessions"] = max(1, int(sessions))
  found["updated_at"] = now
 def update_pending_status(
-    project: Path | None,
-    apr_id: str,
-    action: str,
-    *,
-    target: str = "local",
-    track_url: str | None = None,
-    reason: str = "",
-    sessions: int = 3,
+ project: Path | None,
+ apr_id: str,
+ action: str,
+ *,
+ target: str = "local",
+ track_url: str | None = None,
+ reason: str = "",
+ sessions: int = 3,
 ) -> dict[str, Any]:
  rdir = _workspace_retro_dir(project)
  proj_tag = _proj_tag(project)
@@ -1077,10 +1077,10 @@ def show_episode(project: Path | None, *, episode_id: str | None = None, descend
   return {"episode": ep}
  return {"episode": episodes[-1]}
 def wake_up_digest(
-    project: Path | None,
-    *,
-    max_bytes: int = MAX_WAKE_DIGEST_BYTES,
-    surfaces: list[str] | None = None,
+ project: Path | None,
+ *,
+ max_bytes: int = MAX_WAKE_DIGEST_BYTES,
+ surfaces: list[str] | None = None,
 ) -> str:
  """Build deterministic <= 320 B behavioral guardrail & pending-approval locator (#787 P10)."""
  if os.environ.get("CHAOSENGINE_RETRO_MEMORY", "1").strip() == "0":

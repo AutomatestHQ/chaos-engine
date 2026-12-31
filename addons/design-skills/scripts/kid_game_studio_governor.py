@@ -6,28 +6,26 @@ ECD stealth gate, cold-start FSRS (cap <= 7, lock < 1000), WCAG 2.3.1 (<= 3 Hz),
 age 3-7 targets (>= 56/16 px), WebGL2 budget (2048 pts, 64 chunks, 1/60 dt).
 """
 from __future__ import annotations
-
 from dataclasses import dataclass
 import math
 from pathlib import PurePosixPath
 import shlex
 from typing import Any
-
 # 10 families spanning 11 repos (JoltPhysics + JoltPhysics.js).
 TEN_REPO_SPDX_LEDGER: tuple[dict[str, str], ...] = tuple(
  dict(zip(("repo", "ref", "spdx", "sub_asset_guard"), r))
  for r in (
-  ("turanszkij/WickedEngine", "v0.72.156 @ accaa68", "MIT", "OFL-1.1 font subsetting"),
-  ("effekseer/Effekseer", "v1.80.8 @ b570008", "MIT", "block DXLib samples"),
-  ("jrouwe/JoltPhysics", "v5.6.0 @ e77f1755", "MIT", "fixed-step determinism"),
-  ("jrouwe/JoltPhysics.js", "1.1.1 @ cccf9d5", "MIT", "WASM memory cap"),
-  ("TokisanGames/Terrain3D", "v1.1.0-stable", "MIT", "clean-room heightmap"),
-  ("Zylann/godot_voxel", "v1.7 @ 5c13111", "MIT", "chunks <= 64"),
-  ("RodZill4/material-maker", "1.8 @ 7d6daae", "MIT", "block CC-BY-SA & display export"),
-  ("recastnavigation/recastnavigation", "v1.6.0 @ 6dc1667", "Zlib", "convex navmesh"),
-  ("guillaumeblanc/ozz-animation", "0.17.0 @ 744eb9d9", "MIT", "block fbx2ozz; gltf2ozz only"),
-  ("zeux/meshoptimizer", "v1.3 @ 9e1f07b", "MIT", "EXT_meshopt version == 0"),
-  ("Auburn/FastNoiseLite", "v1.1.1 @ 7ccfbc1", "MIT", "32-bit seeded RNG"),
+ ("turanszkij/WickedEngine", "v0.72.156 @ accaa68", "MIT", "OFL-1.1 font subsetting"),
+ ("effekseer/Effekseer", "v1.80.8 @ b570008", "MIT", "block DXLib samples"),
+ ("jrouwe/JoltPhysics", "v5.6.0 @ e77f1755", "MIT", "fixed-step determinism"),
+ ("jrouwe/JoltPhysics.js", "1.1.1 @ cccf9d5", "MIT", "WASM memory cap"),
+ ("TokisanGames/Terrain3D", "v1.1.0-stable", "MIT", "clean-room heightmap"),
+ ("Zylann/godot_voxel", "v1.7 @ 5c13111", "MIT", "chunks <= 64"),
+ ("RodZill4/material-maker", "1.8 @ 7d6daae", "MIT", "block CC-BY-SA & display export"),
+ ("recastnavigation/recastnavigation", "v1.6.0 @ 6dc1667", "Zlib", "convex navmesh"),
+ ("guillaumeblanc/ozz-animation", "0.17.0 @ 744eb9d9", "MIT", "block fbx2ozz; gltf2ozz only"),
+ ("zeux/meshoptimizer", "v1.3 @ 9e1f07b", "MIT", "EXT_meshopt version == 0"),
+ ("Auburn/FastNoiseLite", "v1.1.1 @ 7ccfbc1", "MIT", "32-bit seeded RNG"),
  )
 )
 ALLOWED_SPDX = frozenset({"MIT", "Zlib", "CC0-1.0", "Apache-2.0", "BSD-3-Clause", "OFL-1.1"})
@@ -36,14 +34,10 @@ BLOCKED_TOOLS = frozenset({"fbx2ozz", "fbx_sdk", "autodesk_fbx_sdk", "export_mat
 FORBIDDEN_PEDAGOGY_PATTERNS = frozenset({
  "quiz_popup_interrupt", "chocolate_covered_broccoli", "blocking_trivia_modal", "paywall_hint_popup",
 })
-
-
 @dataclass(frozen=True)
 class ValidationReport:
  ok: bool
  violations: tuple[str, ...] = ()
-
-
 def _fnum(v: Any) -> float | None:
  if isinstance(v, bool) or v is None:
   return None
@@ -52,12 +46,8 @@ def _fnum(v: Any) -> float | None:
  except (TypeError, ValueError):
   return None
  return n if math.isfinite(n) else None
-
-
 def _nint(v: Any) -> int | None:
  return None if isinstance(v, bool) or not isinstance(v, int) or v < 0 else v
-
-
 def validate_spdx_firewall(manifest: dict[str, Any]) -> list[str]:
  deps = manifest.get("dependencies", [])
  if not isinstance(deps, list):
@@ -128,8 +118,6 @@ def validate_spdx_firewall(manifest: dict[str, Any]) -> list[str]:
   if sp == "OFL-1.1" and d.get("font_subset_renamed") is not True:
    errs.append(f"OFL_FONT_GUARD: {nm}")
  return errs
-
-
 def validate_ecd_and_fsrs(spec: dict[str, Any]) -> list[str]:
  errs: list[str] = []
  mode = str(spec.get("pedagogy_mode", "")).strip().lower()
@@ -156,8 +144,6 @@ def validate_ecd_and_fsrs(spec: dict[str, Any]) -> list[str]:
   elif fs.get("personal_fitting_enabled") and cnt < 1000:
    errs.append(f"FSRS_COLD_START_LOCK: {cnt} < 1000")
  return errs
-
-
 def validate_accessibility_and_budget(spec: dict[str, Any]) -> list[str]:
  errs: list[str] = []
  hz = _fnum(spec.get("max_flash_hz", 0.0))
@@ -188,8 +174,6 @@ def validate_accessibility_and_budget(spec: dict[str, Any]) -> list[str]:
    if cond:
     errs.append(msg)
  return errs
-
-
 def evaluate_game_spec(spec: dict[str, Any]) -> ValidationReport:
  v = validate_spdx_firewall(spec) + validate_ecd_and_fsrs(spec) + validate_accessibility_and_budget(spec)
  return ValidationReport(ok=not v, violations=tuple(v))

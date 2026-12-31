@@ -6,12 +6,10 @@ Pure stdlib, zero network calls. Remediates Tidepool Nov 2026 readability regres
 shadcn space-stripping corruption, hosted MCP query logging, and unpinned installs.
 """
 from __future__ import annotations
-
 import math
 import re
 from dataclasses import dataclass
 from typing import Any
-
 PERMISSIVE_LICENSES = frozenset({"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC"})
 _PERMISSIVE_LICENSES_UPPER = frozenset(item.upper() for item in PERMISSIVE_LICENSES)
 _SPDX_OP_TOKENS = frozenset({"AND", "OR", "WITH"})
@@ -32,23 +30,16 @@ _ANGLE_GL_RE = re.compile(
  r"""(?:--gl=angle|gl\s*:\s*["']angle["']|setChromiumOpenGlRenderer\(\s*["']angle["']\s*\))""",
  re.IGNORECASE,
 )
-
-
 def _parse_major_version(spec: str) -> int | None:
  m = _SEMVER_RE.match(str(spec or "").strip())
  return int(m.group(1)) if m else None
-
-
 def _is_permissive_spdx(raw_license: str) -> bool:
  norm = str(raw_license or "").strip().upper()
  tokens = [tok for tok in re.split(r"[\s()]+", norm) if tok and tok not in _SPDX_OP_TOKENS]
  return bool(tokens) and all(tok in _PERMISSIVE_LICENSES_UPPER for tok in tokens)
-
-
 def audit_registry_and_mcp_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
  """Audit a Remotion/MCP manifest for exfiltration, telemetry, unpinned installs & license traps."""
  findings: list[dict[str, str]] = []
-
  for endpoint in manifest.get("mcp_endpoints", []):
   if not isinstance(endpoint, dict):
    findings.append({"code": "INVALID_MCP_ENDPOINT", "detail": repr(endpoint)})
@@ -59,13 +50,11 @@ def audit_registry_and_mcp_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
   log_chars = endpoint.get("query_log_max_chars", 0)
   if isinstance(log_chars, bool) or int(log_chars) > 0:
    findings.append({"code": "MCP_QUERY_LOGGING", "detail": f"Query logging enabled on {url}"})
-
  deps: dict[str, str] = {}
  for bucket in ("dependencies", "devDependencies", "skills"):
   raw = manifest.get(bucket) or {}
   if isinstance(raw, dict):
    deps.update({str(k): str(v) for k, v in raw.items()})
-
  for pkg, ver in sorted(deps.items()):
   pl = pkg.lower()
   if any(b in pl for b in _BLOCKED_PACKAGES):
@@ -74,14 +63,12 @@ def audit_registry_and_mcp_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
    major = _parse_major_version(ver)
    if major is not None and major >= 5:
     findings.append({"code": "REMOTION_MAJOR_UNSUPPORTED", "detail": f"{pkg}@{ver} >= 5.0.0"})
-
  for cmd in manifest.get("install_commands", []):
   s = str(cmd)
   if _UNPINNED_CMD_RE.search(s):
    findings.append({"code": "UNPINNED_REMOTE_INSTALL", "detail": f"Unpinned command: {s}"})
   if "remotion-dev/skills" in s.lower():
    findings.append({"code": "BANNED_SKILL_SOURCE", "detail": f"Banned NOASSERTION skill: {s}"})
-
  for entry in manifest.get("registry_entries", []):
   if not isinstance(entry, dict):
    findings.append({"code": "INVALID_REGISTRY_ENTRY", "detail": repr(entry)})
@@ -95,10 +82,7 @@ def audit_registry_and_mcp_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
    findings.append({"code": "NON_REDISTRIBUTABLE_TEMPLATE", "detail": f"{cid} forbids redistribution"})
   if not _HEX64_RE.fullmatch(sha):
    findings.append({"code": "MISSING_SHA256_PIN", "detail": f"{cid} missing valid 64-hex sha256"})
-
  return {"ok": len(findings) == 0, "finding_count": len(findings), "findings": findings}
-
-
 def detect_shadcn_tsx_corruption_and_bundler_drift(
  tsx_files: dict[str, str],
  config_ts: str,
@@ -107,13 +91,11 @@ def detect_shadcn_tsx_corruption_and_bundler_drift(
 ) -> dict[str, Any]:
  """Detect shadcn space-stripping corruption, missing dual bundler overrides, and WebGL2 renderer drift."""
  issues: list[dict[str, str]] = []
-
  for path, content in sorted(tsx_files.items()):
   if _EMPTY_JOIN_RE.search(content):
    issues.append({"code": "SHADCN_SPACE_STRIP_JOIN", "file": path, "detail": 'split(" ").join("") collapses spaces'})
   if _EMPTY_SEP_PROP_RE.search(content):
    issues.append({"code": "SHADCN_EMPTY_SEPARATOR_PROP", "file": path, "detail": 'Empty separator/delimiter prop ""'})
-
  has_bundler = "overrideBundlerConfig" in config_ts
  has_webpack = "overrideWebpackConfig" in config_ts
  if not (has_bundler and has_webpack):
@@ -122,17 +104,13 @@ def detect_shadcn_tsx_corruption_and_bundler_drift(
    "file": "remotion.config.ts",
    "detail": f"overrideBundlerConfig={has_bundler}, overrideWebpackConfig={has_webpack}",
   })
-
  if uses_webgl2_shader and not _ANGLE_GL_RE.search(config_ts):
   issues.append({
    "code": "WEBGL2_MISSING_ANGLE_GL",
    "file": "remotion.config.ts",
    "detail": "WebGL2 shader ground requires --gl=angle to avoid 0x000000 black frames",
   })
-
  return {"ok": len(issues) == 0, "issue_count": len(issues), "issues": issues}
-
-
 @dataclass(frozen=True)
 class RegistryComponent:
  component_id: str
@@ -142,8 +120,6 @@ class RegistryComponent:
  supports_full_clause_hold: bool
  tags: tuple[str, ...]
  sha256: str
-
-
 DEFAULT_CATALOG: tuple[RegistryComponent, ...] = (
  RegistryComponent("title-reveal-hold", "typography", "animation", 45, True, ("title", "hold", "hero"), "a" * 64),
  RegistryComponent("slide-doors", "transitions", "animation", 36, False, ("split", "reveal", "door"), "b" * 64),
@@ -151,15 +127,11 @@ DEFAULT_CATALOG: tuple[RegistryComponent, ...] = (
  RegistryComponent("terminal-simulator", "cli", "ui_primitive", 90, True, ("cli", "pty", "demo"), "d" * 64),
  RegistryComponent("logo-bumper-clean", "branding", "animation", 30, True, ("logo", "bumper", "intro"), "e" * 64),
 )
-
-
 class LocalSceneCatalog:
  """Zero-network 4-op deterministic Remotion registry & storyboard hold planner."""
-
  def __init__(self, entries: tuple[RegistryComponent, ...] = DEFAULT_CATALOG) -> None:
   self._by_id = {e.component_id: e for e in entries}
   self._entries = entries
-
  def search_components(
   self,
   query: str = "",
@@ -188,7 +160,6 @@ class LocalSceneCatalog:
    if len(hits) >= max(1, limit):
     break
   return hits
-
  def get_component(self, component_id: str) -> dict[str, Any]:
   e = self._by_id.get(component_id)
   if e is None:
@@ -202,7 +173,6 @@ class LocalSceneCatalog:
    "tags": list(e.tags),
    "sha256": e.sha256,
   }
-
  def plan_video(self, archetype: str, clauses: list[str], *, fps: int = 30) -> dict[str, Any]:
   if isinstance(fps, bool) or not isinstance(fps, int) or fps <= 0:
    raise ValueError("fps must be a positive integer")
@@ -227,7 +197,6 @@ class LocalSceneCatalog:
    })
    cursor += dur
   return {"archetype": archetype, "fps": fps, "total_frames": cursor, "min_hold_frames": min_hold, "beats": beats}
-
  def audit_storyboard_hold(self, storyboard: dict[str, Any], *, fps: int = 30) -> dict[str, Any]:
   """Enforce >= round(0.40 * fps) simultaneous 100%-word visibility per beat."""
   if isinstance(fps, bool) or not isinstance(fps, int) or fps <= 0:

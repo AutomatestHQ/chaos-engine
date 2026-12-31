@@ -23,21 +23,21 @@ def healthy(name: str = "1.0") -> dict[str, object]:
  return {"healthy": True, "status": "healthy", "version": name, "detail": "passed"}
 def app_control_error(module):
  component = {
-   "status": "broken",
-   "detail": "exit-4551",
-   "exitCode": 4551,
-   "executable": r"C:\\Users\\operator\\AppData\\Roaming\\uv\\tools\\graphifyy\\Scripts\\graphify.exe",
-   "classification": "code-integrity-blocked",
-   "stderrTail": "Application Control policy has blocked this file",
-   "argv": ["graphify.exe", "--version"],
+  "status": "broken",
+  "detail": "exit-4551",
+  "exitCode": 4551,
+  "executable": r"C:\\Users\\operator\\AppData\\Roaming\\uv\\tools\\graphifyy\\Scripts\\graphify.exe",
+  "classification": "code-integrity-blocked",
+  "stderrTail": "Application Control policy has blocked this file",
+  "argv": ["graphify.exe", "--version"],
  }
  return module.DependencyVerificationError(
-   "dependency verification failed: graphify: broken "
-   "(exit-4551, App Control block) at C:\\graphify.exe",
-   unhealthy=("graphify",),
-   components={"graphify": component},
-   code="CE-OS-APP-CONTROL-BLOCKED",
-   fix_next="install signed python.org CPython 3.14",
+  "dependency verification failed: graphify: broken "
+  "(exit-4551, App Control block) at C:\\graphify.exe",
+  unhealthy=("graphify",),
+  components={"graphify": component},
+  code="CE-OS-APP-CONTROL-BLOCKED",
+  fix_next="install signed python.org CPython 3.14",
  )
 class ProbeEvidenceTest(unittest.TestCase):
  """R1: probe failures keep bounded, redacted evidence."""
@@ -90,24 +90,24 @@ class DependencyVerificationErrorTest(unittest.TestCase):
   names = ("uv", "python", "node", "java", "mempalace", "graphify", "memory", "context7")
   local = {name: healthy() for name in names}
   local["graphify"] = {
-    "healthy": False,
-    "status": "broken",
-    "version": None,
-    "detail": "exit-4551",
-    "exitCode": 4551,
-    "executable": "C:\\tools\\graphify.exe",
-    "classification": "code-integrity-blocked",
-    "stderrTail": "Application Control policy has blocked",
-    "argv": ["C:\\tools\\graphify.exe", "--version"],
+   "healthy": False,
+   "status": "broken",
+   "version": None,
+   "detail": "exit-4551",
+   "exitCode": 4551,
+   "executable": "C:\\tools\\graphify.exe",
+   "classification": "code-integrity-blocked",
+   "stderrTail": "Application Control policy has blocked",
+   "argv": ["C:\\tools\\graphify.exe", "--version"],
   }
   commands = {"uv": "/tools/uv", "npm": "/tools/npm"}
   actions = {name: {"action": "reused"} for name in names}
   with _TD() as temporary:
    project = Path(temporary)
    with mock.patch.object(
-     module,
-     "discover_account_commands",
-     side_effect=lambda *_a, **_k: ({name: dict(record) for name, record in local.items()}, dict(commands)),
+    module,
+    "discover_account_commands",
+    side_effect=lambda *_a, **_k: ({name: dict(record) for name, record in local.items()}, dict(commands)),
    ), mock.patch.object(module, "resolve_account_actions", return_value=actions), \
    mock.patch.object(module, "_resolve_account_python", return_value=(None, None, "")), \
    mock.patch.object(module, "account_tool_plan", return_value={}), \
@@ -139,13 +139,13 @@ class AppControlClassificationTest(unittest.TestCase):
   self.module = load_controller()
  def test_exit_codes_and_messages_classify(self):
   cases = (
-    (4551, ""),
-    (1260, ""),
-    (1, "Application Control policy has blocked this file"),
-    (1, "os error 4551"),
-    (1, "ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION"),
-    (1, "ERROR_ACCESS_DISABLED_BY_POLICY"),
-    (1, "failed to spawn Python child process"),
+   (4551, ""),
+   (1260, ""),
+   (1, "Application Control policy has blocked this file"),
+   (1, "os error 4551"),
+   (1, "ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION"),
+   (1, "ERROR_ACCESS_DISABLED_BY_POLICY"),
+   (1, "failed to spawn Python child process"),
   )
   for exit_code, text in cases:
    with self.subTest(exit_code=exit_code, text=text):
@@ -244,13 +244,13 @@ class SignedInterpreterTest(unittest.TestCase):
   self.assertEqual("Valid", status)
   self.assertEqual("system", preference)
   plan = module.account_tool_plan(
-    Path("."),
-    self.specification,
-    actions={"mempalace": "installed", "graphify": "installed"},
-    executables={"uv": "/tools/uv", "npm": "/tools/npm"},
-    resolved_versions={"python": "3.14.7"},
-    python_executable=executable,
-    python_preference=preference,
+   Path("."),
+   self.specification,
+   actions={"mempalace": "installed", "graphify": "installed"},
+   executables={"uv": "/tools/uv", "npm": "/tools/npm"},
+   resolved_versions={"python": "3.14.7"},
+   python_executable=executable,
+   python_preference=preference,
   )
   for name in ("mempalace", "graphify"):
    command = plan[name][0]
@@ -303,9 +303,9 @@ class OptOutTest(unittest.TestCase):
    project = Path(temporary) / "project with spaces"
    project.mkdir()
    with mock.patch.object(
-     module,
-     "discover_account_commands",
-     side_effect=lambda *_a, **_k: ({name: dict(record) for name, record in local.items()}, dict(commands)),
+    module,
+    "discover_account_commands",
+    side_effect=lambda *_a, **_k: ({name: dict(record) for name, record in local.items()}, dict(commands)),
    ), mock.patch.object(module, "resolve_account_actions", return_value=actions), \
    mock.patch.object(module, "_resolve_account_python", return_value=(None, None, "")), \
    mock.patch.object(module, "account_tool_plan", return_value={}) as plan, \
@@ -337,9 +337,9 @@ class OptOutTest(unittest.TestCase):
   with _TD() as temporary:
    project = Path(temporary)
    with mock.patch.object(
-     module,
-     "discover_account_commands",
-     side_effect=lambda *_a, **_k: ({name: dict(record) for name, record in local.items()}, dict(commands)),
+    module,
+    "discover_account_commands",
+    side_effect=lambda *_a, **_k: ({name: dict(record) for name, record in local.items()}, dict(commands)),
    ), mock.patch.object(module, "resolve_account_actions", return_value=actions), \
    mock.patch.object(module, "_resolve_account_python", return_value=(None, None, "")), \
    mock.patch.object(module, "account_tool_plan", return_value={}), \
@@ -357,12 +357,12 @@ class OptOutTest(unittest.TestCase):
   module = load_controller()
   specification = json.loads(SPECIFICATION.read_text(encoding="utf-8"))
   plan = module.account_tool_plan(
-    Path("."),
-    specification,
-    actions={"mempalace": "installed", "graphify": "installed", "memory": "installed", "context7": "installed", },
-    executables={"uv": "/tools/uv", "npm": "/tools/npm"},
-    resolved_versions={"python": "3.11.9"},
-    disabled_components=("graphify", "mempalace"),
+   Path("."),
+   specification,
+   actions={"mempalace": "installed", "graphify": "installed", "memory": "installed", "context7": "installed", },
+   executables={"uv": "/tools/uv", "npm": "/tools/npm"},
+   resolved_versions={"python": "3.11.9"},
+   disabled_components=("graphify", "mempalace"),
   )
   self.assertEqual([], plan["graphify"])
   self.assertEqual([], plan["mempalace"])
@@ -379,9 +379,9 @@ class OptOutTest(unittest.TestCase):
   with _TD() as temporary:
    project = Path(temporary)
    with mock.patch.object(
-     module,
-     "discover_account_commands",
-     side_effect=lambda *_a, **_k: ({name: dict(record) for name, record in local.items()}, dict(commands)),
+    module,
+    "discover_account_commands",
+    side_effect=lambda *_a, **_k: ({name: dict(record) for name, record in local.items()}, dict(commands)),
    ), mock.patch.object(module, "resolve_account_actions", return_value=actions), \
    mock.patch.object(module, "_resolve_account_python", return_value=(None, None, "")), \
    mock.patch.object(module, "account_tool_plan", return_value={}), \
@@ -519,14 +519,14 @@ class ProbeTimeoutTest(unittest.TestCase):
   with _TD() as tmp:
    project = Path(tmp)
    blocked_probe = {
-     "healthy": False,
-     "status": "broken",
-     "detail": "exit-4551",
-     "exitCode": 4551,
-     "executable": deps._redact_probe_text(raw_exec),
-     "classification": "code-integrity-blocked",
-     "stderrTail": "",
-     "argv": [deps._redact_probe_text(raw_exec), "--version"],
+    "healthy": False,
+    "status": "broken",
+    "detail": "exit-4551",
+    "exitCode": 4551,
+    "executable": deps._redact_probe_text(raw_exec),
+    "classification": "code-integrity-blocked",
+    "stderrTail": "",
+    "argv": [deps._redact_probe_text(raw_exec), "--version"],
    }
    with mock.patch.object(deps, "_locate_repair_command", return_value=raw_exec), \
    mock.patch.object(deps, "probe_account_dependency", return_value=blocked_probe):

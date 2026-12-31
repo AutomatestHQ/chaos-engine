@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: MIT
 """Scoped preset resolver, cloud-training egress guard, and supply-chain firewall for audio post-production."""
 from __future__ import annotations
-
 import argparse
 import hashlib
 import hmac
@@ -12,7 +11,6 @@ import sys
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
-
 FORBIDDEN_LICENSES: frozenset[str] = frozenset({
  "AGPL-3.0",
  "AGPL-3.0-ONLY",
@@ -32,13 +30,11 @@ FORBIDDEN_LICENSES: frozenset[str] = frozenset({
  "CC-BY-NC",
  "CC-BY-NC-4.0",
 })
-
 CLOUD_TRAINING_HOSTS: frozenset[str] = frozenset({
  "auphonic.com",
  "us.auphonic.com",
  "api.auphonic.com",
 })
-
 _PIPE_TO_SHELL_RE = re.compile(
  r"(?:curl|wget)\b[^|\n]*\|\s*(?:sudo\s+)?(?:env\s+)?(?:(?:/[A-Za-z0-9_./-]+/)?(?:ba|z|da|k)?sh|python3?(?:\.\d+)?)\b"
  r"|\b(?:sudo\s+)?(?:(?:/[A-Za-z0-9_./-]+/)?(?:ba|z|da|k)?sh)\s+<\(\s*(?:curl|wget)\b",
@@ -53,8 +49,6 @@ _CLOUD_TRAINING_HOST_RE = re.compile(
 _SCOPED_PRESET_RE = re.compile(r"^(?P<scope>chaos|omg|automatest|shaft):(?P<slug>[a-z0-9][a-z0-9._-]{1,63})$")
 _SPDX_OP_TOKENS: frozenset[str] = frozenset({"AND", "OR", "WITH"})
 _CONTROL_OR_WS_RE = re.compile(r"[\s\x00-\x1f\x7f]")
-
-
 @dataclass(frozen=True, slots=True)
 class ScopedPreset:
  scope: str
@@ -65,7 +59,6 @@ class ScopedPreset:
  true_peak_dbtp: float
  max_dialog_lra_lu: float
  cut_mode: str
-
  def canonical_json(self) -> str:
   payload = {
    "cut_mode": self.cut_mode,
@@ -78,56 +71,51 @@ class ScopedPreset:
    "true_peak_dbtp": round(self.true_peak_dbtp, 2),
   }
   return json.dumps(payload, sort_keys=True, separators=(",", ":"))
-
  @property
  def preset_sha256(self) -> str:
   return hashlib.sha256(self.canonical_json().encode("utf-8")).hexdigest()
-
-
 BUILTIN_SCOPED_PRESETS: dict[str, ScopedPreset] = {
  "omg:mobile-mic-v9.3": ScopedPreset(
-  scope="omg",
-  slug="mobile-mic-v9.3",
-  denoise_mode="voice_cleaner_keep_music",
-  filter_mode="autoeq_speech_bwe",
-  target_lufs=-14.0,
-  true_peak_dbtp=-1.5,
-  max_dialog_lra_lu=4.5,
-  cut_mode="export_uncut_edl",
+ scope="omg",
+ slug="mobile-mic-v9.3",
+ denoise_mode="voice_cleaner_keep_music",
+ filter_mode="autoeq_speech_bwe",
+ target_lufs=-14.0,
+ true_peak_dbtp=-1.5,
+ max_dialog_lra_lu=4.5,
+ cut_mode="export_uncut_edl",
  ),
  "automatest:shorts-v9.3": ScopedPreset(
-  scope="automatest",
-  slug="shorts-v9.3",
-  denoise_mode="voice_cleaner_keep_music",
-  filter_mode="autoeq_speech_bwe",
-  target_lufs=-14.0,
-  true_peak_dbtp=-1.5,
-  max_dialog_lra_lu=4.5,
-  cut_mode="export_uncut_edl",
+ scope="automatest",
+ slug="shorts-v9.3",
+ denoise_mode="voice_cleaner_keep_music",
+ filter_mode="autoeq_speech_bwe",
+ target_lufs=-14.0,
+ true_peak_dbtp=-1.5,
+ max_dialog_lra_lu=4.5,
+ cut_mode="export_uncut_edl",
  ),
  "automatest:course-acx-v1": ScopedPreset(
-  scope="automatest",
-  slug="course-acx-v1",
-  denoise_mode="speech_isolation_studio_dereverb",
-  filter_mode="autoeq_speech_bwe",
-  target_lufs=-16.0,
-  true_peak_dbtp=-1.5,
-  max_dialog_lra_lu=6.0,
-  cut_mode="set_cuts_to_silence_on_ide",
+ scope="automatest",
+ slug="course-acx-v1",
+ denoise_mode="speech_isolation_studio_dereverb",
+ filter_mode="autoeq_speech_bwe",
+ target_lufs=-16.0,
+ true_peak_dbtp=-1.5,
+ max_dialog_lra_lu=6.0,
+ cut_mode="set_cuts_to_silence_on_ide",
  ),
  "chaos:ptt-raw-v1": ScopedPreset(
-  scope="chaos",
-  slug="ptt-raw-v1",
-  denoise_mode="speech_isolation_studio_dereverb",
-  filter_mode="autoeq_deplosive",
-  target_lufs=-16.0,
-  true_peak_dbtp=-1.5,
-  max_dialog_lra_lu=5.0,
-  cut_mode="none",
+ scope="chaos",
+ slug="ptt-raw-v1",
+ denoise_mode="speech_isolation_studio_dereverb",
+ filter_mode="autoeq_deplosive",
+ target_lufs=-16.0,
+ true_peak_dbtp=-1.5,
+ max_dialog_lra_lu=5.0,
+ cut_mode="none",
  ),
 }
-
-
 def resolve_scoped_preset(
  preset_ref: str,
  *,
@@ -156,8 +144,6 @@ def resolve_scoped_preset(
   "preset_sha256": digest,
   "config": json.loads(preset.canonical_json()),
  }
-
-
 def audit_cli_or_egress_command(
  command: str,
  *,
@@ -179,8 +165,6 @@ def audit_cli_or_egress_command(
    "reason": f"External audio upload to {match.group(0).lower()} blocked by local-first privacy firewall.",
   }
  return {"ok": True, "error_code": ""}
-
-
 def audit_dependency_license(spdx_id: str) -> dict[str, Any]:
  norm = (spdx_id or "").strip().upper()
  tokens = [tok for tok in re.split(r"[\s()]+", norm) if tok and tok not in _SPDX_OP_TOKENS]
@@ -198,8 +182,6 @@ def audit_dependency_license(spdx_id: str) -> dict[str, Any]:
     "spdx": spdx_id,
    }
  return {"ok": True, "spdx": spdx_id}
-
-
 def audit_webhook_contract(
  url: str,
  *,
@@ -241,22 +223,17 @@ def audit_webhook_contract(
    "reason": "Webhooks require HMAC-SHA256 signatures and forbid unsigned multipart fallback retries.",
   }
  return {"ok": True, "host": parts.hostname.lower()}
-
-
 def main(argv: list[str] | None = None) -> int:
  parser = argparse.ArgumentParser(description="Chaos audio-postprod add-on controller")
  sub = parser.add_subparsers(dest="subcmd", required=True)
  p_res = sub.add_parser("resolve-preset")
  p_res.add_argument("--ref", required=True)
  p_res.add_argument("--sha256", default="")
-
  p_cmd = sub.add_parser("audit-command")
  p_cmd.add_argument("--cmd", required=True)
-
  p_wh = sub.add_parser("audit-webhook")
  p_wh.add_argument("--url", required=True)
  p_wh.add_argument("--has-hmac", action="store_true")
-
  args = parser.parse_args(argv)
  try:
   if args.subcmd == "resolve-preset":
@@ -269,7 +246,5 @@ def main(argv: list[str] | None = None) -> int:
   out = {"ok": False, "error": str(exc)}
  sys.stdout.write(json.dumps(out, sort_keys=True) + "\n")
  return 0 if out.get("ok") else 2
-
-
 if __name__ == "__main__":
  raise SystemExit(main())

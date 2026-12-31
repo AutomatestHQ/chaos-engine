@@ -23,13 +23,13 @@ OVERLAY_TARGET_PREFIXES = (
 PHRASE_TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9_./-]{2,}")
 STOPWORDS = frozenset(
  {
-  "the", "and", "for", "that", "with", "this", "from", "have", "were", "been",
-  "will", "your", "into", "about", "there", "their", "what", "when", "where",
-  "which", "while", "would", "could", "should", "please", "thanks", "hello",
-  "just", "like", "want", "need", "make", "sure", "also", "then", "than",
-  "them", "they", "you", "are", "was", "not", "but", "all", "any", "can",
-  "our", "out", "use", "using", "used", "run", "running", "file", "files",
-  "path", "code", "test", "tests", "okay", "yes", "no",
+ "the", "and", "for", "that", "with", "this", "from", "have", "were", "been",
+ "will", "your", "into", "about", "there", "their", "what", "when", "where",
+ "which", "while", "would", "could", "should", "please", "thanks", "hello",
+ "just", "like", "want", "need", "make", "sure", "also", "then", "than",
+ "them", "they", "you", "are", "was", "not", "but", "all", "any", "can",
+ "our", "out", "use", "using", "used", "run", "running", "file", "files",
+ "path", "code", "test", "tests", "okay", "yes", "no",
  }
 )
 MAP_PROMPT = """# Map batch (isolated)
@@ -186,8 +186,8 @@ def prepare(run_dir: Path) -> dict[str, object]:
    "id": batch_id,
    "schemaVersion": 1,
    "sessions": [
-    {"id": item.get("id"), "path": item.get("path"), "host": item.get("host")}
-    for item in chunk
+   {"id": item.get("id"), "path": item.get("path"), "host": item.get("host")}
+   for item in chunk
    ],
    "notes": [],
    "status": "pending",
@@ -204,9 +204,9 @@ def prepare(run_dir: Path) -> dict[str, object]:
   "batches": batches,
   "prompts": ["prompts/map.md", "prompts/reduce.md", "prompts/verify.md"],
   "next": (
-   "Fill map/batch-*.json via isolated subagents (or `learn --offline`), "
-   "then reduce/verify; finalize writes report.md + actions.json. "
-   "Never write ~/.grok/skills."
+  "Fill map/batch-*.json via isolated subagents (or `learn --offline`), "
+  "then reduce/verify; finalize writes report.md + actions.json. "
+  "Never write ~/.grok/skills."
   ),
  }
  _write_json(run_dir / "layout.json", layout)
@@ -249,22 +249,22 @@ def _notes_for_batch(batch_sids: set[str], repeated: list[tuple[str, list[str]]]
    continue
   notes.append(
    {
-    "kind": "repeated_phrase",
-    "phrase": phrase,
-    "sessions": hit,
-    "proposedTarget": "chaos-engine/references/harness-learn.md",
-    "summary": f"Encode repeated guidance: {phrase}",
+   "kind": "repeated_phrase",
+   "phrase": phrase,
+   "sessions": hit,
+   "proposedTarget": "chaos-engine/references/harness-learn.md",
+   "summary": f"Encode repeated guidance: {phrase}",
    }
   )
  if notes or not batch_sids:
   return notes
  return [
   {
-   "kind": "coverage_ack",
-   "phrase": "",
-   "sessions": sorted(batch_sids),
-   "proposedTarget": "chaos-engine/references/learn-traces.md",
-   "summary": "No repeated phrase; keep portable learn contract documented",
+  "kind": "coverage_ack",
+  "phrase": "",
+  "sessions": sorted(batch_sids),
+  "proposedTarget": "chaos-engine/references/learn-traces.md",
+  "summary": "No repeated phrase; keep portable learn contract documented",
   }
  ]
 def _write_map_batches(run_dir: Path, repeated: list[tuple[str, list[str]]]) -> None:
@@ -317,15 +317,15 @@ def _merge_or_append_candidate(
    return
  candidates.append(
   {
-   "id": f"cand-{len(candidates) + 1:03d}",
-   "kind": "overlay-edit" if kind != "delete" else "curate-delete",
-   "target": target,
-   "phrase": phrase or "",
-   "summary": summary or f"Overlay edit for {target}",
-   "evidenceSessions": sessions,
-   "delivery": "git-pr",
-   "autoApply": False,
-   "autoDelete": False,
+  "id": f"cand-{len(candidates) + 1:03d}",
+  "kind": "overlay-edit" if kind != "delete" else "curate-delete",
+  "target": target,
+  "phrase": phrase or "",
+  "summary": summary or f"Overlay edit for {target}",
+  "evidenceSessions": sessions,
+  "delivery": "git-pr",
+  "autoApply": False,
+  "autoDelete": False,
   }
  )
 def _candidates_from_notes(notes: list[dict[str, object]]) -> list[dict[str, object]]:
@@ -366,9 +366,9 @@ def _write_reduce(run_dir: Path, cited: set[str], candidates: list[dict[str, obj
   "sessionsCited": sorted(cited),
   "candidates": candidates,
   "policy": {
-   "forbidHomeSkills": True,
-   "firstRunCurateOnly": True,
-   "delivery": "git-tracked PR or patches/*.diff",
+  "forbidHomeSkills": True,
+  "firstRunCurateOnly": True,
+  "delivery": "git-tracked PR or patches/*.diff",
   },
  }
  _write_json(run_dir / "reduce" / "synthesis.json", synthesis)
@@ -538,8 +538,8 @@ def _write_report(
  else:
   lines.extend(
    [
-    "| id | target | summary | evidence |",
-    "| --- | --- | --- | --- |",
+   "| id | target | summary | evidence |",
+   "| --- | --- | --- | --- |",
    ]
   )
   for action in actions:
@@ -551,13 +551,13 @@ def _write_report(
   lines.append("")
  lines.extend(
   [
-   "## Policy",
-   "",
-   "- Targets are git-tracked `chaos-engine/` / `.chaos-engine/` source PR paths or `patches/*.diff`.",
-   "- Never write learned skills under `~/.grok/skills`.",
-   "- First-ever run is step/curate, never auto-delete.",
-   "- Host TUI `/learn` is not required; this runner owns the portable contract.",
-   "",
+  "## Policy",
+  "",
+  "- Targets are git-tracked `chaos-engine/` / `.chaos-engine/` source PR paths or `patches/*.diff`.",
+  "- Never write learned skills under `~/.grok/skills`.",
+  "- First-ever run is step/curate, never auto-delete.",
+  "- Host TUI `/learn` is not required; this runner owns the portable contract.",
+  "",
   ]
  )
  (run_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
@@ -620,8 +620,8 @@ def finalize(run_dir: Path) -> dict[str, object]:
  actions = sorted(
   actions,
   key=lambda a: (
-   0 if a.get("yieldTier") == "GOOD"
-   else (1 if a.get("yieldTier") == "OK" else 2)
+  0 if a.get("yieldTier") == "GOOD"
+  else (1 if a.get("yieldTier") == "OK" else 2)
   ),
  )
  actions_doc = {
@@ -635,11 +635,11 @@ def finalize(run_dir: Path) -> dict[str, object]:
   "rejected": rejected,
   "yieldSummary": yield_summary,
   "policy": {
-   "forbidHomeSkills": True,
-   "forbiddenPrefixes": list(FORBIDDEN_TARGET_MARKERS),
-   "overlayPrefixes": list(OVERLAY_TARGET_PREFIXES),
-   "delivery": "git-tracked overlay PR or patches/*.diff — never ~/.grok/skills",
-   "firstRunCurateOnly": True,
+  "forbidHomeSkills": True,
+  "forbiddenPrefixes": list(FORBIDDEN_TARGET_MARKERS),
+  "overlayPrefixes": list(OVERLAY_TARGET_PREFIXES),
+  "delivery": "git-tracked overlay PR or patches/*.diff — never ~/.grok/skills",
+  "firstRunCurateOnly": True,
   },
  }
  _write_json(run_dir / "actions.json", actions_doc)
@@ -679,9 +679,9 @@ def learn(
    "layout": layout,
    "status": "awaiting_host_map_reduce_verify",
    "next": (
-    "Run isolated subagents per prompts/; then "
-    "`python3 .chaos-engine/runtime/learn_traces.py finalize --run-dir "
-    f"{run_dir}`"
+   "Run isolated subagents per prompts/; then "
+   "`python3 .chaos-engine/runtime/learn_traces.py finalize --run-dir "
+   f"{run_dir}`"
    ),
   }
  actions = finalize(run_dir)

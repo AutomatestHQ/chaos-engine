@@ -7,7 +7,6 @@ capability probes ('available' | 'missing' | 'unknown'), --json-brief compaction
 and parser-validated try: remediation hints.
 """
 from __future__ import annotations
-
 import argparse
 import json
 import os
@@ -16,18 +15,13 @@ import subprocess  # nosec B404 - fixed version probe argv only
 import sys
 from pathlib import Path
 from typing import Any, Callable
-
 CONTRACT_VERSION = "2.0"
 JSON_SCHEMA_DRAFT = "https://json-schema.org/draft/2020-12/schema"
 ALLOWED_DRY_RUN_EXECUTIONS = frozenset({"none", "analysis_only"})
-
 _HARNESS = Path(__file__).resolve().parents[1]
 if str(_HARNESS) not in sys.path:
  sys.path.insert(0, str(_HARNESS))
-
 from runtime import error_scrubber, mcp_entry_gate_server  # noqa: E402
-
-
 def argparse_to_json_schema(parser: argparse.ArgumentParser) -> dict[str, Any]:
  """Derive canonical draft-2020-12 JSON Schema directly from an ArgumentParser."""
  props: dict[str, Any] = {}
@@ -69,14 +63,10 @@ def argparse_to_json_schema(parser: argparse.ArgumentParser) -> dict[str, Any]:
  if required:
   out["required"] = sorted(set(required))
  return out
-
-
 class ParserRegistry:
  """Side-effect-free registry of ArgumentParser builders for ChaosEngine commands."""
-
  def __init__(self) -> None:
   self._entries: dict[str, dict[str, Any]] = {}
-
  def register(
  self,
  tool_id: str,
@@ -100,14 +90,11 @@ class ParserRegistry:
   "unverified_properties": list(unverified_properties),
   "try_hints": list(try_hints),
   }
-
  def get_parser(self, tool_id: str) -> argparse.ArgumentParser | None:
   ent = self._entries.get(tool_id)
   return ent["builder"]() if ent else None
-
  def tool_ids(self) -> list[str]:
   return sorted(self._entries)
-
  def spec_for(self, tool_id: str) -> dict[str, Any]:
   ent = self._entries[tool_id]
   parser = ent["builder"]()
@@ -121,8 +108,6 @@ class ParserRegistry:
   "input_schema": argparse_to_json_schema(parser),
   "try_hints": list(ent["try_hints"]),
   }
-
-
 def _build_contract_parser() -> argparse.ArgumentParser:
  ap = argparse.ArgumentParser(prog="tool.py contract", add_help=True)
  ap.add_argument("--json", action="store_true", help="Emit JSON contract")
@@ -132,8 +117,6 @@ def _build_contract_parser() -> argparse.ArgumentParser:
  ap.add_argument("--dry-run", action="store_true", help="Read-only dry run")
  ap.add_argument("--root", type=Path, default=None, help="Repository root")
  return ap
-
-
 def _build_skill_parser() -> argparse.ArgumentParser:
  ap = argparse.ArgumentParser(prog="tool.py skill", add_help=True)
  ap.add_argument("--root", type=Path, default=None)
@@ -143,8 +126,6 @@ def _build_skill_parser() -> argparse.ArgumentParser:
  p = sub.add_parser("lock"); p.add_argument("--verify", action="store_true"); p.add_argument("--lock-file", default="skills-lock.json")
  p = sub.add_parser("well-known"); p.add_argument("--output", default="")
  return ap
-
-
 def _build_verify_turn_parser() -> argparse.ArgumentParser:
  ap = argparse.ArgumentParser(prog="tool.py verify-turn", add_help=True)
  ap.add_argument("--fixture", type=Path, default=None)
@@ -152,8 +133,6 @@ def _build_verify_turn_parser() -> argparse.ArgumentParser:
  ap.add_argument("--dry-run", action="store_true")
  ap.add_argument("--json-brief", action="store_true")
  return ap
-
-
 def _build_pre_done_parser() -> argparse.ArgumentParser:
  ap = argparse.ArgumentParser(prog="tool.py pre-done", add_help=True)
  ap.add_argument("--gate", default=None)
@@ -164,8 +143,6 @@ def _build_pre_done_parser() -> argparse.ArgumentParser:
  ap.add_argument("--json-brief", action="store_true")
  ap.add_argument("--dry-run", action="store_true")
  return ap
-
-
 def _build_doctor_parser() -> argparse.ArgumentParser:
  ap = argparse.ArgumentParser(prog="tool.py doctor", add_help=True)
  ap.add_argument("--json", action="store_true")
@@ -175,8 +152,6 @@ def _build_doctor_parser() -> argparse.ArgumentParser:
  ap.add_argument("--host", default="")
  ap.add_argument("--dry-run", action="store_true")
  return ap
-
-
 def _build_mcp_gate_parser() -> argparse.ArgumentParser:
  ap = argparse.ArgumentParser(prog="tool.py mcp-gate-serve", add_help=True)
  ap.add_argument("--transport", choices=("stdio", "http"), default="stdio")
@@ -185,8 +160,6 @@ def _build_mcp_gate_parser() -> argparse.ArgumentParser:
  ap.add_argument("--project", type=Path, default=None)
  ap.add_argument("--dry-run", action="store_true")
  return ap
-
-
 def default_registry() -> ParserRegistry:
  reg = ParserRegistry()
  reg.register(
@@ -246,8 +219,6 @@ def default_registry() -> ParserRegistry:
  try_hints=("tool.py mcp-gate-serve --transport stdio --dry-run",),
  )
  return reg
-
-
 def probe_capability(name: str, argv: list[str] | None = None) -> dict[str, Any]:
  """3-state capability probe: 'available' | 'missing' | 'unknown' (unparseable != missing)."""
  exe = shutil.which(name)
@@ -263,8 +234,6 @@ def probe_capability(name: str, argv: list[str] | None = None) -> dict[str, Any]
   return {"tool": name, "status": "unknown", "detail": f"unparseable_probe:rc={proc.returncode}"}
  first_line = out.splitlines()[0][:120]
  return {"tool": name, "status": "available", "detail": first_line}
-
-
 def brief_payload(doc: dict[str, Any]) -> dict[str, Any]:
  """Compact JSON output for --json-brief: drop verbose diagnostics on ok while preserving failed checks."""
  if str(doc.get("status") or "") != "ok" and doc.get("ok") is not True:
@@ -278,8 +247,6 @@ def brief_payload(doc: dict[str, Any]) -> dict[str, Any]:
   if failed:
    out["verification"] = failed
  return out
-
-
 def build_contract(root: Path | None = None, *, tool_id: str | None = None) -> dict[str, Any]:
  """Produce SPEC v2 contract JSON derived live from parsers and mcp_entry_gate_server.TOOL_SCHEMAS."""
  reg = default_registry()
@@ -307,8 +274,6 @@ def build_contract(root: Path | None = None, *, tool_id: str | None = None) -> d
  "mcp_tools": mcp_tools,
  "unverified": [],
  }
-
-
 def check_contract(root: Path | None = None) -> tuple[bool, list[str]]:
  """Assert SPEC v2 invariants: version 2.0, dry_run supported, MCP parity, and valid try: hints."""
  reg = default_registry()
@@ -328,8 +293,6 @@ def check_contract(root: Path | None = None) -> tuple[bool, list[str]]:
  if live_mcp != spec_mcp or not live_mcp:
   errors.append(f"mcp_schema_drift:{spec_mcp}!={live_mcp}")
  return len(errors) == 0, errors
-
-
 def main(argv: list[str] | None = None) -> int:
  ap = _build_contract_parser()
  ns = ap.parse_args(argv)
@@ -365,7 +328,5 @@ def main(argv: list[str] | None = None) -> int:
  else:
   print(f"SPEC v{doc['contract_version']}: {doc['tool_count']} commands, {len(doc['mcp_tools'])} MCP tools")
  return 0
-
-
 if __name__ == "__main__":
  raise SystemExit(main())

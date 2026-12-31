@@ -7,7 +7,6 @@ Distills architectural lessons and defensive firewalls from debpalash/VoiceStudi
 (5908cff, MIT tooling) for ChaosEngine (>= Python 3.14, +0 B L1 budget delta).
 """
 from __future__ import annotations
-
 import argparse
 from dataclasses import dataclass
 import hashlib
@@ -20,7 +19,6 @@ import stat
 import sys
 from typing import Any, Mapping
 from urllib.parse import urlsplit
-
 MAX_SHARED_WORKSTATION_VRAM_MIB = 4740
 PYTORCH_UNQUANTIZED_VRAM_FLOOR_MIB = 6144
 GGUF_BF16_VRAM_FLOOR_MIB = 12288
@@ -30,13 +28,10 @@ ACCELERATED_TIMEOUT_S = 300
 CPU_BASE_TIMEOUT_S = 600
 DEFAULT_SELFTEST_TIMEOUT_S = 90
 MAX_READ_BYTES = 64 * 1024 * 1024
-
 _HEX40_RE = re.compile(r"\A[0-9a-f]{40}\Z")
 _HEX64_RE = re.compile(r"\A[0-9a-f]{64}\Z")
 _DRIVE_RE = re.compile(r"^[A-Za-z]:")
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
-
-
 @dataclass(frozen=True)
 class QuantSelection:
  quant: str
@@ -47,7 +42,6 @@ class QuantSelection:
  selftest_timeout_s: int
  strict_pin: bool
  reasons: tuple[str, ...]
-
  def to_dict(self) -> dict[str, Any]:
   return {
    "quant": self.quant,
@@ -59,19 +53,13 @@ class QuantSelection:
    "strict_pin": self.strict_pin,
    "reasons": list(self.reasons),
   }
-
-
 def _is_link_or_junction(path: Path) -> bool:
  return path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction())
-
-
 def _is_safe_rel_posix_path(raw: str) -> bool:
  if not raw or "\x00" in raw or "\\" in raw or raw.startswith("/") or _DRIVE_RE.match(raw):
   return False
  p = PurePosixPath(raw)
  return bool(p.parts) and all(part not in ("", ".", "..") for part in p.parts)
-
-
 def _has_symlink_under(root: Path, rel_posix: str) -> bool:
  cur = root
  for part in PurePosixPath(rel_posix).parts:
@@ -79,8 +67,6 @@ def _has_symlink_under(root: Path, rel_posix: str) -> bool:
   if _is_link_or_junction(cur):
    return True
  return False
-
-
 def _read_regular_nofollow(target: Path, max_bytes: int = MAX_READ_BYTES) -> bytes:
  flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
  fd = os.open(str(target), flags)
@@ -103,8 +89,6 @@ def _read_regular_nofollow(target: Path, max_bytes: int = MAX_READ_BYTES) -> byt
   return b"".join(chunks)
  finally:
   os.close(fd)
-
-
 def verify_skills_lock_manifest(
  manifest: Mapping[str, Any],
  skills_root: Path | None = None,
@@ -121,7 +105,6 @@ def verify_skills_lock_manifest(
  if not isinstance(skills, Mapping) or not skills:
   errors.append("EMPTY_OR_INVALID_SKILLS_MAP")
   return {"ok": False, "verified_skills": [], "errors": errors}
-
  for skill_id, entry in sorted(skills.items()):
   if not isinstance(entry, Mapping):
    errors.append(f"INVALID_ENTRY:{skill_id}")
@@ -167,8 +150,6 @@ def verify_skills_lock_manifest(
     continue
   verified.append(skill_id)
  return {"ok": not errors, "verified_skills": verified, "errors": errors}
-
-
 def arbitrate_gguf_speech_quant(
  *,
  probe_tier: str,
@@ -187,10 +168,8 @@ def arbitrate_gguf_speech_quant(
  dev = explicit_device.strip().lower()
  q_override = explicit_quant.strip().upper()
  cpu_timeout = CPU_BASE_TIMEOUT_S + int(max(0, text_chars) * 0.25)
-
  if not installed_quants:
   reasons.append("NO_INSTALLED_QUANTS")
-
  if dev == "cpu":
   reasons.append("EXPLICIT_CPU_LOCKS_Q4_K_M")
   target_q = "Q4_K_M" if q_override == "AUTO" else q_override
@@ -206,7 +185,6 @@ def arbitrate_gguf_speech_quant(
    strict_pin=True,
    reasons=tuple(reasons),
   )
-
  native_gpu_verified = probe_tier in ("vulkaninfo_full", "vulkaninfo_summary", "ggml_vulkan_probe", "cuda", "metal")
  if not native_gpu_verified:
   reasons.append("UNVERIFIED_GPU_FALLBACK_CPU_Q4_K_M")
@@ -228,17 +206,14 @@ def arbitrate_gguf_speech_quant(
    strict_pin=strict_pin,
    reasons=tuple(reasons),
   )
-
  if is_integrated_apu and host_ram_mib >= APU_SHARED_RAM_FLOOR_MIB:
   eff_vram = host_ram_mib // 2
   reasons.append("APU_SHARED_RAM_HALF_BUDGET")
  else:
   eff_vram = max(0, dedicated_vram_mib)
-
  if resident_llm_active and eff_vram > MAX_SHARED_WORKSTATION_VRAM_MIB:
   eff_vram = MAX_SHARED_WORKSTATION_VRAM_MIB
   reasons.append("CLAMPED_TO_SHARED_WORKSTATION_4740_MIB")
-
  if q_override != "AUTO":
   strict = True
   chosen = q_override
@@ -256,14 +231,12 @@ def arbitrate_gguf_speech_quant(
   else:
    chosen = "Q4_K_M"
    reasons.append("LOW_VRAM_TIER_Q4_K_M")
-
   if chosen not in installed_quants:
    for stand_in in ("Q4_K_M", "Q8_0", "BF16"):
     if stand_in in installed_quants:
      reasons.append(f"CACHED_STAND_IN:{stand_in}")
      chosen = stand_in
      break
-
  mib_map = {"Q4_K_M": 659, "Q8_0": 945, "BF16": 1600, "F32": 3200}
  timeout_s = cpu_timeout if eff_vram < PYTORCH_UNQUANTIZED_VRAM_FLOOR_MIB else ACCELERATED_TIMEOUT_S
  if timeout_s == cpu_timeout:
@@ -279,8 +252,6 @@ def arbitrate_gguf_speech_quant(
   strict_pin=strict,
   reasons=tuple(reasons),
  )
-
-
 def verify_native_runtime_bundle(bin_dir: Path, checksums: Mapping[str, str]) -> dict[str, Any]:
  """Verify native speech binaries & adjacent GGML shared libraries BEFORE chmod +x."""
  errors: list[str] = []
@@ -291,7 +262,6 @@ def verify_native_runtime_bundle(bin_dir: Path, checksums: Mapping[str, str]) ->
   root = bin_dir.resolve(strict=True)
  except OSError:
   return {"ok": False, "verified_files": [], "errors": ["BIN_DIR_NOT_FOUND"]}
-
  for rel_name, expected_hex in sorted(checksums.items()):
   if not isinstance(rel_name, str) or not _is_safe_rel_posix_path(rel_name):
    errors.append(f"UNSAFE_BINARY_NAME:{rel_name}")
@@ -320,8 +290,6 @@ def verify_native_runtime_bundle(bin_dir: Path, checksums: Mapping[str, str]) ->
    continue
   verified.append(rel_name)
  return {"ok": not errors, "verified_files": verified, "cwd_locked_to": str(root), "errors": errors}
-
-
 def build_isolated_hf_test_env(scratch_dir: Path) -> dict[str, str]:
  """Build an offline empty-cache HuggingFace test env so local weights never mask CI gaps."""
  empty_cache = scratch_dir / "hf_isolated_empty_cache"
@@ -334,8 +302,6 @@ def build_isolated_hf_test_env(scratch_dir: Path) -> dict[str, str]:
   "HF_HOME": str(empty_cache),
   "OMNIVOICE_CACHE_DIR": str(empty_cache),
  }
-
-
 def _base_path_has_symlink(base_path: Path, workspace_root: Path | None) -> tuple[bool, bool]:
  """Return (has_symlink, escapes_workspace) inspecting unresolved segments before .resolve()."""
  if _is_link_or_junction(base_path):
@@ -371,8 +337,6 @@ def _base_path_has_symlink(base_path: Path, workspace_root: Path | None) -> tupl
  except ValueError:
   return False, True
  return False, False
-
-
 def audit_voice_mcp_config(
  *,
  endpoint_url: str,
@@ -403,7 +367,6 @@ def audit_voice_mcp_config(
    errors.append("MCP_ENDPOINT_USERINFO_FORBIDDEN")
  except ValueError:
   errors.append("INVALID_MCP_ENDPOINT_URL")
-
  if scheme not in ("http", "https") or not host:
   if "INVALID_MCP_ENDPOINT_URL" not in errors:
    errors.append("INVALID_MCP_ENDPOINT_URL")
@@ -415,7 +378,6 @@ def audit_voice_mcp_config(
   warnings.append("INLINE_BASE64_WAV_BLOWS_CONTEXT_BUDGET_USE_FILES")
  elif output_mode not in ("files", "both"):
   errors.append("UNSUPPORTED_MCP_OUTPUT_MODE")
-
  if output_mode in ("files", "both"):
   if base_path is None:
    errors.append("MCP_BASE_PATH_REQUIRED_FOR_FILE_TRAFFIC")
@@ -425,7 +387,6 @@ def audit_voice_mcp_config(
     errors.append("MCP_BASE_PATH_SYMLINK_FORBIDDEN")
    elif escapes:
     errors.append("MCP_BASE_PATH_ESCAPES_WORKSPACE")
-
  tx_scheme = transport_scheme.strip().lower()
  if lan_pin_enabled and (scheme != "https" or tx_scheme != "https"):
   errors.append("CLEARTEXT_LAN_PIN_FORBIDDEN")
@@ -442,7 +403,6 @@ def audit_voice_mcp_config(
    errors.append("NON_LOOPBACK_MCP_REQUIRES_MTLS_OR_BEARER")
   elif scheme != "https" or tx_scheme != "https":
    errors.append("CLEARTEXT_LAN_PIN_FORBIDDEN")
-
  return {
   "ok": not errors,
   "bound_client_id": client_id,
@@ -450,8 +410,6 @@ def audit_voice_mcp_config(
   "errors": errors,
   "warnings": warnings,
  }
-
-
 def main(argv: list[str] | None = None) -> int:
  ap = argparse.ArgumentParser(description="ChaosEngine clean-room VoiceStudio runtime & MCP governor.")
  grp = ap.add_mutually_exclusive_group(required=True)
@@ -486,7 +444,5 @@ def main(argv: list[str] | None = None) -> int:
  except (ValueError, TypeError, json.JSONDecodeError) as exc:
   print(json.dumps({"ok": False, "errors": [str(exc)]}, sort_keys=True, allow_nan=False))
   return 2
-
-
 if __name__ == "__main__":
  sys.exit(main())

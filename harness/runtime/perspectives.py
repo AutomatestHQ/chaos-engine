@@ -10,38 +10,38 @@ from runtime.user_paths import config_dir, home_dir
 VALID_POSITIONS = frozenset({"yes", "no", "yes-with-conditions"})
 FORBIDDEN_HEDGES = ("it depends", "maybe", "undecided")
 DEFAULT_ADVISORS: tuple[dict[str, Any], ...] = (
-    {"name": "Operator", "lens": "execution/breakage", "focus": "operational blast radius, rollback path, and failure recovery"},
-    {"name": "Skeptic", "lens": "downside/cost of wrong", "focus": "hidden assumptions, reversibility, and failure cost"},
-    {"name": "Visionary", "lens": "2-3 yr unlock", "focus": "compounding architectural leverage and long-term optionality"},
-    {"name": "Customer Advocate", "lens": "real user value", "focus": "end-user workflow clarity, cognitive load, and time saved"},
-    {"name": "Finance Mind", "lens": "cost/ROI/margin", "focus": "maintenance drag, compute/license cost, and payback horizon"},
+ {"name": "Operator", "lens": "execution/breakage", "focus": "operational blast radius, rollback path, and failure recovery"},
+ {"name": "Skeptic", "lens": "downside/cost of wrong", "focus": "hidden assumptions, reversibility, and failure cost"},
+ {"name": "Visionary", "lens": "2-3 yr unlock", "focus": "compounding architectural leverage and long-term optionality"},
+ {"name": "Customer Advocate", "lens": "real user value", "focus": "end-user workflow clarity, cognitive load, and time saved"},
+ {"name": "Finance Mind", "lens": "cost/ROI/margin", "focus": "maintenance drag, compute/license cost, and payback horizon"},
 )
 SPECIALIST_SEATS: dict[str, dict[str, Any]] = {
-    "architect": {
-        "name": "Technical Architect",
-        "lens": "architecture/boundaries",
-        "focus": "system coupling, API contracts, failure domains, and reversibility",
-    },
-    "security": {
-        "name": "Security & Privacy Lead",
-        "lens": "security/privacy",
-        "focus": "trust boundaries, least privilege, secret hygiene, and abuse paths",
-    },
-    "qa": {
-        "name": "Principal QA / SDET",
-        "lens": "testability/regression",
-        "focus": "acceptance criteria coverage, failure modes, and flaky-gate isolation",
-    },
-    "legal": {
-        "name": "Legal & Licensing Counsel",
-        "lens": "compliance/licensing",
-        "focus": "license compatibility, provenance, and regulatory/contractual exposure",
-    },
-    "gtm": {
-        "name": "Go-To-Market Lead",
-        "lens": "positioning/adoption",
-        "focus": "user narrative, onboarding friction, and rollout packaging",
-    },
+ "architect": {
+ "name": "Technical Architect",
+ "lens": "architecture/boundaries",
+ "focus": "system coupling, API contracts, failure domains, and reversibility",
+ },
+ "security": {
+ "name": "Security & Privacy Lead",
+ "lens": "security/privacy",
+ "focus": "trust boundaries, least privilege, secret hygiene, and abuse paths",
+ },
+ "qa": {
+ "name": "Principal QA / SDET",
+ "lens": "testability/regression",
+ "focus": "acceptance criteria coverage, failure modes, and flaky-gate isolation",
+ },
+ "legal": {
+ "name": "Legal & Licensing Counsel",
+ "lens": "compliance/licensing",
+ "focus": "license compatibility, provenance, and regulatory/contractual exposure",
+ },
+ "gtm": {
+ "name": "Go-To-Market Lead",
+ "lens": "positioning/adoption",
+ "focus": "user narrative, onboarding friction, and rollout packaging",
+ },
 }
 def _load_panel_config(project: Path, explicit: Path | None = None) -> dict[str, Any]:
  candidates = [explicit] if explicit is not None else [
@@ -56,8 +56,8 @@ def _load_panel_config(project: Path, explicit: Path | None = None) -> dict[str,
     return doc
  return {}
 def _resolve_advisors(
-    config: dict[str, Any],
-    seats: list[str] | tuple[str, ...] | None = None,
+ config: dict[str, Any],
+ seats: list[str] | tuple[str, ...] | None = None,
 ) -> list[dict[str, Any]]:
  by_name = {a["name"]: dict(a) for a in DEFAULT_ADVISORS}
  for raw_seat in seats or ():
@@ -102,14 +102,14 @@ def _normalize_position(raw: str) -> str:
   raise ValueError(f"invalid advisor position {raw!r}; must be one of {sorted(VALID_POSITIONS)} (never 'it depends')")
  return cleaned
 def evaluate_perspectives(
-    decision: str,
-    *,
-    context: str = "",
-    project: Path | None = None,
-    config_path: Path | None = None,
-    trivial: bool = False,
-    positions: dict[str, str] | None = None,
-    seats: list[str] | tuple[str, ...] | None = None,
+ decision: str,
+ *,
+ context: str = "",
+ project: Path | None = None,
+ config_path: Path | None = None,
+ trivial: bool = False,
+ positions: dict[str, str] | None = None,
+ seats: list[str] | tuple[str, ...] | None = None,
 ) -> dict[str, Any]:
  """Evaluate a decision across the 5 committed advisory lenses plus optional specialist seats."""
  if not decision.strip():

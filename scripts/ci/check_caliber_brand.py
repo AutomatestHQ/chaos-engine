@@ -14,9 +14,7 @@ Enforces:
 - 100% bidirectional SHA-256 and viewBox manifest parity across docs/brand and
   addons/design-qc/brand
 """
-
 from __future__ import annotations
-
 import argparse
 import colorsys
 import hashlib
@@ -26,7 +24,6 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 LEGACY_HEX = (
  "#06080D", "#10141C", "#161C28", "#F2F7FF", "#FF3B4D", "#2F7DFF", "#61D4FF",
@@ -69,8 +66,6 @@ _CALIBER_DUO_EXPECTED = (
  ("Caliber Text", 400, "CaliberText-Regular.woff2", 4832, "6f0f5df375a4bb02c858ca0442a0f302f4a0cb47788824372b03003c928bdbe5", "CaliberText-Regular.ttf", 10464, "a090ddf5f2051a67bf31ba1a3b27a580e80c64980e3b3d00f3855a20ad346891"),
 )
 _CALIBER_DUO_FONT_FILES = frozenset({r[2] for r in _CALIBER_DUO_EXPECTED} | {r[5] for r in _CALIBER_DUO_EXPECTED})
-
-
 def _safe_rel_file(base_dir: Path, raw_name: object, label: str) -> tuple[Path | None, str | None, str]:
  """Validate relative path stays inside ``base_dir`` with no symlinks on leaf or ancestors."""
  if not isinstance(raw_name, str) or "\x00" in raw_name or raw_name != raw_name.strip():
@@ -90,8 +85,6 @@ def _safe_rel_file(base_dir: Path, raw_name: object, label: str) -> tuple[Path |
  if not target.resolve(strict=False).is_relative_to(base_dir.resolve()):
   return None, f"{label}/{norm}: path escapes {label}", norm
  return target, None, norm
-
-
 def _load_json_dict(path: Path, label: str) -> tuple[dict | None, str | None]:
  if path.is_symlink():
   return None, f"{label}: symlink rejected"
@@ -104,13 +97,9 @@ def _load_json_dict(path: Path, label: str) -> tuple[dict | None, str | None]:
  if not isinstance(doc, dict):
   return None, f"{label}: root must be a JSON object"
  return doc, None
-
-
 def _chan(token: str) -> int:
  val = float(token[:-1]) * 2.55 if token.endswith("%") else float(token)
  return max(0, min(255, int(round(val))))
-
-
 def _extract_colors(text: str) -> set[str]:
  out: set[str] = set()
  for m in _HEX_RE.finditer(text):
@@ -130,8 +119,6 @@ def _extract_colors(text: str) -> set[str]:
   r, g, b = colorsys.hls_to_rgb(hue, lit, sat)
   out.add(f"#{int(round(r * 255)):02X}{int(round(g * 255)):02X}{int(round(b * 255)):02X}")
  return out
-
-
 def _strip_light_media(text: str) -> str:
  """Remove @media (prefers-color-scheme: light) blocks with arbitrary brace nesting (O(N))."""
  out: list[str] = []
@@ -154,8 +141,6 @@ def _strip_light_media(text: str) -> str:
    i += 1
   pos = i
  return "".join(out)
-
-
 def _dim_matches(raw: str | None, expected: float | None) -> bool:
  if not raw:
   return False
@@ -168,8 +153,6 @@ def _dim_matches(raw: str | None, expected: float | None) -> bool:
   return abs(float(val) - expected) < 0.5
  except ValueError:
   return False
-
-
 def _audit_dark_slabs(rel: str, svg: Path, tree: ET.Element, text: str) -> list[str]:
  findings: list[str] = []
  dark_css = _strip_light_media(text)
@@ -218,8 +201,6 @@ def _audit_dark_slabs(rel: str, svg: Path, tree: ET.Element, text: str) -> list[
      findings.append(f"{rel}: dark surface badge/slab <rect> uses #00335C Deep Navy")
  del dark_css
  return findings
-
-
 def _audit_svg_tree(svg: Path, root: Path, *, check_mlhvz: bool, is_shaft: bool) -> list[str]:
  rel = svg.relative_to(root).as_posix()
  findings: list[str] = []
@@ -273,8 +254,6 @@ def _audit_svg_tree(svg: Path, root: Path, *, check_mlhvz: bool, is_shaft: bool)
   findings.append(f"{rel}: forbidden Krypton Sapphire {SAPPHIRE} in Chaos* asset")
  findings.extend(_audit_dark_slabs(rel, svg, tree, text))
  return findings
-
-
 def audit_caliber_brand(root: Path = ROOT) -> list[str]:
  findings: list[str] = []
  brand_dir = root / "docs" / "brand"
@@ -282,7 +261,6 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
  brand_escaped = brand_dir.is_symlink() or not brand_dir.resolve(strict=False).is_relative_to(root.resolve())
  if brand_escaped:
   return ["docs/brand: symlink or escaping brand directory rejected"]
-
  # 1. palette.json schemaVersion == 4
  pal, pal_err = _load_json_dict(brand_dir / "palette.json", "docs/brand/palette.json")
  if pal_err or pal is None:
@@ -302,7 +280,6 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
   for key, wanted in expected_hex.items():
    if str(colors.get(key) or "").upper() != wanted:
     findings.append(f"palette.json missing/mismatched token {key} != {wanted}")
-
  # 2. First-party SVGs under docs/brand (excluding clients/, case-insensitive .svg)
  brand_svgs = sorted(p for p in brand_dir.rglob("*") if p.is_file() and p.suffix.casefold() == ".svg") if brand_dir.is_dir() else []
  first_party_svgs = [p for p in brand_svgs if "clients" not in p.relative_to(brand_dir).parts]
@@ -311,13 +288,11 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
  for svg in first_party_svgs:
   is_shaft = svg.relative_to(brand_dir).parts[0] == "shaft"
   findings.extend(_audit_svg_tree(svg, root, check_mlhvz=True, is_shaft=is_shaft))
-
  # 3. Migrated docs/assets SVGs must pass full XML/color/security/dark-slab audit too
  assets_dir = root / "docs" / "assets"
  if assets_dir.is_dir():
   for svg in sorted(p for p in assets_dir.iterdir() if p.is_file() and p.suffix.casefold() == ".svg"):
    findings.extend(_audit_svg_tree(svg, root, check_mlhvz=False, is_shaft=False))
-
  # 4. docs/brand/brand-manifest.json bidirectional SVG coverage, SHA-256 & XML viewBox parity
  manifest_doc, manifest_err = _load_json_dict(brand_dir / "brand-manifest.json", "docs/brand/brand-manifest.json")
  if manifest_err:
@@ -369,7 +344,6 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
   disk_svgs = {p.relative_to(brand_dir).as_posix() for p in brand_svgs}
   for unlisted in sorted(disk_svgs - manifest_svgs):
    findings.append(f"brand-manifest: unlisted SVG docs/brand/{unlisted}")
-
  # 5. addons/design-qc/brand 100% bidirectional SHA-256 parity with docs/brand
  pack_manifest, pack_err = _load_json_dict(pack_dir / "MANIFEST.json", "addons/design-qc/brand/MANIFEST.json")
  if pack_err or pack_manifest is None:
@@ -406,7 +380,6 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
   }
   for unlisted in sorted(disk_pack - listed_pack):
    findings.append(f"design-qc/brand: unlisted file addons/design-qc/brand/{unlisted}")
-
  # 6. Runtime, design-QC scripts/rules/templates, and installer source scan (hex, rgb/rgba, hsl/hsla)
  legacy_set = set(LEGACY_HEX)
  for rel_dir in _CODE_SCAN_ROOTS:
@@ -429,7 +402,6 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
     if allowed:
      continue
     findings.append(f"{rel}:{lineno}: legacy Caliber hex {found} found")
-
  # 7. Caliber Duo v1.0.0 exact-pin font suite gate (#1315)
  fonts_dir = brand_dir / "fonts"
  if fonts_dir.is_symlink() or not fonts_dir.is_dir():
@@ -513,10 +485,7 @@ def audit_caliber_brand(root: Path = ROOT) -> list[str]:
    for k, v in expected_canon.items():
     if canon.get(k) != v:
      findings.append(f"brand-manifest.json canonicalNames[{k!r}]={canon.get(k)!r}, expected {v!r}")
-
  return findings
-
-
 def main(argv: list[str] | None = None) -> int:
  parser = argparse.ArgumentParser(description=__doc__)
  parser.add_argument("--root", type=Path, default=ROOT)
@@ -528,7 +497,5 @@ def main(argv: list[str] | None = None) -> int:
   return 1
  print("OK: Caliber Design System v2.0 (caliber-v1) brand audit passed.")
  return 0
-
-
 if __name__ == "__main__":
  raise SystemExit(main())

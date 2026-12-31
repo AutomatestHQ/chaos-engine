@@ -337,7 +337,7 @@ def _write_runtime_receipt(
   "version": version,
   "hostPlatform": host_platform,
   "artifactArchitecture": (
-   "x64" if host_platform == "windows-arm64" else host_platform.split("-", 1)[1]
+  "x64" if host_platform == "windows-arm64" else host_platform.split("-", 1)[1]
   ),
   "emulated": host_platform == "windows-arm64",
   key: relative,
@@ -929,8 +929,8 @@ def maven_tools_cached_versions(*, root: Path | None = None) -> list[str]:
  cache = root or maven_tools_cache_root()
  return sorted(
   (
-   path.name for path in cache.iterdir()
-   if path.is_dir() and re.fullmatch(r"\d+(?:\.\d+){1,3}", path.name)
+  path.name for path in cache.iterdir()
+  if path.is_dir() and re.fullmatch(r"\d+(?:\.\d+){1,3}", path.name)
   ),
   key=lambda value: tuple(int(part) for part in value.split(".")),
   reverse=True,
@@ -976,11 +976,11 @@ def discover_maven_tools_runtime() -> tuple[Path, Path] | None:
  )]
  jar = next(
   (
-   verified
-   for candidate in jar_candidates
-   if candidate is not None
-   for verified in (verified_maven_tools_jar(candidate),)
-   if verified is not None
+  verified
+  for candidate in jar_candidates
+  if candidate is not None
+  for verified in (verified_maven_tools_jar(candidate),)
+  if verified is not None
   ),
   None,
  )
@@ -1151,7 +1151,7 @@ def probe_maven_tools_runtime(
   initialized = exchange([{
    "jsonrpc": "2.0", "id": 1, "method": "initialize",
    "params": {"protocolVersion": "2025-11-25", "capabilities": {},
-                       "clientInfo": {"name": "chaosengine-installer", "version": "1"}},
+   "clientInfo": {"name": "chaosengine-installer", "version": "1"}},
   }])
   if initialized.get("id") != 1 or not isinstance(initialized.get("result"), dict):
    return False
@@ -1191,8 +1191,8 @@ def probe_maven_tools_runtime(
    "id": 3,
    "method": "tools/call",
    "params": {
-    "name": read_only.get("name"),
-    "arguments": read_only.get("arguments") or {},
+   "name": read_only.get("name"),
+   "arguments": read_only.get("arguments") or {},
    },
   }])
   if not policy.read_only_tool_result_ok(read_response):
@@ -1203,8 +1203,8 @@ def probe_maven_tools_runtime(
    "id": 4,
    "method": "tools/call",
    "params": {
-    "name": negative.get("name"),
-    "arguments": negative.get("arguments") or {},
+   "name": negative.get("name"),
+   "arguments": negative.get("arguments") or {},
    },
   }])
   if not policy.negative_tool_call_refused(negative_response):
@@ -1288,7 +1288,7 @@ def remove_exact_legacy_native_maven_codex_block(existing: str) -> str:
  server = {
   "command": command,
   "args": [
-   "-jar", jar, "--spring.profiles.active=docker,no-context7",
+  "-jar", jar, "--spring.profiles.active=docker,no-context7",
   ],
  }
  if not exact_legacy_native_maven_server(server):

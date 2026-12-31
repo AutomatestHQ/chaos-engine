@@ -13,54 +13,54 @@ import sys
 import types
 from pathlib import Path
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
-    try:
-        from hooks import _part_loader
-    except ImportError:
-        _r = str(Path(__file__).resolve().parents[1])
-        if _r not in sys.path:
-            sys.path.insert(0, _r)
-        from hooks import _part_loader
-    return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
+ try:
+  from hooks import _part_loader
+ except ImportError:
+  _r = str(Path(__file__).resolve().parents[1])
+  if _r not in sys.path:
+   sys.path.insert(0, _r)
+  from hooks import _part_loader
+ return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
 _CONTEXTMANAGER_CODE = contextlib.contextmanager(lambda: iter(())).__code__
 def _rebind_function(function: types.FunctionType, namespace: dict[str, object]) -> types.FunctionType:
-    rebound = types.FunctionType(
-        function.__code__,
-        namespace,
-        function.__name__,
-        function.__defaults__,
-        function.__closure__,
-    )
-    rebound.__kwdefaults__ = function.__kwdefaults__
-    rebound.__doc__ = function.__doc__
-    rebound.__qualname__ = function.__qualname__
-    rebound.__annotations__ = dict(function.__annotations__)
-    rebound.__module__ = str(namespace.get("__name__", function.__module__))
-    return rebound
+ rebound = types.FunctionType(
+  function.__code__,
+  namespace,
+  function.__name__,
+  function.__defaults__,
+  function.__closure__,
+  )
+ rebound.__kwdefaults__ = function.__kwdefaults__
+ rebound.__doc__ = function.__doc__
+ rebound.__qualname__ = function.__qualname__
+ rebound.__annotations__ = dict(function.__annotations__)
+ rebound.__module__ = str(namespace.get("__name__", function.__module__))
+ return rebound
 def _rebind(value: object, namespace: dict[str, object]) -> object:
-    wrapped = getattr(value, "__wrapped__", None)
-    if isinstance(value, types.FunctionType) and isinstance(wrapped, types.FunctionType):
-        inner = _rebind_function(wrapped, namespace)
-        if value.__code__ is _CONTEXTMANAGER_CODE:
-            return functools.wraps(inner)(contextlib.contextmanager(inner))
-        raise ValueError(f"unsupported decorated pack function: {value.__name__}")
-    if isinstance(value, types.FunctionType):
-        return _rebind_function(value, namespace)
-    return value
+ wrapped = getattr(value, "__wrapped__", None)
+ if isinstance(value, types.FunctionType) and isinstance(wrapped, types.FunctionType):
+  inner = _rebind_function(wrapped, namespace)
+  if value.__code__ is _CONTEXTMANAGER_CODE:
+   return functools.wraps(inner)(contextlib.contextmanager(inner))
+  raise ValueError(f"unsupported decorated pack function: {value.__name__}")
+ if isinstance(value, types.FunctionType):
+  return _rebind_function(value, namespace)
+ return value
 def bind_pack(namespace: dict[str, object], path: Path) -> dict[str, object]:
-    """Load ``path`` and bind its ``__all__`` into ``namespace``; return the exports."""
-    if not path.is_file():
-        raise FileNotFoundError(f"ChaosEngine pack module is missing: {path}")
-    previous = sys.dont_write_bytecode
-    sys.dont_write_bytecode = True
-    try:
-        module = _ce_load_module(f"chaos_engine_pack_{path.parent.name}_{path.stem}", path)
-    finally:
-        sys.dont_write_bytecode = previous
-    for name, value in vars(module).items():
-        if isinstance(value, types.ModuleType) and name not in namespace:
-            namespace[name] = value
-    exports: dict[str, object] = {}
-    for name in module.__all__:
-        exports[name] = _rebind(getattr(module, name), namespace)
-        namespace[name] = exports[name]
-    return exports
+ """Load ``path`` and bind its ``__all__`` into ``namespace``; return the exports."""
+ if not path.is_file():
+  raise FileNotFoundError(f"ChaosEngine pack module is missing: {path}")
+ previous = sys.dont_write_bytecode
+ sys.dont_write_bytecode = True
+ try:
+  module = _ce_load_module(f"chaos_engine_pack_{path.parent.name}_{path.stem}", path)
+ finally:
+  sys.dont_write_bytecode = previous
+ for name, value in vars(module).items():
+  if isinstance(value, types.ModuleType) and name not in namespace:
+   namespace[name] = value
+ exports: dict[str, object] = {}
+ for name in module.__all__:
+  exports[name] = _rebind(getattr(module, name), namespace)
+  namespace[name] = exports[name]
+ return exports

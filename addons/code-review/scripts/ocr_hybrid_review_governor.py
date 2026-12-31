@@ -12,7 +12,6 @@ agentic loops benchmarked on AACR-Bench (arXiv:2608.09290), remediating seven fi
   7. 4-layer stackable rule composition (`core-security` + `language` + `repo-architecture` + `brand-overlay`).
 """
 from __future__ import annotations
-
 import argparse
 from dataclasses import dataclass
 import fnmatch
@@ -25,29 +24,28 @@ import re
 import stat
 import sys
 from typing import Any, Mapping, Sequence
-
 SUPPORTED_EXTENSIONS: frozenset[str] = frozenset(
  {
-  ".py",
-  ".java",
-  ".kt",
-  ".ts",
-  ".tsx",
-  ".js",
-  ".mjs",
-  ".jsx",
-  ".go",
-  ".rs",
-  ".json",
-  ".yml",
-  ".yaml",
-  ".toml",
-  ".properties",
-  ".md",
-  ".mdx",
-  ".svg",
-  ".sh",
-  ".sql",
+ ".py",
+ ".java",
+ ".kt",
+ ".ts",
+ ".tsx",
+ ".js",
+ ".mjs",
+ ".jsx",
+ ".go",
+ ".rs",
+ ".json",
+ ".yml",
+ ".yaml",
+ ".toml",
+ ".properties",
+ ".md",
+ ".mdx",
+ ".svg",
+ ".sh",
+ ".sql",
  }
 )
 BINARY_EXTENSIONS: frozenset[str] = frozenset(
@@ -127,15 +125,11 @@ _DISALLOWED_SPDX_RE = re.compile(
  r"(?<!l)agpl(?:[- ]?v?[123](?:\.0)?)?|(?<!l)gpl(?:[- ]?v?[123](?:\.0)?))\b",
  re.IGNORECASE,
 )
-
-
 def assert_clean_room_license(spdx: str) -> None:
  """Reject unlicensed or restrictive copyleft upstream provenance markers."""
  low = spdx.strip()
  if not low or _DISALLOWED_SPDX_RE.search(low):
   raise PermissionError(f"PROVENANCE_LICENSE_FIREWALL_BLOCKED:{spdx}")
-
-
 @dataclass(frozen=True)
 class CandidateFile:
  path: str
@@ -144,8 +138,6 @@ class CandidateFile:
  is_binary: bool = False
  is_untracked: bool = False
  git_status: str = "M"
-
-
 def normalize_safe_rel_path(raw_path: str) -> str:
  if not raw_path or "\x00" in raw_path:
   raise ValueError("INVALID_NUL_OR_EMPTY_PATH")
@@ -160,8 +152,6 @@ def normalize_safe_rel_path(raw_path: str) -> str:
  if str(posix) == "." or any(part in ("..", "") for part in posix.parts):
   raise ValueError(f"PATH_TRAVERSAL_FORBIDDEN:{raw_path}")
  return str(posix)
-
-
 def build_safe_git_diff_argv(
  mode: str,
  *,
@@ -191,8 +181,6 @@ def build_safe_git_diff_argv(
   raise ValueError(f"UNSUPPORTED_GIT_DIFF_MODE:{mode}")
  argv.extend(safe_paths)
  return argv
-
-
 def _matches_any(path: str, patterns: Sequence[str], *, case_insensitive: bool = False) -> bool:
  target = path.lower() if case_insensitive else path
  name = PurePosixPath(path).name
@@ -202,14 +190,10 @@ def _matches_any(path: str, patterns: Sequence[str], *, case_insensitive: bool =
   if fnmatch.fnmatch(target, p) or fnmatch.fnmatch(target_name, p):
    return True
  return False
-
-
 def _is_secret_candidate(cand: CandidateFile) -> bool:
  return _matches_any(cand.path, SECRET_PATH_PATTERNS, case_insensitive=True) or bool(
   SECRET_CONTENT_RE.search(cand.content)
  )
-
-
 def select_review_candidates(
  candidates: Sequence[CandidateFile],
  *,
@@ -233,7 +217,6 @@ def select_review_candidates(
   or not (0.0 < float(single_file_budget_ratio) <= 1.0)
  ):
   raise ValueError("INVALID_SINGLE_FILE_BUDGET_RATIO")
-
  # Deduplicate staged-delete + untracked-recreate collisions (#2359), preferring active entry without masking secrets.
  deduped: dict[str, CandidateFile] = {}
  collisions_resolved: list[str] = []
@@ -260,17 +243,14 @@ def select_review_candidates(
    deduped[norm_path] = normalized
   else:
    deduped[norm_path] = normalized
-
  single_file_cap = int(max_prompt_tokens * single_file_budget_ratio)
  total_tokens = 0
  selected: list[CandidateFile] = []
  ledger: list[dict[str, Any]] = []
-
  for norm_path in sorted(deduped):
   cand = deduped[norm_path]
   ext = PurePosixPath(norm_path).suffix.lower()
   est_tokens = max(1, len(cand.content) // 4) if cand.content else max(1, cand.delta_lines * 12)
-
   # Gate 1: binary
   if cand.is_binary or "\x00" in cand.content or ext in BINARY_EXTENSIONS:
    ledger.append({"path": norm_path, "disposition": "skipped", "gate": "binary"})
@@ -298,39 +278,36 @@ def select_review_candidates(
    if any(norm_path.startswith(prefix) for prefix in DEFAULT_EXCLUDED_PREFIXES):
     ledger.append({"path": norm_path, "disposition": "skipped", "gate": "default_path"})
     continue
-
   if est_tokens > single_file_cap:
    ledger.append(
     {
-     "path": norm_path,
-     "disposition": "skipped",
-     "gate": "single_file_token_cap",
-     "estimated_tokens": est_tokens,
+    "path": norm_path,
+    "disposition": "skipped",
+    "gate": "single_file_token_cap",
+    "estimated_tokens": est_tokens,
     }
    )
    continue
   if total_tokens + est_tokens > max_prompt_tokens:
    ledger.append(
     {
-     "path": norm_path,
-     "disposition": "skipped",
-     "gate": "bundle_token_cap",
-     "estimated_tokens": est_tokens,
+    "path": norm_path,
+    "disposition": "skipped",
+    "gate": "bundle_token_cap",
+    "estimated_tokens": est_tokens,
     }
    )
    continue
-
   selected.append(cand)
   total_tokens += est_tokens
   ledger.append(
    {
-    "path": norm_path,
-    "disposition": "selected",
-    "gate": "user_include" if bypass_ext_and_default else "accepted",
-    "estimated_tokens": est_tokens,
+   "path": norm_path,
+   "disposition": "selected",
+   "gate": "user_include" if bypass_ext_and_default else "accepted",
+   "estimated_tokens": est_tokens,
    }
   )
-
  status = "READY" if selected else "NO_REVIEWABLE_FILES"
  return {
   "status": status,
@@ -340,8 +317,6 @@ def select_review_candidates(
   "collisions_resolved": sorted(set(collisions_resolved)),
   "total_estimated_tokens": total_tokens,
  }
-
-
 def _coupling_family_key(path: str) -> str:
  p = PurePosixPath(path)
  name = p.name
@@ -360,8 +335,6 @@ def _coupling_family_key(path: str) -> str:
    stem_low = stem_low[: -len(suffix)]
  top_pkg = p.parts[0] if len(p.parts) > 1 else "root"
  return f"{top_pkg}:{stem_low}"
-
-
 def bundle_coupled_files(
  selected_files: Sequence[CandidateFile],
  *,
@@ -375,12 +348,10 @@ def bundle_coupled_files(
  families: dict[str, list[CandidateFile]] = {}
  for f in sorted(selected_files, key=lambda x: x.path):
   families.setdefault(_coupling_family_key(f.path), []).append(f)
-
  raw_groups: list[list[CandidateFile]] = []
  small_buffer: list[CandidateFile] = []
  small_lines = 0
  small_cap = min(3, max_files_per_bundle)
-
  for key in sorted(families):
   group = families[key]
   if (
@@ -408,10 +379,8 @@ def bundle_coupled_files(
   else:
    for idx in range(0, len(group), max_files_per_bundle):
     raw_groups.append(group[idx : idx + max_files_per_bundle])
-
  if small_buffer:
   raw_groups.append(small_buffer)
-
  assigned: set[str] = set()
  bundles: list[dict[str, Any]] = []
  all_paths = sorted(f.path for f in selected_files)
@@ -423,17 +392,15 @@ def bundle_coupled_files(
    assigned.add(bp)
   bundles.append(
    {
-    "bundle_id": f"bundle-{b_idx:02d}",
-    "target_files": b_paths,
-    "readonly_context_files": [p for p in all_paths if p not in b_paths],
-    "total_delta_lines": sum(f.delta_lines for f in grp),
+   "bundle_id": f"bundle-{b_idx:02d}",
+   "target_files": b_paths,
+   "readonly_context_files": [p for p in all_paths if p not in b_paths],
+   "total_delta_lines": sum(f.delta_lines for f in grp),
    }
   )
  if assigned != set(all_paths):
   raise AssertionError("INCOMPLETE_BUNDLE_COVERAGE")
  return bundles
-
-
 def clamp_endpoint_token_budget(
  *,
  endpoint_context_window: int,
@@ -464,21 +431,17 @@ def clamp_endpoint_token_budget(
  else:
   effective_prompt_cap = min(requested_max_tokens, int(endpoint_context_window * 0.80))
   effective_completion_cap = min(requested_completion_tokens, endpoint_context_window - effective_prompt_cap)
-
  reason_norm = str(finish_reason).strip().lower()
  if reason_norm in {"length", "max_tokens"} or (
   completion_tokens_used > 0 and completion_tokens_used >= effective_completion_cap
  ):
   raise RuntimeError("TRUNCATED_REASONING_BUDGET")
-
  return {
   "endpoint_context_window": endpoint_context_window,
   "effective_prompt_tokens": effective_prompt_cap,
   "effective_completion_tokens": effective_completion_cap,
   "clamped": effective_prompt_cap < requested_max_tokens,
  }
-
-
 def compose_stacked_rules(
  layers: Sequence[Mapping[str, Any]],
  *,
@@ -489,7 +452,6 @@ def compose_stacked_rules(
   raise PermissionError("PR_HEAD_RULE_OVERRIDE_FORBIDDEN")
  if install_command is not None and UNPINNED_INSTALL_RE.search(str(install_command)):
   raise PermissionError("CE_SC11_UNPINNED_SUPPLY_CHAIN_FORBIDDEN")
-
  ordered: list[dict[str, Any]] = []
  layer_rank = {name: idx for idx, name in enumerate(CANONICAL_RULE_LAYERS)}
  for entry in layers:
@@ -517,14 +479,13 @@ def compose_stacked_rules(
    raise PermissionError("CE_SC11_UNPINNED_SUPPLY_CHAIN_FORBIDDEN")
   ordered.append(
    {
-    "layer": raw_layer,
-    "rank": layer_rank[raw_layer],
-    "id": rule_id,
-    "glob": glob_pat,
-    "guidance": guidance,
+   "layer": raw_layer,
+   "rank": layer_rank[raw_layer],
+   "id": rule_id,
+   "glob": glob_pat,
+   "guidance": guidance,
    }
   )
-
  ordered.sort(key=lambda r: (r["rank"], r["id"]))
  canonical_json = json.dumps(ordered, sort_keys=True, separators=(",", ":"))
  digest = hashlib.sha256(canonical_json.encode("utf-8")).hexdigest()
@@ -533,8 +494,6 @@ def compose_stacked_rules(
   "active_layers": [r["layer"] for r in ordered],
   "rule_pack_sha256": digest,
  }
-
-
 def relocate_and_falsify_findings(
  findings: Sequence[Mapping[str, Any]],
  diff_hunks_by_path: Mapping[str, Mapping[int, str]],
@@ -550,7 +509,6 @@ def relocate_and_falsify_findings(
     """
  verified: list[dict[str, Any]] = []
  falsified: list[dict[str, Any]] = []
-
  for item in findings:
   path = normalize_safe_rel_path(str(item["path"]))
   reported_line = int(item["line"])
@@ -558,7 +516,6 @@ def relocate_and_falsify_findings(
   source = str(item.get("source", "llm_agent"))
   rule_id = str(item.get("rule_id", "OCR-GENERIC"))
   hunk_lines = diff_hunks_by_path.get(path, {})
-
   anchored_line: int | None = None
   if reported_line in hunk_lines and (not snippet or snippet in hunk_lines[reported_line]):
    anchored_line = reported_line
@@ -570,55 +527,50 @@ def relocate_and_falsify_findings(
      if dist < best_dist:
       best_dist = dist
       anchored_line = ln
-
   if source == "deterministic_static":
    final_line = anchored_line if anchored_line is not None else reported_line
    verified.append(
     {
-     "path": path,
-     "line": final_line,
-     "relocated_from": reported_line if final_line != reported_line else None,
-     "rule_id": rule_id,
-     "source": source,
-     "verdict": "VERIFIED",
-     "message": str(item.get("message", "")),
+    "path": path,
+    "line": final_line,
+    "relocated_from": reported_line if final_line != reported_line else None,
+    "rule_id": rule_id,
+    "source": source,
+    "verdict": "VERIFIED",
+    "message": str(item.get("message", "")),
     }
    )
    continue
-
   # Asymmetric diff-only falsifier for LLM semantic findings:
   evidence_token = str(item.get("diff_evidence", snippet)).strip()
   if anchored_line is not None and snippet and evidence_token and evidence_token in hunk_lines[anchored_line]:
    verified.append(
     {
-     "path": path,
-     "line": anchored_line,
-     "relocated_from": reported_line if anchored_line != reported_line else None,
-     "rule_id": rule_id,
-     "source": source,
-     "verdict": "VERIFIED",
-     "message": str(item.get("message", "")),
+    "path": path,
+    "line": anchored_line,
+    "relocated_from": reported_line if anchored_line != reported_line else None,
+    "rule_id": rule_id,
+    "source": source,
+    "verdict": "VERIFIED",
+    "message": str(item.get("message", "")),
     }
    )
   else:
    falsified.append(
     {
-     "path": path,
-     "line": reported_line,
-     "rule_id": rule_id,
-     "source": source,
-     "verdict": "FALSIFIED",
-     "reason": "UNGROUNDED_IN_DIFF_HUNK",
+    "path": path,
+    "line": reported_line,
+    "rule_id": rule_id,
+    "source": source,
+    "verdict": "FALSIFIED",
+    "reason": "UNGROUNDED_IN_DIFF_HUNK",
     }
    )
-
  return {
   "verified": verified,
   "falsified": falsified,
   "precision_kept_ratio": round(len(verified) / len(findings), 4) if findings else 1.0,
  }
-
-
 def _read_regular_utf8_nofollow(path: Path, max_bytes: int = 1_048_576) -> str:
  flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
  fd = os.open(path, flags)
@@ -637,8 +589,6 @@ def _read_regular_utf8_nofollow(path: Path, max_bytes: int = 1_048_576) -> str:
  finally:
   if fd >= 0:
    os.close(fd)
-
-
 def main(argv: Sequence[str] | None = None) -> int:
  parser = argparse.ArgumentParser(description="Wave OCR hybrid deterministic & agentic code review governor.")
  parser.add_argument("--preview", action="store_true", help="Emit zero-token deterministic preview summary.")
@@ -646,7 +596,6 @@ def main(argv: Sequence[str] | None = None) -> int:
  parser.add_argument("--check-rules", type=Path, help="Validate a JSON rule layer list against injection firewalls.")
  parser.add_argument("--check-spdx", type=str, help="Validate an upstream SPDX license expression against provenance firewalls.")
  args = parser.parse_args(argv)
-
  if args.check_spdx is not None:
   try:
    assert_clean_room_license(args.check_spdx)
@@ -655,7 +604,6 @@ def main(argv: Sequence[str] | None = None) -> int:
    return 2
   print(json.dumps({"ok": True, "spdx": args.check_spdx}))
   return 0
-
  if args.check_rules:
   try:
    layers = json.loads(_read_regular_utf8_nofollow(args.check_rules))
@@ -667,14 +615,10 @@ def main(argv: Sequence[str] | None = None) -> int:
    return 2
   print(json.dumps({"ok": True, "rule_pack_sha256": res["rule_pack_sha256"], "count": len(res["rules"])}))
   return 0
-
  if args.preview:
   out = select_review_candidates([], mode=args.mode)
   print(json.dumps({"status": out["status"], "mode": out["mode"]}))
   return 0
-
  return 0
-
-
 if __name__ == "__main__":
  sys.exit(main())

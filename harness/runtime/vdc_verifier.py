@@ -5,22 +5,18 @@ Stdlib only (CPython 3.14+). Enforces fail-closed not_measured, explicit unverif
 propagation, attribution='unresolved' anti-blind-retry law, and O_NOFOLLOW size:mtime_ns checks.
 """
 from __future__ import annotations
-
 from dataclasses import asdict, dataclass
 from pathlib import Path
 import hashlib
 import os
 from typing import Any, Literal
-
 VdcStatus = Literal["measured", "not_measured", "unverified"]
 VdcProvenance = Literal[
-    "specification",
-    "user_specified",
-    "independent_measurement",
-    "input_premeasurement",
+ "specification",
+ "user_specified",
+ "independent_measurement",
+ "input_premeasurement",
 ]
-
-
 @dataclass(frozen=True, slots=True)
 class VdcCheckRow:
  property: str
@@ -33,8 +29,6 @@ class VdcCheckRow:
  tolerance: float | None = None
  attribution: str | None = None
  reason: str | None = None
-
-
 def compute_output_identity(path: Path) -> str:
  """Return '{size}:{mtime_ns}' via O_NOFOLLOW fstat without following symlinks."""
  flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
@@ -46,8 +40,6 @@ def compute_output_identity(path: Path) -> str:
  if not (st.st_mode & 0o170000 == 0o100000):
   raise ValueError(f"not_regular_file:{path}")
  return f"{st.st_size}:{st.st_mtime_ns}"
-
-
 def compute_head_tail_fingerprint(path: Path, window: int = 65536) -> dict[str, Any]:
  """Fast plan-input fingerprint ('sha256_head_tail' + 'size') to detect plan_inputs_changed."""
  flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
@@ -67,8 +59,6 @@ def compute_head_tail_fingerprint(path: Path, window: int = 65536) -> dict[str, 
   }
  finally:
   os.close(fd)
-
-
 def verify_expect_identity(path: Path, expected_identity: str) -> VdcCheckRow:
  """Fail closed when output file is stale, mutated, missing, or unreadable between write & check."""
  try:
@@ -95,8 +85,6 @@ def verify_expect_identity(path: Path, expected_identity: str) -> VdcCheckRow:
  attribution=None if matched else "unresolved",
  reason=None if matched else "identity_mismatch_stale_or_mutated",
  )
-
-
 def normalize_vdc_row(row: VdcCheckRow | dict[str, Any]) -> dict[str, Any]:
  """Normalize a VdcCheckRow or raw dict, forcing ok=False on not_measured and attribution='unresolved' on failure."""
  d = asdict(row) if isinstance(row, VdcCheckRow) else dict(row)
@@ -109,12 +97,10 @@ def normalize_vdc_row(row: VdcCheckRow | dict[str, Any]) -> dict[str, Any]:
  d["status"] = status
  d["ok"] = ok
  return d
-
-
 def evaluate_vdc_rows(
-    rows: list[VdcCheckRow | dict[str, Any]] | tuple[VdcCheckRow | dict[str, Any], ...],
-    *,
-    unverified: list[str] | tuple[str, ...] = (),
+ rows: list[VdcCheckRow | dict[str, Any]] | tuple[VdcCheckRow | dict[str, Any], ...],
+ *,
+ unverified: list[str] | tuple[str, ...] = (),
 ) -> dict[str, Any]:
  """Evaluate VDC rows fail-closed: any not_measured or failed row blocks pass; blind retry blocked on unresolved."""
  normalized = [normalize_vdc_row(r) for r in rows]

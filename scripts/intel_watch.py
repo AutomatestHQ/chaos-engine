@@ -8,7 +8,6 @@ from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
-
 DEFAULT_TIMEOUT, MAX_BYTES, MAX_REDIRECTS = 15.0, 2 * 1024 * 1024, 5
 USER_AGENT = "chaos-engine-intel-watch/1.0 (+https://github.com/AutomatestHQ/chaos-engine)"
 _LABEL_RE = re.compile(r"\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
@@ -22,14 +21,10 @@ _OS_SYMLINK_ROOTS = frozenset({"/tmp", "/var", "/etc"})
 _V4_DENY = tuple(ipaddress.IPv4Network(n) for n in ("100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24"))
 _V6_DENY = tuple(ipaddress.IPv6Network(n) for n in ("64:ff9b::/96", "64:ff9b:1::/48", "100::/64", "2001::/32", "2001:20::/28", "2002::/16", "::ffff:0:0/96", "::ffff:0:0:0/96"))
 _TRANS = str.maketrans({"`": "", "<": "", ">": "", "|": "-", "[": "(", "]": ")"})
-
-
 class IntelWatchError(Exception): pass
 class SSRFError(IntelWatchError): pass
 class UnsafePathError(IntelWatchError): pass
 class FetchError(IntelWatchError): pass
-
-
 def is_public_ip(raw_ip: str) -> bool:
  try:
   ip = ipaddress.ip_address(raw_ip.split("%", 1)[0])
@@ -40,8 +35,6 @@ def is_public_ip(raw_ip: str) -> bool:
  if isinstance(ip, ipaddress.IPv6Address):
   return not (ip.ipv4_mapped or ip.sixtofour or ip.teredo or ip.is_site_local or any(ip in n for n in _V6_DENY))
  return not any(ip in n for n in _V4_DENY)
-
-
 def validate_safe_https_url(url: str) -> tuple[str, int]:
  if not isinstance(url, str) or not url or not url.isascii() or _CTRL_RE.search(url) or any(c.isspace() for c in url) or unicodedata.normalize("NFKC", url) != url:
   raise SSRFError("invalid or non-NFKC URL")
@@ -77,8 +70,6 @@ def validate_safe_https_url(url: str) -> tuple[str, int]:
  if not (1 <= port <= 65535):
   raise SSRFError(f"port out of range: {port}")
  return host, port
-
-
 def resolve_public_addrs(host: str, port: int) -> list[tuple[int, str]]:
  try:
   infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
@@ -97,13 +88,10 @@ def resolve_public_addrs(host: str, port: int) -> list[tuple[int, str]]:
  if not addrs:
   raise SSRFError(f"no public addresses for {host}")
  return addrs
-
-
 class _PinnedHTTPSConnection(http.client.HTTPSConnection):
  def __init__(self, host: str, port: int | None = None, *, pinned: list[tuple[int, str]], sni: str, context: ssl.SSLContext, timeout: float = DEFAULT_TIMEOUT) -> None:
   super().__init__(host, port=port, timeout=timeout, context=context)
   self._pinned, self._sni = pinned, sni
-
  def connect(self) -> None:
   last: OSError | None = None
   for fam, ip_str in self._pinned:
@@ -117,20 +105,14 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
     sock.close()
     last = exc
   raise last or OSError(f"connect failed: {self.host}")
-
-
 def _validate_bound(name: str, value: float, *, low: float, high: float, inclusive_low: bool) -> float:
  if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
   raise IntelWatchError(f"invalid {name}: {value!r}")
  if (value < low if inclusive_low else value <= low) or value > high:
   raise IntelWatchError(f"{name} out of range: {value}")
  return float(value)
-
-
 def _open_pinned(host: str, port: int, addrs: list[tuple[int, str]], ctx: ssl.SSLContext, timeout: float) -> _PinnedHTTPSConnection:
  return _PinnedHTTPSConnection(host, port=port, pinned=addrs, sni=host, context=ctx, timeout=timeout)
-
-
 def fetch_url(url: str, *, timeout: float = DEFAULT_TIMEOUT, max_bytes: int = MAX_BYTES) -> tuple[bytes, str, str]:
  timeout = _validate_bound("timeout", timeout, low=0.0, high=300.0, inclusive_low=False)
  cur_url = url
@@ -192,44 +174,32 @@ def fetch_url(url: str, *, timeout: float = DEFAULT_TIMEOUT, max_bytes: int = MA
   finally:
    conn.close()
  raise FetchError(f"too many redirects (>{MAX_REDIRECTS})")
-
-
 class _HtmlText(HTMLParser):
  _SKIP = frozenset({"script", "style", "noscript", "template", "svg", "iframe"})
-
  def __init__(self) -> None:
   super().__init__(convert_charrefs=True)
   self._skip, self._in_title, self.title, self.text = 0, False, [], []
-
  def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
   t = tag.lower()
   if t in self._SKIP:
    self._skip += 1
   elif t == "title" and self._skip == 0:
    self._in_title = True
-
  def handle_endtag(self, tag: str) -> None:
   t = tag.lower()
   if t in self._SKIP and self._skip > 0:
    self._skip -= 1
   elif t == "title":
    self._in_title = False
-
  def handle_data(self, data: str) -> None:
   if self._skip == 0:
    (self.title if self._in_title else self.text).append(data)
    if self._in_title:
     self.text.append(data)
-
-
 def _norm(text: str) -> str:
  return _HEX_RE.sub("<HEX>", _TIME_RE.sub("<TIME>", _ISO_TS_RE.sub("<TS>", _WS_RE.sub(" ", text).strip())))
-
-
 def _safe_summary(text: str, *, limit: int = 120) -> str:
  return _WS_RE.sub(" ", _CTRL_RE.sub(" ", text).translate(_TRANS)).strip()[:limit]
-
-
 def fingerprint_payload(payload: bytes, fmt: str, content_type: str = "") -> tuple[str, str]:
  kind, ct = fmt.lower().strip(), content_type.lower()
  if kind == "atom" or "atom" in ct or "xml" in ct:
@@ -263,8 +233,6 @@ def fingerprint_payload(payload: bytes, fmt: str, content_type: str = "") -> tup
  p.close()
  title = _WS_RE.sub(" ", "".join(p.title)).strip()
  return hashlib.sha256(f"title:{title}\nbody:{_norm(' '.join(p.text))}".encode("utf-8")).hexdigest(), _safe_summary(title or "html")
-
-
 def reject_symlinks(path: Path, *, stop: Path | None = None) -> None:
  cur = Path(os.path.abspath(path))
  stop_abs = Path(os.path.abspath(stop)) if stop is not None else None
@@ -274,13 +242,9 @@ def reject_symlinks(path: Path, *, stop: Path | None = None) -> None:
   if (stop_abs is not None and cur == stop_abs) or cur.parent == cur:
    break
   cur = cur.parent
-
-
 def _check_distinct_paths(state_path: Path, report_path: Path) -> None:
  if os.path.abspath(state_path) == os.path.abspath(report_path) or os.path.realpath(state_path) == os.path.realpath(report_path):
   raise UnsafePathError("state and report paths must be distinct")
-
-
 def read_private_json(path: Path) -> dict[str, Any]:
  reject_symlinks(path)
  try:
@@ -295,8 +259,6 @@ def read_private_json(path: Path) -> dict[str, Any]:
  if not isinstance(data, dict):
   raise IntelWatchError("state root must be JSON object")
  return data
-
-
 def atomic_write_private(path: Path, content: str, *, stop: Path | None = None) -> None:
  target = Path(os.path.abspath(path))
  reject_symlinks(target, stop=stop)
@@ -318,8 +280,6 @@ def atomic_write_private(path: Path, content: str, *, stop: Path | None = None) 
   try: os.unlink(tmp)
   except OSError: pass
   raise
-
-
 def load_registry(path: Path) -> list[dict[str, str]]:
  reject_symlinks(path)
  try:
@@ -344,14 +304,10 @@ def load_registry(path: Path) -> list[dict[str, str]]:
   seen_ids.add(sid)
   out.append({"id": sid, "name": str(s.get("name") or sid), "url": url, "format": fmt, "category": str(s.get("category") or "spec")})
  return out
-
-
 def _probe(src: dict[str, str], *, timeout: float) -> dict[str, str]:
  body, ct, final_url = fetch_url(src["url"], timeout=timeout)
  fp, summary = fingerprint_payload(body, src["format"], ct)
  return {"fingerprint": fp, "summary": summary, "final_url": final_url}
-
-
 def _report(mode: str, now: str, rows: list[dict[str, str]], drifts: list[dict[str, str]], errors: list[dict[str, str]]) -> str:
  s = _safe_summary
  lines = ["# Upstream AI-Agent & GEO Spec Watch Report", "", f"- Mode: `{s(mode)}` | UTC: `{s(now)}` | Checked: `{len(rows)}` | Drift: `{len(drifts)}` | Errors: `{len(errors)}`", ""]
@@ -362,8 +318,6 @@ def _report(mode: str, now: str, rows: list[dict[str, str]], drifts: list[dict[s
   lines += ["## Errors", ""] + [f"- `{s(e['id'])}` ({s(e['url'], limit=512)}): {s(e['error'])}" for e in errors] + [""]
  lines += ["## Sources", "", "| Source | Fingerprint | Summary |", "| --- | --- | --- |"] + [f"| `{s(r['id'])}` | `{s(r['fingerprint'][:12])}` | {s(r['summary'])} |" for r in rows] + [""]
  return "\n".join(lines)
-
-
 def run_init(registry: Path, state_path: Path, report_path: Path, *, timeout: float = DEFAULT_TIMEOUT) -> int:
  timeout = _validate_bound("timeout", timeout, low=0.0, high=300.0, inclusive_low=False)
  _check_distinct_paths(state_path, report_path)
@@ -383,8 +337,6 @@ def run_init(registry: Path, state_path: Path, report_path: Path, *, timeout: fl
   return 1
  print(f"init ok: {len(rows)} sources baselined")
  return 0
-
-
 def run_check(registry: Path, state_path: Path, report_path: Path, *, confirm_delay: float = 3.0, timeout: float = DEFAULT_TIMEOUT) -> int:
  confirm_delay = _validate_bound("confirm_delay", confirm_delay, low=0.0, high=300.0, inclusive_low=True)
  timeout = _validate_bound("timeout", timeout, low=0.0, high=300.0, inclusive_low=False)
@@ -435,8 +387,6 @@ def run_check(registry: Path, state_path: Path, report_path: Path, *, confirm_de
   return 2
  print(f"clean: {len(rows)} sources unchanged")
  return 0
-
-
 def main(argv: list[str] | None = None) -> int:
  ap = argparse.ArgumentParser(description="Upstream AI-agent & GEO spec watcher")
  ap.add_argument("mode", choices=("init", "check"))
@@ -451,7 +401,5 @@ def main(argv: list[str] | None = None) -> int:
  except IntelWatchError as exc:
   print(f"ERROR: {exc}", file=sys.stderr)
   return 1
-
-
 if __name__ == "__main__":
  raise SystemExit(main())

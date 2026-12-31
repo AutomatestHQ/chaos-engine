@@ -21,51 +21,51 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 from require_host_freetoken import (  # noqa: E402
-    ALLOW_ENV,
-    binding_advice,
-    is_host_bound,
-    require_host_bound,
+ ALLOW_ENV,
+ binding_advice,
+ is_host_bound,
+ require_host_bound,
 )
 PLATFORM_GAP = (
-    "HARD_BLOCKER: Task/executor Shell has no machineId. "
-    "Parent must Shell with machineId on the workstation (see #6051 / #6021). "
-    "Do not dispatch workstation FreeToken/OpenCode implementers via Task until "
-    "Grok Bot exposes machineId to Task children."
+ "HARD_BLOCKER: Task/executor Shell has no machineId. "
+ "Parent must Shell with machineId on the workstation (see #6051 / #6021). "
+ "Do not dispatch workstation FreeToken/OpenCode implementers via Task until "
+ "Grok Bot exposes machineId to Task children."
 )
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--expect-host",
-        action="store_true",
-        help="Exit 2 with HARD_BLOCKER text when not workstation-bound (default behavior).",
-    )
-    parser.add_argument(
-        "--json-only",
-        action="store_true",
-        help="Print JSON only (no HARD_BLOCKER line on stderr).",
-    )
-    args = parser.parse_args(argv)
-    host = socket.gethostname()
-    bound = is_host_bound()
-    payload = require_host_bound()
-    payload["platform_gap"] = (
-        "Task Shell lacks machineId until Grok Bot platform change (#6051)"
-    )
-    payload["parent_required"] = not bound and not bool(os.environ.get(ALLOW_ENV))
-    payload["issue"] = "#6051"
-    if bound:
-        payload["advice"] = (
-            "Host is workstation-bound; OK for FreeToken/local-agency probes on this Shell. "
-            "Task children still lack machineId — keep workstation writers on parent Shell (#6051)."
-        )
-    else:
-        payload["advice"] = binding_advice(hostname=host)
-    print(json.dumps(payload, indent=2, sort_keys=True))
-    if bound:
-        return 0
-    if not args.json_only:
-        print(PLATFORM_GAP, file=sys.stderr)
-        print(binding_advice(hostname=host), file=sys.stderr)
-    return 2
+ parser = argparse.ArgumentParser(description=__doc__)
+ parser.add_argument(
+  "--expect-host",
+  action="store_true",
+  help="Exit 2 with HARD_BLOCKER text when not workstation-bound (default behavior).",
+  )
+ parser.add_argument(
+  "--json-only",
+  action="store_true",
+  help="Print JSON only (no HARD_BLOCKER line on stderr).",
+  )
+ args = parser.parse_args(argv)
+ host = socket.gethostname()
+ bound = is_host_bound()
+ payload = require_host_bound()
+ payload["platform_gap"] = (
+  "Task Shell lacks machineId until Grok Bot platform change (#6051)"
+  )
+ payload["parent_required"] = not bound and not bool(os.environ.get(ALLOW_ENV))
+ payload["issue"] = "#6051"
+ if bound:
+  payload["advice"] = (
+   "Host is workstation-bound; OK for FreeToken/local-agency probes on this Shell. "
+   "Task children still lack machineId — keep workstation writers on parent Shell (#6051)."
+   )
+ else:
+  payload["advice"] = binding_advice(hostname=host)
+ print(json.dumps(payload, indent=2, sort_keys=True))
+ if bound:
+  return 0
+ if not args.json_only:
+  print(PLATFORM_GAP, file=sys.stderr)
+  print(binding_advice(hostname=host), file=sys.stderr)
+ return 2
 if __name__ == "__main__":
-    raise SystemExit(main())
+ raise SystemExit(main())

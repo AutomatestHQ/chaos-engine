@@ -6,9 +6,7 @@ declarative role/authz status matrices without issuing network traffic or
 emitting attack payloads. Gates verdicts through
 ``harness/skills/security-audit/verify.py``.
 """
-
 from __future__ import annotations
-
 import argparse
 import errno
 import importlib.util
@@ -21,10 +19,8 @@ import sys
 import urllib.parse
 from pathlib import Path
 from typing import Any
-
 TOOL_NAME = "verify_e2e_security_posture"
 TOOL_VERSION = "1.0.0"
-
 _AUTH_PATH_RE = re.compile(
  r"(?:^|/)(?:auth|login|signin|sign-in|logout|signout|token|oauth|session|refresh|password)(?:/|$|\?)",
  re.IGNORECASE,
@@ -60,24 +56,20 @@ _STACK_TRACE_PATTERNS: tuple[re.Pattern[str], ...] = (
  re.compile(r"System\.[A-Za-z0-9_.]{1,80}Exception:[\s\S]{0,400}?at\s+[A-Za-z0-9_.]+"),
  re.compile(r"Fatal error:[\s\S]{0,400}?Stack trace:"),
 )
-
 def _sanitize_line(text: str) -> str:
  return " ".join(str(text).replace("\r", " ").replace("\n", " ").splitlines())
-
 def _as_dict(value: Any, label: str) -> dict[str, Any]:
  if value is None:
   return {}
  if not isinstance(value, dict):
   raise ValueError(f"{label} must be an object")
  return value
-
 def _as_list(value: Any, label: str) -> list[Any]:
  if value is None:
   return []
  if not isinstance(value, list):
   raise ValueError(f"{label} must be a list")
  return value
-
 def _as_int(value: Any, label: str, default: int = 0) -> int:
  if value is None:
   return default
@@ -87,10 +79,8 @@ def _as_int(value: Any, label: str, default: int = 0) -> int:
   return int(value)
  except (TypeError, ValueError, OverflowError) as exc:
   raise ValueError(f"{label} must be an integer") from exc
-
 class _FallbackVerify:
  """Identical fallback contract when invoked standalone outside a chaos-engine checkout."""
-
  @staticmethod
  def classify(repo_owned: bool, verifier_is_writer: bool, second_pass_verified: bool) -> str:
   if not repo_owned:
@@ -98,7 +88,6 @@ class _FallbackVerify:
   if verifier_is_writer or not second_pass_verified:
    return "unconfirmed"
   return "confirmed"
-
  @staticmethod
  def scan_posture(
  repo_owned: bool,
@@ -114,7 +103,6 @@ class _FallbackVerify:
   if active_requested and target_named and (repo_owned or authorized_target):
    return "authorized"
   return "design-only"
-
  @staticmethod
  def apply_cwe_floor(cwe: str, proposed_severity: str) -> str:
   floors = {
@@ -129,13 +117,11 @@ class _FallbackVerify:
    prop = "low"
   fl = floors.get(norm)
   return fl if fl and rank[fl] > rank[prop] else prop
-
  @staticmethod
  def verify_dual_oracle(*, trigger_passed: bool, trigger_marker_seen: bool, control_passed: bool, control_marker_seen: bool) -> str:
   if control_passed or control_marker_seen:
    return "tautology"
   return "confirmed" if (trigger_passed and trigger_marker_seen) else "unconfirmed"
-
  @staticmethod
  def judge_council(**kwargs: Any) -> dict[str, str]:
   rank = {"low", "medium", "high", "critical"}
@@ -156,7 +142,6 @@ class _FallbackVerify:
   and next(iter(sevs)) != "low"
   )
   return {"status": "confirmed" if ok else "unconfirmed", "severity": sev}
-
 def _load_security_verify() -> Any:
  """Load harness/skills/security-audit/verify.py when present, else use exact fallback."""
  repo_root = Path(__file__).resolve().parents[3]
@@ -178,7 +163,6 @@ def _load_security_verify() -> Any:
    sys.modules[spec.name] = prev
   raise
  return mod
-
 def _shannon_entropy(text: str) -> float:
  if not text:
   return 0.0
@@ -187,7 +171,6 @@ def _shannon_entropy(text: str) -> float:
   counts[ch] = counts.get(ch, 0) + 1
  length = len(text)
  return -sum((cnt / length) * math.log2(cnt / length) for cnt in counts.values())
-
 def _is_high_entropy_secret(value: str) -> bool:
  if not value or len(value) < 24:
   return False
@@ -202,7 +185,6 @@ def _is_high_entropy_secret(value: str) -> bool:
  ):
   return True
  return False
-
 def _headers_map(raw_headers: Any) -> dict[str, list[str]]:
  """Normalize HAR header lists or dicts into lowercase key -> list[str]."""
  out: dict[str, list[str]] = {}
@@ -224,11 +206,9 @@ def _headers_map(raw_headers: Any) -> dict[str, list[str]]:
    if key:
     out.setdefault(key, []).append(val)
  return out
-
 def _first_header(headers: dict[str, list[str]], name: str) -> str:
  vals = headers.get(name.casefold()) or []
  return vals[0].strip() if vals else ""
-
 def _parse_set_cookie(header_value: str) -> dict[str, Any]:
  parts = [p.strip() for p in header_value.split(";") if p.strip()]
  if not parts:
@@ -244,7 +224,6 @@ def _parse_set_cookie(header_value: str) -> dict[str, Any]:
   else:
    flags.add(part.strip().casefold())
  return {"name": name, "flags": flags, "attrs": attrs}
-
 def _check_cookie_invariants(
  name: str,
  *,
@@ -306,7 +285,6 @@ def _check_cookie_invariants(
   f"Cookie '{name}' violates __Secure- prefix invariant (requires Secure).",
   location,
   )
-
 def _inspect_http_entry(
  url: str,
  method: str,
@@ -320,7 +298,6 @@ def _inspect_http_entry(
  parsed = urllib.parse.urlsplit(url)
  location = f"{method.upper()} {parsed.path or '/'}"
  scheme = (parsed.scheme or "").casefold()
-
  # Mixed content check
  if page_scheme == "https" and scheme == "http":
   emit(
@@ -330,7 +307,6 @@ def _inspect_http_entry(
   f"Insecure http:// subresource loaded from HTTPS page context: {parsed.netloc}{parsed.path}",
   location,
   )
-
  # Sensitive query params (CWE-598)
  for qname, _qval in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True):
   if qname.casefold() in _SENSITIVE_QUERY_NAMES:
@@ -341,7 +317,6 @@ def _inspect_http_entry(
    f"Sensitive query parameter '{qname}' present in URL.",
    location,
    )
-
  # Served source maps (CWE-200)
  if status == 200 and parsed.path.casefold().endswith(".map"):
   emit(
@@ -351,7 +326,6 @@ def _inspect_http_entry(
   f"Source map served with HTTP 200: {parsed.path}",
   location,
   )
-
  # Leaked server stack traces (CWE-209)
  if body_text:
   scan_body = body_text[:_MAX_STACK_SCAN_BYTES]
@@ -365,7 +339,6 @@ def _inspect_http_entry(
     location,
     )
     break
-
  # Security response headers
  content_type = _first_header(resp_headers, "content-type").casefold()
  is_html = "text/html" in content_type
@@ -376,7 +349,6 @@ def _inspect_http_entry(
  ref_pol = _first_header(resp_headers, "referrer-policy")
  perm_pol = _first_header(resp_headers, "permissions-policy")
  cache_ctrl = _first_header(resp_headers, "cache-control").casefold()
-
  if is_html or status in range(200, 300):
   if is_html and not csp:
    emit(
@@ -428,7 +400,6 @@ def _inspect_http_entry(
     "HTML response is missing Permissions-Policy header.",
     location,
     )
-
  if _AUTH_PATH_RE.search(parsed.path or "") and "no-store" not in cache_ctrl:
   emit(
   "AUTH-MISSING-NO-STORE",
@@ -437,7 +408,6 @@ def _inspect_http_entry(
   "Auth endpoint response is missing Cache-Control: no-store.",
   location,
   )
-
  # Set-Cookie checks
  for raw_sc in resp_headers.get("set-cookie") or []:
   parsed_sc = _parse_set_cookie(raw_sc)
@@ -453,7 +423,6 @@ def _inspect_http_entry(
   location=location,
   emit=emit,
   )
-
  # CORS misconfiguration
  acao = _first_header(resp_headers, "access-control-allow-origin")
  acac = _first_header(resp_headers, "access-control-allow-credentials").casefold()
@@ -488,7 +457,6 @@ def _inspect_http_entry(
    "CORS reflects cross-origin request Origin with Access-Control-Allow-Credentials: true.",
    location,
    )
-
 def analyze_posture(
  *,
  har_doc: dict[str, Any] | None = None,
@@ -521,11 +489,9 @@ def analyze_posture(
   "findings": [],
   "matrix_results": [],
   }
-
  findings: list[dict[str, str]] = []
  seen_keys: set[tuple[str, str, str]] = set()
  observed_statuses: list[tuple[str, str, int]] = []
-
  def emit(rule_id: str, severity: str, cwe: str, message: str, location: str) -> None:
   key = (rule_id, location, message)
   if key in seen_keys:
@@ -539,7 +505,6 @@ def analyze_posture(
   "location": location,
   "classification": classification,
   })
-
  # HAR 1.2 entries
  if har_doc is not None:
   log_obj = _as_dict(har_doc.get("log"), "har.log")
@@ -560,12 +525,10 @@ def analyze_posture(
    page_scheme = urllib.parse.urlsplit(referer).scheme.casefold() if referer else ""
    observed_statuses.append((method.upper(), urllib.parse.urlsplit(url).path or "/", status))
    _inspect_http_entry(url, method, status, req_headers, resp_headers, body_text, page_scheme, emit)
-
  # Browser bundle (Playwright / Selenium BiDi style JSON)
  if browser_bundle is not None:
   page_url = str(browser_bundle.get("pageUrl") or browser_bundle.get("page_url") or "")
   bundle_page_scheme = urllib.parse.urlsplit(page_url).scheme.casefold() if page_url else ""
-
   net_items = _as_list(browser_bundle.get("network") if "network" in browser_bundle else browser_bundle.get("entries"), "browser_bundle.network")
   for entry in net_items:
    if not isinstance(entry, dict):
@@ -580,7 +543,6 @@ def analyze_posture(
    body_text = str(entry.get("body") or e_resp.get("body") or "")
    observed_statuses.append((method.upper(), urllib.parse.urlsplit(url).path or "/", status))
    _inspect_http_entry(url, method, status, req_headers, resp_headers, body_text, bundle_page_scheme, emit)
-
   for cookie in _as_list(browser_bundle.get("cookies"), "browser_bundle.cookies"):
    if not isinstance(cookie, dict):
     continue
@@ -597,7 +559,6 @@ def analyze_posture(
    location="browser.cookies",
    emit=emit,
    )
-
   storage_sources: list[tuple[str, Any]] = [
   ("localStorage", browser_bundle.get("localStorage")),
   ("sessionStorage", browser_bundle.get("sessionStorage")),
@@ -629,7 +590,6 @@ def analyze_posture(
      f"High-entropy secret-like value detected in {store_name} key '{key}'.",
      f"browser.{store_name}.{key}",
      )
-
   for idx, msg in enumerate(_as_list(browser_bundle.get("console"), "browser_bundle.console")):
    raw_text = msg.get("text") if isinstance(msg, dict) else msg
    text = "" if raw_text is None else str(raw_text)
@@ -641,7 +601,6 @@ def analyze_posture(
     "Console message contains an apparent token or secret.",
     f"browser.console[{idx}]",
     )
-
  # Declarative role/authz status matrix
  matrix_results: list[dict[str, Any]] = []
  matrix_failed = 0
@@ -682,12 +641,10 @@ def analyze_posture(
     f"Role '{role}' {method} {path} returned {observed}; expected {expected}.",
     f"oracle.{rule_id}",
     )
-
  high = sum(1 for f in findings if f["severity"] == "high")
  medium = sum(1 for f in findings if f["severity"] == "medium")
  low = sum(1 for f in findings if f["severity"] == "low")
  verdict = "PASS" if not findings else "FAIL"
-
  return {
  "tool": TOOL_NAME,
  "version": TOOL_VERSION,
@@ -704,7 +661,6 @@ def analyze_posture(
  "findings": findings,
  "matrix_results": matrix_results,
  }
-
 def format_text(report: dict[str, Any]) -> str:
  """Compact <= 15-line ChaosEngine verdict."""
  c = report["counts"]
@@ -722,7 +678,6 @@ def format_text(report: dict[str, Any]) -> str:
  if len(findings) > max_finding_lines:
   lines.append(f"... (+{len(findings) - max_finding_lines} more findings; use --format json|sarif|ctrf)")
  return "\n".join(lines[:15]) + "\n"
-
 def format_sarif(report: dict[str, Any]) -> str:
  """Format findings as SARIF 2.1.0."""
  verify_mod = _load_security_verify()
@@ -773,7 +728,6 @@ def format_sarif(report: dict[str, Any]) -> str:
  }],
  }
  return json.dumps(doc, indent=2) + "\n"
-
 def format_ctrf(report: dict[str, Any]) -> str:
  """Format results as CTRF JSON."""
  tests = []
@@ -821,9 +775,7 @@ def format_ctrf(report: dict[str, Any]) -> str:
  }
  }
  return json.dumps(doc, indent=2) + "\n"
-
 _MAX_INPUT_BYTES = 32 * 1024 * 1024
-
 def _load_json(path: Path | None, *, base_dir: Path | None = None) -> dict[str, Any] | None:
  if path is None:
   return None
@@ -865,7 +817,6 @@ def _load_json(path: Path | None, *, base_dir: Path | None = None) -> dict[str, 
  if not isinstance(data, dict):
   raise ValueError(f"input JSON must be an object: {path}")
  return data
-
 def main(argv: list[str] | None = None) -> int:
  parser = argparse.ArgumentParser(
  description="Passive final-stage E2E security posture verifier (stdlib only)."
@@ -883,11 +834,9 @@ def main(argv: list[str] | None = None) -> int:
  parser.add_argument("--second-pass-verified", action="store_true", help="Mark findings as second-pass verified.")
  parser.add_argument("--verifier-is-writer", action="store_true", help="Indicate verifier also wrote the code.")
  args = parser.parse_args(argv)
-
  if not any((args.har, args.browser_bundle, args.oracle_matrix)):
   print(f"{TOOL_NAME}: provide at least one of --har, --browser-bundle, or --oracle-matrix", file=sys.stderr)
   return 2
-
  try:
   har_doc = _load_json(args.har)
   browser_bundle = _load_json(args.browser_bundle)
@@ -903,7 +852,6 @@ def main(argv: list[str] | None = None) -> int:
  except (OSError, ValueError, OverflowError, RecursionError, json.JSONDecodeError) as exc:
   print(f"{TOOL_NAME}: {exc}", file=sys.stderr)
   return 2
-
  if args.format == "json":
   sys.stdout.write(json.dumps(report, indent=2) + "\n")
  elif args.format == "sarif":
@@ -912,10 +860,8 @@ def main(argv: list[str] | None = None) -> int:
   sys.stdout.write(format_ctrf(report))
  else:
   sys.stdout.write(format_text(report))
-
  if report["verdict"] == "STOP":
   return 2
  return 0 if report["verdict"] == "PASS" else 1
-
 if __name__ == "__main__":
  raise SystemExit(main())

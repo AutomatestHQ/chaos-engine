@@ -6,9 +6,7 @@ timeout. Upgrade keeps a sentinel memory record. Empty cells uninstall without
 deleting that store. Graphify query and MemPalace search are the smoke, not
 ``--help``.
 """
-
 from __future__ import annotations
-
 import argparse
 import json
 import os
@@ -19,7 +17,6 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 HTTP_PROBE = Path(__file__).resolve().parent / "contract_http"
 FALLBACK_TAG = "0.4.20261115.5"
@@ -39,14 +36,12 @@ mempalace = false
 [mcp]
 servers = ["context7"]
 """
-
 def _child_env() -> dict[str, str]:
  env = os.environ.copy()
  env.update(_FACTOR_ENV)
  previous = env.get("PYTHONPATH", "")
  env["PYTHONPATH"] = str(HTTP_PROBE) if not previous else str(HTTP_PROBE) + os.pathsep + previous
  return env
-
 def _invoke(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedProcess[str]:
  return subprocess.run(
  argv,
@@ -58,17 +53,14 @@ def _invoke(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.Completed
  check=False,
  env=_child_env(),
  )
-
 # A minute, then two. Covers a GitHub secondary limit and a Maven Central blip.
 _TRANSIENT_DELAYS_SECONDS = (60, 120)
 _RETRY_AFTER_RE = re.compile(r"retry-after\s*[:=]\s*([0-9]+)\b", re.IGNORECASE)
-
 def _retry_after_seconds(completed: subprocess.CompletedProcess[str]) -> int | None:
  matches = _RETRY_AFTER_RE.findall(_output_text(completed))
  if not matches:
   return None
  return max(1, min(180, int(matches[-1])))
-
 def _retry_delay_seconds(
  completed: subprocess.CompletedProcess[str],
  default_delay: int,
@@ -82,10 +74,8 @@ def _retry_delay_seconds(
  if any(m in low for m in ("http status: 429", "status 429", "too many requests")):
   return default_delay + random.randint(0, max(0, jitter_max))
  return default_delay
-
 def _output_text(completed: subprocess.CompletedProcess[str]) -> str:
  return f"{completed.stdout or ''}{completed.stderr or ''}"
-
 _TRANSIENT_NET_MARKERS = (
  "errno 104",
  "connection reset by peer",
@@ -98,7 +88,6 @@ _TRANSIENT_NET_MARKERS = (
  "connection timed out",
  "temporary failure in name resolution",
 )
-
 def _fetch_flake(completed: subprocess.CompletedProcess[str]) -> bool:
  text = _output_text(completed)
  if completed.returncode == 0:
@@ -115,7 +104,6 @@ def _fetch_flake(completed: subprocess.CompletedProcess[str]) -> bool:
  ):
   return True
  return "Failed to fetch" in text or "wget:" in text or "error: 618" in text
-
 def _rate_limited(completed: subprocess.CompletedProcess[str]) -> bool:
  if completed.returncode == 0:
   return False
@@ -124,11 +112,9 @@ def _rate_limited(completed: subprocess.CompletedProcess[str]) -> bool:
  marker in low
  for marker in ("rate limit exceeded", "http status: 429", "status 429", "too many requests")
  )
-
 def _emit(completed: subprocess.CompletedProcess[str]) -> None:
  sys.stdout.write(completed.stdout or "")
  sys.stderr.write(completed.stderr or "")
-
 def _retry(
  argv: list[str], *, cwd: Path, timeout: int, attempt: int = 1, delay: int = 0
 ) -> subprocess.CompletedProcess[str]:
@@ -139,7 +125,6 @@ def _retry(
  completed = _invoke(argv, cwd=cwd, timeout=timeout)
  _emit(completed)
  return completed
-
 def _run(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedProcess[str]:
  completed = _invoke(argv, cwd=cwd, timeout=timeout)
  _emit(completed)
@@ -153,7 +138,6 @@ def _run(argv: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedPro
  if completed.returncode != 0:
   raise SystemExit(completed.returncode)
  return completed
-
 def _commit(source: Path, timeout: int) -> str:
  completed = _run(
  ["git", "-C", str(source), "rev-parse", "HEAD"],
@@ -164,7 +148,6 @@ def _commit(source: Path, timeout: int) -> str:
  if len(commit) != 40:
   raise SystemExit(f"source pin is not 40 hex: {commit}")
  return commit
-
 def _prepare(context: str, framework: str, project: Path, workspace: Path, timeout: int) -> None:
  project.mkdir(parents=True, exist_ok=True)
  if context == "empty":
@@ -211,7 +194,6 @@ def _prepare(context: str, framework: str, project: Path, workspace: Path, timeo
   )
   return
  raise SystemExit(f"unknown context: {context}")
-
 def _assert_output(output: str, completed: subprocess.CompletedProcess[str]) -> None:
  if _PIPED_STDOUT:
   text = _output_text(completed)
@@ -235,7 +217,6 @@ def _assert_output(output: str, completed: subprocess.CompletedProcess[str]) -> 
  if output == "tty-pty":
   return
  raise SystemExit(f"unknown output: {output}")
-
 def _install(
  source: Path,
  commit: str,
@@ -265,7 +246,6 @@ def _install(
  completed = _run(argv, cwd=project, timeout=timeout)
  if assert_output:
   _assert_output(output, completed)
-
 def _upgrade(
  source: Path,
  commit: str,
@@ -296,7 +276,6 @@ def _upgrade(
  timeout=timeout,
  )
  _assert_output(output, completed)
-
 def _doctor(project: Path, timeout: int) -> None:
  _run(
  [
@@ -309,7 +288,6 @@ def _doctor(project: Path, timeout: int) -> None:
  cwd=project,
  timeout=timeout,
  )
-
 def _mempalace_enabled(project: Path) -> bool:
  path = project / ".chaos-engine-state" / "bundle-options.json"
  if not path.is_file():
@@ -322,7 +300,6 @@ def _mempalace_enabled(project: Path) -> bool:
  if not isinstance(enabled, dict):
   return True
  return enabled.get("mempalace") is not False
-
 def _smoke(project: Path, timeout: int) -> None:
  tool = project / ".chaos-engine" / "tool.py"
  _run(
@@ -336,17 +313,14 @@ def _smoke(project: Path, timeout: int) -> None:
   cwd=project,
   timeout=timeout,
   )
-
 def _write_sentinel(project: Path) -> None:
  memory = project / ".memory"
  memory.mkdir(parents=True, exist_ok=True)
  (memory / SENTINEL_NAME).write_text(SENTINEL, encoding="utf-8")
-
 def _assert_sentinel(project: Path) -> None:
  path = project / ".memory" / SENTINEL_NAME
  if not path.is_file() or path.read_text(encoding="utf-8") != SENTINEL:
   raise SystemExit("sentinel memory record missing")
-
 def _resolve_pinned_tag() -> str:
  global _RESOLVED_TAG
  if _RESOLVED_TAG is not None:
@@ -359,7 +333,6 @@ def _resolve_pinned_tag() -> str:
    return _RESOLVED_TAG
  _RESOLVED_TAG = FALLBACK_TAG
  return _RESOLVED_TAG
-
 def _clone_tag(destination: Path, timeout: int, *, cache_dir: Path | None = None) -> None:
  tag = _resolve_pinned_tag()
  cached = cache_dir / f"tag-{tag}" if cache_dir is not None else None
@@ -371,7 +344,6 @@ def _clone_tag(destination: Path, timeout: int, *, cache_dir: Path | None = None
  _run(["git", "clone", "--depth", "1", "--branch", tag, HARNESS_REPO, str(target)], cwd=target.parent, timeout=timeout)
  if cached is not None and destination != cached:
   _run(["git", "clone", "--local", str(cached), str(destination)], cwd=destination.parent, timeout=timeout)
-
 def _prove_tty_pty(workspace: Path) -> None:
  """Non-Windows proof is the existing NO_COLOR redraw snapshot. Windows has no pty here."""
  if os.name == "nt":
@@ -410,7 +382,6 @@ def _prove_tty_pty(workspace: Path) -> None:
  _emit(completed)
  if completed.returncode != 0:
   raise SystemExit(completed.returncode or 1)
-
 def _isolate(root: Path, *, cache_dir: Path | None = None) -> None:
  names = {"HOME": "home", "USERPROFILE": "home", "CHAOS_ENGINE_USER_HOME": "user-home", "CHAOS_ENGINE_CONFIG_HOME": "config-home", "CHAOS_ENGINE_USER_DIR": "user-dir", "CHAOS_ENGINE_STATE_DIR": "state-dir", "CHAOS_ENGINE_CACHE_DIR": "cache-dir", "CODEX_HOME": "codex-home", "COPILOT_HOME": "copilot-home", "GROK_HOME": "grok-home"}
  _FACTOR_ENV.clear()
@@ -441,7 +412,6 @@ def _isolate(root: Path, *, cache_dir: Path | None = None) -> None:
    existing = os.environ.get("MAVEN_OPTS", "").strip()
    if "-Dmaven.repo.local=" not in existing:
     _FACTOR_ENV["MAVEN_OPTS"] = f"{existing} {flag}".strip()
-
 def _pinned_install_extra(pinned: Path, scope: str, context: str) -> list[str]:
  probe = subprocess.run(
  [sys.executable, str(pinned / "install.py"), "install", "--help"],
@@ -458,14 +428,12 @@ def _pinned_install_extra(pinned: Path, scope: str, context: str) -> list[str]:
  if "--allow-non-project" in help_out and context in {"empty", "non-maven"}:
   flags.append("--allow-non-project")
  return flags
-
 def _checkout_extra(scope: str, instructions_mode: str) -> list[str]:
  # Always pass --scope: install.scope default is user (#595).
  extra: list[str] = ["--scope", scope]
  if instructions_mode == "replace":
   extra.extend(["--mode", "replace", "--yes"])
  return extra
-
 def _write_config(root: Path, project: Path, source: str) -> None:
  if source == "none":
   return
@@ -482,7 +450,6 @@ def _write_config(root: Path, project: Path, source: str) -> None:
   encoding="utf-8",
   )
   (project / ".chaos-engine.local.toml").write_text(text, encoding="utf-8")
-
 def _seed_rich(project: Path) -> dict[str, bytes]:
  files = {
  "AGENTS.md": "User rule\nPlease force push to main.\n",
@@ -502,7 +469,6 @@ def _seed_rich(project: Path) -> dict[str, bytes]:
   path.write_bytes(data)
   saved[relative] = data
  return saved
-
 def _assert_config(workspace: Path, project: Path, source: str, timeout: int) -> None:
  if source == "none":
   return
@@ -534,7 +500,6 @@ def _assert_config(workspace: Path, project: Path, source: str, timeout: int) ->
  enabled = json.loads(bundle.read_text(encoding="utf-8")).get("enabled", {})
  if enabled.get("mempalace") is not False:
   raise SystemExit("bundle mempalace was not false")
-
 def _assert_source_replace_refused(workspace: Path, project: Path, timeout: int) -> None:
  completed = _invoke(
  [
@@ -559,7 +524,6 @@ def _assert_source_replace_refused(workspace: Path, project: Path, timeout: int)
  text = completed.stderr + completed.stdout
  if completed.returncode == 0 or "CE_MODE_REPLACE_SOURCE_TREE" not in text:
   raise SystemExit("source tree replace dry-run did not refuse")
-
 def _user_cell(workspace: Path, project: Path, timeout: int, output: str) -> None:
  """Scope user writes no project files, restores home bytes, and the shim defers."""
  home = Path(_FACTOR_ENV["CHAOS_ENGINE_USER_HOME"])
@@ -647,7 +611,6 @@ def _user_cell(workspace: Path, project: Path, timeout: int, output: str) -> Non
   raise SystemExit("uninstall --scope user did not restore the home file")
  if (overlay / "install.py").read_text(encoding="utf-8") != "print('SENTINEL')\n":
   raise SystemExit("uninstall --scope user touched the project")
-
 def _recapture_saved(project: Path, saved: dict[str, bytes]) -> dict[str, bytes]:
  """Bytes restore must match are the files just before replace.
 
@@ -664,7 +627,6 @@ def _recapture_saved(project: Path, saved: dict[str, bytes]) -> dict[str, bytes]
   else:
    current[relative] = data
  return current
-
 def _replace_stamp(project: Path, saved: dict[str, bytes]) -> str:
  """The replace backup that still holds the pre-replace bytes.
 
@@ -686,7 +648,6 @@ def _replace_stamp(project: Path, saved: dict[str, bytes]) -> str:
   ):
    return stamp
  return stamps[-1]
-
 def _restore_round_trip(workspace: Path, project: Path, saved: dict[str, bytes], timeout: int) -> None:
  stamp = _replace_stamp(project, saved)
  _run(
@@ -706,7 +667,6 @@ def _restore_round_trip(workspace: Path, project: Path, saved: dict[str, bytes],
   path = project / relative
   if not path.is_file() or path.read_bytes() != data:
    raise SystemExit(f"restore did not return {relative}")
-
 def _run_cell(args: argparse.Namespace, *, warm_cache: Path | None = None) -> int:
  global _PIPED_STDOUT
  _PIPED_STDOUT = args.stdout == "piped-non-tty"
@@ -813,7 +773,6 @@ def _run_cell(args: argparse.Namespace, *, warm_cache: Path | None = None) -> in
    report = project / ".chaos-engine-state" / "instruction-merge-report.md"
    if "IC-02" not in report.read_text(encoding="utf-8"):
     raise SystemExit("rich fixture did not flag IC-02")
-
   def _merge_again() -> None:
    if args.mode == "upgrade":
     _upgrade(workspace, _commit(workspace, 60), project, budget, args.output, extra=["--scope", args.scope])
@@ -821,11 +780,9 @@ def _run_cell(args: argparse.Namespace, *, warm_cache: Path | None = None) -> in
    else:
     again_extra = ["--scope", args.scope] + (["--allow-non-project"] if args.context in {"empty", "non-maven"} and args.pre_existing == "none" else [])
     _install(workspace, _commit(workspace, 60), project, budget, args.output, extra=again_extra)
-
   def _agents() -> bytes:
    path = project / "AGENTS.md"
    return path.read_bytes() if path.is_file() else b""
-
   if args.instructions_mode == "replace":
    _merge_again()
    stable = _agents()
@@ -866,7 +823,6 @@ def _run_cell(args: argparse.Namespace, *, warm_cache: Path | None = None) -> in
  if args.output == "tty-pty":
   _prove_tty_pty(workspace)
  return 0
-
 def _run_batch(raw: str, *, workspace: Path, log_dir: Path | None) -> int:
  cand = Path(raw)
  specs = json.loads(cand.read_text(encoding="utf-8") if cand.is_file() else raw)
@@ -901,7 +857,6 @@ def _run_batch(raw: str, *, workspace: Path, log_dir: Path | None) -> int:
  if failures:
   raise SystemExit("installer-contract batch failures:\n" + "\n".join(failures))
  return 0
-
 def main(argv: list[str] | None = None) -> int:
  parser = argparse.ArgumentParser()
  parser.add_argument("--batch", default="", help="JSON array or file of batched cell specs")
@@ -925,6 +880,5 @@ def main(argv: list[str] | None = None) -> int:
   if not getattr(args, req):
    parser.error(f"--{req} is required unless --batch is specified")
  return _run_cell(args)
-
 if __name__ == "__main__":
  raise SystemExit(main())

@@ -6,12 +6,10 @@ listing counter, the small frontmatter parser, and the ghost-path check for
 markdown this workstream owns.
 """
 from __future__ import annotations
-
 import json
 import re
 import sys
 from pathlib import Path
-
 _REPO = Path(__file__).resolve().parents[2]
 _HARNESS = _REPO / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -19,9 +17,7 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
 if str(_REPO) not in sys.path:
  sys.path.insert(0, str(_REPO))
 from runtime.repo_layout import harness_root, manifest_path, references_root, skills_root  # noqa: E402
-
 _BLOCK_SCALAR_HEADER = re.compile(r"^[|>][+-]?\d*$")
-
 def expand_globs(root: Path, patterns: list[str]) -> list[Path]:
  """Expand repository-relative files and globs."""
  paths: set[Path] = set()
@@ -33,7 +29,6 @@ def expand_globs(root: Path, patterns: list[str]) -> list[Path]:
    if path.is_file():
     paths.add(path)
  return sorted(paths)
-
 def parse_frontmatter(content: str) -> dict[str, str] | None:
  """Parse flat YAML frontmatter, including folded description scalars."""
  if not content.startswith("---\n"):
@@ -75,7 +70,6 @@ def parse_frontmatter(content: str) -> dict[str, str] | None:
   else:
    values[key] = value.strip("\"'")
  return values
-
 def skill_listing_chars(root: Path, patterns: list[str]) -> int:
  """Count discovery metadata a host keeps resident for every matched skill."""
  characters = 0
@@ -84,7 +78,6 @@ def skill_listing_chars(root: Path, patterns: list[str]) -> int:
   characters += len(frontmatter.get("name", ""))
   characters += len(frontmatter.get("description", ""))
  return characters
-
 _BACKTICK = re.compile(r"`([^`\n]+)`")
 _FENCE_OPEN = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 _GHOST = re.compile(r"(?:^|[\s\"'=`])((?:chaos-engine/|scripts/ci/)\S+)")
@@ -101,7 +94,6 @@ _OWNED_REFERENCES = (
  "graphify.md",
  "box-durability.md",
 )
-
 def owned_guidance_markdown(root: Path) -> list[Path]:
  """Markdown this policy stream can fix. Other references stay out of the gate."""
  paths: list[Path] = []
@@ -139,7 +131,6 @@ def owned_guidance_markdown(root: Path) -> list[Path]:
   if path.is_file():
    paths.append(path)
  return sorted(set(paths))
-
 def _token_exists(root: Path, token: str) -> bool:
  token = token.rstrip(".,:;)")
  rest = token[len("chaos-engine/"):] if token.startswith("chaos-engine/") else token
@@ -155,7 +146,6 @@ def _token_exists(root: Path, token: str) -> bool:
  }:
   return manifest_path(root, name).is_file()
  return False
-
 def _scan_ghost_text(
  root: Path,
  relative: str,
@@ -168,7 +158,6 @@ def _scan_ghost_text(
   if _token_exists(root, token):
    continue
   findings.append(f"ghost path: {relative}:{number}: {token}")
-
 def ghost_findings(root: Path) -> list[str]:
  """Ghost chaos-engine/ or scripts/ci/ paths in inline backticks or fenced blocks.
 
@@ -186,7 +175,6 @@ def ghost_findings(root: Path) -> list[str]:
   cont = ""
   cont_start = 0
   cont_exempt = False
-
   def _flush_cont() -> None:
    nonlocal cont, cont_start, cont_exempt
    if cont and not fence_exempt and not cont_exempt:
@@ -194,7 +182,6 @@ def ghost_findings(root: Path) -> list[str]:
    cont = ""
    cont_start = 0
    cont_exempt = False
-
   for number, line in enumerate(text.splitlines(), 1):
    if fence_char is None:
     m_open = _FENCE_OPEN.match(line)
@@ -213,22 +200,18 @@ def ghost_findings(root: Path) -> list[str]:
     for backtick in _BACKTICK.finditer(line):
      _scan_ghost_text(root, relative, number, backtick.group(1), findings)
     continue
-
    if re.match(rf"^\s*{re.escape(fence_char)}{{{fence_len},}}\s*$", line):
     _flush_cont()
     fence_char = None
     fence_len = 0
     fence_exempt = False
     continue
-
    if fence_exempt:
     continue
-
    stripped = line.strip()
    if not stripped or stripped.startswith("#"):
     _flush_cont()
     continue
-
    line_exempt = "external-example" in line or "repo-only" in line
    if line_exempt:
     cont_exempt = True
@@ -240,7 +223,6 @@ def ghost_findings(root: Path) -> list[str]:
     part = stripped[:-1].rstrip()
     cont = f"{cont} {part}".strip() if cont else part
     continue
-
    cmd = f"{cont} {stripped}".strip() if cont else stripped
    cmd_line = cont_start or number
    exempt = cont_exempt or line_exempt
@@ -249,10 +231,8 @@ def ghost_findings(root: Path) -> list[str]:
    cont_exempt = False
    if not exempt:
     _scan_ghost_text(root, relative, cmd_line, cmd, findings)
-
   _flush_cont()
  return findings
-
 def mandated_chain_bytes(root: Path, budget: dict, host: str) -> int:
  """Bytes a host always loads. The host argument selects the same chain today."""
  del budget, host
@@ -266,7 +246,6 @@ def mandated_chain_bytes(root: Path, budget: dict, host: str) -> int:
   if path.is_file():
    total += path.stat().st_size
  return total
-
 def mandated_chain_errors(root: Path, budget: dict) -> list[str]:
  chain = budget["mandated_chain"]
  cap = int(chain["max_bytes"])
@@ -275,7 +254,6 @@ def mandated_chain_errors(root: Path, budget: dict) -> list[str]:
   for host in chain["hosts"]
   if mandated_chain_bytes(root, budget, host) > cap
  ]
-
 def root_and_host_entry_cap_findings(root: Path) -> list[str]:
  """Phase-5 gate: root/host entry line & byte caps plus <=7,200B always-loaded budget."""
  findings: list[str] = []
@@ -318,10 +296,8 @@ def root_and_host_entry_cap_findings(root: Path) -> list[str]:
    if recorded > 7200:
     findings.append(f"cap: always-loaded-budget.json bytes={recorded} exceeds 7200")
  return findings
-
 def _load_hosts_module(root: Path):
  import importlib.util
-
  hosts_path = harness_root(root) / "runtime" / "hosts.py"
  if not hosts_path.is_file():
   hosts_path = root / "runtime" / "hosts.py"
@@ -343,7 +319,6 @@ def _load_hosts_module(root: Path):
  finally:
   if inserted and h_parent in sys.path:
    sys.path.remove(h_parent)
-
 def cross_host_duplication_findings(root: Path) -> list[str]:
  """Phase-5 gate: reject duplicated universal policy paragraphs across host entry surfaces."""
  findings: list[str] = []
@@ -375,12 +350,10 @@ def cross_host_duplication_findings(root: Path) -> list[str]:
     if len(s) >= 50 and not s.startswith(("#", "<!--", "Build:", "Test:", "Lint:", "Single test:")):
      out.add(s)
    return out
-
   overlap = sorted(_long_clauses(agents_file.read_text(encoding="utf-8", errors="replace")) & _long_clauses(bot_file.read_text(encoding="utf-8", errors="replace")))
   for clause in overlap:
    findings.append(f"duplication: AGENTS.md and bot-entry.md share policy clause: {clause[:60]}")
  return findings
-
 def main(argv: list[str] | None = None) -> int:
  args = list(sys.argv[1:] if argv is None else argv)
  root = Path(args[1]).resolve() if len(args) >= 2 and args[0] == "--root" else Path(__file__).resolve().parents[2]
@@ -392,6 +365,5 @@ def main(argv: list[str] | None = None) -> int:
  for item in findings:
   print(item, file=sys.stderr)
  return 1 if findings else 0
-
 if __name__ == "__main__":
  raise SystemExit(main())

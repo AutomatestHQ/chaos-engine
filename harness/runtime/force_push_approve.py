@@ -7,28 +7,28 @@ import subprocess  # nosec B404 - fixed git rev-parse of the current directory.
 import sys
 from pathlib import Path
 def main(arguments: list[str]) -> int:
-    if arguments[:1] != ["--"] or len(arguments) < 2:
-        print("usage: tool.py force-push-approve -- <command>", file=sys.stderr)
-        return 2
-    approved = " ".join(arguments[1:]).strip()
-    top = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell.
-        ["git", "rev-parse", "--show-toplevel"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if top.returncode != 0 or not top.stdout.strip():
-        print("force-push-approve: not a git repository", file=sys.stderr)
-        return 2
-    dest = Path(top.stdout.strip()) / ".chaos-engine-state" / "force-push-approval.txt"
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    existing: list[str] = []
-    if dest.is_file():
-        existing = [ln.strip() for ln in dest.read_text(encoding="utf-8").splitlines() if ln.strip()]
-    if approved and approved not in existing:
-        existing.append(approved)
-    dest.write_text("".join(f"{line}\n" for line in existing), encoding="utf-8")
-    print("force-push-approve: recorded one use")
-    return 0
+ if arguments[:1] != ["--"] or len(arguments) < 2:
+  print("usage: tool.py force-push-approve -- <command>", file=sys.stderr)
+  return 2
+ approved = " ".join(arguments[1:]).strip()
+ top = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell.
+  ["git", "rev-parse", "--show-toplevel"],
+  capture_output=True,
+  text=True,
+  check=False,
+  )
+ if top.returncode != 0 or not top.stdout.strip():
+  print("force-push-approve: not a git repository", file=sys.stderr)
+  return 2
+ dest = Path(top.stdout.strip()) / ".chaos-engine-state" / "force-push-approval.txt"
+ dest.parent.mkdir(parents=True, exist_ok=True)
+ existing: list[str] = []
+ if dest.is_file():
+  existing = [ln.strip() for ln in dest.read_text(encoding="utf-8").splitlines() if ln.strip()]
+ if approved and approved not in existing:
+  existing.append(approved)
+ dest.write_text("".join(f"{line}\n" for line in existing), encoding="utf-8")
+ print("force-push-approve: recorded one use")
+ return 0
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1:]))
+ raise SystemExit(main(sys.argv[1:]))

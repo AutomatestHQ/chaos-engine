@@ -5,7 +5,6 @@ compact <= 485-token spec/GBNF compiler, 0-token clean critique, and early-cutof
 Zero upstream source lines copied; GPL-3.0-or-later and Blender-derived components strictly firewalled.
 """
 from __future__ import annotations
-
 from collections import deque
 import copy
 from dataclasses import dataclass, field
@@ -14,15 +13,12 @@ import json
 import re
 from typing import Any, Mapping, Sequence
 from urllib.parse import unquote
-
 EXIT_OK = 0
 EXIT_INVARIANT_ROLLBACK = 3
 EXIT_POLICY_BLOCKED = 4
-
 MAX_SPEC_TOKENS_APPROX = 485
 DEFAULT_MAX_CSG_WORK_UNITS = 24_000_000
 DEFAULT_MAX_STATEMENTS = 512
-
 ALLOWED_MCP_TOOLS: tuple[str, ...] = ("eval", "inspect", "tx", "export")
 SEMANTIC_SELECTORS: tuple[str, ...] = (
  "vertical",
@@ -35,64 +31,62 @@ SEMANTIC_SELECTORS: tuple[str, ...] = (
  "sides",
  "all",
 )
-
 UPSTREAM_PROVENANCE_LEDGER: dict[str, dict[str, str]] = {
  "wrong-nebula/sculta": {
-  "pin": "v0.5.1 @ 6b63c23",
-  "spdx": "GPL-3.0-or-later",
-  "disposition": "HARD_FIREWALL",
-  "reason": "Switched to GPL-3.0-or-later in v0.4.2; zero linking, crate, or WASM bundling permitted.",
+ "pin": "v0.5.1 @ 6b63c23",
+ "spdx": "GPL-3.0-or-later",
+ "disposition": "HARD_FIREWALL",
+ "reason": "Switched to GPL-3.0-or-later in v0.4.2; zero linking, crate, or WASM bundling permitted.",
  },
  "wrong-nebula/clipen": {
-  "pin": "v0.6.0",
-  "spdx": "MIT OR Apache-2.0",
-  "disposition": "CLEAN_ROOM_IDEAS_ONLY",
-  "reason": "2D NURBS/SVG SI=0/OPEN_FILL=0/SLIVER=0/OOB=0 rollback concepts re-implemented in Python stdlib.",
+ "pin": "v0.6.0",
+ "spdx": "MIT OR Apache-2.0",
+ "disposition": "CLEAN_ROOM_IDEAS_ONLY",
+ "reason": "2D NURBS/SVG SI=0/OPEN_FILL=0/SLIVER=0/OOB=0 rollback concepts re-implemented in Python stdlib.",
  },
  "wrong-nebula/hullyeah": {
-  "pin": "v0.4.0 @ 8f1f97c",
-  "spdx": "MIT OR Apache-2.0",
-  "disposition": "CLEAN_ROOM_IDEAS_ONLY",
-  "reason": "Signed-tetrahedron CoM/tipping stability and KHR_mesh_quantization math re-derived from first principles.",
+ "pin": "v0.4.0 @ 8f1f97c",
+ "spdx": "MIT OR Apache-2.0",
+ "disposition": "CLEAN_ROOM_IDEAS_ONLY",
+ "reason": "Signed-tetrahedron CoM/tipping stability and KHR_mesh_quantization math re-derived from first principles.",
  },
  "wrong-nebula/planner": {
-  "pin": "v0.2.2 @ f167f36",
-  "spdx": "MIT OR Apache-2.0",
-  "disposition": "CLEAN_ROOM_IDEAS_ONLY",
-  "reason": "Kahn backward-chaining DAG and multi-revision early-cutoff SHA-256 CAS re-implemented clean-room.",
+ "pin": "v0.2.2 @ f167f36",
+ "spdx": "MIT OR Apache-2.0",
+ "disposition": "CLEAN_ROOM_IDEAS_ONLY",
+ "reason": "Kahn backward-chaining DAG and multi-revision early-cutoff SHA-256 CAS re-implemented clean-room.",
  },
  "wrong-nebula/jolteon": {
-  "pin": "quarantined-2026-12",
-  "spdx": "QUARANTINED_BLENDER_TAINT",
-  "disposition": "QUARANTINED",
-  "reason": "BLENDER_DERIVATIVE_PROVENANCE_TAINT (author disclosed inspecting/translating Blender GPLv3 source).",
+ "pin": "quarantined-2026-12",
+ "spdx": "QUARANTINED_BLENDER_TAINT",
+ "disposition": "QUARANTINED",
+ "reason": "BLENDER_DERIVATIVE_PROVENANCE_TAINT (author disclosed inspecting/translating Blender GPLv3 source).",
  },
  "wrong-nebula/bonedry": {
-  "pin": "quarantined-2026-12",
-  "spdx": "QUARANTINED_BLENDER_TAINT",
-  "disposition": "QUARANTINED",
-  "reason": "BLENDER_DERIVATIVE_PROVENANCE_TAINT (author disclosed inspecting/translating Blender GPLv3 source).",
+ "pin": "quarantined-2026-12",
+ "spdx": "QUARANTINED_BLENDER_TAINT",
+ "disposition": "QUARANTINED",
+ "reason": "BLENDER_DERIVATIVE_PROVENANCE_TAINT (author disclosed inspecting/translating Blender GPLv3 source).",
  },
  "wrong-nebula/rootcause": {
-  "pin": "unverified-2026-12",
-  "spdx": "UNVERIFIED_LICENSE",
-  "disposition": "HARD_FIREWALL",
-  "reason": "UNVERIFIED_LICENSE procedural terrain binary/source blocked from commercial pipelines.",
+ "pin": "unverified-2026-12",
+ "spdx": "UNVERIFIED_LICENSE",
+ "disposition": "HARD_FIREWALL",
+ "reason": "UNVERIFIED_LICENSE procedural terrain binary/source blocked from commercial pipelines.",
  },
  "elalish/manifold": {
-  "pin": "v3.5.3",
-  "spdx": "Apache-2.0",
-  "disposition": "ALLOWED_CLEAN_COUNTERPART",
-  "reason": "Permissive Apache-2.0 manifold CSG reference counterpart.",
+ "pin": "v3.5.3",
+ "spdx": "Apache-2.0",
+ "disposition": "ALLOWED_CLEAN_COUNTERPART",
+ "reason": "Permissive Apache-2.0 manifold CSG reference counterpart.",
  },
  "mrdoob/three.js": {
-  "pin": "r188",
-  "spdx": "MIT",
-  "disposition": "ALLOWED_CLEAN_COUNTERPART",
-  "reason": "Permissive MIT WebGL/Three rendering counterpart.",
+ "pin": "r188",
+ "spdx": "MIT",
+ "disposition": "ALLOWED_CLEAN_COUNTERPART",
+ "reason": "Permissive MIT WebGL/Three rendering counterpart.",
  },
 }
-
 BLOCKED_LOOKALIKE_IDENTIFIERS: frozenset[str] = frozenset({
  "sculpta/bobseq",
  "bobseq",
@@ -100,7 +94,6 @@ BLOCKED_LOOKALIKE_IDENTIFIERS: frozenset[str] = frozenset({
  "sculta-3d",
  "wrong-nebula/forma",
 })
-
 _ASSIGN_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)\s*(.+)$")
 _IDENT_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\b")
 _SEGS_RE = re.compile(r"\bsegs\s*=\s*(\d+)", re.IGNORECASE)
@@ -108,18 +101,13 @@ _BOOL_OP_RE = re.compile(r"\b(union|cut|intersect|shell|bevel)\s*\(", re.IGNOREC
 _FORBIDDEN_SPDX_TOKENS: tuple[str, ...] = ("GPL", "AGPL", "CC-BY-NC", "UNVERIFIED", "UNKNOWN", "NOASSERTION")
 _ID_LEAD_BOUND = r"(?:^|[\s/:@=(\[\"'])"
 _ID_TRAIL_BOUND = r"(?:$|[\s/?#@:=;,)\]\.\"']|\.git\b)"
-
-
 class SpatialPolicyViolationError(PermissionError):
  """Raised when SPDX, Blender-provenance taint, or CSG complexity rules fail."""
-
  def __init__(self, code: str, detail: str, exit_code: int = EXIT_POLICY_BLOCKED) -> None:
   super().__init__(f"{code}: {detail}")
   self.code = code
   self.detail = detail
   self.exit_code = exit_code
-
-
 def _normalize_identifier(identifier: str) -> str:
  cur = identifier.strip()
  for _ in range(10):
@@ -134,15 +122,11 @@ def _normalize_identifier(identifier: str) -> str:
     f"Identifier {identifier!r} exceeds safe percent-decoding depth.",
    )
  return cur.replace("\\", "/").lower()
-
-
 def _matches_id_token(norm: str, token: str) -> bool:
  key = token.lower()
  if norm == key:
   return True
  return bool(re.search(rf"{_ID_LEAD_BOUND}{re.escape(key)}{_ID_TRAIL_BOUND}", norm))
-
-
 def _parse_seg_int(raw_digits: str) -> int:
  if len(raw_digits) > 6:
   raise SpatialPolicyViolationError(
@@ -156,8 +140,6 @@ def _parse_seg_int(raw_digits: str) -> int:
    "CSG_COMPLEXITY_BOMB_BLOCKED",
    "Invalid segment count literal in CSG input.",
   ) from exc
-
-
 def _iter_dsl_statements(dsl_source: str) -> list[str]:
  """Split DSL statements on unquoted ';'/'\\n' and strip unquoted '#' comments."""
  stmts: list[str] = []
@@ -204,8 +186,6 @@ def _iter_dsl_statements(dsl_source: str) -> list[str]:
  if tail:
   stmts.append(tail)
  return stmts
-
-
 def audit_dependency_provenance(identifier: str, declared_spdx: str = "") -> dict[str, Any]:
  """Fail-closed provenance and SPDX check across wrong-nebula repos, typosquats, and GPL licences."""
  norm = _normalize_identifier(identifier)
@@ -243,8 +223,6 @@ def audit_dependency_provenance(identifier: str, declared_spdx: str = "") -> dic
   "spdx": declared_spdx.strip() or "UNSPECIFIED",
   "disposition": "ALLOWED",
  }
-
-
 @dataclass(frozen=True)
 class CsgBudgetEstimate:
  statements: int
@@ -253,8 +231,6 @@ class CsgBudgetEstimate:
  boolean_ops: int
  work_units: int
  within_budget: bool
-
-
 def estimate_csg_complexity(
  dsl_source: str,
  *,
@@ -325,8 +301,6 @@ def estimate_csg_complexity(
   work_units=work_units,
   within_budget=True,
  )
-
-
 def render_compact_spec(topic: str | None = None) -> str:
  """Emit <= 485-token JIT Chaos3D-Pipe spec with optional lazy --topic expansion."""
  core = (
@@ -351,8 +325,6 @@ def render_compact_spec(topic: str | None = None) -> str:
  if approx_tokens > MAX_SPEC_TOKENS_APPROX:
   raise AssertionError(f"Spec exceeded {MAX_SPEC_TOKENS_APPROX} token cap: {approx_tokens}")
  return out
-
-
 def compile_chaos3d_gbnf() -> str:
  """Compile constrained decoding .gbnf grammar for Chaos3D-Pipe statements."""
  sel_union = " | ".join(f'"{s}"' for s in SEMANTIC_SELECTORS)
@@ -368,8 +340,6 @@ def compile_chaos3d_gbnf() -> str:
   "ident ::= [a-zA-Z_][a-zA-Z0-9_]*\n"
   "num ::= \"-\"? [0-9]+ (\".\" [0-9]+)?\n"
  )
-
-
 def filter_exportable_scene_bindings(dsl_source: str) -> list[str]:
  """Return public scene object bindings in declaration order, excluding _private helpers."""
  seen: list[str] = []
@@ -381,8 +351,6 @@ def filter_exportable_scene_bindings(dsl_source: str) -> list[str]:
   if not name.startswith("_") and name not in seen:
    seen.append(name)
  return seen
-
-
 def evaluate_strict_critique(
  *,
  watertight: bool,
@@ -408,22 +376,16 @@ def evaluate_strict_critique(
  if strict:
   return (EXIT_INVARIANT_ROLLBACK, "ROLLBACK_EXIT_3: " + ", ".join(issues))
  return (EXIT_OK, "WARN_TAINTED: " + ", ".join(issues))
-
-
 @dataclass
 class _CasEntry:
  output_payload: Any
  semantic_digest: str
-
-
 @dataclass
 class EarlyCutoffCasPlanner:
  """Kahn parallel wave DAG + multi-revision SHA-256 Content-Addressed Store with early cutoff."""
-
  _cas: dict[str, _CasEntry] = field(default_factory=dict)
  cache_hits: int = 0
  executions: int = 0
-
  @staticmethod
  def topological_waves(nodes: Mapping[str, Sequence[str]]) -> list[list[str]]:
   in_deg: dict[str, int] = {n: 0 for n in nodes}
@@ -453,7 +415,6 @@ class EarlyCutoffCasPlanner:
   if visited != len(nodes):
    raise ValueError("Cycle detected in spatial DAG")
   return waves
-
  def execute_dag(
   self,
   nodes: Mapping[str, Sequence[str]],

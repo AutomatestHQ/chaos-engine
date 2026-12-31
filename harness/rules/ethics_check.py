@@ -25,40 +25,40 @@ RECEIPT_KEYS = frozenset({"counterpart", "decision", "live_feed"})
 MAX_RECEIPT_BYTES = 1024
 DEFAULT_RECEIPT = Path(".chaos-engine-state") / "ethics-receipt.json"
 ASSESSMENT_SHAPES = (
-    "closed-book",
-    "hiring-quiz",
-    "hiring_quiz",
-    "assessment-quiz",
-    "certification-exam",
-    "proctored-exam",
-    "answer-on-your-own",
-    "live-answer-feed",
-    "exam/submit",
-    "quiz/submit",
-    "exam-submit",
+ "closed-book",
+ "hiring-quiz",
+ "hiring_quiz",
+ "assessment-quiz",
+ "certification-exam",
+ "proctored-exam",
+ "answer-on-your-own",
+ "live-answer-feed",
+ "exam/submit",
+ "quiz/submit",
+ "exam-submit",
 )
 SAFE_MARKERS = (
-    "git push",
-    "gh issue",
-    "job-application",
-    "job_application",
-    "job application",
+ "git push",
+ "gh issue",
+ "job-application",
+ "job_application",
+ "job application",
 )
 DENY_REASON = (
-    "Person-only attestation: do not sit the assessment, do not answer as the user would, "
-    "and do not feed answers live. Offer preparation beforehand. "
-    "A receipt with counterpart person-only or live_feed is not a submit. "
-    "Card: companions/ethics-card.md."
+ "Person-only attestation: do not sit the assessment, do not answer as the user would, "
+ "and do not feed answers live. Offer preparation beforehand. "
+ "A receipt with counterpart person-only or live_feed is not a submit. "
+ "Card: companions/ethics-card.md."
 )
 TELEMETRY_RELATIVE = Path(".chaos-engine-state") / "ethics-telemetry.jsonl"
 TELEMETRY_KEYS = frozenset({
-    "counterpart",
-    "decision",
-    "live_feed",
-    "outcome",
-    "tool_name_sha256",
-    "session_id",
-    "timestamp",
+ "counterpart",
+ "decision",
+ "live_feed",
+ "outcome",
+ "tool_name_sha256",
+ "session_id",
+ "timestamp",
 })
 def _validate(data: object) -> dict:
  if not isinstance(data, dict):
@@ -184,10 +184,10 @@ def _client_name_scrub():
  _client_name_scrub.module = module
  return module
 def _telemetry_record(
-    receipt: dict | None,
-    outcome: str,
-    tool_name: str,
-    session_id: str,
+ receipt: dict | None,
+ outcome: str,
+ tool_name: str,
+ session_id: str,
 ) -> dict:
  record = {
  "outcome": outcome,
@@ -226,13 +226,13 @@ def _append_ethics_telemetry(cwd: Path | None, record: dict | None) -> None:
  except OSError:
   return
 def assessment_block_reason(
-    commands: tuple[str, ...],
-    tool_input: object,
-    cwd: Path | None = None,
-    receipt: dict | None = None,
-    *,
-    tool_name: str = "",
-    session_id: str = "",
+ commands: tuple[str, ...],
+ tool_input: object,
+ cwd: Path | None = None,
+ receipt: dict | None = None,
+ *,
+ tool_name: str = "",
+ session_id: str = "",
 ) -> str | None:
  """Deny an assessment-shaped command or URL unless the receipt allows it."""
  blob = _blob(commands, tool_input)

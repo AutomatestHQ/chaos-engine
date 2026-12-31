@@ -2,15 +2,11 @@
 
 Zero third-party dependencies (+0 B L1). No upstream code copied.
 """
-
 from __future__ import annotations
-
 import math
 import re
 from typing import Any
-
 LEGACY_FORBIDDEN_HEX = "#" + "005596"
-
 _SOURCE_POLICIES: dict[str, dict[str, Any]] = {
 "LemonFace0309/charles-skills": {
 "allowed_spdx": {"MIT", "CC-BY-4.0"},
@@ -65,17 +61,12 @@ _SOURCE_POLICIES: dict[str, dict[str, Any]] = {
 "reason": "FIREWALL_DOMAIN_BLOCKED",
 },
 }
-
 _BLUR_RE = re.compile(r"blur\(\s*([0-9]+(?:\.[0-9]+)?)\s*px\s*\)", re.IGNORECASE)
 _EASE_IN_RE = re.compile(r"\bease-in\b(?!-out)", re.IGNORECASE)
 _SCALE_ZERO_RE = re.compile(r"\bscale\(\s*0(?:\.0+)?\s*\)", re.IGNORECASE)
 _TRANSITION_ALL_RE = re.compile(r"transition\s*:\s*all\b", re.IGNORECASE)
-
-
 def _is_finite_num(val: Any) -> bool:
  return not isinstance(val, bool) and isinstance(val, (int, float)) and math.isfinite(val)
-
-
 def check_motion_spdx_and_firewall(
 source_id: str,
 spdx_id: str,
@@ -87,12 +78,10 @@ repo_data_guard_present: bool = True,
  """Enforce 10-source SPDX, redistribution, devtools, and untrusted-data policy."""
  violations: list[str] = []
  warnings: list[str] = []
-
  if isinstance(copied_lines, bool) or copied_lines != 0:
   violations.append("COPIED_UPSTREAM_LINES_FORBIDDEN")
  if prod_devtools_exposed:
   violations.append("PROD_DEVTOOLS_STRIP")
-
  policy = _SOURCE_POLICIES.get(source_id)
  if policy is None:
   violations.append("UNVERIFIED_LICENSE_BLOCKED")
@@ -104,7 +93,6 @@ repo_data_guard_present: bool = True,
   "violations": violations,
   "warnings": warnings,
   }
-
  if policy["status"] == "BLOCKED":
   violations.append(str(policy["reason"]))
  else:
@@ -115,13 +103,11 @@ repo_data_guard_present: bool = True,
    warnings.append("ATTRIBUTION_REQUIRED_CHARLES_UNSLOP_CC_BY_4_0")
   if policy.get("requires_repo_data_guard") and not repo_data_guard_present:
    violations.append("UNTRUSTED_REPO_DATA_GUARD_MISSING")
-
  if redistributes_pack and source_id in {"Jakubantalik/transitions.dev", "interfacecraft.dev", "animations.dev"}:
   if "NO_REDISTRIBUTION_PACK_BLOCKED" not in violations:
    violations.append("NO_REDISTRIBUTION_PACK_BLOCKED")
  elif redistributes_pack:
   violations.append("NO_REDISTRIBUTION_PACK_BLOCKED")
-
  return {
  "ok": len(violations) == 0,
  "source_id": source_id,
@@ -130,8 +116,6 @@ repo_data_guard_present: bool = True,
  "violations": violations,
  "warnings": warnings,
  }
-
-
 def perceptual_to_physics_spring(
 visual_duration_s: float,
 bounce: float = 0.0,
@@ -144,15 +128,12 @@ mass: float = 1.0,
   raise ValueError("mass must be positive")
  if not _is_finite_num(bounce) or not (-0.5 <= bounce <= 0.99):
   raise ValueError("bounce must be within [-0.5, 0.99]")
-
  stiffness = ((2.0 * math.pi) / visual_duration_s) ** 2 * mass
  zeta = 1.0 - bounce
  damping = 4.0 * math.pi * zeta * mass / visual_duration_s
  if not math.isfinite(stiffness) or not math.isfinite(damping):
   raise ValueError("spring parameters overflowed finite bounds")
  return (stiffness, damping, mass)
-
-
 def solve_spring_analytic(
 t_s: float,
 stiffness: float,
@@ -172,17 +153,14 @@ initial_velocity: float = 0.0,
   raise ValueError("damping must be non-negative")
  if t_s <= 0.0:
   return 0.0
-
  omega_0 = math.sqrt(stiffness / mass)
  zeta = damping / (2.0 * math.sqrt(stiffness * mass))
  v0 = initial_velocity
-
  if abs(zeta - 1.0) <= 1e-9:
         # Critically damped: e(t) = exp(-w0*t) * (-1 + (v0 - w0)*t)
   decay = math.exp(-omega_0 * t_s)
   err = decay * (-1.0 + (v0 - omega_0) * t_s)
   return 1.0 + err
-
  if zeta < 1.0:
         # Underdamped
   omega_d = omega_0 * math.sqrt(1.0 - zeta * zeta)
@@ -191,7 +169,6 @@ initial_velocity: float = 0.0,
   coeff_b = (v0 - zeta * omega_0) / omega_d
   err = decay * (coeff_a * math.cos(omega_d * t_s) + coeff_b * math.sin(omega_d * t_s))
   return 1.0 + err
-
     # Overdamped
  alpha = omega_0 * math.sqrt(zeta * zeta - 1.0)
  r1 = -omega_0 * zeta + alpha
@@ -200,8 +177,6 @@ initial_velocity: float = 0.0,
  c2 = -1.0 - c1
  err = c1 * math.exp(r1 * t_s) + c2 * math.exp(r2 * t_s)
  return 1.0 + err
-
-
 def compile_css_linear_spring(
 visual_duration_s: float,
 bounce: float = 0.0,
@@ -219,11 +194,9 @@ max_duration_ms: float = 2000.0,
  stiffness, damping, m = perceptual_to_physics_spring(visual_duration_s, bounce=bounce, mass=mass)
  step_s = max(0.001, sample_step_ms / 1000.0)
  max_steps = int(math.ceil(max_duration_ms / (step_s * 1000.0)))
-
  points: list[float] = []
  settle_ms = max_duration_ms
  consecutive_settled = 0
-
  for idx in range(max_steps + 1):
   t_s = idx * step_s
   val = solve_spring_analytic(t_s, stiffness, damping, m, initial_velocity)
@@ -235,7 +208,6 @@ max_duration_ms: float = 2000.0,
     break
   else:
    consecutive_settled = 0
-
  points[-1] = 1.0
  stops = ", ".join(f"{p:.4f}" for p in points)
  return {
@@ -247,8 +219,6 @@ max_duration_ms: float = 2000.0,
  "points": points,
  "linear_easing": f"linear({stops})",
  }
-
-
 def validate_squash_and_stretch(
 scale_x: float,
 scale_y: float,
@@ -260,7 +230,6 @@ contains_text_or_input: bool = False,
  violations: list[str] = []
  if contains_text_or_input:
   violations.append("TEXT_OR_CONTAINER_DEFORMATION_FORBIDDEN")
-
  if not all(_is_finite_num(v) for v in (scale_x, scale_y, element_px, settle_ms)) or scale_x <= 0.0 or scale_y <= 0.0 or element_px <= 0.0 or settle_ms < 0.0:
   violations.append("INVALID_SCALE_BOUNDS")
   return {
@@ -269,27 +238,21 @@ contains_text_or_input: bool = False,
   "max_peak_allowed": 1.30 if _is_finite_num(element_px) and element_px <= 64.0 else 1.15,
   "violations": violations,
   }
-
  volume = scale_x * scale_y
  if abs(volume - 1.0) > 0.04:
   violations.append("VOLUME_CONSERVATION_VIOLATION")
-
  peak = max(scale_x, scale_y)
  max_peak = 1.30 if element_px <= 64.0 else 1.15
  if peak > max_peak + 1e-9:
   violations.append("PEAK_DEFORMATION_EXCEEDED")
-
  if settle_ms > 250.0:
   violations.append("SETTLE_TIME_EXCEEDED")
-
  return {
  "ok": len(violations) == 0,
  "volume": round(volume, 6),
  "max_peak_allowed": max_peak,
  "violations": violations,
  }
-
-
 def validate_frequency_and_exit_law(
 trigger: str,
 actions_per_hour: int,
@@ -310,7 +273,6 @@ css_snippet: str = "",
  or (_is_finite_num(actions_per_hour) and actions_per_hour >= 30)
  or warm_adjacent_tooltip
  )
-
  if requires_instant:
   if enter_ms != 0.0 or exit_ms != 0.0:
    violations.append("ZERO_MS_REQUIRED_FOR_HIGH_FREQ_OR_KEYBOARD")
@@ -324,7 +286,6 @@ css_snippet: str = "",
      violations.append("EXIT_DURATION_RATIO_OUT_OF_RANGE")
   if not exit_inert_and_pointer_none:
    violations.append("EXIT_MUST_SET_INERT_AND_POINTER_EVENTS_NONE")
-
  if css_snippet:
   if _TRANSITION_ALL_RE.search(css_snippet):
    violations.append("FORBIDDEN_TRANSITION_ALL")
@@ -338,14 +299,11 @@ css_snippet: str = "",
     break
   if LEGACY_FORBIDDEN_HEX.lower() in css_snippet.lower():
    violations.append("LEGACY_FORBIDDEN_BLUE_HEX")
-
  return {
  "ok": len(violations) == 0,
  "requires_instant": requires_instant,
  "violations": violations,
  }
-
-
 def _estimate_window_velocity_px_s(
 samples_ms_px: tuple[tuple[float, float], ...],
 window_ms: float = 100.0,
@@ -368,8 +326,6 @@ window_ms: float = 100.0,
  if dt_ms <= 0.0:
   return 0.0
  return (p_end - p_start) / (dt_ms / 1000.0)
-
-
 def compute_dual_axis_arc_and_gesture_handoff(
 dx_px: float,
 dy_px: float,
@@ -391,7 +347,6 @@ overshoot_px: float = 0.0,
  is_curved = abs(dx_px) > 40.0 and abs(dy_px) > 40.0
  clamped_bulge = min(0.20, max(0.10, bulge_ratio))
  peak_scale = 1.0
-
  if is_curved and chord > 0.0:
   perp_x = -dy_px / chord
   perp_y = dx_px / chord
@@ -400,13 +355,11 @@ overshoot_px: float = 0.0,
   peak_scale = min(1.30, 1.0 + clamped_bulge * 0.5)
  else:
   midpoint = (dx_px * 0.5, dy_px * 0.5)
-
  velocity_px_s = _estimate_window_velocity_px_s(samples_ms_px, window_ms=100.0)
  if 0.0 < deceleration < 1.0:
   projected_delta_px = ((velocity_px_s / 1000.0) * deceleration) / (1.0 - deceleration)
  else:
   projected_delta_px = 0.0
-
  if container_px > 0.0 and overshoot_px != 0.0:
   sign = 1.0 if overshoot_px > 0.0 else -1.0
   rubber_band_px = sign * container_px * (
@@ -414,7 +367,6 @@ overshoot_px: float = 0.0,
   )
  else:
   rubber_band_px = 0.0
-
  return {
  "is_curved": is_curved,
  "chord_px": round(chord, 4),

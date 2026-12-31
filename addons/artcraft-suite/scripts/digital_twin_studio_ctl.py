@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 """Commercial-safe <5 GB VRAM digital twin lip-sync, 6x6 cinema optics, bidi captions, and studio director."""
 from __future__ import annotations
-
 import argparse
 import html
 import json
 import re
-
 ALLOW_LICENSES: dict[str, dict[str, str]] = {
  "musetalk-1.5": {"spdx": "MIT", "role": "fp16 batch-4 lip-sync synthesis"},
  "ditto-talkinghead-mediapipe": {"spdx": "Apache-2.0", "role": "motion-driven talking head lip-sync"},
@@ -36,7 +34,6 @@ ALLOW_LICENSES: dict[str, dict[str, str]] = {
  "cas": {"spdx": "MIT", "role": "contrast-adaptive sharpening"},
  "deepfilternet3": {"spdx": "MIT OR Apache-2.0", "role": "85/15 --atten-lim 14 speech denoise"},
 }
-
 DENY_LICENSES: dict[str, dict[str, str]] = {
  "wav2lip": {"spdx": "LRS2-NC", "reason": "non-commercial LRS2 weights"},
  "v-express": {"spdx": "NC", "reason": "non-commercial model weights"},
@@ -55,7 +52,6 @@ DENY_LICENSES: dict[str, dict[str, str]] = {
  "sadtalker": {"spdx": "CC-BY-NC-SA-4.0", "reason": "non-commercial audio-driven portrait"},
  "latentsync": {"spdx": "CC-BY-NC-4.0", "reason": "non-commercial lip-sync weights"},
 }
-
 _ALIASES: dict[str, str] = {
  "musetalk": "musetalk-1.5",
  "ditto": "ditto-talkinghead-mediapipe",
@@ -76,52 +72,50 @@ _ALIASES: dict[str, str] = {
  "robustvideomatting": "rvm",
  "ultralytics yolo": "ultralytics-yolo",
 }
-
 MAX_VRAM_CAP_GB = 4.85
 TWIN_PASSES: tuple[dict[str, object], ...] = (
  {
-  "pass": 1,
-  "name": "Audio & Viseme Prep",
-  "tools": ["chatterbox-tts", "deepfilternet3"],
-  "args": ["--atten-lim", "14"],
-  "outputs": {"viseme_wav": "16kHz_mono_dry", "broadcast_stem": "48kHz_85_15_-14.0_LUFS"},
-  "vram_gb": 2.4,
-  "unload_gpu": True,
+ "pass": 1,
+ "name": "Audio & Viseme Prep",
+ "tools": ["chatterbox-tts", "deepfilternet3"],
+ "args": ["--atten-lim", "14"],
+ "outputs": {"viseme_wav": "16kHz_mono_dry", "broadcast_stem": "48kHz_85_15_-14.0_LUFS"},
+ "vram_gb": 2.4,
+ "unload_gpu": True,
  },
  {
-  "pass": 2,
-  "name": "Lip-Sync & CPU Landmarking",
-  "tools": ["musetalk-1.5", "mediapipe"],
-  "args": ["--use_float16", "--batch_size", "4"],
-  "cpu_landmarking": {
-   "engine": "MediaPipe Face Landmarker",
-   "spdx": "Apache-2.0",
-   "gpu_vram_mb": 0,
-   "mapping": "478->106/5",
-   "alignment": "SO(2) 2.2x similarity crop + raised-cosine feathered jaw paste-back",
-  },
-  "vram_gb": 4.65,
-  "unload_gpu": True,
+ "pass": 2,
+ "name": "Lip-Sync & CPU Landmarking",
+ "tools": ["musetalk-1.5", "mediapipe"],
+ "args": ["--use_float16", "--batch_size", "4"],
+ "cpu_landmarking": {
+ "engine": "MediaPipe Face Landmarker",
+ "spdx": "Apache-2.0",
+ "gpu_vram_mb": 0,
+ "mapping": "478->106/5",
+ "alignment": "SO(2) 2.2x similarity crop + raised-cosine feathered jaw paste-back",
+ },
+ "vram_gb": 4.65,
+ "unload_gpu": True,
  },
  {
-  "pass": 3,
-  "name": "Commercial-Safe Micro-Detail Restoration",
-  "tools": ["real-esrgan"],
-  "args": ["-dn", "0.35"],
-  "blend": "38% zero-mean high-pass lower-face pore/stubble residual",
-  "vram_gb": 1.8,
-  "unload_gpu": True,
+ "pass": 3,
+ "name": "Commercial-Safe Micro-Detail Restoration",
+ "tools": ["real-esrgan"],
+ "args": ["-dn", "0.35"],
+ "blend": "38% zero-mean high-pass lower-face pore/stubble residual",
+ "vram_gb": 1.8,
+ "unload_gpu": True,
  },
  {
-  "pass": 4,
-  "name": "Final Sharpening & Grain",
-  "tools": ["libplacebo"],
-  "args": ["cas=0.40", "temporal_micro_grain=0.015"],
-  "vram_gb": 0.6,
-  "unload_gpu": True,
+ "pass": 4,
+ "name": "Final Sharpening & Grain",
+ "tools": ["libplacebo"],
+ "args": ["cas=0.40", "temporal_micro_grain=0.015"],
+ "vram_gb": 0.6,
+ "unload_gpu": True,
  },
 )
-
 CAMERA_BODIES: dict[str, dict[str, str]] = {
  "full_frame_cine_digital": {"sensor": "36x24mm full-frame digital cinema", "tone": "clean highlight rolloff, low shadow noise"},
  "grand_format_70mm_film": {"sensor": "65mm 5-perf grand-format film", "tone": "deep micro-contrast, fine organic halide grain"},
@@ -130,7 +124,6 @@ CAMERA_BODIES: dict[str, dict[str, str]] = {
  "modular_8k_digital": {"sensor": "8K modular cinema sensor", "tone": "ultra-clean edge acutance, accurate Rec.2020 color"},
  "large_format_vista": {"sensor": "8-perf VistaVision large format", "tone": "shallow depth separation, natural perspective"},
 }
-
 CINEMA_LENSES: dict[str, dict[str, str]] = {
  "compact_anamorphic": {"optics": "2x compact anamorphic", "character": "oval bokeh, subtle horizontal flare, gentle barrel"},
  "70s_cinema_prime": {"optics": "1970s uncoated cinema prime", "character": "creamy skin halation, soft spherical falloff"},
@@ -139,19 +132,16 @@ CINEMA_LENSES: dict[str, dict[str, str]] = {
  "cooke_warm_prime": {"optics": "warm cinema spherical prime", "character": "flattering amber skin warmth, gentle focus transition"},
  "clinical_aspherical": {"optics": "modern aspherical cinema prime", "character": "zero distortion, high-MTF edge-to-edge sharpness"},
 }
-
 DIRECTOR_STATES_16_9 = (
  "studio_keynote",
  "guided_scope_stage",
  "fullscreen_live_code_run",
  "split_compare_clinic",
 )
-
 def _norm(name: str) -> str:
  raw = name.strip().casefold()
  dashed = re.sub(r"[\s_]+", "-", raw)
  return _ALIASES.get(raw, _ALIASES.get(dashed, dashed))
-
 def audit_licenses(tools: list[str], *, strict: bool = False) -> tuple[int, dict[str, object]]:
  allowed, denied, unknown = [], [], []
  for raw in tools:
@@ -165,7 +155,6 @@ def audit_licenses(tools: list[str], *, strict: bool = False) -> tuple[int, dict
  rc = 2 if denied else (1 if (strict and unknown) else 0)
  status = "DENY" if denied else ("UNKNOWN" if rc else "ALLOW")
  return rc, {"status": status, "allowed": allowed, "denied": denied, "unknown": unknown}
-
 def bake_plates(*, count: int = 10, duration_s: float = 12.0) -> tuple[int, dict[str, object]]:
  if not 8 <= count <= 12:
   return 2, {"ok": False, "error": f"plate count must be 8..12, got {count}"}
@@ -176,7 +165,6 @@ def bake_plates(*, count: int = 10, duration_s: float = 12.0) -> tuple[int, dict
   for i in range(1, count + 1)
  ]
  return 0, {"ok": True, "count": count, "duration_s": round(duration_s, 2), "plates": plates}
-
 def plan_twin(*, vram_gb: float = 6.0, lip_sync_engine: str = "musetalk-1.5", tts_engine: str = "chatterbox-tts") -> tuple[int, dict[str, object]]:
  ls = _norm(lip_sync_engine)
  tts = _norm(tts_engine)
@@ -201,7 +189,6 @@ def plan_twin(*, vram_gb: float = 6.0, lip_sync_engine: str = "musetalk-1.5", tt
   "sequential_unload": all(bool(p["unload_gpu"]) for p in passes),
   "passes": passes,
  }
-
 def compile_cinema_prompt(*, camera: str, lens: str, target: str, subject: str) -> tuple[int, dict[str, object]]:
  if camera not in CAMERA_BODIES or lens not in CINEMA_LENSES:
   return 2, {"ok": False, "error": f"unknown camera={camera!r} or lens={lens!r}"}
@@ -226,7 +213,6 @@ def compile_cinema_prompt(*, camera: str, lens: str, target: str, subject: str) 
   "prompt": prompt,
   "negative_prompt": negative,
  }
-
 def format_bidi_span(runs: list[tuple[str, str]], *, baseline_delta_px: float = 0.0, flex_direct_bdi: bool = False) -> tuple[int, dict[str, object]]:
  if flex_direct_bdi or abs(baseline_delta_px) > 1.0 or not runs:
   return 2, {
@@ -243,7 +229,6 @@ def format_bidi_span(runs: list[tuple[str, str]], *, baseline_delta_px: float = 
   parts.append(f'<bdi dir="{d}">{html.escape(text)}</bdi>')
  rendered = '<span class="ce-bidi-line" style="display:inline-block;vertical-align:baseline">' + " ".join(parts) + "</span>"
  return 0, {"ok": True, "baseline_delta_px": baseline_delta_px, "single_span_wrapper": True, "html": rendered}
-
 def emit_frosted_captions(words: list[dict[str, object]]) -> tuple[int, dict[str, object]]:
  cues = []
  for idx, item in enumerate(words):
@@ -266,7 +251,6 @@ def emit_frosted_captions(words: list[dict[str, object]]) -> tuple[int, dict[str
    "html": bidi["html"],
   })
  return 0, {"ok": True, "cues": cues}
-
 def audit_mentioned_logos(transcript: str, rendered_logos: list[str]) -> tuple[int, dict[str, object]]:
  folded = " ".join(re.sub(r"[^a-z0-9]+", " ", transcript.casefold()).split())
  haystack = f" {folded} " if folded else " "
@@ -279,7 +263,6 @@ def audit_mentioned_logos(transcript: str, rendered_logos: list[str]) -> tuple[i
    unmentioned.append(logo)
  rc = 2 if unmentioned else 0
  return rc, {"status": "DENY" if unmentioned else "ALLOW", "allowed": allowed, "unmentioned": unmentioned}
-
 def plan_director(
  *,
  fmt: str,
@@ -323,7 +306,6 @@ def plan_director(
    "mini_presenter_dock": {"anchor": "bottom-right", "box": dock_box, "overlaps_hud": overlap},
   }
  return 2, {"ok": False, "error": f"unsupported format {fmt!r}"}
-
 def main(argv: list[str] | None = None) -> int:
  ap = argparse.ArgumentParser(description="Commercial-safe <5 GB VRAM digital twin & studio director controller.")
  sub = ap.add_subparsers(dest="cmd", required=True)
@@ -354,7 +336,6 @@ def main(argv: list[str] | None = None) -> int:
  pd.add_argument("--format", dest="fmt", required=True, choices=("9:16", "16:9"))
  pd.add_argument("--state", default="studio_keynote")
  pd.add_argument("--segment-kind", default="stress_word")
-
  args = ap.parse_args(argv)
  if args.cmd == "audit-licenses":
   rc, payload = audit_licenses(args.tools, strict=args.strict)
@@ -390,6 +371,5 @@ def main(argv: list[str] | None = None) -> int:
   rc, payload = plan_director(fmt=args.fmt, state=args.state, segment_kind=args.segment_kind)
  print(json.dumps(payload, indent=2, sort_keys=True))
  return rc
-
 if __name__ == "__main__":
  raise SystemExit(main())

@@ -8,14 +8,12 @@ Guarantees:
 - Honest cost_kind="unknown" when provider pricing is absent.
 """
 from __future__ import annotations
-
 import hashlib
 import math
 import os
 import re
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
-
 CALIBER_V21_PALETTE = {
  "canvas": "#0F172A",
  "surface": "#162033",
@@ -30,8 +28,6 @@ ATQL_STEP_RE = re.compile(
  r"^(?P<actor>[A-Z_]+)(?:\((?P<status>[A-Z_]+)\))?(?:\{>=(?P<min_rep>\d+)\})?$"
 )
 EE_PATH_RE = re.compile(r"(^|/)ee(/|$)", re.IGNORECASE)
-
-
 @dataclass(frozen=True)
 class TrajectorySpan:
  span_id: str
@@ -42,16 +38,12 @@ class TrajectorySpan:
  signature: str = ""
  cost_usd: Optional[float] = None
  cost_kind: str = "unknown"
-
-
 @dataclass(frozen=True)
 class AtqlClause:
  actor: str
  status: Optional[str]
  min_repeat: int
  edge_before: Optional[str]  # None, "->", or ">>"
-
-
 def parse_atql(query: str) -> List[AtqlClause]:
  """Parse a clean-room ATQL pattern like: AGENT -> TOOL(ERROR){>=2} >> LLM."""
  tokens = query.strip().split()
@@ -73,31 +65,26 @@ def parse_atql(query: str) -> List[AtqlClause]:
    raise ValueError("ATQL repetition bound must be >= 1")
   clauses.append(
    AtqlClause(
-    actor=m.group("actor"),
-    status=m.group("status"),
-    min_repeat=min_rep,
-    edge_before=pending_edge,
+   actor=m.group("actor"),
+   status=m.group("status"),
+   min_repeat=min_rep,
+   edge_before=pending_edge,
    )
   )
   pending_edge = None
  if pending_edge is not None:
   raise ValueError("ATQL query cannot end with an edge operator")
  return clauses
-
-
 def _span_matches(span: TrajectorySpan, clause: AtqlClause) -> bool:
  if span.actor.upper() != clause.actor:
   return False
  if clause.status is not None and span.status.upper() != clause.status:
   return False
  return True
-
-
 def match_atql(spans: Sequence[TrajectorySpan], query: str) -> Tuple[bool, List[str]]:
  """Match an ATQL structural sequence over typed (actor, status) spans."""
  clauses = parse_atql(query)
  failed: set[Tuple[int, int]] = set()
-
  def _dfs(span_idx: int, clause_idx: int, matched: List[str]) -> Optional[List[str]]:
   if clause_idx == len(clauses):
    return matched
@@ -109,7 +96,6 @@ def match_atql(spans: Sequence[TrajectorySpan], query: str) -> Tuple[bool, List[
    start_positions = range(span_idx, len(spans))
   else:
    start_positions = range(span_idx, span_idx + 1) if span_idx < len(spans) else ()
-
   for pos in start_positions:
    end = pos
    count = 0
@@ -124,11 +110,8 @@ def match_atql(spans: Sequence[TrajectorySpan], query: str) -> Tuple[bool, List[
       return res
   failed.add(key)
   return None
-
  hit = _dfs(0, 0, [])
  return (hit is not None, hit or [])
-
-
 def verify_parallel_sibling_continuity(spans: Sequence[TrajectorySpan]) -> Tuple[bool, List[str]]:
  """Detect missing/corrupted sibling signatures in parallel tool-call groups.
 
@@ -150,8 +133,6 @@ def verify_parallel_sibling_continuity(spans: Sequence[TrajectorySpan]) -> Tuple
    else:
     seen_sigs.add(sig)
  return (len(violations) == 0, violations)
-
-
 def analyze_merkle_prefix_cache(
  baseline_turns: Sequence[str],
  candidate_turns: Sequence[str],
@@ -160,7 +141,6 @@ def analyze_merkle_prefix_cache(
  """Compute Merkle-DAG prefix hashes per turn to detect prompt-cache busts."""
  if not EPOCH_RE.fullmatch(epoch_token):
   raise ValueError(f"Invalid epoch token {epoch_token!r}; expected CE-EPOCH-<8hex>")
-
  def _chain(turns: Sequence[str]) -> List[str]:
   acc = hashlib.sha256(epoch_token.encode("utf-8")).hexdigest()
   out: List[str] = []
@@ -169,7 +149,6 @@ def analyze_merkle_prefix_cache(
    acc = hashlib.sha256(payload).hexdigest()
    out.append(acc)
   return out
-
  b_hashes = _chain(baseline_turns)
  c_hashes = _chain(candidate_turns)
  shared = 0
@@ -188,8 +167,6 @@ def analyze_merkle_prefix_cache(
   "first_bust_turn_index": first_bust,
   "busted": first_bust is not None and shared < min(len(b_hashes), len(c_hashes)),
  }
-
-
 def evaluate_release_proof_v1(
  perturbation_passes: Sequence[bool],
  spans: Sequence[TrajectorySpan],
@@ -204,7 +181,6 @@ def evaluate_release_proof_v1(
  total = len(perturbation_passes)
  passed = sum(1 for x in perturbation_passes if x)
  pass_rate = (passed / total) if total else 0.0
-
  # Never fabricate $0.00 when pricing is missing on any span.
  for s in spans:
   if s.cost_usd is not None and (isinstance(s.cost_usd, bool) or not math.isfinite(s.cost_usd) or s.cost_usd < 0.0):
@@ -216,7 +192,6 @@ def evaluate_release_proof_v1(
  else:
   cost_kind = "known"
   total_cost = round(sum(float(s.cost_usd or 0.0) for s in spans), 6)
-
  ok_sib, sib_violations = verify_parallel_sibling_continuity(spans)
  reasons: List[str] = []
  if total < min_trials:
@@ -225,7 +200,6 @@ def evaluate_release_proof_v1(
   reasons.append(f"pass_rate_below_gate:{pass_rate:.4f}<{min_pass_rate:.4f}")
  if not ok_sib:
   reasons.extend(sib_violations)
-
  return {
   "schema": "release-proof.v1",
   "approved": len(reasons) == 0,
@@ -235,8 +209,6 @@ def evaluate_release_proof_v1(
   "total_cost_usd": total_cost,
   "reasons": reasons,
  }
-
-
 def enforce_license_ee_and_telemetry_governor(
  repo_paths: Sequence[str],
  env: Optional[Dict[str, str]] = None,
