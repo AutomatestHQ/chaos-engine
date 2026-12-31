@@ -218,10 +218,10 @@ def _host_owns_gitignore(project: Path) -> bool:
  except OSError:
   return False
  return "# CHAOSENGINE-RUNTIME:START" in text
-def apply_ignore(project: Path, *, commit: bool | None = None) -> None:
+def apply_ignore(project: Path, *, commit: bool | None = None, user_scope_only: bool | None = None) -> None:
  """Add the overlay ignore only when ``overlay.commit`` is false.
-    A host-owned ``.gitignore`` stays byte-identical. The exclude file carries
-    the line instead.
+    A host-owned ``.gitignore`` or user-scope repo (no ``.chaos-engine/``) stays byte-identical.
+    The local ``<git-common-dir>/info/exclude`` carries the line instead (#1488 HEAL-05).
     """
  project = Path(project)
  rel = overlay_rel(project)
@@ -230,8 +230,9 @@ def apply_ignore(project: Path, *, commit: bool | None = None) -> None:
  enabled = overlay_commit(project) if commit is None else commit
  exclude = _exclude_path(project)
  owns = _host_owns_gitignore(project)
+ user_only = (not (project / ".chaos-engine").is_dir()) if user_scope_only is None else bool(user_scope_only)
  present = not (enabled or (_consumer(project) and _consumer_covers(rel)))
- if not owns:
+ if not owns and not (user_only and exclude is not None):
   _write_block(project / ".gitignore", rel, present=present)
  if exclude is not None:
   _write_block(exclude, rel, present=present)

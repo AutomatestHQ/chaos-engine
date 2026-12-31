@@ -55,183 +55,183 @@ CLIENT_NAME_WARNING = (
 _warned_once = False
 @dataclass(frozen=True)
 class Finding:
-    category: str
-    field: str
+ category: str
+ field: str
 def _host_allowed(host: str, allowed_hosts: set[str]) -> bool:
-    host = host.lower().strip().rstrip(".")
-    if not host:
-        return True
-    for allowed in BUILTIN_PUBLIC_HOSTS:
-        if host == allowed or host.endswith("." + allowed):
-            return True
-    for allowed in allowed_hosts:
-        allowed = allowed.lower().strip().rstrip(".")
-        if not allowed:
-            continue
-        if host == allowed or host.endswith("." + allowed):
-            return True
-    return False
+ host = host.lower().strip().rstrip(".")
+ if not host:
+  return True
+ for allowed in BUILTIN_PUBLIC_HOSTS:
+  if host == allowed or host.endswith("." + allowed):
+   return True
+ for allowed in allowed_hosts:
+  allowed = allowed.lower().strip().rstrip(".")
+  if not allowed:
+   continue
+  if host == allowed or host.endswith("." + allowed):
+   return True
+ return False
 def _url_host(url: str) -> str:
-    match = URL_RE.search(url)
-    if match:
-        raw = match.group(0)
-    else:
-        match = SCP_GIT_RE.search(url)
-        if not match:
-            return ""
-        return match.group(1).lower()
-    cleaned = raw
-    m = re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://(.*)$", cleaned)
-    rest = m.group(1) if m else cleaned
-    rest = rest.split("/", 1)[0]
-    if "@" in rest:
-        rest = rest.rsplit("@", 1)[1]
-    host = rest.split(":", 1)[0]
-    return host.lower()
+ match = URL_RE.search(url)
+ if match:
+  raw = match.group(0)
+ else:
+  match = SCP_GIT_RE.search(url)
+  if not match:
+   return ""
+  return match.group(1).lower()
+ cleaned = raw
+ m = re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://(.*)$", cleaned)
+ rest = m.group(1) if m else cleaned
+ rest = rest.split("/", 1)[0]
+ if "@" in rest:
+  rest = rest.rsplit("@", 1)[1]
+ host = rest.split(":", 1)[0]
+ return host.lower()
 def _strip_urls_for_path_scan(text: str) -> str:
-    """Remove URL host+scheme so URL paths aren't flagged as filesystem paths."""
-    def _clean(match: re.Match) -> str:
-        url = match.group(0)
-        parsed = urlparse(url)
-        return (parsed.path or "").replace("//", "/")
-    return URL_RE.sub(_clean, text)
+ """Remove URL host+scheme so URL paths aren't flagged as filesystem paths."""
+ def _clean(match: re.Match) -> str:
+  url = match.group(0)
+  parsed = urlparse(url)
+  return (parsed.path or "").replace("//", "/")
+ return URL_RE.sub(_clean, text)
 def scan_string(text: str, field: str, *, allowed_hosts: set[str], project_root: Path | None, known_secrets: set[bytes], denylist: tuple[str, ...], privacy_patterns: dict[str, re.Pattern[str]], secret_allow: list[str]) -> list[Finding]:
-    findings: list[Finding] = []
-    if not isinstance(text, str) or not text:
-        return findings
-    data = text.encode("utf-8", errors="replace")
-    for found in secret_guard.findings(field, data, known_secrets, secret_allow, blocked=re.compile(r"(?!x)x")):
-        category = {
-            "JWT-like token": "jwt",
-            "secret assignment": "secret-assignment",
-            "known secret value": "secret",
-            "generated report or secret file": "secret-file",
-        }.get(found, "secret")
-        findings.append(Finding(category, field))
-    if state_bundle._secret_hit(text):
-        findings.append(Finding("secret", field))
-    if JWT_RE.search(text):
-        findings.append(Finding("jwt", field))
-    if PROVIDER_RE.search(text):
-        findings.append(Finding("provider-token", field))
-    if BEARER_RE.search(text):
-        findings.append(Finding("provider-token", field))
-    if SECRET_ASSIGNMENT_RE.search(text):
-        findings.append(Finding("secret-assignment", field))
-    if USERINFO_RE.search(text):
-        findings.append(Finding("userinfo", field))
-    for pattern in PRIVATE_IP_RES:
-        if pattern.search(text):
-            findings.append(Finding("private-ip", field))
-            break
-    for pattern in MONEY_RES:
-        if pattern.search(text):
-            findings.append(Finding("money", field))
-            break
-    scan_text = _strip_urls_for_path_scan(text)
-    for pattern in ABS_PATH_RES:
-        if pattern.search(scan_text):
-            findings.append(Finding("filesystem-path", field))
-            break
-    if EMAIL_RE.search(text):
-        findings.append(Finding("email", field))
-    for match in URL_RE.finditer(text):
-        host = _url_host(match.group(0))
-        if host and not _host_allowed(host, allowed_hosts):
-            findings.append(Finding("internal-host", field))
-            break
-    for match in SCP_GIT_RE.finditer(text):
-        host = match.group(1).lower()
-        if not _host_allowed(host, allowed_hosts):
-            findings.append(Finding("internal-host", field))
-            break
-    if client_name_scrub.findings_in_text(text, denylist, surface=field):
-        findings.append(Finding("client-name", field))
-    for name, pattern in privacy_patterns.items():
-        if pattern.search(text):
-            category = "privacy-term" if name == "terms" else name
-            findings.append(Finding(category, field))
-            break
-    seen: set[tuple[str, str]] = set()
-    unique: list[Finding] = []
-    for finding in findings:
-        key = (finding.category, finding.field)
-        if key in seen:
-            continue
-        seen.add(key)
-        unique.append(finding)
-    return unique
+ findings: list[Finding] = []
+ if not isinstance(text, str) or not text:
+  return findings
+ data = text.encode("utf-8", errors="replace")
+ for found in secret_guard.findings(field, data, known_secrets, secret_allow, blocked=re.compile(r"(?!x)x")):
+  category = {
+  "JWT-like token": "jwt",
+  "secret assignment": "secret-assignment",
+  "known secret value": "secret",
+  "generated report or secret file": "secret-file",
+  }.get(found, "secret")
+  findings.append(Finding(category, field))
+ if state_bundle._secret_hit(text):
+  findings.append(Finding("secret", field))
+ if JWT_RE.search(text):
+  findings.append(Finding("jwt", field))
+ if PROVIDER_RE.search(text):
+  findings.append(Finding("provider-token", field))
+ if BEARER_RE.search(text):
+  findings.append(Finding("provider-token", field))
+ if SECRET_ASSIGNMENT_RE.search(text):
+  findings.append(Finding("secret-assignment", field))
+ if USERINFO_RE.search(text):
+  findings.append(Finding("userinfo", field))
+ for pattern in PRIVATE_IP_RES:
+  if pattern.search(text):
+   findings.append(Finding("private-ip", field))
+   break
+ for pattern in MONEY_RES:
+  if pattern.search(text):
+   findings.append(Finding("money", field))
+   break
+ scan_text = _strip_urls_for_path_scan(text)
+ for pattern in ABS_PATH_RES:
+  if pattern.search(scan_text):
+   findings.append(Finding("filesystem-path", field))
+   break
+ if EMAIL_RE.search(text):
+  findings.append(Finding("email", field))
+ for match in URL_RE.finditer(text):
+  host = _url_host(match.group(0))
+  if host and not _host_allowed(host, allowed_hosts):
+   findings.append(Finding("internal-host", field))
+   break
+ for match in SCP_GIT_RE.finditer(text):
+  host = match.group(1).lower()
+  if not _host_allowed(host, allowed_hosts):
+   findings.append(Finding("internal-host", field))
+   break
+ if client_name_scrub.findings_in_text(text, denylist, surface=field):
+  findings.append(Finding("client-name", field))
+ for name, pattern in privacy_patterns.items():
+  if pattern.search(text):
+   category = "privacy-term" if name == "terms" else name
+   findings.append(Finding(category, field))
+   break
+ seen: set[tuple[str, str]] = set()
+ unique: list[Finding] = []
+ for finding in findings:
+  key = (finding.category, finding.field)
+  if key in seen:
+   continue
+  seen.add(key)
+  unique.append(finding)
+ return unique
 def _walk_strings(value: Any, field: str, out: list[tuple[str, str]]) -> None:
-    if isinstance(value, str):
-        out.append((field, value))
-    elif isinstance(value, dict):
-        for key, child in value.items():
-            _walk_strings(child, f"{field}.{key}" if field else str(key), out)
-    elif isinstance(value, list):
-        for index, child in enumerate(value):
-            _walk_strings(child, f"{field}[{index}]", out)
+ if isinstance(value, str):
+  out.append((field, value))
+ elif isinstance(value, dict):
+  for key, child in value.items():
+   _walk_strings(child, f"{field}.{key}" if field else str(key), out)
+ elif isinstance(value, list):
+  for index, child in enumerate(value):
+   _walk_strings(child, f"{field}[{index}]", out)
 def scan_lesson(lesson: dict[str, Any], body: str, raw_text: str, *, project: Path, allowed_hosts: list[str]) -> list[Finding]:
-    """Scan every field + body + raw frontmatter. Returns category+field only."""
-    global _warned_once
-    project = Path(project)
-    allowed = {host.lower() for host in allowed_hosts}
-    known_secrets = secret_guard.secret_values(project, secret_guard.DEFAULT_GUARDED_FILES.split(","))
-    denylist = client_name_scrub.load_denylist(project)
-    if not client_name_scrub.is_configured(denylist) and not _warned_once:
-        import sys
-        print(CLIENT_NAME_WARNING, file=sys.stderr)
-        _warned_once = True
-    privacy_patterns = mempalace_privacy.patterns(project)
-    secret_allow = secret_guard.allowed_globs(project)
-    strings: list[tuple[str, str]] = []
-    _walk_strings(lesson, "", strings)
-    if body:
-        strings.append(("body", body))
-    strings.append(("body", raw_text))
-    findings: list[Finding] = []
-    seen: set[tuple[str, str]] = set()
-    for field, text in strings:
-        for finding in scan_string(
-            text,
-            field or "body",
-            allowed_hosts=allowed,
-            project_root=project,
-            known_secrets=known_secrets,
-            denylist=denylist,
-            privacy_patterns=privacy_patterns,
-            secret_allow=secret_allow,
-        ):
-            key = (finding.category, finding.field)
-            if key in seen:
-                continue
-            seen.add(key)
-            findings.append(finding)
-    return findings
+ """Scan every field + body + raw frontmatter. Returns category+field only."""
+ global _warned_once
+ project = Path(project)
+ allowed = {host.lower() for host in allowed_hosts}
+ known_secrets = secret_guard.secret_values(project, secret_guard.DEFAULT_GUARDED_FILES.split(","))
+ denylist = client_name_scrub.load_denylist(project)
+ if not client_name_scrub.is_configured(denylist) and not _warned_once:
+  import sys
+  print(CLIENT_NAME_WARNING, file=sys.stderr)
+  _warned_once = True
+ privacy_patterns = mempalace_privacy.patterns(project)
+ secret_allow = secret_guard.allowed_globs(project)
+ strings: list[tuple[str, str]] = []
+ _walk_strings(lesson, "", strings)
+ if body:
+  strings.append(("body", body))
+ strings.append(("body", raw_text))
+ findings: list[Finding] = []
+ seen: set[tuple[str, str]] = set()
+ for field, text in strings:
+  for finding in scan_string(
+  text,
+  field or "body",
+  allowed_hosts=allowed,
+  project_root=project,
+  known_secrets=known_secrets,
+  denylist=denylist,
+  privacy_patterns=privacy_patterns,
+  secret_allow=secret_allow,
+  ):
+   key = (finding.category, finding.field)
+   if key in seen:
+    continue
+   seen.add(key)
+   findings.append(finding)
+ return findings
 def format_findings(findings: list[Finding]) -> list[str]:
-    """ONLY category + field name. Never echo a matched value."""
-    return sorted({f"{finding.category}: {finding.field or 'body'}" for finding in findings})
+ """ONLY category + field name. Never echo a matched value."""
+ return sorted({f"{finding.category}: {finding.field or 'body'}" for finding in findings})
 def scan_text(text: str, *, field: str, project: Path, allowed_hosts: list[str]) -> list[Finding]:
-    project = Path(project)
-    known_secrets = secret_guard.secret_values(project, secret_guard.DEFAULT_GUARDED_FILES.split(","))
-    denylist = client_name_scrub.load_denylist(project)
-    privacy_patterns = mempalace_privacy.patterns(project)
-    return scan_string(
-        text,
-        field,
-        allowed_hosts={host.lower() for host in allowed_hosts},
-        project_root=project,
-        known_secrets=known_secrets,
-        denylist=denylist,
-        privacy_patterns=privacy_patterns,
-        secret_allow=secret_guard.allowed_globs(project),
-    )
+ project = Path(project)
+ known_secrets = secret_guard.secret_values(project, secret_guard.DEFAULT_GUARDED_FILES.split(","))
+ denylist = client_name_scrub.load_denylist(project)
+ privacy_patterns = mempalace_privacy.patterns(project)
+ return scan_string(
+ text,
+ field,
+ allowed_hosts={host.lower() for host in allowed_hosts},
+ project_root=project,
+ known_secrets=known_secrets,
+ denylist=denylist,
+ privacy_patterns=privacy_patterns,
+ secret_allow=secret_guard.allowed_globs(project),
+ )
 def egress_violations(lesson: dict[str, Any], touched_paths: list[str]) -> list[str]:
-    violations: list[str] = []
-    for path in touched_paths:
-        normalized = path.replace("\\", "/").lstrip("./")
-        if not re.fullmatch(r"lessons/ol-[0-9a-f]{8}\.md", normalized):
-            violations.append(f"egress: {normalized}")
-    for key in lesson:
-        if key not in LESSON_FIELDS:
-            violations.append(f"egress-field: {key}")
-    return violations
+ violations: list[str] = []
+ for path in touched_paths:
+  normalized = path.replace("\\", "/").lstrip("./")
+  if not re.fullmatch(r"lessons/ol-[0-9a-f]{8}\.md", normalized):
+   violations.append(f"egress: {normalized}")
+ for key in lesson:
+  if key not in LESSON_FIELDS:
+   violations.append(f"egress-field: {key}")
+ return violations

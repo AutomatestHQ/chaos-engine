@@ -743,16 +743,25 @@ def session_start_context(
         project=project,
     )
     parity_note = ""
-    if _user_hook_layer() and effective_event == "SessionStart":
+    cc_note = ""
+    if effective_event in {"SessionStart", "CwdChanged", "DirectoryAdded", "WorktreeCreate"}:
         with contextlib.suppress(Exception):
             target_proj = project if project is not None else _state_root()
-            if (target_proj / ".git").exists() and not (target_proj / ".chaos-engine").is_dir():
-                gh_path = _overlay_module("git_hooks.py")
-                if gh_path.is_file():
-                    gh_mod = _ce_load_module("ce_git_hooks_ss", gh_path)
-                    health_status, health_reason = gh_mod.guard_health(target_proj)
-                    if health_status != "pass" or health_reason == "not installed":
-                        parity_note = "User-scope parity: run `tool.py self-heal` to wire git hooks into this project."
+            ah_path = _overlay_module("auto_heal.py")
+            if ah_path.is_file():
+                ah_mod = _ce_load_module("ce_auto_heal_ss", ah_path)
+                raw_pl = os.environ.get("CHAOS_ENGINE_USER_PAYLOAD", "").strip()
+                res = ah_mod.ensure_project_healed(target_proj, trigger=effective_event, payload_root=(Path(raw_pl) if raw_pl else None))
+                if res.get("status") == "healed":
+                    parity_note = f"Auto-healed git hooks for {Path(str(res.get('project', target_proj))).name}."
+                elif res.get("status") == "failed":
+                    parity_note = f"Auto-heal attention: {res.get('reason', 'unknown')} -> heal-handoff.md"
+    if effective_event == "SessionStart":
+        with contextlib.suppress(Exception):
+            cc_path = _overlay_module("chaos_control_detect.py")
+            if cc_path.is_file():
+                cc_mod = _ce_load_module("ce_cc_detect_ss", cc_path)
+                cc_note = cc_mod.session_hint(cc_mod.detect_chaos_control())
     shaft_note = ""
     healed_cb = False
     if effective_event in {"SessionStart", "UserPromptSubmit", "PreInvocation"} and session_id not in {"silent-verify", "chaos-engine-doctor"}:
@@ -806,6 +815,8 @@ def session_start_context(
         parts.append(payload_note)
     if parity_note:
         parts.append(parity_note)
+    if cc_note:
+        parts.append(cc_note)
     if shaft_note:
         parts.append(shaft_note)
     if token:
@@ -1172,6 +1183,15 @@ def run_hook_protocol(
         and not event.get("native_hook_event_name")
     ):
         event["native_hook_event_name"] = native_event
+    if event_name in {"CwdChanged", "DirectoryAdded", "WorktreeCreate"}:
+        with contextlib.suppress(Exception):
+            ah_path = _overlay_module("auto_heal.py")
+            if ah_path.is_file():
+                ah_mod = _ce_load_module("ce_auto_heal_dir", ah_path)
+                raw_target = event.get("worktree_path") or event.get("directory") or event.get("path") or event.get("cwd")
+                target_dir = Path(str(raw_target)).expanduser() if isinstance(raw_target, str) and raw_target.strip() else _event_project(event)
+                raw_pl = os.environ.get("CHAOS_ENGINE_USER_PAYLOAD", "").strip()
+                ah_mod.ensure_project_healed(target_dir, trigger=event_name, payload_root=(Path(raw_pl) if raw_pl else None))
     if _deduped_tool_call(event, event_name, host):
         _write_json({})
         return 0

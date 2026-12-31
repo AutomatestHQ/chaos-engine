@@ -54,9 +54,9 @@ OMITTED_ROOTS = frozenset({"tests", ".github", "scripts", "agent-plugins", "bin"
 def _release_files(root: Path) -> tuple[tuple[Path, Path], ...]:
  plugin = agent_plugins_root(root) / "chaos-engine"
  return (
-  (Path("LICENSE"), Path("LICENSE")),
-  (plugin / "CHANGELOG.md", Path("CHANGELOG.md")),
-  (plugin / "COMPATIBILITY.md", Path("COMPATIBILITY.md")),
+ (Path("LICENSE"), Path("LICENSE")),
+ (plugin / "CHANGELOG.md", Path("CHANGELOG.md")),
+ (plugin / "COMPATIBILITY.md", Path("COMPATIBILITY.md")),
  )
 
 RELEASE_FILES = (
@@ -106,15 +106,15 @@ def include_source(relative: Path) -> bool:
 def tracked_source_files(repository_root: Path) -> set[Path]:
  """Return the reviewed files permitted to enter the package."""
  result = subprocess.run(
-  [git_executable(), "ls-files", "-z"],
-  cwd=repository_root,
-  check=True,
-  capture_output=True,  # nosec B603 - fixed git command, shell disabled.
+ [git_executable(), "ls-files", "-z"],
+ cwd=repository_root,
+ check=True,
+ capture_output=True,  # nosec B603 - fixed git command, shell disabled.
  )
  return {
-  repository_root / Path(path.decode("utf-8"))
-  for path in result.stdout.split(b"\0")
-  if path
+ repository_root / Path(path.decode("utf-8"))
+ for path in result.stdout.split(b"\0")
+ if path
  }
 
 def _tracked_release_relative(repository_root: Path, relative: Path) -> Path:
@@ -141,9 +141,9 @@ def tracked_release_file(repository_root: Path, relative: Path) -> Path:
  if not source.is_file():
   raise ValueError(f"release file must be a file: {relative.as_posix()}")
  tracked = subprocess.run(
-  [git_executable(), "ls-files", "--error-unmatch", "--", tracked_relative.as_posix()],
-  cwd=repository_root,
-  capture_output=True,  # nosec B603 - fixed git command, shell disabled.
+ [git_executable(), "ls-files", "--error-unmatch", "--", tracked_relative.as_posix()],
+ cwd=repository_root,
+ capture_output=True,  # nosec B603 - fixed git command, shell disabled.
  )
  if tracked.returncode:
   raise ValueError(f"release file must be tracked: {tracked_relative.as_posix()}")
@@ -194,178 +194,178 @@ def _json(payload: dict) -> str:
 def write_manifests(package_root: Path, version: str) -> None:
  """Write discovery manifests. Bytes are stable across builds."""
  (package_root / "plugin.json").write_text(
-  _json(
-   {
-    "$schema": SCHEMA_URL,
-    "name": "chaos-engine",
-    "version": version,
-    "description": DESCRIPTION,
-    "author": AUTHOR,
-    "repository": REPOSITORY,
-    "license": "MIT",
-   }
-  ),
-  encoding="utf-8",
+ _json(
+ {
+ "$schema": SCHEMA_URL,
+ "name": "chaos-engine",
+ "version": version,
+ "description": DESCRIPTION,
+ "author": AUTHOR,
+ "repository": REPOSITORY,
+ "license": "MIT",
+ }
+ ),
+ encoding="utf-8",
  )
  claude = package_root / ".claude-plugin"
  claude.mkdir()
  (claude / "plugin.json").write_text(
-  _json(
-   {
-    "name": "chaos-engine",
-    "version": version,
-    "description": DESCRIPTION,
-    "author": {"name": AUTHOR["name"]},
-   }
-  ),
-  encoding="utf-8",
+ _json(
+ {
+ "name": "chaos-engine",
+ "version": version,
+ "description": DESCRIPTION,
+ "author": {"name": AUTHOR["name"]},
+ }
+ ),
+ encoding="utf-8",
  )
  (claude / "marketplace.json").write_text(
-  _json(
-   {
-    "name": "chaos-engine",
-    "owner": {"name": AUTHOR["name"]},
-    "description": DESCRIPTION,
-    "plugins": [
-     {
-      "name": "chaos-engine",
-      "source": "./",
-      "description": DESCRIPTION,
-      "version": version,
-     }
-    ],
-   }
-  ),
-  encoding="utf-8",
+ _json(
+ {
+ "name": "chaos-engine",
+ "owner": {"name": AUTHOR["name"]},
+ "description": DESCRIPTION,
+ "plugins": [
+ {
+ "name": "chaos-engine",
+ "source": "./",
+ "description": DESCRIPTION,
+ "version": version,
+ }
+ ],
+ }
+ ),
+ encoding="utf-8",
  )
  codex = package_root / ".codex-plugin"
  codex.mkdir()
  (codex / "plugin.json").write_text(
-  _json(
-   {
-    "name": "chaos-engine",
-    "version": version,
-    "description": DESCRIPTION,
-    "author": AUTHOR,
-    "repository": REPOSITORY,
-    "license": "MIT",
-    "skills": "./skills/",
-    "mcpServers": "./.mcp.json",
-    "interface": {
-     "displayName": "ChaosEngine",
-     "shortDescription": "Neutral project working harness",
-     "longDescription": (
-      "A neutral project-local harness for research, planning, "
-      "implementation, verification, and durable learning."
-     ),
-     "developerName": AUTHOR["name"],
-     "category": "Developer Tools",
-     "capabilities": ["Instructions", "MCP servers"],
-     "defaultPrompt": ["Use ChaosEngine for this task."],
-    },
-   }
-  ),
-  encoding="utf-8",
+ _json(
+ {
+ "name": "chaos-engine",
+ "version": version,
+ "description": DESCRIPTION,
+ "author": AUTHOR,
+ "repository": REPOSITORY,
+ "license": "MIT",
+ "skills": "./skills/",
+ "mcpServers": "./.mcp.json",
+ "interface": {
+ "displayName": "ChaosEngine",
+ "shortDescription": "Neutral project working harness",
+ "longDescription": (
+ "A neutral project-local harness for research, planning, "
+ "implementation, verification, and durable learning."
+ ),
+ "developerName": AUTHOR["name"],
+ "category": "Developer Tools",
+ "capabilities": ["Instructions", "MCP servers"],
+ "defaultPrompt": ["Use ChaosEngine for this task."],
+ },
+ }
+ ),
+ encoding="utf-8",
  )
  (package_root / ".mcp.json").write_text(
-  _json(
-   {
-    "mcpServers": {
-     "chaosengine": {
-      "command": "python3",
-      "args": ["./bin/chaos-engine.pyz", "mcp"],
-      "cwd": ".",
-     }
-    }
-   }
-  ),
-  encoding="utf-8",
+ _json(
+ {
+ "mcpServers": {
+ "chaosengine": {
+ "command": "python3",
+ "args": ["./bin/chaos-engine.pyz", "mcp"],
+ "cwd": ".",
+ }
+ }
+ }
+ ),
+ encoding="utf-8",
  )
  marketplace = package_root / ".agents/plugins"
  marketplace.mkdir(parents=True)
  (marketplace / "marketplace.json").write_text(
-  _json(
-   {
-    "name": "chaos-engine",
-    "plugins": [
-     {"name": "chaos-engine", "source": {"source": "local", "path": "./"}}
-    ],
-   }
-  ),
-  encoding="utf-8",
+ _json(
+ {
+ "name": "chaos-engine",
+ "plugins": [
+ {"name": "chaos-engine", "source": {"source": "local", "path": "./"}}
+ ],
+ }
+ ),
+ encoding="utf-8",
  )
  cursor = package_root / ".cursor-plugin"
  cursor.mkdir()
  (cursor / "plugin.json").write_text(
-  _json(
-   {
-    "name": "chaos-engine",
-    "version": version,
-    "description": DESCRIPTION,
-    "author": AUTHOR,
-    "repository": REPOSITORY,
-    "license": "MIT",
-    "skills": "./skills/",
-    "mcpServers": "./.mcp.json",
-   }
-  ),
-  encoding="utf-8",
+ _json(
+ {
+ "name": "chaos-engine",
+ "version": version,
+ "description": DESCRIPTION,
+ "author": AUTHOR,
+ "repository": REPOSITORY,
+ "license": "MIT",
+ "skills": "./skills/",
+ "mcpServers": "./.mcp.json",
+ }
+ ),
+ encoding="utf-8",
  )
  (package_root / "gemini-extension.json").write_text(
-  _json(
-   {
-    "name": "chaos-engine",
-    "version": version,
-    "description": DESCRIPTION,
-    "contextFileName": "GEMINI.md",
-    "mcpServers": {
-     "chaosengine": {
-      "command": "python3",
-      "args": ["./bin/chaos-engine.pyz", "mcp-gate-serve", "--transport", "stdio"],
-     }
-    },
-   }
-  ),
-  encoding="utf-8",
+ _json(
+ {
+ "name": "chaos-engine",
+ "version": version,
+ "description": DESCRIPTION,
+ "contextFileName": "GEMINI.md",
+ "mcpServers": {
+ "chaosengine": {
+ "command": "python3",
+ "args": ["./bin/chaos-engine.pyz", "mcp-gate-serve", "--transport", "stdio"],
+ }
+ },
+ }
+ ),
+ encoding="utf-8",
  )
  (package_root / "server.json").write_text(
-  _json(
-   {
-    "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-    "name": "org.automatest/chaos-engine",
-    "description": DESCRIPTION,
-    "version": version,
-    "repository": {"url": REPOSITORY, "source": "github"},
-    "packages": [
-     {
-      "registryType": "local",
-      "identifier": "chaos-gate-mcp",
-      "version": version,
-      "transport": {"type": "stdio"},
-      "runtimeHint": "python3",
-      "packageArguments": [
-       {"type": "positional", "value": "./bin/chaos-engine.pyz"},
-       {"type": "positional", "value": "mcp-gate-serve"},
-       {"type": "named", "name": "--transport", "value": "stdio"},
-      ],
-     }
-    ],
-   }
-  ),
-  encoding="utf-8",
+ _json(
+ {
+ "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+ "name": "org.automatest/chaos-engine",
+ "description": DESCRIPTION,
+ "version": version,
+ "repository": {"url": REPOSITORY, "source": "github"},
+ "packages": [
+ {
+ "registryType": "local",
+ "identifier": "chaos-gate-mcp",
+ "version": version,
+ "transport": {"type": "stdio"},
+ "runtimeHint": "python3",
+ "packageArguments": [
+ {"type": "positional", "value": "./bin/chaos-engine.pyz"},
+ {"type": "positional", "value": "mcp-gate-serve"},
+ {"type": "named", "name": "--transport", "value": "stdio"},
+ ],
+ }
+ ],
+ }
+ ),
+ encoding="utf-8",
  )
 
 
 def validate_assembled_manifests(package_root: Path, version: str) -> list[str]:
  """Validate all 6 multi-host manifests + server.json schema parity inside an assembled package."""
  required = (
-  ".claude-plugin/plugin.json",
-  ".claude-plugin/marketplace.json",
-  ".codex-plugin/plugin.json",
-  ".agents/plugins/marketplace.json",
-  ".cursor-plugin/plugin.json",
-  "gemini-extension.json",
-  "server.json",
+ ".claude-plugin/plugin.json",
+ ".claude-plugin/marketplace.json",
+ ".codex-plugin/plugin.json",
+ ".agents/plugins/marketplace.json",
+ ".cursor-plugin/plugin.json",
+ "gemini-extension.json",
+ "server.json",
  )
  errors: list[str] = []
  for rel in required:
@@ -393,9 +393,9 @@ def validate_assembled_manifests(package_root: Path, version: str) -> list[str]:
 def copy_portable_tree(repository_root: Path, package_root: Path, allowed: set[Path]) -> None:
  """Copy tracked portable sources. Untracked files and symlinks stay out."""
  files = sorted(
-  path
-  for path in allowed
-  if include_source(path.relative_to(repository_root))
+ path
+ for path in allowed
+ if include_source(path.relative_to(repository_root))
  )
  for path in files:
   relative = path.relative_to(repository_root)

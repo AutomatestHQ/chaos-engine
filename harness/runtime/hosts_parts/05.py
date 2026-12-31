@@ -29,46 +29,46 @@ def desired_content(
   managed_python = Path(python)
   managed_node = Path(node)
  adapters = (
-  ".agents/skills/chaos-engine/SKILL.md",
-  ".claude/skills/chaos-engine/SKILL.md",
-  ".github/skills/chaos-engine/SKILL.md",
+ ".agents/skills/chaos-engine/SKILL.md",
+ ".claude/skills/chaos-engine/SKILL.md",
+ ".github/skills/chaos-engine/SKILL.md",
  )
  tree = INSTALLED_TREE
  profile = selected_profile_name(project, tree)
  after = {
-  relative: skill_adapter_bytes(tree, profile=None) for relative in adapters
+ relative: skill_adapter_bytes(tree, profile=None) for relative in adapters
  }
  if profile:
   after[".agents/skills/chaos-engine/SKILL.md"] = skill_adapter_bytes(
-   tree, profile=profile
+  tree, profile=profile
   )
  after[GROK_ROUTER_SKILL] = skill_adapter_bytes(tree, profile=None)
  stub_readme = (
-  "# Installed agent harness\n\n"
-  "- `chaos-engine/`: canonical skill adapter.\n"
-  "- `../../plugins/chaos-engine/`: installed plugin and lifecycle hook.\n"
-  "- `../../plugins/caveman/`: pinned Caveman skill and hooks.\n"
-  "- `../../plugins/ponytail/`: pinned Ponytail skill and hooks.\n- `../../plugins/icm-architect/`: pinned ICM Architect skill (advisory).\n"
-  "- `.chaos-engine/`: canonical skills, playbooks, tools, and policy.\n"
+ "# Installed agent harness\n\n"
+ "- `chaos-engine/`: canonical skill adapter.\n"
+ "- `../../plugins/chaos-engine/`: installed plugin and lifecycle hook.\n"
+ "- `../../plugins/caveman/`: pinned Caveman skill and hooks.\n"
+ "- `../../plugins/ponytail/`: pinned Ponytail skill and hooks.\n- `../../plugins/icm-architect/`: pinned ICM Architect skill (advisory).\n"
+ "- `.chaos-engine/`: canonical skills, playbooks, tools, and policy.\n"
  ).encode()
  after[".agents/skills/README.md"] = (
-  before.get(".agents/skills/README.md") or stub_readme
+ before.get(".agents/skills/README.md") or stub_readme
  )
  plugin_entry = {
-  "name": "chaos-engine",
-  "source": {"source": "local", "path": agents_plugin_path("chaos-engine")},
-  "policy": {
-   "installation": "INSTALLED_BY_DEFAULT",
-   "authentication": "ON_INSTALL",
-  },
-  "category": "Developer Tools",
+ "name": "chaos-engine",
+ "source": {"source": "local", "path": agents_plugin_path("chaos-engine")},
+ "policy": {
+ "installation": "INSTALLED_BY_DEFAULT",
+ "authentication": "ON_INSTALL",
+ },
+ "category": "Developer Tools",
  }
  marketplace_before = before[".agents/plugins/marketplace.json"]
  if marketplace_before is None:
   marketplace = {
-   "name": "chaos-engine-project",
-   "interface": {"displayName": "ChaosEngine Project"},
-   "plugins": [],
+  "name": "chaos-engine-project",
+  "interface": {"displayName": "ChaosEngine Project"},
+  "plugins": [],
   }
  else:
   try:
@@ -78,81 +78,81 @@ def desired_content(
   if not isinstance(marketplace, dict) or not isinstance(marketplace.get("plugins"), list):
    raise ValueError("invalid plugin marketplace configuration")
  caveman_entry = {
-  "name": CAVEMAN_PLUGIN_NAME,
-  "source": {"source": "local", "path": agents_plugin_path("caveman")},
-  "policy": {
-   "installation": "INSTALLED_BY_DEFAULT",
-   "authentication": "ON_INSTALL",
-  },
-  "category": "Productivity",
+ "name": CAVEMAN_PLUGIN_NAME,
+ "source": {"source": "local", "path": agents_plugin_path("caveman")},
+ "policy": {
+ "installation": "INSTALLED_BY_DEFAULT",
+ "authentication": "ON_INSTALL",
+ },
+ "category": "Productivity",
  }
  ponytail_entry = {
-  "name": PONYTAIL_PLUGIN_NAME,
-  "source": {"source": "local", "path": agents_plugin_path("ponytail")},
-  "policy": {
-   "installation": "INSTALLED_BY_DEFAULT",
-   "authentication": "ON_INSTALL",
-  },
-  "category": "Productivity",
+ "name": PONYTAIL_PLUGIN_NAME,
+ "source": {"source": "local", "path": agents_plugin_path("ponytail")},
+ "policy": {
+ "installation": "INSTALLED_BY_DEFAULT",
+ "authentication": "ON_INSTALL",
+ },
+ "category": "Productivity",
  }
  icm_entry = {
-  "name": ICM_ARCHITECT_PLUGIN_NAME,
-  "source": {"source": "local", "path": agents_plugin_path("icm-architect")},
-  "policy": {
-   "installation": codex_plugin_installation(ICM_ARCHITECT_PLUGIN_NAME),
-   "authentication": "ON_INSTALL",
-  },
-  "category": "Productivity",
+ "name": ICM_ARCHITECT_PLUGIN_NAME,
+ "source": {"source": "local", "path": agents_plugin_path("icm-architect")},
+ "policy": {
+ "installation": codex_plugin_installation(ICM_ARCHITECT_PLUGIN_NAME),
+ "authentication": "ON_INSTALL",
+ },
+ "category": "Productivity",
  }
  existing_plugin = next(
-  (item for item in marketplace["plugins"] if isinstance(item, dict) and item.get("name") == "chaos-engine"),
-  None,
+ (item for item in marketplace["plugins"] if isinstance(item, dict) and item.get("name") == "chaos-engine"),
+ None,
  )
  existing_caveman = next(
-  (
-   item
-   for item in marketplace["plugins"]
-   if isinstance(item, dict) and item.get("name") == CAVEMAN_PLUGIN_NAME
-  ),
-  None,
+ (
+ item
+ for item in marketplace["plugins"]
+ if isinstance(item, dict) and item.get("name") == CAVEMAN_PLUGIN_NAME
+ ),
+ None,
  )
  existing_ponytail = next(
-  (
-   item
-   for item in marketplace["plugins"]
-   if isinstance(item, dict) and item.get("name") == PONYTAIL_PLUGIN_NAME
-  ),
-  None,
+ (
+ item
+ for item in marketplace["plugins"]
+ if isinstance(item, dict) and item.get("name") == PONYTAIL_PLUGIN_NAME
+ ),
+ None,
  )
  existing_icm = next(
-  (
-   item
-   for item in marketplace["plugins"]
-   if isinstance(item, dict) and item.get("name") == ICM_ARCHITECT_PLUGIN_NAME
-  ),
-  None,
+ (
+ item
+ for item in marketplace["plugins"]
+ if isinstance(item, dict) and item.get("name") == ICM_ARCHITECT_PLUGIN_NAME
+ ),
+ None,
  )
  agents_collision = (
-  (existing_plugin is not None and not _owned_plugin_row(existing_plugin, plugin_entry))
-  or (existing_caveman is not None and not _owned_plugin_row(existing_caveman, caveman_entry))
-  or (existing_ponytail is not None and not _owned_plugin_row(existing_ponytail, ponytail_entry))
-  or (existing_icm is not None and not _owned_plugin_row(existing_icm, icm_entry))
+ (existing_plugin is not None and not _owned_plugin_row(existing_plugin, plugin_entry))
+ or (existing_caveman is not None and not _owned_plugin_row(existing_caveman, caveman_entry))
+ or (existing_ponytail is not None and not _owned_plugin_row(existing_ponytail, ponytail_entry))
+ or (existing_icm is not None and not _owned_plugin_row(existing_icm, icm_entry))
  )
  desired_agents_marketplace = {
-  "name": marketplace.get("name", "chaos-engine-project"),
-  "plugins": [plugin_entry, caveman_entry, ponytail_entry, icm_entry],
+ "name": marketplace.get("name", "chaos-engine-project"),
+ "plugins": [plugin_entry, caveman_entry, ponytail_entry, icm_entry],
  }
  if "interface" in marketplace:
   desired_agents_marketplace["interface"] = marketplace["interface"]
  if agents_collision:
   _note_merge_handoff(
-   ".agents/plugins/marketplace.json",
-   "plugin marketplace entry exists with unknown ownership",
-   json.dumps(desired_agents_marketplace, indent=2, sort_keys=True) + "\n",
+  ".agents/plugins/marketplace.json",
+  "plugin marketplace entry exists with unknown ownership",
+  json.dumps(desired_agents_marketplace, indent=2, sort_keys=True) + "\n",
   )
   _rewrite_agents_collision_sources(marketplace)
   after[".agents/plugins/marketplace.json"] = (
-   json.dumps(marketplace, indent=2, sort_keys=True) + "\n"
+  json.dumps(marketplace, indent=2, sort_keys=True) + "\n"
   ).encode()
  else:
   if existing_plugin is None:
@@ -168,21 +168,21 @@ def desired_content(
   _adopt_plugin_source(existing_ponytail, ponytail_entry)
   _adopt_plugin_source(existing_icm, icm_entry)
   after[".agents/plugins/marketplace.json"] = (
-   json.dumps(marketplace, indent=2, sort_keys=True) + "\n"
+  json.dumps(marketplace, indent=2, sort_keys=True) + "\n"
   ).encode()
  claude_plugin_entry = {
-  "name": "chaos-engine",
-  "source": local_plugin_path("chaos-engine"),
-  "description": "Neutral project-local agent harness.",
-  "version": plugin_version,
+ "name": "chaos-engine",
+ "source": local_plugin_path("chaos-engine"),
+ "description": "Neutral project-local agent harness.",
+ "version": plugin_version,
  }
  claude_marketplace_before = before[".claude-plugin/marketplace.json"]
  if claude_marketplace_before is None:
   claude_marketplace = {
-   "name": "chaos-engine-project",
-   "owner": {"name": "ChaosEngine contributors"},
-   "description": "Neutral project-local agent harness.",
-   "plugins": [],
+  "name": "chaos-engine-project",
+  "owner": {"name": "ChaosEngine contributors"},
+  "description": "Neutral project-local agent harness.",
+  "plugins": [],
   }
  else:
   try:
@@ -190,31 +190,31 @@ def desired_content(
   except (UnicodeDecodeError, json.JSONDecodeError) as error:
    raise ValueError("invalid Claude marketplace configuration") from error
   if (
-   not isinstance(claude_marketplace, dict)
-   or not isinstance(claude_marketplace.get("name"), str)
-   or not claude_marketplace["name"].strip()
-   or not isinstance(claude_marketplace.get("plugins"), list)
-   or any(
-    not isinstance(item, dict) or not isinstance(item.get("name"), str)
-    for item in claude_marketplace.get("plugins", [])
-   )
+  not isinstance(claude_marketplace, dict)
+  or not isinstance(claude_marketplace.get("name"), str)
+  or not claude_marketplace["name"].strip()
+  or not isinstance(claude_marketplace.get("plugins"), list)
+  or any(
+  not isinstance(item, dict) or not isinstance(item.get("name"), str)
+  for item in claude_marketplace.get("plugins", [])
+  )
   ):
    raise ValueError("invalid Claude marketplace configuration")
  existing_claude_plugin = next(
-  (
-   item
-   for item in claude_marketplace["plugins"]
-   if isinstance(item, dict) and item.get("name") == "chaos-engine"
-  ),
-  None,
+ (
+ item
+ for item in claude_marketplace["plugins"]
+ if isinstance(item, dict) and item.get("name") == "chaos-engine"
+ ),
+ None,
  )
  stopped = owned_claude_plugin_version_bytes(
-  project,
-  claude_marketplace,
-  existing_claude_plugin,
-  claude_plugin_entry,
-  claude_marketplace_before,
-  plugin_version,
+ project,
+ claude_marketplace,
+ existing_claude_plugin,
+ claude_plugin_entry,
+ claude_marketplace_before,
+ plugin_version,
  )
  if stopped is not None:
   after[".claude-plugin/marketplace.json"] = stopped
@@ -223,90 +223,90 @@ def desired_content(
   claude_marketplace["plugins"].append(claude_plugin_entry)
  if claude_marketplace is not None:
   caveman_claude_entry = {
-   "name": CAVEMAN_PLUGIN_NAME,
-   "source": local_plugin_path("caveman"),
-   "description": "Ultra-compressed communication mode.",
-   "version": CAVEMAN_PLUGIN_VERSION,
-   "skills": ["./caveman"],
+  "name": CAVEMAN_PLUGIN_NAME,
+  "source": local_plugin_path("caveman"),
+  "description": "Ultra-compressed communication mode.",
+  "version": CAVEMAN_PLUGIN_VERSION,
+  "skills": ["./caveman"],
   }
   existing_caveman = next(
-   (
-    item
-    for item in claude_marketplace["plugins"]
-    if isinstance(item, dict) and item.get("name") == CAVEMAN_PLUGIN_NAME
-   ),
-   None,
+  (
+  item
+  for item in claude_marketplace["plugins"]
+  if isinstance(item, dict) and item.get("name") == CAVEMAN_PLUGIN_NAME
+  ),
+  None,
   )
   if existing_caveman is not None and existing_caveman != caveman_claude_entry:
    if existing_caveman.get("skills") in (None, []):
     existing_caveman["skills"] = caveman_claude_entry["skills"]
    _adopt_plugin_source(existing_caveman, caveman_claude_entry)
   ponytail_claude_entry = {
-   "name": PONYTAIL_PLUGIN_NAME,
-   "source": local_plugin_path("ponytail"),
-   "description": "Laziest solution that actually works.",
-   "version": PONYTAIL_PLUGIN_VERSION,
-   "skills": ["./ponytail"],
+  "name": PONYTAIL_PLUGIN_NAME,
+  "source": local_plugin_path("ponytail"),
+  "description": "Laziest solution that actually works.",
+  "version": PONYTAIL_PLUGIN_VERSION,
+  "skills": ["./ponytail"],
   }
   existing_ponytail = next(
-   (
-    item
-    for item in claude_marketplace["plugins"]
-    if isinstance(item, dict) and item.get("name") == PONYTAIL_PLUGIN_NAME
-   ),
-   None,
+  (
+  item
+  for item in claude_marketplace["plugins"]
+  if isinstance(item, dict) and item.get("name") == PONYTAIL_PLUGIN_NAME
+  ),
+  None,
   )
   if existing_ponytail is not None and existing_ponytail != ponytail_claude_entry:
    if existing_ponytail.get("skills") in (None, []):
     existing_ponytail["skills"] = ponytail_claude_entry["skills"]
    _adopt_plugin_source(existing_ponytail, ponytail_claude_entry)
   icm_claude_entry = {
-   "name": ICM_ARCHITECT_PLUGIN_NAME,
-   "source": local_plugin_path("icm-architect"),
-   "description": "ICM workspaces: folder structure as agent architecture.",
-   "version": ICM_ARCHITECT_PLUGIN_VERSION,
-   "skills": ["./icm-architect"],
+  "name": ICM_ARCHITECT_PLUGIN_NAME,
+  "source": local_plugin_path("icm-architect"),
+  "description": "ICM workspaces: folder structure as agent architecture.",
+  "version": ICM_ARCHITECT_PLUGIN_VERSION,
+  "skills": ["./icm-architect"],
   }
   existing_icm = next(
-   (
-    item
-    for item in claude_marketplace["plugins"]
-    if isinstance(item, dict) and item.get("name") == ICM_ARCHITECT_PLUGIN_NAME
-   ),
-   None,
+  (
+  item
+  for item in claude_marketplace["plugins"]
+  if isinstance(item, dict) and item.get("name") == ICM_ARCHITECT_PLUGIN_NAME
+  ),
+  None,
   )
   if existing_icm is not None and existing_icm != icm_claude_entry:
    if existing_icm.get("skills") in (None, []):
     existing_icm["skills"] = icm_claude_entry["skills"]
    _adopt_plugin_source(existing_icm, icm_claude_entry)
   companion_collision = (
-   (existing_caveman is not None and existing_caveman != caveman_claude_entry)
-   or (
-    existing_ponytail is not None
-    and existing_ponytail != ponytail_claude_entry
-   )
-   or (existing_icm is not None and existing_icm != icm_claude_entry)
+  (existing_caveman is not None and existing_caveman != caveman_claude_entry)
+  or (
+  existing_ponytail is not None
+  and existing_ponytail != ponytail_claude_entry
+  )
+  or (existing_icm is not None and existing_icm != icm_claude_entry)
   )
   if companion_collision:
    _note_merge_handoff(
-    ".claude-plugin/marketplace.json",
-    "plugin marketplace entry exists with unknown ownership",
-    json.dumps(
-     {
-      "plugins": [
-       claude_plugin_entry,
-       caveman_claude_entry,
-       ponytail_claude_entry,
-       icm_claude_entry,
-      ]
-     },
-     indent=2,
-     sort_keys=True,
-    )
-    + "\n",
+   ".claude-plugin/marketplace.json",
+   "plugin marketplace entry exists with unknown ownership",
+   json.dumps(
+   {
+   "plugins": [
+   claude_plugin_entry,
+   caveman_claude_entry,
+   ponytail_claude_entry,
+   icm_claude_entry,
+   ]
+   },
+   indent=2,
+   sort_keys=True,
+   )
+   + "\n",
    )
    after[".claude-plugin/marketplace.json"] = (
-    b"" if claude_marketplace_before is None else claude_marketplace_before
+   b"" if claude_marketplace_before is None else claude_marketplace_before
    )
    claude_marketplace = None
   else:
@@ -317,116 +317,116 @@ def desired_content(
    if existing_icm is None:
     claude_marketplace["plugins"].append(icm_claude_entry)
    after[".claude-plugin/marketplace.json"] = (
-    json.dumps(claude_marketplace, indent=2, sort_keys=True) + "\n"
+   json.dumps(claude_marketplace, indent=2, sort_keys=True) + "\n"
    ).encode()
  plugin_manifest = {
-  "name": "chaos-engine",
-  "version": plugin_version,
-  "description": "Neutral project-local software agent working harness.",
-  "author": {"name": "ChaosEngine contributors"},
-  "skills": "./skills",
-  "interface": {
-   "displayName": "ChaosEngine",
-   "shortDescription": "Neutral project working harness",
-   "longDescription": "A neutral project-local harness for research, planning, implementation, verification, and durable learning.",
-   "developerName": "ChaosEngine contributors",
-   "category": "Developer Tools",
-   "capabilities": ["Instructions", "MCP servers"],
-   "defaultPrompt": ["Use ChaosEngine for this task."],
-  },
+ "name": "chaos-engine",
+ "version": plugin_version,
+ "description": "Neutral project-local software agent working harness.",
+ "author": {"name": "ChaosEngine contributors"},
+ "skills": "./skills",
+ "interface": {
+ "displayName": "ChaosEngine",
+ "shortDescription": "Neutral project working harness",
+ "longDescription": "A neutral project-local harness for research, planning, implementation, verification, and durable learning.",
+ "developerName": "ChaosEngine contributors",
+ "category": "Developer Tools",
+ "capabilities": ["Instructions", "MCP servers"],
+ "defaultPrompt": ["Use ChaosEngine for this task."],
+ },
  }
  after["plugins/chaos-engine/.codex-plugin/plugin.json"] = (
-  json.dumps(plugin_manifest, indent=2, sort_keys=True) + "\n"
+ json.dumps(plugin_manifest, indent=2, sort_keys=True) + "\n"
  ).encode()
  after["plugins/chaos-engine/.claude-plugin/plugin.json"] = (
-  json.dumps(
-   {
-    "name": "chaos-engine",
-    "version": plugin_version,
-    "description": "Neutral project-local software agent working harness.",
-    "author": {"name": "ChaosEngine contributors"},
-   },
-   indent=2,
-   sort_keys=True,
-  )
-  + "\n"
+ json.dumps(
+ {
+ "name": "chaos-engine",
+ "version": plugin_version,
+ "description": "Neutral project-local software agent working harness.",
+ "author": {"name": "ChaosEngine contributors"},
+ },
+ indent=2,
+ sort_keys=True,
+ )
+ + "\n"
  ).encode()
  desired_hooks = lifecycle_hooks_document("codex", managed_python=managed_python)
  after["plugins/chaos-engine/hooks/hooks.json"] = (
-  json.dumps({"hooks": {}}, indent=2, sort_keys=True) + "\n"
+ json.dumps({"hooks": {}}, indent=2, sort_keys=True) + "\n"
  ).encode()
  after[".codex/hooks.json"] = _merge_or_preserve(
-  ".codex/hooks.json",
-  before[".codex/hooks.json"],
-  lambda: hook_content(
-   without_chaos_hooks(before[".codex/hooks.json"], "Codex"),
-   desired_hooks,
-   "Codex",
-  ),
+ ".codex/hooks.json",
+ before[".codex/hooks.json"],
+ lambda: hook_content(
+ without_chaos_hooks(before[".codex/hooks.json"], "Codex"),
+ desired_hooks,
+ "Codex",
+ ),
  )
  after[".agents/hooks.json"] = _merge_or_preserve(
-  ".agents/hooks.json",
-  before.get(".agents/hooks.json"),
-  lambda: _antigravity_hooks_bytes(before.get(".agents/hooks.json")),
+ ".agents/hooks.json",
+ before.get(".agents/hooks.json"),
+ lambda: _antigravity_hooks_bytes(before.get(".agents/hooks.json")),
  )
  after[".grok/hooks/lifecycle.json"] = _merge_or_preserve(
-  ".grok/hooks/lifecycle.json",
-  before[".grok/hooks/lifecycle.json"],
-  lambda: hook_content(
-   without_chaos_hooks(before[".grok/hooks/lifecycle.json"], "Grok"),
-   lifecycle_hooks_document("grok", managed_python=managed_python),
-   "Grok",
-  ),
+ ".grok/hooks/lifecycle.json",
+ before[".grok/hooks/lifecycle.json"],
+ lambda: hook_content(
+ without_chaos_hooks(before[".grok/hooks/lifecycle.json"], "Grok"),
+ lifecycle_hooks_document("grok", managed_python=managed_python),
+ "Grok",
+ ),
  )
  after[".github/hooks/chaos-engine.json"] = _merge_or_preserve(
-  ".github/hooks/chaos-engine.json",
-  before[".github/hooks/chaos-engine.json"],
-  lambda: copilot_hook_content(
-   before[".github/hooks/chaos-engine.json"], managed_node
-  ),
+ ".github/hooks/chaos-engine.json",
+ before[".github/hooks/chaos-engine.json"],
+ lambda: copilot_hook_content(
+ before[".github/hooks/chaos-engine.json"], managed_node
+ ),
  )
  after["plugins/chaos-engine/hooks/guard.py"] = (
-  Path(__file__).resolve().parents[1] / "hooks/guard.py"
+ Path(__file__).resolve().parents[1] / "hooks/guard.py"
  ).read_bytes()
  after["plugins/chaos-engine/hooks/kernel.py"] = (
-  Path(__file__).resolve().parents[1] / "hooks/kernel.py"
+ Path(__file__).resolve().parents[1] / "hooks/kernel.py"
  ).read_bytes()
  after["plugins/chaos-engine/hooks/launch.js"] = (
-  Path(__file__).resolve().parents[1] / "hooks/launch.js"
+ Path(__file__).resolve().parents[1] / "hooks/launch.js"
  ).read_bytes()
  after["plugins/chaos-engine/hooks/lifecycle.py"] = (
-  Path(__file__).resolve().parents[1] / "hooks/lifecycle.py"
+ Path(__file__).resolve().parents[1] / "hooks/lifecycle.py"
  ).read_bytes()
  after["plugins/chaos-engine/hooks/entry_gate.py"] = (
-  Path(__file__).resolve().parents[1] / "hooks/entry_gate.py"
+ Path(__file__).resolve().parents[1] / "hooks/entry_gate.py"
  ).read_bytes()
  after["plugins/chaos-engine/hooks/hook_dedupe.py"] = (
-  Path(__file__).resolve().parents[1] / "hooks/hook_dedupe.py"
+ Path(__file__).resolve().parents[1] / "hooks/hook_dedupe.py"
  ).read_bytes()
  after["plugins/chaos-engine/hooks/matchers.json"] = (
-  Path(__file__).resolve().parents[1] / "hooks/matchers.json"
+ Path(__file__).resolve().parents[1] / "hooks/matchers.json"
  ).read_bytes()
  after["plugins/chaos-engine/hooks/reflection.py"] = (
-  Path(__file__).resolve().parents[1] / "hooks/reflection.py"
+ Path(__file__).resolve().parents[1] / "hooks/reflection.py"
  ).read_bytes()
  after["plugins/chaos-engine/hooks/session_scratch.py"] = (
-  Path(__file__).resolve().parents[1] / "hooks/session_scratch.py"
+ Path(__file__).resolve().parents[1] / "hooks/session_scratch.py"
  ).read_bytes()
  after["plugins/chaos-engine/skills/chaos-engine/SKILL.md"] = (
-  "---\nname: chaos-engine\ndescription: Load the canonical installed ChaosEngine before every task.\n---\n\n"
-  "From the active project root, load `.chaos-engine/skills/chaos-engine/SKILL.md` before every task.\n"
-  "That router requires Caveman + Ponytail at ultra on implementation entrypoints\n"
-  "(unless installed with --without-caveman/--without-ponytail/--without-icm-architect).\n"
-  "Also load `.chaos-engine/identity.md` for project personality.\n"
+ "---\nname: chaos-engine\ndescription: Load the canonical installed ChaosEngine before every task.\n---\n\n"
+ "From the active project root, load `.chaos-engine/skills/chaos-engine/SKILL.md` before every task.\n"
+ "That router requires Caveman + Ponytail at ultra on implementation entrypoints\n"
+ "(unless installed with --without-caveman/--without-ponytail/--without-icm-architect).\n"
+ "Also load `.chaos-engine/identity.md` for project personality.\n"
  ).encode()
  claude_settings = _merge_or_preserve(
-  ".claude/settings.json",
-  before[".claude/settings.json"],
-  lambda: hook_content(
-   without_chaos_hooks(before[".claude/settings.json"], "Claude"),
-   lifecycle_hooks_document("claude", managed_python=managed_python),
-   "Claude",
-  ),
+ ".claude/settings.json",
+ before[".claude/settings.json"],
+ lambda: hook_content(
+ without_chaos_hooks(before[".claude/settings.json"], "Claude"),
+ lifecycle_hooks_document("claude", managed_python=managed_python),
+ "Claude",
+ ),
  )
  if _path_handed_off(".claude/settings.json"):
   after[".claude/settings.json"] = claude_settings
@@ -442,24 +442,24 @@ def desired_content(
   if not isinstance(enabled, dict) or not isinstance(marketplaces, dict):
    raise ValueError("invalid Claude settings")
   claude_marketplace_name = (
-   claude_marketplace["name"]
-   if claude_marketplace is not None
-   else "chaos-engine-project"
+  claude_marketplace["name"]
+  if claude_marketplace is not None
+  else "chaos-engine-project"
   )
   plugin_id = f"chaos-engine@{claude_marketplace_name}"
   desired_marketplace = {
-   "source": {"source": "directory", "path": "."}
+  "source": {"source": "directory", "path": "."}
   }
   pinned_enabled = {
-   key: value
-   for key, value in enabled.items()
-   if str(key).split("@", 1)[0].casefold()
-   in {
-    PLUGIN_NAME,
-    CAVEMAN_PLUGIN_NAME,
-    PONYTAIL_PLUGIN_NAME,
-    ICM_ARCHITECT_PLUGIN_NAME,
-   }
+  key: value
+  for key, value in enabled.items()
+  if str(key).split("@", 1)[0].casefold()
+  in {
+  PLUGIN_NAME,
+  CAVEMAN_PLUGIN_NAME,
+  PONYTAIL_PLUGIN_NAME,
+  ICM_ARCHITECT_PLUGIN_NAME,
+  }
   }
   pinned_enabled[plugin_id] = True
   pinned_enabled[f"caveman@{claude_marketplace_name}"] = True
@@ -489,13 +489,13 @@ def desired_content(
   env_dirty = isinstance(ec, dict) and str(ec.get("CLAUDE_CODE_DISABLE_ATTACHMENTS", "")) in {"1", "True", "true"}
   cenv = {k: v for k, v in ec.items() if k != "CLAUDE_CODE_DISABLE_ATTACHMENTS"} if env_dirty else ec
   hardened_settings = {
-   **{k: v for k, v in settings.items() if k != "includeCoAuthoredBy"},
-   "includeGitInstructions": False, "attribution": attr,
-   "enabledPlugins": pinned_enabled,
-   "extraKnownMarketplaces": {**marketplaces, claude_marketplace_name: desired_marketplace},
-   **({"env": cenv} if env_dirty else {}),
-   **({"permissions": desired_perms} if is_fresh_settings else {}),
-   **({"sandbox": desired_sandbox} if desired_sandbox is not None and sandbox_dirty else {}),
+  **{k: v for k, v in settings.items() if k != "includeCoAuthoredBy"},
+  "includeGitInstructions": False, "attribution": attr,
+  "enabledPlugins": pinned_enabled,
+  "extraKnownMarketplaces": {**marketplaces, claude_marketplace_name: desired_marketplace},
+  **({"env": cenv} if env_dirty else {}),
+  **({"permissions": desired_perms} if is_fresh_settings else {}),
+  **({"sandbox": desired_sandbox} if desired_sandbox is not None and sandbox_dirty else {}),
   }
   if hardened_settings.get("autoAllowBashIfSandboxed") is True:
    hardened_settings.pop("autoAllowBashIfSandboxed", None)
@@ -506,35 +506,35 @@ def desired_content(
   desired_settings = json.dumps(hardened_settings, indent=2, sort_keys=True) + "\n"
   settings_collision = plugin_id in enabled and enabled[plugin_id] is not True
   marketplace_collision = (
-   claude_marketplace_name in marketplaces
-   and marketplaces[claude_marketplace_name] != desired_marketplace
+  claude_marketplace_name in marketplaces
+  and marketplaces[claude_marketplace_name] != desired_marketplace
   )
   if settings_collision or marketplace_collision:
    _note_merge_handoff(
-    ".claude/settings.json",
-    "Claude plugin enablement is not the current owned state",
-    desired_settings,
+   ".claude/settings.json",
+   "Claude plugin enablement is not the current owned state",
+   desired_settings,
    )
    after[".claude/settings.json"] = (
-    b"" if before[".claude/settings.json"] is None else before[".claude/settings.json"]
+   b"" if before[".claude/settings.json"] is None else before[".claude/settings.json"]
    )
   else:
    from runtime import upgrade_manifest as _um
    raw_text = claude_settings.decode("utf-8") if isinstance(claude_settings, bytes) else "{}"
    detected_indent = _um._detect_json_indent(raw_text) if isinstance(claude_settings, bytes) else 2
    already_clean = (
-    enabled == pinned_enabled
-    and marketplaces.get(claude_marketplace_name) == desired_marketplace
-    and (not is_fresh_settings or perms.get("deny") == desired_perms.get("deny"))
-    and not sandbox_dirty
-    and not env_dirty
-    and settings.get("includeGitInstructions") is False
-    and settings.get("attribution") == attr
-    and "includeCoAuthoredBy" not in settings
-    and settings.get("autoAllowBashIfSandboxed") is not True
-    and settings.get("allowUnsandboxedCommands") is not True
-    and settings.get("failIfUnavailable") is not False
-    and before[".claude/settings.json"] is not None
+   enabled == pinned_enabled
+   and marketplaces.get(claude_marketplace_name) == desired_marketplace
+   and (not is_fresh_settings or perms.get("deny") == desired_perms.get("deny"))
+   and not sandbox_dirty
+   and not env_dirty
+   and settings.get("includeGitInstructions") is False
+   and settings.get("attribution") == attr
+   and "includeCoAuthoredBy" not in settings
+   and settings.get("autoAllowBashIfSandboxed") is not True
+   and settings.get("allowUnsandboxedCommands") is not True
+   and settings.get("failIfUnavailable") is not False
+   and before[".claude/settings.json"] is not None
    )
    if already_clean and claude_settings is not None:
     after[".claude/settings.json"] = claude_settings
@@ -553,165 +553,165 @@ def desired_content(
      if settings.get(top_bad) is bad_val:
       settings.pop(top_bad, None)
     after[".claude/settings.json"] = (
-     json.dumps(settings, indent=detected_indent, sort_keys=False) + "\n"
+    json.dumps(settings, indent=detected_indent, sort_keys=False) + "\n"
     ).encode()
  caveman_manifest = {
-  "name": CAVEMAN_PLUGIN_NAME,
-  "version": CAVEMAN_PLUGIN_VERSION,
-  "description": "Ultra-compressed communication mode. Cut filler. Keep technical accuracy.",
-  "author": {
-   "name": "Julius Brussee",
-   "url": "https://github.com/JuliusBrussee",
-  },
-  "homepage": "https://github.com/JuliusBrussee/caveman",
-  "repository": "https://github.com/JuliusBrussee/caveman",
-  "license": "MIT",
-  "skills": "./skills/",
-  "interface": {
-   "displayName": "Caveman",
-   "shortDescription": "Talk like caveman. Cut filler. Keep technical accuracy.",
-   "longDescription": "Ultra-compressed communication mode for coding agents.",
-   "developerName": "Julius Brussee",
-   "category": "Productivity",
-   "capabilities": ["Write"],
-   "websiteURL": "https://github.com/JuliusBrussee/caveman",
-   "defaultPrompt": ["Use caveman mode. Cut filler. Keep technical accuracy."],
-  },
+ "name": CAVEMAN_PLUGIN_NAME,
+ "version": CAVEMAN_PLUGIN_VERSION,
+ "description": "Ultra-compressed communication mode. Cut filler. Keep technical accuracy.",
+ "author": {
+ "name": "Julius Brussee",
+ "url": "https://github.com/JuliusBrussee",
+ },
+ "homepage": "https://github.com/JuliusBrussee/caveman",
+ "repository": "https://github.com/JuliusBrussee/caveman",
+ "license": "MIT",
+ "skills": "./skills/",
+ "interface": {
+ "displayName": "Caveman",
+ "shortDescription": "Talk like caveman. Cut filler. Keep technical accuracy.",
+ "longDescription": "Ultra-compressed communication mode for coding agents.",
+ "developerName": "Julius Brussee",
+ "category": "Productivity",
+ "capabilities": ["Write"],
+ "websiteURL": "https://github.com/JuliusBrussee/caveman",
+ "defaultPrompt": ["Use caveman mode. Cut filler. Keep technical accuracy."],
+ },
  }
  after["plugins/caveman/.codex-plugin/plugin.json"] = (
-  json.dumps(caveman_manifest, indent=2, sort_keys=True) + "\n"
+ json.dumps(caveman_manifest, indent=2, sort_keys=True) + "\n"
  ).encode()
  # Companion "UserPromptSubmit" and SubagentStart tracking live in lifecycle.py (#650).
  after["plugins/caveman/.claude-plugin/plugin.json"] = (
-  json.dumps(
-   {
-    "name": CAVEMAN_PLUGIN_NAME,
-    "version": CAVEMAN_PLUGIN_VERSION,
-    "description": caveman_manifest["description"],
-    "author": caveman_manifest["author"],
-    "hooks": {},
-   },
-   indent=2,
-   sort_keys=True,
-  )
-  + "\n"
+ json.dumps(
+ {
+ "name": CAVEMAN_PLUGIN_NAME,
+ "version": CAVEMAN_PLUGIN_VERSION,
+ "description": caveman_manifest["description"],
+ "author": caveman_manifest["author"],
+ "hooks": {},
+ },
+ indent=2,
+ sort_keys=True,
+ )
+ + "\n"
  ).encode()
  publish_vendor_plugin(
-  after,
-  name=CAVEMAN_PLUGIN_NAME,
-  vendor="caveman",
-  repository="JuliusBrussee/caveman",
-  commit=CAVEMAN_UPSTREAM_COMMIT,
-  version=CAVEMAN_PLUGIN_VERSION,
+ after,
+ name=CAVEMAN_PLUGIN_NAME,
+ vendor="caveman",
+ repository="JuliusBrussee/caveman",
+ commit=CAVEMAN_UPSTREAM_COMMIT,
+ version=CAVEMAN_PLUGIN_VERSION,
  )
  ponytail_manifest = {
-  "name": PONYTAIL_PLUGIN_NAME,
-  "version": PONYTAIL_PLUGIN_VERSION,
-  "description": "Forces the laziest solution that actually works.",
-  "author": {
-   "name": "DietrichGebert",
-   "url": "https://github.com/DietrichGebert",
-  },
-  "homepage": "https://github.com/DietrichGebert/ponytail",
-  "repository": "https://github.com/DietrichGebert/ponytail",
-  "license": "MIT",
-  "skills": "./skills/",
+ "name": PONYTAIL_PLUGIN_NAME,
+ "version": PONYTAIL_PLUGIN_VERSION,
+ "description": "Forces the laziest solution that actually works.",
+ "author": {
+ "name": "DietrichGebert",
+ "url": "https://github.com/DietrichGebert",
+ },
+ "homepage": "https://github.com/DietrichGebert/ponytail",
+ "repository": "https://github.com/DietrichGebert/ponytail",
+ "license": "MIT",
+ "skills": "./skills/",
  }
  after["plugins/ponytail/.codex-plugin/plugin.json"] = (
-  json.dumps(ponytail_manifest, indent=2, sort_keys=True) + "\n"
+ json.dumps(ponytail_manifest, indent=2, sort_keys=True) + "\n"
  ).encode()
  after["plugins/ponytail/.claude-plugin/plugin.json"] = (
-  json.dumps(
-   {
-    "name": PONYTAIL_PLUGIN_NAME,
-    "version": PONYTAIL_PLUGIN_VERSION,
-    "description": ponytail_manifest["description"],
-    "author": ponytail_manifest["author"],
-    "hooks": {},
-   },
-   indent=2,
-   sort_keys=True,
-  )
-  + "\n"
+ json.dumps(
+ {
+ "name": PONYTAIL_PLUGIN_NAME,
+ "version": PONYTAIL_PLUGIN_VERSION,
+ "description": ponytail_manifest["description"],
+ "author": ponytail_manifest["author"],
+ "hooks": {},
+ },
+ indent=2,
+ sort_keys=True,
+ )
+ + "\n"
  ).encode()
  publish_vendor_plugin(
-  after,
-  name=PONYTAIL_PLUGIN_NAME,
-  vendor="ponytail",
-  repository="DietrichGebert/ponytail",
-  commit=PONYTAIL_UPSTREAM_COMMIT,
-  version=PONYTAIL_PLUGIN_VERSION,
+ after,
+ name=PONYTAIL_PLUGIN_NAME,
+ vendor="ponytail",
+ repository="DietrichGebert/ponytail",
+ commit=PONYTAIL_UPSTREAM_COMMIT,
+ version=PONYTAIL_PLUGIN_VERSION,
  )
  icm_manifest = {
-  "name": ICM_ARCHITECT_PLUGIN_NAME,
-  "version": ICM_ARCHITECT_PLUGIN_VERSION,
-  "description": (
-   "Design or restructure processes, ideas, and folders into ICM "
-   "workspaces (folder structure as agent architecture)."
-  ),
-  "author": {
-   "name": "Jake Van Clief",
-   "url": "https://github.com/RinDig",
-  },
-  "homepage": "https://github.com/RinDig/icm-architect",
-  "repository": "https://github.com/RinDig/icm-architect",
-  "license": "MIT",
-  "skills": "./skills/",
+ "name": ICM_ARCHITECT_PLUGIN_NAME,
+ "version": ICM_ARCHITECT_PLUGIN_VERSION,
+ "description": (
+ "Design or restructure processes, ideas, and folders into ICM "
+ "workspaces (folder structure as agent architecture)."
+ ),
+ "author": {
+ "name": "Jake Van Clief",
+ "url": "https://github.com/RinDig",
+ },
+ "homepage": "https://github.com/RinDig/icm-architect",
+ "repository": "https://github.com/RinDig/icm-architect",
+ "license": "MIT",
+ "skills": "./skills/",
  }
  after["plugins/icm-architect/.codex-plugin/plugin.json"] = (
-  json.dumps(icm_manifest, indent=2, sort_keys=True) + "\n"
+ json.dumps(icm_manifest, indent=2, sort_keys=True) + "\n"
  ).encode()
  after["plugins/icm-architect/.claude-plugin/plugin.json"] = (
-  json.dumps(
-   {
-    "name": ICM_ARCHITECT_PLUGIN_NAME,
-    "version": ICM_ARCHITECT_PLUGIN_VERSION,
-    "description": icm_manifest["description"],
-    "author": icm_manifest["author"],
-   },
-   indent=2,
-   sort_keys=True,
-  )
-  + "\n"
+ json.dumps(
+ {
+ "name": ICM_ARCHITECT_PLUGIN_NAME,
+ "version": ICM_ARCHITECT_PLUGIN_VERSION,
+ "description": icm_manifest["description"],
+ "author": icm_manifest["author"],
+ },
+ indent=2,
+ sort_keys=True,
+ )
+ + "\n"
  ).encode()
  publish_vendor_plugin(
-  after,
-  name=ICM_ARCHITECT_PLUGIN_NAME,
-  vendor="icm-architect",
-  repository="RinDig/icm-architect",
-  commit=ICM_ARCHITECT_UPSTREAM_COMMIT,
-  version=ICM_ARCHITECT_PLUGIN_VERSION,
+ after,
+ name=ICM_ARCHITECT_PLUGIN_NAME,
+ vendor="icm-architect",
+ repository="RinDig/icm-architect",
+ commit=ICM_ARCHITECT_UPSTREAM_COMMIT,
+ version=ICM_ARCHITECT_PLUGIN_VERSION,
  )
  for role in (
-  "orchestrator",
-  "implementer",
-  "reviewer",
-  "tester",
-  "mechanical-helper",
-  "scout",
+ "orchestrator",
+ "implementer",
+ "reviewer",
+ "tester",
+ "mechanical-helper",
+ "scout",
  ):
   after[f".claude/agents/chaos-engine-{role}.md"] = role_adapter_desired(
-   f".claude/agents/chaos-engine-{role}.md"
+  f".claude/agents/chaos-engine-{role}.md"
   )
   after[f".codex/agents/chaos-engine-{role}.toml"] = role_adapter_desired(
-   f".codex/agents/chaos-engine-{role}.toml"
+  f".codex/agents/chaos-engine-{role}.toml"
   )
  after[".grok/agents/chaos-engine-scout.md"] = role_adapter_desired(
-  ".grok/agents/chaos-engine-scout.md"
+ ".grok/agents/chaos-engine-scout.md"
  )
  memory_before = before[".memory/config.json"]
  if memory_before is None:
   normalized_name = re.sub(r"[^a-z0-9]+", "-", project_name.casefold()).strip("-") or "project"
   memory_config = {
-   "version": 5,
-   "project": {"id": f"project.{normalized_name}", "name": project_name},
-   "memory": {
-    "autoIndex": True,
-    "defaultTokenBudget": 6000,
-   },
+  "version": 5,
+  "project": {"id": f"project.{normalized_name}", "name": project_name},
+  "memory": {
+  "autoIndex": True,
+  "defaultTokenBudget": 6000,
+  },
   }
   after[".memory/config.json"] = (
-   json.dumps(memory_config, indent=2, sort_keys=True) + "\n"
+  json.dumps(memory_config, indent=2, sort_keys=True) + "\n"
   ).encode()
  else:
   after[".memory/config.json"] = migrate_memory_config(memory_before)
@@ -738,11 +738,11 @@ def desired_content(
  mempalace_before = before["mempalace.yaml"]
  if mempalace_before is None:
   after["mempalace.yaml"] = (
-   f"wing: {default_mempalace_wing(project_name)}\n"
-   "rooms:\n  - name: general\n    description: Project source and documentation\n"
-   "    keywords: [project, source, documentation]\n"
-   "exclude_patterns:\n"
-   + "".join(f"  - '{pattern}'\n" for pattern in MEMPALACE_OWNED_EXCLUDES)
+  f"wing: {default_mempalace_wing(project_name)}\n"
+  "rooms:\n  - name: general\n    description: Project source and documentation\n"
+  "    keywords: [project, source, documentation]\n"
+  "exclude_patterns:\n"
+  + "".join(f"  - '{pattern}'\n" for pattern in MEMPALACE_OWNED_EXCLUDES)
   ).encode()
  else:
   validate_mempalace_config(mempalace_before)
@@ -759,37 +759,37 @@ def desired_content(
  for relative in IMPORT_POINTER_FILES:
   after[relative] = import_pointer_instruction(before[relative], relative=relative)
  after[".github/copilot-instructions.md"] = merge_instruction(
-  before[".github/copilot-instructions.md"],
-  copilot_instruction_block(tree),
-  relative=".github/copilot-instructions.md",
+ before[".github/copilot-instructions.md"],
+ copilot_instruction_block(tree),
+ relative=".github/copilot-instructions.md",
  )
  with_mcp = mcp_opt_in(project)
  after[".mcp.json"] = json_content(
-  before[".mcp.json"], maven_runtime, managed_python, account_commands,
-  maven_docker, relative=".mcp.json", with_mcp=with_mcp, project=project,
+ before[".mcp.json"], maven_runtime, managed_python, account_commands,
+ maven_docker, relative=".mcp.json", with_mcp=with_mcp, project=project,
  )
  gemini_settings = json_content(
-  before[".gemini/settings.json"], maven_runtime, managed_python,
-  account_commands,
-  maven_docker, relative=".gemini/settings.json", with_mcp=with_mcp,
-  project=project,
+ before[".gemini/settings.json"], maven_runtime, managed_python,
+ account_commands,
+ maven_docker, relative=".gemini/settings.json", with_mcp=with_mcp,
+ project=project,
  )
  if _path_handed_off(".gemini/settings.json"):
   after[".gemini/settings.json"] = gemini_settings
  else:
   after[".gemini/settings.json"] = _merge_or_preserve(
-   ".gemini/settings.json",
-   before[".gemini/settings.json"],
-   lambda: hook_content(
-    without_chaos_hooks(gemini_settings, "Gemini"),
-    gemini_hooks_document(managed_node),
-    "Gemini",
-   ),
+  ".gemini/settings.json",
+  before[".gemini/settings.json"],
+  lambda: hook_content(
+  without_chaos_hooks(gemini_settings, "Gemini"),
+  gemini_hooks_document(managed_node),
+  "Gemini",
+  ),
   )
  after[".codex/config.toml"] = codex_content(
-  before[".codex/config.toml"], maven_runtime=maven_runtime,
-  managed_python=managed_python, account_commands=account_commands,
-  maven_docker=maven_docker, with_mcp=with_mcp, project=project,
+ before[".codex/config.toml"], maven_runtime=maven_runtime,
+ managed_python=managed_python, account_commands=account_commands,
+ maven_docker=maven_docker, with_mcp=with_mcp, project=project,
  )
  after[".gitattributes"] = gitattributes_content(before[".gitattributes"])
  sel = _explicit_selected_hosts(project)
@@ -866,23 +866,23 @@ def current_images(project: Path) -> dict[str, bytes | None]:
  return {relative: read_file(project, project / relative) for relative in managed_paths()}
 def encode_images(images: dict[str, bytes | None]) -> dict[str, str | None]:
  return {
-  relative: None if content is None else base64.b64encode(content).decode("ascii")
-  for relative, content in images.items()
+ relative: None if content is None else base64.b64encode(content).decode("ascii")
+ for relative, content in images.items()
  }
 def hook_image_hashes(images: dict[str, bytes | None]) -> dict[str, str]:
  """Hash owned hook sources and rendered host hook documents."""
  selected: dict[str, str] = {}
  for relative, content in images.items():
   is_hook = (
-   "/hooks/" in f"/{relative}"
-   or relative in {
-    ".codex/hooks.json",
-    ".agents/hooks.json",
-    ".grok/hooks/lifecycle.json",
-    ".github/hooks/chaos-engine.json",
-    ".claude/settings.json",
-    ".gemini/settings.json",
-   }
+  "/hooks/" in f"/{relative}"
+  or relative in {
+  ".codex/hooks.json",
+  ".agents/hooks.json",
+  ".grok/hooks/lifecycle.json",
+  ".github/hooks/chaos-engine.json",
+  ".claude/settings.json",
+  ".gemini/settings.json",
+  }
   )
   if is_hook and isinstance(content, bytes):
    selected[relative] = sha256_bytes(content)
@@ -894,7 +894,7 @@ def apply_hook_receipt(
 ) -> None:
  hashes = hook_image_hashes(after)
  changed = sorted(
-  relative for relative in hashes if before.get(relative) != after.get(relative)
+ relative for relative in hashes if before.get(relative) != after.get(relative)
  )
  receipt["hookHashes"] = hashes
  receipt["changedHooks"] = changed
@@ -940,9 +940,9 @@ def _host_paths_overlap(left: str, right: str) -> bool:
  left_parts = _host_path_parts(left)
  right_parts = _host_path_parts(right)
  return (
-  left_parts == right_parts
-  or left_parts[: len(right_parts)] == right_parts
-  or right_parts[: len(left_parts)] == left_parts
+ left_parts == right_parts
+ or left_parts[: len(right_parts)] == right_parts
+ or right_parts[: len(left_parts)] == left_parts
  )
 def is_os_metadata(path: Path) -> bool:
  return path.name.casefold() in OS_METADATA_NAMES
@@ -983,18 +983,18 @@ def receipt_directories(receipt: dict[str, object]) -> list[str]:
  allowed = allowed_managed_directories() | directories_for_paths(recorded)
  expected_order = sorted(value, key=lambda item: (len(Path(item).parts), item))
  if (
-  len(value) != len({_host_path_parts(item) for item in value})
-  or [_host_path_parts(item) for item in value]
-  != [_host_path_parts(item) for item in expected_order]
+ len(value) != len({_host_path_parts(item) for item in value})
+ or [_host_path_parts(item) for item in value]
+ != [_host_path_parts(item) for item in expected_order]
  ):
   raise ValueError("ChaosEngine host receipt directory ownership is invalid")
  for relative in value:
   path = Path(relative)
   if (
-   path.is_absolute()
-   or ".." in path.parts
-   or not _same_host_path(path.as_posix(), relative)
-   or not any(_same_host_path(relative, candidate) for candidate in allowed)
+  path.is_absolute()
+  or ".." in path.parts
+  or not _same_host_path(path.as_posix(), relative)
+  or not any(_same_host_path(relative, candidate) for candidate in allowed)
   ):
    raise ValueError("ChaosEngine host receipt directory ownership is invalid")
  return value
@@ -1010,18 +1010,18 @@ def directory_claim_base(project: Path, relative: str) -> Path:
 def directory_claim_path(project: Path, receipt: dict[str, object], relative: str) -> Path:
  expected = directory_marker(project, receipt, relative)
  return expected_claim_path(
-  project,
-  directory_claim_base(project, relative),
-  "host-directory",
-  expected,
+ project,
+ directory_claim_base(project, relative),
+ "host-directory",
+ expected,
  )
 def write_directory_claim(project: Path, receipt: dict[str, object], relative: str) -> Path:
  expected = directory_marker(project, receipt, relative)
  return ensure_claim(
-  project,
-  directory_claim_base(project, relative),
-  "host-directory",
-  expected,
+ project,
+ directory_claim_base(project, relative),
+ "host-directory",
+ expected,
  )
 def prepare_created_directories(project: Path, receipt: dict[str, object]) -> None:
  for relative in receipt_directories(receipt):
@@ -1037,15 +1037,15 @@ def prepare_created_directories(project: Path, receipt: dict[str, object]) -> No
   except FileExistsError as error:
    marker_content = read_file(project, marker) if path.is_dir() else None
    healable = (
-    path.is_dir()
-    and marker_content is None
-    and not recovering_claim
-    and directory_has_only_owned_entries(project, receipt, path)
+   path.is_dir()
+   and marker_content is None
+   and not recovering_claim
+   and directory_has_only_owned_entries(project, receipt, path)
    )
    if (
-    not path.is_dir()
-    or marker_content not in {None, expected}
-    or (marker_content is None and not recovering_claim and not healable)
+   not path.is_dir()
+   or marker_content not in {None, expected}
+   or (marker_content is None and not recovering_claim and not healable)
    ):
     if read_file(project, claim) == b"":
      claim.unlink()
@@ -1055,9 +1055,9 @@ def prepare_created_directories(project: Path, receipt: dict[str, object]) -> No
   current = read_file(project, marker)
   if current is None:
    descriptor = os.open(
-    marker,
-    os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
-    0o600,
+   marker,
+   os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
+   0o600,
    )
    with os.fdopen(descriptor, "wb") as stream:
     stream.write(expected)
@@ -1075,9 +1075,9 @@ def verify_created_directories(project: Path, receipt: dict[str, object]) -> Non
   if path.is_dir() and read_file(project, marker) == directory_marker(project, receipt, relative):
    continue
   if (
-   path.is_dir()
-   and read_file(project, marker) is None
-   and directory_has_only_owned_entries(project, receipt, path)
+  path.is_dir()
+  and read_file(project, marker) is None
+  and directory_has_only_owned_entries(project, receipt, path)
   ):
    raise ValueError(f"ChaosEngine host directory marker drift detected: {path}")
   raise ValueError(f"ChaosEngine host directory ownership drift detected: {path}")
@@ -1115,14 +1115,14 @@ def rollback_previous_receipt(project: Path, expected_core_commit: str) -> bytes
  except (UnicodeDecodeError, ValueError, TypeError, json.JSONDecodeError) as error:
   raise ValueError("ChaosEngine host rollback receipt is invalid") from error
  if (
-  base64.b64encode(raw).decode("ascii") != encoded
-  or not isinstance(previous, dict)
-  or previous.get("schemaVersion") != SCHEMA_VERSION
-  or previous.get("phase") != "installed"
-  or previous.get("coreCommit") != expected_core_commit
-  or not host_routes_cover(previous.get("hosts"))
-  or previous.get("rollbackIntent") is not None
-  or receipt_bytes(previous, project) != raw
+ base64.b64encode(raw).decode("ascii") != encoded
+ or not isinstance(previous, dict)
+ or previous.get("schemaVersion") != SCHEMA_VERSION
+ or previous.get("phase") != "installed"
+ or previous.get("coreCommit") != expected_core_commit
+ or not host_routes_cover(previous.get("hosts"))
+ or previous.get("rollbackIntent") is not None
+ or receipt_bytes(previous, project) != raw
  ):
   raise ValueError("ChaosEngine host rollback receipt is invalid")
  decode_images(_hydrate_image_map(project, previous.get("before")), nullable=True)
@@ -1146,11 +1146,11 @@ def rollback_previous_account_receipt(
  except (UnicodeDecodeError, ValueError, TypeError, json.JSONDecodeError) as error:
   raise ValueError("ChaosEngine account rollback receipt is invalid") from error
  if (
-  base64.b64encode(raw).decode("ascii") != encoded
-  or not isinstance(previous, dict)
-  or previous.get("schemaVersion") != 2
-  or not isinstance(previous.get("components"), dict)
-  or not isinstance(previous.get("commands"), dict)
+ base64.b64encode(raw).decode("ascii") != encoded
+ or not isinstance(previous, dict)
+ or previous.get("schemaVersion") != 2
+ or not isinstance(previous.get("components"), dict)
+ or not isinstance(previous.get("commands"), dict)
  ):
   raise ValueError("ChaosEngine account rollback receipt is invalid")
  return raw
@@ -1174,12 +1174,12 @@ def validate_rollback_mempalace_state(value: object) -> dict[str, object]:
   for relative, digest in files.items():
    path = PurePosixPath(relative) if isinstance(relative, str) else None
    if (
-    path is None
-    or path.is_absolute()
-    or not path.parts
-    or any(part in {"", ".", ".."} for part in path.parts)
-    or not isinstance(digest, str)
-    or re.fullmatch(r"[0-9a-f]{64}", digest) is None
+   path is None
+   or path.is_absolute()
+   or not path.parts
+   or any(part in {"", ".", ".."} for part in path.parts)
+   or not isinstance(digest, str)
+   or re.fullmatch(r"[0-9a-f]{64}", digest) is None
    ):
     raise ValueError("ChaosEngine MemPalace rollback state is invalid")
    file_images[relative] = digest
@@ -1206,16 +1206,16 @@ def atomic_write(  # noqa: MC0001 - one descriptor-bound transaction protects us
  temporary = path.with_name(f".{path.name}.chaos-engine-new")
  claim_base = path.with_name(f".{path.name}.chaos-engine-write-claim")
  claim_payload = (
-  path.relative_to(project).as_posix().encode()
-  + b"\0"
-  + (b"absent" if expected is None else sha256_bytes(expected).encode())
-  + b"\0"
-  + sha256_bytes(content).encode()
+ path.relative_to(project).as_posix().encode()
+ + b"\0"
+ + (b"absent" if expected is None else sha256_bytes(expected).encode())
+ + b"\0"
+ + sha256_bytes(content).encode()
  )
  claim = expected_claim_path(project, claim_base, "host-write", claim_payload)
  recovering = any(
-  candidate.exists() or is_link_or_reparse(candidate)
-  for candidate in (scratch, temporary)
+ candidate.exists() or is_link_or_reparse(candidate)
+ for candidate in (scratch, temporary)
  )
  if recovering:
   if read_file(project, claim) != b"":
@@ -1254,9 +1254,9 @@ def atomic_write(  # noqa: MC0001 - one descriptor-bound transaction protects us
   raise ValueError(f"ChaosEngine host path changed before publication: {path}")
  if not temporary.exists():
   descriptor = os.open(
-   temporary,
-   os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
-   0o600,
+  temporary,
+  os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
+  0o600,
   )
  else:
   descriptor = None
@@ -1385,10 +1385,10 @@ def _inflate_blob(project: Path, ref: dict) -> str:
  digest = ref.get("sha256")
  blob = ref.get("blob")
  if (
-  not isinstance(digest, str)
-  or not isinstance(blob, str)
-  or blob != f".chaos-engine-state/backups/{digest}"
-  or set(ref) - {"sha256", "blob"}
+ not isinstance(digest, str)
+ or not isinstance(blob, str)
+ or blob != f".chaos-engine-state/backups/{digest}"
+ or set(ref) - {"sha256", "blob"}
  ):
   raise ValueError("ChaosEngine host receipt content is invalid")
  path = project / blob
@@ -1437,16 +1437,16 @@ def read_receipt(project: Path) -> tuple[dict[str, object], bytes]:
   raise ValueError("ChaosEngine host receipt phase is invalid")
  capability_digest = value.get("capabilityPolicySha256")
  if capability_digest is not None and (
-  not isinstance(capability_digest, str)
-  or re.fullmatch(r"[0-9a-f]{64}", capability_digest) is None
+ not isinstance(capability_digest, str)
+ or re.fullmatch(r"[0-9a-f]{64}", capability_digest) is None
  ):
   raise ValueError("ChaosEngine host receipt capability policy is invalid")
  stored_hosts = value.get("hosts")
  current_hosts = host_routes()
  if (
-  isinstance(stored_hosts, dict)
-  and stored_hosts.get("gemini") == LEGACY_GEMINI_HOST_ROUTE
-  and current_hosts.get("gemini") != LEGACY_GEMINI_HOST_ROUTE
+ isinstance(stored_hosts, dict)
+ and stored_hosts.get("gemini") == LEGACY_GEMINI_HOST_ROUTE
+ and current_hosts.get("gemini") != LEGACY_GEMINI_HOST_ROUTE
  ):
   stored_hosts = dict(stored_hosts)
   stored_hosts["gemini"] = current_hosts["gemini"]
@@ -1473,9 +1473,9 @@ def read_receipt(project: Path) -> tuple[dict[str, object], bytes]:
   directory_marker(project, value, directories[0])
  intent = value.get("rollbackIntent")
  if intent is not None and (
-  not isinstance(intent, dict)
-  or set(intent) != {"desiredCommit", "priorCommit"}
-  or any(not isinstance(item, str) or len(item) != 40 for item in intent.values())
+ not isinstance(intent, dict)
+ or set(intent) != {"desiredCommit", "priorCommit"}
+ or any(not isinstance(item, str) or len(item) != 40 for item in intent.values())
  ):
   raise ValueError("ChaosEngine host rollback intent is invalid")
  return value, raw
@@ -1500,21 +1500,21 @@ def strip_known_json_ownership(
   if name not in servers:
    continue
   expected = [
-   collection[name]
-   for collection in (original_servers, recorded_servers)
-   if name in collection
+  collection[name]
+  for collection in (original_servers, recorded_servers)
+  if name in collection
   ]
   legacy_server = name in {"chaosengine-memory", "chaosengine-mempalace"} and servers[name] in (
-   legacy_owned_python_server(name, "nt"),
-   legacy_owned_python_server(name, "posix"),
+  legacy_owned_python_server(name, "nt"),
+  legacy_owned_python_server(name, "posix"),
   )
   owned_shape = replaceable_owned_server(name, servers[name], {}) or legacy_server or (
-   name == "maven-tools-mcp" and servers[name] == LEGACY_MAVEN_TOOLS_SERVER
+  name == "maven-tools-mcp" and servers[name] == LEGACY_MAVEN_TOOLS_SERVER
   )
   wrote_entry = (
-   name in recorded_servers
-   and recorded_servers[name] != original_servers.get(name)
-   and servers[name] == recorded_servers[name]
+  name in recorded_servers
+  and recorded_servers[name] != original_servers.get(name)
+  and servers[name] == recorded_servers[name]
   )
   if servers[name] in expected:
    if owned_shape or wrote_entry:

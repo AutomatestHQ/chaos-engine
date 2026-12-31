@@ -19,9 +19,9 @@ import urllib.parse
 from pathlib import Path
 
 try:
-    sys.stdout.reconfigure(encoding="utf-8")
+ sys.stdout.reconfigure(encoding="utf-8")
 except Exception:
-    pass
+ pass
 
 PALETTE = ["#1d4ed8", "#15803d", "#c2410c", "#7e22ce", "#b45309", "#0e7490",
            "#b91c1c", "#0f766e", "#ea580c", "#475569", "#be185d", "#4d7c0f"]
@@ -30,109 +30,109 @@ LINK = re.compile(r"\[([^\]]*)\]\((<[^>]+>|[^)\s]+)\)")
 
 
 def load(path):
-    root, nodes, edges = None, [], []
-    for line in path.read_text(encoding="utf-8-sig").splitlines():
-        if line.strip():
-            item = json.loads(line)
-            if "root" in item:
-                root = (path.resolve().parent / item["root"]).resolve()  # relative to the graph file
-            elif "node" in item:
-                nodes.append(item)
-            elif "edge" in item:
-                edges.append(item["edge"])
-    return root, nodes, edges
+ root, nodes, edges = None, [], []
+ for line in path.read_text(encoding="utf-8-sig").splitlines():
+  if line.strip():
+   item = json.loads(line)
+   if "root" in item:
+    root = (path.resolve().parent / item["root"]).resolve()  # relative to the graph file
+   elif "node" in item:
+    nodes.append(item)
+   elif "edge" in item:
+    edges.append(item["edge"])
+ return root, nodes, edges
 
 
 def body_of(path):
-    text = path.read_text(encoding="utf-8-sig", errors="replace")
-    if text.startswith("---"):
-        end = text.find("\n---", 3)
-        if end != -1:
-            return text[end + 4:].lstrip("\n")
-    return text
+ text = path.read_text(encoding="utf-8-sig", errors="replace")
+ if text.startswith("---"):
+  end = text.find("\n---", 3)
+  if end != -1:
+   return text[end + 4:].lstrip("\n")
+ return text
 
 
 def heading_of(path):
-    if path.exists():
-        for line in body_of(path).splitlines():
-            if line.startswith("# "):
-                return line[2:].strip()
-    return ""
+ if path.exists():
+  for line in body_of(path).splitlines():
+   if line.startswith("# "):
+    return line[2:].strip()
+ return ""
 
 
 def main():
-    args = sys.argv[1:]
-    out = None
-    if "-o" in args:
-        i = args.index("-o")
-        out = Path(args[i + 1]).resolve()
-        del args[i:i + 2]
-    if not args:
-        sys.exit(__doc__)
-    graphs = [load(Path(a)) for a in args]
-    out = out or Path(args[0]).resolve().parent / "viz.html"
-    many = len(graphs) > 1
+ args = sys.argv[1:]
+ out = None
+ if "-o" in args:
+  i = args.index("-o")
+  out = Path(args[i + 1]).resolve()
+  del args[i:i + 2]
+ if not args:
+  sys.exit(__doc__)
+ graphs = [load(Path(a)) for a in args]
+ out = out or Path(args[0]).resolve().parent / "viz.html"
+ many = len(graphs) > 1
 
-    folders = [root.name for root, _, _ in graphs]
-    ids, nodes, names = {}, [], []
-    for root, items, _ in graphs:
-        names.append(heading_of(root / "AGENTS.md") or heading_of(root / "CLAUDE.md") or heading_of(root / "index.md") or root.name)
-        prefix = root.name if folders.count(root.name) == 1 else f"{root.parent.name}/{root.name}"
-        for n in items:
-            if Path(n["node"]).name.lower() in CATALOGS:
-                continue
-            nid = (f"{prefix}/" if many else "") + n["node"][:-3]
-            ids[(root / n["node"]).resolve()] = nid
-            tags = [t.strip() for t in (n.get("tags") or "").strip("[]").split(",") if t.strip()]
-            nodes.append({"data": {"id": nid, "label": n["title"], "type": n["type"] or "untyped",
-                                   "description": n["description"], "tags": tags, "size": 30,
-                                   "resource": Path(os.path.relpath(root / n["node"], out.parent)).as_posix()}})
+ folders = [root.name for root, _, _ in graphs]
+ ids, nodes, names = {}, [], []
+ for root, items, _ in graphs:
+  names.append(heading_of(root / "AGENTS.md") or heading_of(root / "CLAUDE.md") or heading_of(root / "index.md") or root.name)
+  prefix = root.name if folders.count(root.name) == 1 else f"{root.parent.name}/{root.name}"
+  for n in items:
+   if Path(n["node"]).name.lower() in CATALOGS:
+    continue
+   nid = (f"{prefix}/" if many else "") + n["node"][:-3]
+   ids[(root / n["node"]).resolve()] = nid
+   tags = [t.strip() for t in (n.get("tags") or "").strip("[]").split(",") if t.strip()]
+   nodes.append({"data": {"id": nid, "label": n["title"], "type": n["type"] or "untyped",
+   "description": n["description"], "tags": tags, "size": 30,
+   "resource": Path(os.path.relpath(root / n["node"], out.parent)).as_posix()}})
 
-    edges = set()
-    for root, _, items in graphs:
-        for a, b in items:
-            src, dst = ids.get((root / a).resolve()), ids.get((root / b).resolve())
-            if src and dst and src != dst:
-                edges.add((src, dst))
+ edges = set()
+ for root, _, items in graphs:
+  for a, b in items:
+   src, dst = ids.get((root / a).resolve()), ids.get((root / b).resolve())
+   if src and dst and src != dst:
+    edges.add((src, dst))
 
-    def rewrite(file):
-        def fix(m):
-            label, target = m.group(1), m.group(2)
-            raw = target[1:-1] if target.startswith("<") else target
-            if re.match(r"^[a-z]+:", raw) or raw.startswith("#"):
-                return m.group(0)
-            path = (file.parent / urllib.parse.unquote(raw.split("#")[0])).resolve()
-            if path in ids:
-                return f"[{label}](/{ids[path]}.md)"
-            if path.exists():
-                return f"[{label}]({urllib.parse.quote(Path(os.path.relpath(path, out.parent)).as_posix())})"
-            return m.group(0)
-        return LINK.sub(fix, body_of(file))
+ def rewrite(file):
+  def fix(m):
+   label, target = m.group(1), m.group(2)
+   raw = target[1:-1] if target.startswith("<") else target
+   if re.match(r"^[a-z]+:", raw) or raw.startswith("#"):
+    return m.group(0)
+   path = (file.parent / urllib.parse.unquote(raw.split("#")[0])).resolve()
+   if path in ids:
+    return f"[{label}](/{ids[path]}.md)"
+   if path.exists():
+    return f"[{label}]({urllib.parse.quote(Path(os.path.relpath(path, out.parent)).as_posix())})"
+   return m.group(0)
+  return LINK.sub(fix, body_of(file))
 
-    bodies = {nid: rewrite(path) for path, nid in ids.items()}
+ bodies = {nid: rewrite(path) for path, nid in ids.items()}
 
-    degree = {}
-    for s, t in edges:
-        degree[s] = degree.get(s, 0) + 1
-        degree[t] = degree.get(t, 0) + 1
-    top = max(degree.values(), default=1)
-    counts = {}
-    for n in nodes:
-        n["data"]["size"] = round(16 + 26 * (degree.get(n["data"]["id"], 0) / top) ** 0.5)
-        counts[n["data"]["type"]] = counts.get(n["data"]["type"], 0) + 1
-    types = sorted(counts, key=lambda t: (-counts[t], t))
-    palette = {t: PALETTE[i % len(PALETTE)] for i, t in enumerate(types)}
-    for n in nodes:
-        n["data"]["color"] = palette[n["data"]["type"]]
-    nodes.sort(key=lambda n: (types.index(n["data"]["type"]), n["data"]["id"]))
+ degree = {}
+ for s, t in edges:
+  degree[s] = degree.get(s, 0) + 1
+  degree[t] = degree.get(t, 0) + 1
+ top = max(degree.values(), default=1)
+ counts = {}
+ for n in nodes:
+  n["data"]["size"] = round(16 + 26 * (degree.get(n["data"]["id"], 0) / top) ** 0.5)
+  counts[n["data"]["type"]] = counts.get(n["data"]["type"], 0) + 1
+ types = sorted(counts, key=lambda t: (-counts[t], t))
+ palette = {t: PALETTE[i % len(PALETTE)] for i, t in enumerate(types)}
+ for n in nodes:
+  n["data"]["color"] = palette[n["data"]["type"]]
+ nodes.sort(key=lambda n: (types.index(n["data"]["type"]), n["data"]["id"]))
 
-    bundle = {"nodes": nodes, "bodies": bodies, "types": types, "palette": palette,
-              "edges": [{"data": {"id": f"{s}__{t}", "source": s, "target": t}} for s, t in sorted(edges)],
-              "root": max(degree, key=degree.get) if degree else (nodes[0]["data"]["id"] if nodes else "")}
-    data = json.dumps(bundle, ensure_ascii=False).replace("</", "<\\/")
-    html = SHELL.replace("__NAME__", json.dumps(" + ".join(names))).replace("__DATA__", data)
-    out.write_text(html, encoding="utf-8", newline="\n")
-    print(f"wrote {out.name}: {len(nodes)} nodes, {len(edges)} edges")
+ bundle = {"nodes": nodes, "bodies": bodies, "types": types, "palette": palette,
+ "edges": [{"data": {"id": f"{s}__{t}", "source": s, "target": t}} for s, t in sorted(edges)],
+ "root": max(degree, key=degree.get) if degree else (nodes[0]["data"]["id"] if nodes else "")}
+ data = json.dumps(bundle, ensure_ascii=False).replace("</", "<\\/")
+ html = SHELL.replace("__NAME__", json.dumps(" + ".join(names))).replace("__DATA__", data)
+ out.write_text(html, encoding="utf-8", newline="\n")
+ print(f"wrote {out.name}: {len(nodes)} nodes, {len(edges)} edges")
 
 
 SHELL = r"""<!DOCTYPE html>
@@ -586,4 +586,4 @@ window.BUNDLE = __DATA__;
 """
 
 if __name__ == "__main__":
-    main()
+ main()

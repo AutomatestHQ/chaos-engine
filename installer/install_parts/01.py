@@ -7,23 +7,23 @@ def verify_install(target: Path) -> dict[str, object]:
  if isinstance(expected, dict) and payload == expected_record:
   return manifest
  missing_tool = (
-  isinstance(expected, dict)
-  and "tool.py" in expected
-  and "tool.py" not in payload
-  and target.name == ".chaos-engine"
+ isinstance(expected, dict)
+ and "tool.py" in expected
+ and "tool.py" not in payload
+ and target.name == ".chaos-engine"
  )
  if missing_tool:
   raise ValueError(
-   "ChaosEngine ownership drift detected: "
-   f"{target} missing .chaos-engine/tool.py"
+  "ChaosEngine ownership drift detected: "
+  f"{target} missing .chaos-engine/tool.py"
   )
  offending: list[str] = []
  if isinstance(expected, dict):
   unexpected = sorted(set(payload) - set(expected_record))
   missing = sorted(set(expected_record) - set(payload))
   changed = sorted(
-   name for name in (set(payload) & set(expected_record))
-   if payload[name] != expected_record[name]
+  name for name in (set(payload) & set(expected_record))
+  if payload[name] != expected_record[name]
   )
   offending.extend(unexpected)
   offending.extend(changed)
@@ -48,7 +48,7 @@ def content_edits_allow_uninstall(project: Path) -> bool:
   return False
  if any(name in _UNINSTALL_IMPORTED for name in drifted):
   raise ValueError(
-   f"ChaosEngine ownership drift detected: {project / INSTALL_DIRECTORY}"
+  f"ChaosEngine ownership drift detected: {project / INSTALL_DIRECTORY}"
   )
  return True
 def _manifest_for_removal(target: Path, *, allow_content_edits: bool) -> dict[str, object]:
@@ -96,7 +96,7 @@ def _iter_host_anchors(project: Path) -> list[tuple[Path, str, bool]]:
  if not project.is_dir():
   return anchors
  locations: list[tuple[Path, str, str]] = [
-  (project, ".chaos-engine-hosts.active-", ".chaos-engine-hosts.removing-"),
+ (project, ".chaos-engine-hosts.active-", ".chaos-engine-hosts.removing-"),
  ]
  state = project / ".chaos-engine-state"
  if state.is_dir() and not is_link_or_reparse(state):
@@ -157,11 +157,11 @@ def _core_tracked_in_git(project: Path) -> bool:
   return False
  try:
   completed = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell.
-   [git, "-C", str(project), "ls-files", "-z", "--", INSTALL_DIRECTORY],
-   capture_output=True,
-   text=False,
-   check=False,
-   timeout=30,
+  [git, "-C", str(project), "ls-files", "-z", "--", INSTALL_DIRECTORY],
+  capture_output=True,
+  text=False,
+  check=False,
+  timeout=30,
   )
  except (OSError, subprocess.SubprocessError):
   return False
@@ -171,9 +171,9 @@ def _core_tracked_in_git(project: Path) -> bool:
 def _has_provision_journal(project: Path) -> bool:
  """True when an install or rollback transaction journal is present on disk."""
  for name in (
-  JOURNAL_NAME,
-  CROSS_ROLLBACK_JOURNAL_NAME,
-  ACCOUNT_ROLLBACK_JOURNAL_NAME,
+ JOURNAL_NAME,
+ CROSS_ROLLBACK_JOURNAL_NAME,
+ ACCOUNT_ROLLBACK_JOURNAL_NAME,
  ):
   path = project / name
   if path.exists() or is_link_or_reparse(path):
@@ -186,20 +186,20 @@ def _gitignored_paths(project: Path, relatives: tuple[str, ...] | list[str]) -> 
   return set()
  try:
   completed = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell.
-   [git, "-C", str(project), "check-ignore", "-z", "--stdin"],
-   input="\0".join(relatives).encode("utf-8") + b"\0",
-   capture_output=True,
-   check=False,
-   timeout=30,
+  [git, "-C", str(project), "check-ignore", "-z", "--stdin"],
+  input="\0".join(relatives).encode("utf-8") + b"\0",
+  capture_output=True,
+  check=False,
+  timeout=30,
   )
  except (OSError, subprocess.SubprocessError):
   return set()
  if completed.returncode not in {0, 1}:
   return set()
  return {
-  entry.decode("utf-8", errors="ignore")
-  for entry in (completed.stdout or b"").split(b"\0")
-  if entry
+ entry.decode("utf-8", errors="ignore")
+ for entry in (completed.stdout or b"").split(b"\0")
+ if entry
  }
 def _host_adapter_bytes_match(
  host_controller: object,
@@ -218,7 +218,7 @@ def _host_adapter_bytes_match(
   if relative.endswith(".json"):
    try:
     if json.loads(current_bytes.decode("utf-8")) == json.loads(
-     expected_bytes.decode("utf-8")
+    expected_bytes.decode("utf-8")
     ):
      return True
    except (UnicodeDecodeError, json.JSONDecodeError):
@@ -243,11 +243,11 @@ def _committed_host_adapters_intact(
   desired_plans: list[dict[str, bytes]] = []
   for maven_opt in (False, None):
    plan = host_controller.desired_content(
-    before,
-    maven_runtime=maven_opt,
-    project_name=project_name,
-    plugin_version=plugin_version,
-    project=project,
+   before,
+   maven_runtime=maven_opt,
+   project_name=project_name,
+   plugin_version=plugin_version,
+   project=project,
    )
    if callable(ensure_launch):
     plan = ensure_launch(plan, project=project, before=before)
@@ -273,30 +273,30 @@ def _committed_host_adapters_intact(
       try:
        if relative == ".mcp.json":
         candidates.append(
-         host_controller.json_content(
-          before[relative], mvn, None, None, None,
-          relative=".mcp.json", with_mcp=with_mcp_opt, project=project,
-         )
+        host_controller.json_content(
+        before[relative], mvn, None, None, None,
+        relative=".mcp.json", with_mcp=with_mcp_opt, project=project,
+        )
         )
        elif relative == ".codex/config.toml":
         candidates.append(
-         host_controller.codex_content(
-          before[relative], maven_runtime=mvn,
-          managed_python=None, account_commands=None,
-          maven_docker=None, with_mcp=with_mcp_opt, project=project,
-         )
+        host_controller.codex_content(
+        before[relative], maven_runtime=mvn,
+        managed_python=None, account_commands=None,
+        maven_docker=None, with_mcp=with_mcp_opt, project=project,
+        )
         )
        else:
         gemini_base = host_controller.json_content(
-         before[relative], mvn, None, None, None,
-         relative=".gemini/settings.json", with_mcp=with_mcp_opt, project=project,
+        before[relative], mvn, None, None, None,
+        relative=".gemini/settings.json", with_mcp=with_mcp_opt, project=project,
         )
         candidates.append(
-         host_controller.hook_content(
-          host_controller.without_chaos_hooks(gemini_base, "Gemini"),
-          host_controller.gemini_hooks_document(None),
-          "Gemini",
-         )
+        host_controller.hook_content(
+        host_controller.without_chaos_hooks(gemini_base, "Gemini"),
+        host_controller.gemini_hooks_document(None),
+        "Gemini",
+        )
         )
       except Exception:
        pass
@@ -350,35 +350,35 @@ def missing_hosts_receipt_recovery_status(project: Path) -> dict[str, object]:
  cli = _doctor_python_cli()
  if tracked_fresh:
   detail = (
-   "`.chaos-engine/` is present but `.chaos-engine-hosts.json` is "
-   "missing (fresh checkout without local host receipt); run "
-   f"`{cli} .chaos-engine/install.py repair --project . --component hosts` "
-   "to bind hosts from the current core"
+  "`.chaos-engine/` is present but `.chaos-engine-hosts.json` is "
+  "missing (fresh checkout without local host receipt); run "
+  f"`{cli} .chaos-engine/install.py repair --project . --component hosts` "
+  "to bind hosts from the current core"
   )
  else:
   detail = (
-   "`.chaos-engine/` is present but `.chaos-engine-hosts.json` is "
-   "missing (kept core after a provision failure); rerun the "
-   "ChaosEngine install one-liner or "
-   f"`{cli} .chaos-engine/install.py repair --project . --component hosts` "
-   "to bind hosts from the current core"
+  "`.chaos-engine/` is present but `.chaos-engine-hosts.json` is "
+  "missing (kept core after a provision failure); rerun the "
+  "ChaosEngine install one-liner or "
+  f"`{cli} .chaos-engine/install.py repair --project . --component hosts` "
+  "to bind hosts from the current core"
   )
  return {
-  "status": "recovery-required",
-  "commit": commit,
-  "distribution": distribution,
-  "policySha256": policy,
-  "kernel": {"status": "healthy"},
-  "hosts": {"status": "recovery-required"},
-  "dependencies": {"status": "recovery-required"},
-  "components": {
-   "hosts": {
-    "status": "recovery-required",
-    "code": "CE_HOSTS_RECEIPT_MISSING",
-    "taskImpact": "required",
-    "detail": detail,
-   }
-  },
+ "status": "recovery-required",
+ "commit": commit,
+ "distribution": distribution,
+ "policySha256": policy,
+ "kernel": {"status": "healthy"},
+ "hosts": {"status": "recovery-required"},
+ "dependencies": {"status": "recovery-required"},
+ "components": {
+ "hosts": {
+ "status": "recovery-required",
+ "code": "CE_HOSTS_RECEIPT_MISSING",
+ "taskImpact": "required",
+ "detail": detail,
+ }
+ },
  }
 def upgrade_host_receipt_drift_needed(project: Path) -> bool:
  """True when deps+core healthy but host receipt/anchors drifted (#5633).
@@ -429,31 +429,31 @@ def upgrade_host_receipt_drift_needed(project: Path) -> bool:
   if error.__cause__ is not None:
    message = f"{message} {error.__cause__}"
   healable_tokens = [
-   "host adapter drift",
-   "host preflight snapshot is invalid",
-   "host receipt does not match the installed core",
-   "host receipt is missing or invalid",
-   "host anchor collision",
-   "MCP server collision",
-   "Codex configuration collision",
+  "host adapter drift",
+  "host preflight snapshot is invalid",
+  "host receipt does not match the installed core",
+  "host receipt is missing or invalid",
+  "host anchor collision",
+  "MCP server collision",
+  "Codex configuration collision",
   ]
   if has_after_images:
    healable_tokens.extend(
-    (
-     "host anchor is missing",
-     "host anchor is invalid",
-     "host installation recovery is required",
-    )
+   (
+   "host anchor is missing",
+   "host anchor is invalid",
+   "host installation recovery is required",
+   )
    )
   return any(token in message for token in healable_tokens)
  return False
 def wiped_runtime_recovery_needed(project: Path) -> bool:
  """Unified heal gate for missing-core, rematerialized-core, and upgrade drift."""
  return (
-  missing_core_with_installed_hosts(project)
-  or stale_host_state_after_wiped_runtime(project)
-  or orphan_host_anchors_without_core(project)
-  or upgrade_host_receipt_drift_needed(project)
+ missing_core_with_installed_hosts(project)
+ or stale_host_state_after_wiped_runtime(project)
+ or orphan_host_anchors_without_core(project)
+ or upgrade_host_receipt_drift_needed(project)
  )
 def _quarantine_state_path(state: Path, preferred: str) -> Path:
  destination = state / preferred
@@ -463,7 +463,7 @@ def _quarantine_state_path(state: Path, preferred: str) -> Path:
   destination = state / f"{stem}-{secrets.token_hex(4)}{suffix}"
   if destination.exists() or is_link_or_reparse(destination):
    raise ValueError(
-    f"ChaosEngine cannot quarantine orphaned host state: {destination}"
+   f"ChaosEngine cannot quarantine orphaned host state: {destination}"
    )
  return destination
 def _is_healable_host_drift(error: BaseException) -> bool:
@@ -474,20 +474,20 @@ def _is_healable_host_drift(error: BaseException) -> bool:
   texts.append(str(cause))
  blob = " ".join(texts)
  return any(
-  token in blob
-  for token in (
-   "host adapter drift",
-   "host preflight snapshot is invalid",
-   "host receipt does not match the installed core",
-   "host receipt is missing or invalid",
-   "host directory marker drift",
-   "host anchor is missing",
-   "host anchor collision",
-   "host anchor is invalid",
-   "host installation recovery is required",
-   "MCP server collision",
-   "Codex configuration collision",
-  )
+ token in blob
+ for token in (
+ "host adapter drift",
+ "host preflight snapshot is invalid",
+ "host receipt does not match the installed core",
+ "host receipt is missing or invalid",
+ "host directory marker drift",
+ "host anchor is missing",
+ "host anchor collision",
+ "host anchor is invalid",
+ "host installation recovery is required",
+ "MCP server collision",
+ "Codex configuration collision",
+ )
  )
 def quarantine_orphaned_host_receipt(
  project: Path, reporter=None, *, force: bool = False
@@ -528,7 +528,7 @@ def quarantine_orphaned_host_receipt(
   quarantined_anchors += 1
  if reporter is not None:
   if not account_dependency_receipt_missing(project) and (
-   project / INSTALL_DIRECTORY
+  project / INSTALL_DIRECTORY
   ).exists():
    detail = "quarantined drifted host receipt (upgrade adapter drift)"
   else:
@@ -541,24 +541,24 @@ def quarantine_orphaned_host_receipt(
 def missing_core_recovery_status(project: Path) -> dict[str, object]:
  del project  # project identity is implied by the caller lock scope
  return {
-  "status": "recovery-required",
-  "commit": "missing-core",
-  "distribution": "missing-core",
-  "policySha256": "0" * 64,
-  "kernel": {"status": "recovery-required"},
-  "hosts": {"status": "recovery-required"},
-  "dependencies": {"status": "recovery-required"},
-  "components": {
-   "core": {
-    "status": "recovery-required",
-    "code": "CE_CORE_MISSING",
-    "detail": (
-     "host receipt is installed but .chaos-engine core is missing; "
-     "rerun the ChaosEngine install one-liner to restore core "
-     "(or uninstall, then install fresh)"
-    ),
-   }
-  },
+ "status": "recovery-required",
+ "commit": "missing-core",
+ "distribution": "missing-core",
+ "policySha256": "0" * 64,
+ "kernel": {"status": "recovery-required"},
+ "hosts": {"status": "recovery-required"},
+ "dependencies": {"status": "recovery-required"},
+ "components": {
+ "core": {
+ "status": "recovery-required",
+ "code": "CE_CORE_MISSING",
+ "detail": (
+ "host receipt is installed but .chaos-engine core is missing; "
+ "rerun the ChaosEngine install one-liner to restore core "
+ "(or uninstall, then install fresh)"
+ ),
+ }
+ },
  }
 def wiped_runtime_recovery_status(project: Path) -> dict[str, object]:
  """Doctor/status payload for rematerialized core + stale hosts (#5587)."""
@@ -573,37 +573,37 @@ def wiped_runtime_recovery_status(project: Path) -> dict[str, object]:
    distribution = str(manifest["distribution"]["id"])  # type: ignore[index]
    policy = str(manifest["distribution"]["policySha256"])  # type: ignore[index]
  return {
-  "status": "recovery-required",
-  "commit": commit,
-  "distribution": distribution,
-  "policySha256": policy,
-  "kernel": {"status": "recovery-required"},
-  "hosts": {"status": "recovery-required"},
-  "dependencies": {"status": "recovery-required"},
-  "components": {
-   "hosts": {
-    "status": "recovery-required",
-    "code": "CE_WIPED_RUNTIME",
-    "taskImpact": "required",
-    "detail": (
-     "wiped `.chaos-engine` / missing dependency receipt left a stale "
-     "host receipt or anchor; rerun the ChaosEngine install one-liner "
-     "to quarantine orphaned host state, restore the dependency "
-     "receipt, and rebind hosts from the current core"
-    ),
-   },
-   "tools": {
-    "status": "recovery-required",
-    "code": "CE_DEPENDENCY_RECEIPT_MISSING",
-    "taskImpact": "required",
-    "detail": (
-     "`.chaos-engine-dependencies.json` is missing; rerun the "
-     "ChaosEngine install one-liner (or "
-     f"`{_doctor_python_cli()} .chaos-engine/install.py install` from a source "
-     "checkout) to restore the dependency receipt and runtime"
-    ),
-   },
-  },
+ "status": "recovery-required",
+ "commit": commit,
+ "distribution": distribution,
+ "policySha256": policy,
+ "kernel": {"status": "recovery-required"},
+ "hosts": {"status": "recovery-required"},
+ "dependencies": {"status": "recovery-required"},
+ "components": {
+ "hosts": {
+ "status": "recovery-required",
+ "code": "CE_WIPED_RUNTIME",
+ "taskImpact": "required",
+ "detail": (
+ "wiped `.chaos-engine` / missing dependency receipt left a stale "
+ "host receipt or anchor; rerun the ChaosEngine install one-liner "
+ "to quarantine orphaned host state, restore the dependency "
+ "receipt, and rebind hosts from the current core"
+ ),
+ },
+ "tools": {
+ "status": "recovery-required",
+ "code": "CE_DEPENDENCY_RECEIPT_MISSING",
+ "taskImpact": "required",
+ "detail": (
+ "`.chaos-engine-dependencies.json` is missing; rerun the "
+ "ChaosEngine install one-liner (or "
+ f"`{_doctor_python_cli()} .chaos-engine/install.py install` from a source "
+ "checkout) to restore the dependency receipt and runtime"
+ ),
+ },
+ },
  }
 def upgrade_host_receipt_drift_status(project: Path) -> dict[str, object]:
  """Doctor/status payload for deps+core present + drifted hosts (#5633)."""
@@ -618,27 +618,27 @@ def upgrade_host_receipt_drift_status(project: Path) -> dict[str, object]:
    distribution = str(manifest["distribution"]["id"])  # type: ignore[index]
    policy = str(manifest["distribution"]["policySha256"])  # type: ignore[index]
  return {
-  "status": "recovery-required",
-  "commit": commit,
-  "distribution": distribution,
-  "policySha256": policy,
-  "kernel": {"status": "healthy"},
-  "hosts": {"status": "recovery-required"},
-  "dependencies": {"status": "healthy"},
-  "components": {
-   "hosts": {
-    "status": "recovery-required",
-    "code": "CE_HOST_ADAPTER_DRIFT",
-    "taskImpact": "required",
-    "detail": (
-     "host receipt/anchors drifted from the installed core while "
-     "`.chaos-engine/` and `.chaos-engine-dependencies.json` remain; "
-     "rerun the ChaosEngine install one-liner or "
-     f"`{_doctor_python_cli()} .chaos-engine/install.py repair --project . --component hosts` "
-     "to quarantine the stale receipt and rebind hosts (foreign MCP kept)"
-    ),
-   }
-  },
+ "status": "recovery-required",
+ "commit": commit,
+ "distribution": distribution,
+ "policySha256": policy,
+ "kernel": {"status": "healthy"},
+ "hosts": {"status": "recovery-required"},
+ "dependencies": {"status": "healthy"},
+ "components": {
+ "hosts": {
+ "status": "recovery-required",
+ "code": "CE_HOST_ADAPTER_DRIFT",
+ "taskImpact": "required",
+ "detail": (
+ "host receipt/anchors drifted from the installed core while "
+ "`.chaos-engine/` and `.chaos-engine-dependencies.json` remain; "
+ "rerun the ChaosEngine install one-liner or "
+ f"`{_doctor_python_cli()} .chaos-engine/install.py repair --project . --component hosts` "
+ "to quarantine the stale receipt and rebind hosts (foreign MCP kept)"
+ ),
+ }
+ },
  }
 def inspect_current_install(target: Path) -> dict[str, object] | None:
  reject_link_or_reparse(target)
@@ -734,7 +734,7 @@ def reap_stale_project_setup_snapshots(root: Path | None = None, *, verbose: boo
  is_verbose = verbose if verbose is not None else (os.environ.get("CHAOS_ENGINE_VERBOSE") == "1")
  if reaped and is_verbose:
   print(f"chaos-engine: removed {len(reaped)} stale install snapshot(s) from killed runs: "
-              + ", ".join(str(item) for item in reaped), file=sys.stderr)
+  + ", ".join(str(item) for item in reaped), file=sys.stderr)
  return reaped
 def _tree_bytes(path: Path) -> int:
  total = 0
@@ -746,16 +746,16 @@ def _tree_bytes(path: Path) -> int:
 def require_snapshot_disk_space(project: Path, *, free: int | None = None) -> None:
  """Refuse before copying when the temp volume cannot hold the snapshot (#7314)."""
  need = sum(_tree_bytes(project / relative) for relative in PROJECT_SETUP_OUTPUTS
-               if (project / relative).is_dir())
+ if (project / relative).is_dir())
  base = tempfile.gettempdir()
  available = shutil.disk_usage(base).free if free is None else free
  margin = max(SNAPSHOT_DISK_MARGIN, need // 10)
  if available < need + margin:
   mib = 1024 * 1024
   raise ValueError(
-   f"not enough free disk space for the install snapshot: need {(need + margin) // mib} MiB "
-   f"({need // mib} MiB snapshot + {margin // mib} MiB margin), {available // mib} MiB free "
-   f"in {base}; free space or point TMPDIR at a larger volume, then rerun"
+  f"not enough free disk space for the install snapshot: need {(need + margin) // mib} MiB "
+  f"({need // mib} MiB snapshot + {margin // mib} MiB margin), {available // mib} MiB free "
+  f"in {base}; free space or point TMPDIR at a larger volume, then rerun"
   )
 def _cleanup_live_snapshots() -> None:
  """Exit trap: never leave a snapshot behind on exit, SIGTERM or SIGHUP."""
@@ -813,16 +813,16 @@ def snapshot_project_setup_outputs(
 def project_setup_after_images(project: Path) -> dict[str, dict[str, str]]:
  """Capture exact setup-owned Graphify files just before host publication."""
  return {
-  relative: project_setup_output_files(project, relative)[1]
-  for relative in PROJECT_SETUP_OUTPUTS
+ relative: project_setup_output_files(project, relative)[1]
+ for relative in PROJECT_SETUP_OUTPUTS
  }
 def mempalace_rollback_image(
  before: tuple[bool, dict[str, str]], after: tuple[bool, dict[str, str]]
 ) -> dict[str, object]:
  """Record exact per-file state so rollback preserves the immutable base."""
  return {
-  "before": {"exists": before[0], "files": dict(before[1])},
-  "after": {"exists": after[0], "files": dict(after[1])},
+ "before": {"exists": before[0], "files": dict(before[1])},
+ "after": {"exists": after[0], "files": dict(after[1])},
  }
 def _mempalace_state_relative(relative: str = "") -> str:
  path = PurePosixPath(MEMPALACE_STATE_OUTPUT)
@@ -837,26 +837,26 @@ def _mempalace_changed_error(
 ) -> ValueError:
  capability = legacy_capability_policy()["mempalace"]
  evidence = [
-  {
-   "path": item["path"],
-   "expectedDigest": item.get("expectedDigest"),
-   "actualDigest": item.get("actualDigest"),
-   "owner": capability["owner"],
-   "action": "blocked",
-  }
-  for item in mismatches
+ {
+ "path": item["path"],
+ "expectedDigest": item.get("expectedDigest"),
+ "actualDigest": item.get("actualDigest"),
+ "owner": capability["owner"],
+ "action": "blocked",
+ }
+ for item in mismatches
  ]
  payload = evidence[0] if len(evidence) == 1 else {
-  "path": _mempalace_state_relative(),
-  "expectedDigest": None,
-  "actualDigest": None,
-  "owner": capability["owner"],
-  "action": "blocked",
-  "files": evidence,
+ "path": _mempalace_state_relative(),
+ "expectedDigest": None,
+ "actualDigest": None,
+ "owner": capability["owner"],
+ "action": "blocked",
+ "files": evidence,
  }
  return ValueError(
-  "candidate MemPalace state changed before rollback: "
-  + json.dumps(payload, sort_keys=True, separators=(",", ":"))
+ "candidate MemPalace state changed before rollback: "
+ + json.dumps(payload, sort_keys=True, separators=(",", ":"))
  )
 def _mempalace_file_mismatches(
  expected_files: dict[str, str],
@@ -868,11 +868,11 @@ def _mempalace_file_mismatches(
   actual = actual_files.get(relative)
   if expected != actual:
    mismatches.append(
-    {
-     "path": _mempalace_state_relative(relative),
-     "expectedDigest": expected,
-     "actualDigest": actual,
-    }
+   {
+   "path": _mempalace_state_relative(relative),
+   "expectedDigest": expected,
+   "actualDigest": actual,
+   }
    )
  return mismatches
 def restore_candidate_mempalace_state(project: Path, image: dict[str, object]) -> None:
@@ -880,10 +880,10 @@ def restore_candidate_mempalace_state(project: Path, image: dict[str, object]) -
  before = image.get("before")
  after = image.get("after")
  if (
-  not isinstance(before, dict)
-  or not isinstance(after, dict)
-  or set(before) != {"exists", "files"}
-  or set(after) != {"exists", "files"}
+ not isinstance(before, dict)
+ or not isinstance(after, dict)
+ or set(before) != {"exists", "files"}
+ or set(after) != {"exists", "files"}
  ):
   raise ValueError("account rollback has invalid MemPalace state image")
  before_exists = before.get("exists")
@@ -891,17 +891,17 @@ def restore_candidate_mempalace_state(project: Path, image: dict[str, object]) -
  before_files = before.get("files")
  after_files = after.get("files")
  if (
-  not isinstance(before_exists, bool)
-  or not isinstance(after_exists, bool)
-  or not isinstance(before_files, dict)
-  or not isinstance(after_files, dict)
-  or any(
-   not isinstance(relative, str)
-   or not isinstance(digest, str)
-   or re.fullmatch(r"[0-9a-f]{64}", digest) is None
-   for files in (before_files, after_files)
-   for relative, digest in files.items()
-  )
+ not isinstance(before_exists, bool)
+ or not isinstance(after_exists, bool)
+ or not isinstance(before_files, dict)
+ or not isinstance(after_files, dict)
+ or any(
+ not isinstance(relative, str)
+ or not isinstance(digest, str)
+ or re.fullmatch(r"[0-9a-f]{64}", digest) is None
+ for files in (before_files, after_files)
+ for relative, digest in files.items()
+ )
  ):
   raise ValueError("account rollback has invalid MemPalace state image")
  palace = project / MEMPALACE_STATE_OUTPUT
@@ -909,12 +909,12 @@ def restore_candidate_mempalace_state(project: Path, image: dict[str, object]) -
  mismatches = _mempalace_file_mismatches(after_files, current)
  if exists != after_exists:
   mismatches.insert(
-   0,
-   {
-    "path": _mempalace_state_relative(),
-    "expectedDigest": None,
-    "actualDigest": None,
-   },
+  0,
+  {
+  "path": _mempalace_state_relative(),
+  "expectedDigest": None,
+  "actualDigest": None,
+  },
   )
  if exists:
   recorded_ancestors: set[str] = set()
@@ -923,28 +923,28 @@ def restore_candidate_mempalace_state(project: Path, image: dict[str, object]) -
    for depth in range(1, len(parts)):
     recorded_ancestors.add(PurePosixPath(*parts[:depth]).as_posix())
   for child in sorted(
-   (item for item in palace.rglob("*") if item.is_dir()),
-   key=lambda item: item.relative_to(palace).as_posix(),
+  (item for item in palace.rglob("*") if item.is_dir()),
+  key=lambda item: item.relative_to(palace).as_posix(),
   ):
    relative = child.relative_to(palace).as_posix()
    if relative not in recorded_ancestors:
     mismatches.append(
-     {
-      "path": _mempalace_state_relative(relative),
-      "expectedDigest": None,
-      "actualDigest": None,
-     }
+    {
+    "path": _mempalace_state_relative(relative),
+    "expectedDigest": None,
+    "actualDigest": None,
+    }
     )
  if mismatches:
   raise _mempalace_changed_error(mismatches)
  before_mismatches = [
-  {
-   "path": _mempalace_state_relative(relative),
-   "expectedDigest": digest,
-   "actualDigest": after_files.get(relative),
-  }
-  for relative, digest in sorted(before_files.items())
-  if after_files.get(relative) != digest
+ {
+ "path": _mempalace_state_relative(relative),
+ "expectedDigest": digest,
+ "actualDigest": after_files.get(relative),
+ }
+ for relative, digest in sorted(before_files.items())
+ if after_files.get(relative) != digest
  ]
  if before_mismatches:
   raise _mempalace_changed_error(before_mismatches)
@@ -952,9 +952,9 @@ def restore_candidate_mempalace_state(project: Path, image: dict[str, object]) -
   (palace / relative).unlink()
  if not before_exists and after_exists:
   for directory in sorted(
-   (item for item in palace.rglob("*") if item.is_dir()),
-   key=lambda item: len(item.parts),
-   reverse=True,
+  (item for item in palace.rglob("*") if item.is_dir()),
+  key=lambda item: len(item.parts),
+  reverse=True,
   ):
    if not any(directory.iterdir()):
     directory.rmdir()
@@ -963,17 +963,17 @@ def restore_candidate_mempalace_state(project: Path, image: dict[str, object]) -
   if state_root.exists() and not any(state_root.iterdir()):
    state_root.rmdir()
  restored_exists, restored_files = project_setup_output_files(
-  project, MEMPALACE_STATE_OUTPUT
+ project, MEMPALACE_STATE_OUTPUT
  )
  restored_mismatches = _mempalace_file_mismatches(before_files, restored_files)
  if restored_exists != before_exists:
   restored_mismatches.insert(
-   0,
-   {
-    "path": _mempalace_state_relative(),
-    "expectedDigest": None,
-    "actualDigest": None,
-   },
+  0,
+  {
+  "path": _mempalace_state_relative(),
+  "expectedDigest": None,
+  "actualDigest": None,
+  },
   )
  if restored_mismatches:
   raise _mempalace_changed_error(restored_mismatches)
@@ -1005,8 +1005,8 @@ def restore_project_setup_outputs(
     path.write_bytes(saved.read_bytes())
   if not prior_exists and root.exists() and root.is_dir():
    for directory in sorted(
-    (item for item in root.rglob("*") if item.is_dir()),
-    key=lambda item: len(item.parts), reverse=True,
+   (item for item in root.rglob("*") if item.is_dir()),
+   key=lambda item: len(item.parts), reverse=True,
    ):
     if not any(directory.iterdir()):
      directory.rmdir()
@@ -1175,7 +1175,7 @@ def project_lock(project: Path, *, wait_seconds: float | None = None):
  project = project.resolve()
  lock_path = project / LOCK_NAME
  wait_budget = (
-  PROJECT_LOCK_WAIT_SECONDS if wait_seconds is None else max(0.0, float(wait_seconds))
+ PROJECT_LOCK_WAIT_SECONDS if wait_seconds is None else max(0.0, float(wait_seconds))
  )
  flags = os.O_RDWR | getattr(os, "O_BINARY", 0)
  created = False
@@ -1201,11 +1201,11 @@ def project_lock(project: Path, *, wait_seconds: float | None = None):
    os.fsync(lock_file.fileno())
   else:
    lock_contents = read_lock_contents(
-    lock_file,
-    LOCK_MAGIC,
-    lock_path=lock_path,
-    busy_label="ChaosEngine operation",
-    wait_budget=wait_budget,
+   lock_file,
+   LOCK_MAGIC,
+   lock_path=lock_path,
+   busy_label="ChaosEngine operation",
+   wait_budget=wait_budget,
    )
    if lock_contents != LOCK_MAGIC:
     raise ValueError(f"ChaosEngine lock collision: {lock_path}")
@@ -1227,13 +1227,13 @@ def project_lock(project: Path, *, wait_seconds: float | None = None):
     if remaining <= 0:
      lock_file.close()
      raise RuntimeError(
-      lock_busy_message("ChaosEngine operation", lock_path)
+     lock_busy_message("ChaosEngine operation", lock_path)
      ) from error
     if not waiting_announced:
      print(
-      "ChaosEngine: waiting for another ChaosEngine operation "
-      f"to finish (up to {wait_budget:g}s)…",
-      file=sys.stderr,
+     "ChaosEngine: waiting for another ChaosEngine operation "
+     f"to finish (up to {wait_budget:g}s)…",
+     file=sys.stderr,
      )
      waiting_announced = True
     delay = lock_retry_delay(attempt) if os.name == "nt" else PROJECT_LOCK_POLL_SECONDS
@@ -1281,11 +1281,11 @@ def dependency_runtime_lock(runtime: Path):
    os.fsync(stream.fileno())
   else:
    contents = read_lock_contents(
-    stream,
-    DEPENDENCY_LOCK_MAGIC,
-    lock_path=lock_path,
-    busy_label="dependency runtime operation",
-    wait_budget=0.0,
+   stream,
+   DEPENDENCY_LOCK_MAGIC,
+   lock_path=lock_path,
+   busy_label="dependency runtime operation",
+   wait_budget=0.0,
    )
    if contents != DEPENDENCY_LOCK_MAGIC:
     raise ValueError(f"dependency lock collision: {lock_path}")
@@ -1299,7 +1299,7 @@ def dependency_runtime_lock(runtime: Path):
  except OSError as error:
   stream.close()
   raise RuntimeError(
-   lock_busy_message("dependency runtime operation", lock_path)
+  lock_busy_message("dependency runtime operation", lock_path)
   ) from error
  except BaseException:
   stream.close()
@@ -1340,15 +1340,15 @@ def quarantine_stale_journal_scratch(project: Path, temporary: Path) -> Path | N
  target.parent.mkdir(parents=True, exist_ok=True)
  os.replace(temporary, target)
  print(f"chaos-engine: quarantined stale transaction journal scratch "
-          f"({len(data)} bytes, no live owner) to {target}", file=sys.stderr)
+ f"({len(data)} bytes, no live owner) to {target}", file=sys.stderr)
  return target
 def write_journal(project: Path, operation: str, commit: str) -> Path:
  journal = project / JOURNAL_NAME
  temporary = journal.with_suffix(journal.suffix + ".tmp")
  reject_link_or_reparse(journal)
  payload = (
-  json.dumps({"schemaVersion": 1, "operation": operation, "commit": commit}, sort_keys=True)
-  + "\n"
+ json.dumps({"schemaVersion": 1, "operation": operation, "commit": commit}, sort_keys=True)
+ + "\n"
  ).encode()
  flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
  try:
@@ -1383,12 +1383,12 @@ def validate_account_rollback_mempalace_state(value: object) -> dict[str, object
   for relative, digest in files.items():
    path = PurePosixPath(relative) if isinstance(relative, str) else None
    if (
-    path is None
-    or path.is_absolute()
-    or any(part in {"", ".", ".."} for part in path.parts)
-    or path.as_posix() != relative
-    or not isinstance(digest, str)
-    or re.fullmatch(r"[0-9a-f]{64}", digest) is None
+   path is None
+   or path.is_absolute()
+   or any(part in {"", ".", ".."} for part in path.parts)
+   or path.as_posix() != relative
+   or not isinstance(digest, str)
+   or re.fullmatch(r"[0-9a-f]{64}", digest) is None
    ):
     raise ValueError("account rollback journal is invalid")
    validated_files[relative] = digest
@@ -1404,28 +1404,28 @@ def _account_rollback_journal_body(
  prior_mempalace_state: dict[str, object],
 ) -> dict[str, object]:
  if (
-  COMMIT_PATTERN.fullmatch(desired_commit) is None
-  or COMMIT_PATTERN.fullmatch(prior_commit) is None
+ COMMIT_PATTERN.fullmatch(desired_commit) is None
+ or COMMIT_PATTERN.fullmatch(prior_commit) is None
  ):
   raise ValueError("account rollback journal commits are invalid")
  body: dict[str, object] = {
-  "schemaVersion": 1,
-  "desiredCommit": desired_commit,
-  "priorCommit": prior_commit,
-  "priorHostReceipt": (
-   base64.b64encode(prior_host_receipt).decode("ascii")
-   if prior_host_receipt is not None else None
-  ),
-  "priorAccountReceipt": (
-   base64.b64encode(prior_account_receipt).decode("ascii")
-   if prior_account_receipt is not None else None
-  ),
-  "priorMempalaceState": validate_account_rollback_mempalace_state(
-   prior_mempalace_state
-  ),
+ "schemaVersion": 1,
+ "desiredCommit": desired_commit,
+ "priorCommit": prior_commit,
+ "priorHostReceipt": (
+ base64.b64encode(prior_host_receipt).decode("ascii")
+ if prior_host_receipt is not None else None
+ ),
+ "priorAccountReceipt": (
+ base64.b64encode(prior_account_receipt).decode("ascii")
+ if prior_account_receipt is not None else None
+ ),
+ "priorMempalaceState": validate_account_rollback_mempalace_state(
+ prior_mempalace_state
+ ),
  }
  body["integritySha256"] = hashlib.sha256(
-  json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+ json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
  ).hexdigest()
  return body
 def write_account_rollback_journal(
@@ -1444,18 +1444,18 @@ def write_account_rollback_journal(
  if transaction.exists():
   raise ValueError(f"account rollback transaction collision: {transaction}")
  body = _account_rollback_journal_body(
-  desired_commit,
-  prior_commit,
-  prior_host_receipt,
-  prior_account_receipt,
-  prior_mempalace_state,
+ desired_commit,
+ prior_commit,
+ prior_host_receipt,
+ prior_account_receipt,
+ prior_mempalace_state,
  )
  transaction.mkdir(mode=0o700)
  fsync_directory(project)
  descriptor = os.open(
-  journal,
-  os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
-  0o600,
+ journal,
+ os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
+ 0o600,
  )
  with os.fdopen(descriptor, "wb") as stream:
   stream.write((json.dumps(body, sort_keys=True) + "\n").encode())
@@ -1505,34 +1505,34 @@ def read_account_rollback_journal(project: Path) -> dict[str, object] | None:
  integrity = value.get("integritySha256")
  body = {key: item for key, item in value.items() if key != "integritySha256"}
  if (
-  set(value) != {
-   "schemaVersion", "desiredCommit", "priorCommit", "priorHostReceipt",
-   "priorAccountReceipt", "priorMempalaceState", "integritySha256",
-  }
-  or integrity != hashlib.sha256(
-   json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
-  ).hexdigest()
+ set(value) != {
+ "schemaVersion", "desiredCommit", "priorCommit", "priorHostReceipt",
+ "priorAccountReceipt", "priorMempalaceState", "integritySha256",
+ }
+ or integrity != hashlib.sha256(
+ json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+ ).hexdigest()
  ):
   raise ValueError("account rollback journal is invalid")
  expected = _account_rollback_journal_body(
-  str(value.get("desiredCommit", "")),
-  str(value.get("priorCommit", "")),
-  _decode_account_rollback_journal_bytes(value.get("priorHostReceipt")),
-  _decode_account_rollback_journal_bytes(value.get("priorAccountReceipt")),
-  value.get("priorMempalaceState"),
+ str(value.get("desiredCommit", "")),
+ str(value.get("priorCommit", "")),
+ _decode_account_rollback_journal_bytes(value.get("priorHostReceipt")),
+ _decode_account_rollback_journal_bytes(value.get("priorAccountReceipt")),
+ value.get("priorMempalaceState"),
  )
  if value != expected:
   raise ValueError("account rollback journal is invalid")
  return {
-  "desiredCommit": value["desiredCommit"],
-  "priorCommit": value["priorCommit"],
-  "priorHostReceipt": _decode_account_rollback_journal_bytes(
-   value["priorHostReceipt"]
-  ),
-  "priorAccountReceipt": _decode_account_rollback_journal_bytes(
-   value["priorAccountReceipt"]
-  ),
-  "priorMempalaceState": value["priorMempalaceState"],
+ "desiredCommit": value["desiredCommit"],
+ "priorCommit": value["priorCommit"],
+ "priorHostReceipt": _decode_account_rollback_journal_bytes(
+ value["priorHostReceipt"]
+ ),
+ "priorAccountReceipt": _decode_account_rollback_journal_bytes(
+ value["priorAccountReceipt"]
+ ),
+ "priorMempalaceState": value["priorMempalaceState"],
  }
 def remove_account_rollback_journal(project: Path) -> None:
  transaction = project / ACCOUNT_ROLLBACK_JOURNAL_NAME

@@ -45,9 +45,9 @@ def attach_host_environment_finding(
 ) -> None:
  """Record a host-environment advisory without flipping install-owned component health (#5699)."""
  finding: dict[str, object] = {
-  "status": "sync-advisory",
-  "detail": detail,
-  "fixNext": fix_next,
+ "status": "sync-advisory",
+ "detail": detail,
+ "fixNext": fix_next,
  }
  if isinstance(code, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", code):
   finding["code"] = code
@@ -64,23 +64,23 @@ def apply_hooks_host_environment_probe(
   apply_hooks_probe_failure(result, components)
   return
  named = component_fix_next(
-  "hooks",
-  {
-   "status": "recovery-required",
-   "detail": HOOKS_PROBE_FAILED_DETAIL,
-   "code": HOOKS_PROBE_FAILED_CODE,
-  },
+ "hooks",
+ {
+ "status": "recovery-required",
+ "detail": HOOKS_PROBE_FAILED_DETAIL,
+ "code": HOOKS_PROBE_FAILED_CODE,
+ },
  )
  attach_host_environment_finding(
-  hooks,
-  detail=HOOKS_PROBE_FAILED_DETAIL,
-  fix_next=named
-  or (
-   f"Run `{_doctor_python_cli()} .chaos-engine/install.py repair "
-   "--project . --component hooks`, reload/trust hooks in the active host, "
-   f"then `{_doctor_python_cli()} .chaos-engine/install.py doctor --project .`."
-  ),
-  code=HOOKS_PROBE_FAILED_CODE,
+ hooks,
+ detail=HOOKS_PROBE_FAILED_DETAIL,
+ fix_next=named
+ or (
+ f"Run `{_doctor_python_cli()} .chaos-engine/install.py repair "
+ "--project . --component hooks`, reload/trust hooks in the active host, "
+ f"then `{_doctor_python_cli()} .chaos-engine/install.py doctor --project .`."
+ ),
+ code=HOOKS_PROBE_FAILED_CODE,
  )
 def apply_ce_plugin_pin_doctor(
  result: dict[str, object],
@@ -113,7 +113,7 @@ def apply_ce_plugin_pin_doctor(
  if callable(pin_fn) and isinstance(enabled, dict):
   payload["enabledPlugins"] = pin_fn(enabled, marketplace_name=marketplace)
   settings_path.write_text(
-   json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+  json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
   )
   plugins = components.get("plugins") if isinstance(components, dict) else None
   if isinstance(plugins, dict):
@@ -124,7 +124,7 @@ def apply_ce_plugin_pin_doctor(
   components["plugins"]["status"] = "recovery-required"
   components["plugins"]["detail"] = error
   components["plugins"]["fixNext"] = (
-   "Enable only chaos-engine, caveman, and ponytail plugins."
+  "Enable only chaos-engine, caveman, and ponytail plugins."
   )
 def apply_dual_grok_hook_doctor(result: dict[str, object], project: Path) -> None:
  """Report when Claude-compat settings and native .grok hooks are both active."""
@@ -143,10 +143,10 @@ def apply_dual_grok_hook_doctor(result: dict[str, object], project: Path) -> Non
  if not isinstance(components, dict):
   return
  components["grok-hook-surfaces"] = {
-  "status": "sync-advisory",
-  "taskImpact": "advisory",
-  "reason": "both Claude-compat and native .grok hooks are active",
-  "code": "CE_DUAL_GROK_HOOKS",
+ "status": "sync-advisory",
+ "taskImpact": "advisory",
+ "reason": "both Claude-compat and native .grok hooks are active",
+ "code": "CE_DUAL_GROK_HOOKS",
  }
 def apply_grok_lean_doctor(result: dict, project: Path) -> None:
  """Attach lean-compat / lean-skills / skill-dedupe advisories (#5802/#5804/#5805)."""
@@ -185,9 +185,9 @@ def apply_grok_lean_doctor(result: dict, project: Path) -> None:
    env = hosts["hostEnvironment"]
    if isinstance(env, dict) and env.get("status") != "sync-advisory":
     hosts["hostEnvironment"] = {
-     "status": "sync-advisory",
-     "detail": "grok-lean-compat",
-     "fixNext": compat.get("fixNext") or compat.get("detail"),
+    "status": "sync-advisory",
+    "detail": "grok-lean-compat",
+    "fixNext": compat.get("fixNext") or compat.get("detail"),
     }
  tip = mod.doctor_lean_skills_tip(project)
  if isinstance(tip, dict) and tip.get("status") == "sync-advisory":
@@ -205,9 +205,9 @@ def apply_companion_and_identity_doctor(result: dict, project: Path) -> None:
  bundle = read_bundle_options(project)
  missing_enabled: list[str] = []
  for name, rel in (
-  ("caveman", "plugins/caveman/skills/caveman/SKILL.md"),
-  ("ponytail", "plugins/ponytail/skills/ponytail/SKILL.md"),
-  ("icm-architect", "plugins/icm-architect/skills/icm-architect/SKILL.md"),
+ ("caveman", "plugins/caveman/skills/caveman/SKILL.md"),
+ ("ponytail", "plugins/ponytail/skills/ponytail/SKILL.md"),
+ ("icm-architect", "plugins/icm-architect/skills/icm-architect/SKILL.md"),
  ):
   enabled = bool(bundle.get(name, True))
   present = (project / rel).is_file()
@@ -237,23 +237,23 @@ def apply_companion_and_identity_doctor(result: dict, project: Path) -> None:
      finally:
       _sys.dont_write_bytecode = previous
      healed = hosts_mod.rematerialize_companions(
-      project, names=tuple(missing_enabled)
+     project, names=tuple(missing_enabled)
      )
     except (OSError, ValueError, AttributeError) as error:
      healed = {"status": "failed", "error": str(error), "missing": missing_enabled}
  for name, rel in (
-  ("caveman", "plugins/caveman/skills/caveman/SKILL.md"),
-  ("ponytail", "plugins/ponytail/skills/ponytail/SKILL.md"),
-  ("icm-architect", "plugins/icm-architect/skills/icm-architect/SKILL.md"),
+ ("caveman", "plugins/caveman/skills/caveman/SKILL.md"),
+ ("ponytail", "plugins/ponytail/skills/ponytail/SKILL.md"),
+ ("icm-architect", "plugins/icm-architect/skills/icm-architect/SKILL.md"),
  ):
   enabled = bool(bundle.get(name, True))
   present = (project / rel).is_file()
   key = f"companion-{name}"
   if not enabled:
    components[key] = {
-    "status": "absent",
-    "taskImpact": "optional",
-    "detail": f"{name}-disabled-by-bundle",
+   "status": "absent",
+   "taskImpact": "optional",
+   "detail": f"{name}-disabled-by-bundle",
    }
    continue
   if present:
@@ -261,9 +261,9 @@ def apply_companion_and_identity_doctor(result: dict, project: Path) -> None:
    if name in missing_enabled and healed.get("status") == "healthy":
     detail = f"{name}-self-healed-from-vendor"
    components[key] = {
-    "status": "healthy",
-    "taskImpact": "required",
-    "detail": detail,
+   "status": "healthy",
+   "taskImpact": "required",
+   "detail": detail,
    }
    continue
   doctor = f"{_doctor_python_cli()} .chaos-engine/install.py doctor --project ."
@@ -273,40 +273,40 @@ def apply_companion_and_identity_doctor(result: dict, project: Path) -> None:
   handoff_dir.mkdir(parents=True, exist_ok=True)
   handoff = handoff_dir / "companion-handoff.md"
   prompt = (
-   f"Heal ChaosEngine companion `{name}` using the official CE installer path. "
-   f"From the project root run `{repair}` (preferred) or {oneliner} "
-   f"without `--without-{name}`. Then run `{doctor}`. "
-   f"Do not invent an alternate installer. See #5811."
+  f"Heal ChaosEngine companion `{name}` using the official CE installer path. "
+  f"From the project root run `{repair}` (preferred) or {oneliner} "
+  f"without `--without-{name}`. Then run `{doctor}`. "
+  f"Do not invent an alternate installer. See #5811."
   )
   try:
    handoff.write_text(
-    "\n".join(
-     [
-      "# Companion handoff",
-      "",
-      f"- Missing: `{rel}`",
-      f"- Official repair: `{repair}`",
-      f"- Official install one-liner: `{oneliner}`",
-      "",
-      "Pasteable agent prompt:",
-      "",
-      f"`{prompt}`",
-      "",
-     ]
-    ),
-    encoding="utf-8",
+   "\n".join(
+   [
+   "# Companion handoff",
+   "",
+   f"- Missing: `{rel}`",
+   f"- Official repair: `{repair}`",
+   f"- Official install one-liner: `{oneliner}`",
+   "",
+   "Pasteable agent prompt:",
+   "",
+   f"`{prompt}`",
+   "",
+   ]
+   ),
+   encoding="utf-8",
    )
   except OSError:
    pass
   components[key] = {
-   "status": "sync-advisory",
-   "taskImpact": "required",
-   "detail": f"{name}-missing-after-heal-attempt",
-   "fixNext": (
-    "Complete companion heal using .chaos-engine-state/companion-handoff.md "
-    "(official repair/install), then rerun doctor. (#5806/#5811)"
-   ),
-   "agentPrompt": prompt,
+  "status": "sync-advisory",
+  "taskImpact": "required",
+  "detail": f"{name}-missing-after-heal-attempt",
+  "fixNext": (
+  "Complete companion heal using .chaos-engine-state/companion-handoff.md "
+  "(official repair/install), then rerun doctor. (#5806/#5811)"
+  ),
+  "agentPrompt": prompt,
   }
  identity_path = runtime_module(checkout_root(), "identity_md.py")
  if identity_path.is_file():
@@ -330,9 +330,9 @@ def apply_companion_and_identity_doctor(result: dict, project: Path) -> None:
     _sys.dont_write_bytecode = previous
    identity = mod.ensure_identity_file(project, heal=True)
    components["identity"] = {
-    "status": "healthy" if identity.get("status") == "healthy" else "sync-advisory",
-    "taskImpact": "advisory",
-    **{k: v for k, v in identity.items() if k != "status"},
+   "status": "healthy" if identity.get("status") == "healthy" else "sync-advisory",
+   "taskImpact": "advisory",
+   **{k: v for k, v in identity.items() if k != "status"},
    }
 def apply_mcp_policy_doctor(
  result: dict[str, object],
@@ -360,37 +360,37 @@ def apply_mcp_policy_doctor(
   if isinstance(repaired, dict) and repaired.get("stripped"):
    mcps["githubMcpRepair"] = repaired
    attach_host_environment_finding(
-    mcps,
-    detail=(
-     "Disabled user-host GitHub MCP because gh auth status is healthy."
-    ),
-    fix_next=policy_mod.HEAL_PROMPT,
+   mcps,
+   detail=(
+   "Disabled user-host GitHub MCP because gh auth status is healthy."
+   ),
+   fix_next=policy_mod.HEAL_PROMPT,
    )
   elif isinstance(repaired, dict) and repaired.get("preserved"):
    mcps["githubMcpRepair"] = repaired
  finding = policy_mod.user_mcp_policy_finding(project)
  if finding and mcps.get("status") in {
-  "healthy",
-  "compatible-legacy",
-  "degraded",
-  "sync-advisory",
+ "healthy",
+ "compatible-legacy",
+ "degraded",
+ "sync-advisory",
  }:
   attach_host_environment_finding(
-   mcps,
-   detail=finding,
-   fix_next=policy_mod.HEAL_PROMPT,
+  mcps,
+  detail=finding,
+  fix_next=policy_mod.HEAL_PROMPT,
   )
  skill_error = policy_mod.user_skill_collision_error()
  if skill_error and mcps.get("status") in {
-  "healthy",
-  "compatible-legacy",
-  "degraded",
-  "sync-advisory",
+ "healthy",
+ "compatible-legacy",
+ "degraded",
+ "sync-advisory",
  }:
   attach_host_environment_finding(
-   mcps,
-   detail=skill_error,
-   fix_next=policy_mod.HEAL_PROMPT,
+  mcps,
+  detail=skill_error,
+  fix_next=policy_mod.HEAL_PROMPT,
   )
  bundled = getattr(policy_mod, "overlay_bundled_skill_error", lambda _p: None)(project)
  if bundled:
@@ -400,7 +400,7 @@ def apply_mcp_policy_doctor(
    skills["status"] = "recovery-required"
    skills["detail"] = bundled
    skills["fixNext"] = (
-    "Remove vendored Grok office/game skills from the overlay catalog."
+   "Remove vendored Grok office/game skills from the overlay catalog."
    )
  grok_status = getattr(policy_mod, "grok_host_product_status", None)
  if callable(grok_status):
@@ -480,20 +480,20 @@ def doctor_with_dependencies(
  managed_python = resolve_managed_python(generation_path, account_commands)
  if managed_python is None:
   managed_python = heal_managed_python(
-   project.resolve(),
-   generation_path=generation_path,
-   account_commands=account_commands,
+  project.resolve(),
+  generation_path=generation_path,
+  account_commands=account_commands,
   )
  if managed_python is None:
   result["status"] = "recovery-required"
   apply_managed_python_missing(components)
  else:
   apply_mcp_doctor_status(
-   result,
-   components,
-   host_controller.mcp_runtime_status(
-    project.resolve(), managed_python, account_commands
-   ),
+  result,
+  components,
+  host_controller.mcp_runtime_status(
+  project.resolve(), managed_python, account_commands
+  ),
   )
   if not host_controller.hook_runtime_healthy(project.resolve(), managed_python):
    apply_hooks_host_environment_probe(result, components)
@@ -524,7 +524,7 @@ def doctor_with_dependencies(
      components["hosts"]["status"] = "recovery-required"
      components["hosts"]["detail"] = conflict
      components["hosts"]["fixNext"] = (
-      "Remove duplicate ChaosEngine instruction from user/machine host config."
+     "Remove duplicate ChaosEngine instruction from user/machine host config."
      )
     policy_fn = getattr(host_controller, "competing_policy_errors", None)
     policy = policy_fn(project.resolve()) if callable(policy_fn) else []
@@ -533,8 +533,8 @@ def doctor_with_dependencies(
      components["hosts"]["status"] = "recovery-required"
      components["hosts"]["detail"] = "; ".join(policy)
      components["hosts"]["fixNext"] = (
-      "Reinstall host instruction markers so AGENTS.md, CLAUDE.md, "
-      "GEMINI.md, and copilot-instructions share one policy sentence."
+     "Reinstall host instruction markers so AGENTS.md, CLAUDE.md, "
+     "GEMINI.md, and copilot-instructions share one policy sentence."
      )
   match_path = runtime_module(checkout_root(), "overlay_match.py")
   if match_path.is_file() and isinstance(components, dict):
@@ -554,7 +554,7 @@ def doctor_with_dependencies(
     _mod.apply_doctor_overlay_match(result, project.resolve())
     if hasattr(_mod, "apply_policy_hash_doctor"):
      _mod.apply_policy_hash_doctor(
-      result, project.resolve(), probe_retrieve=probe_retrieve
+     result, project.resolve(), probe_retrieve=probe_retrieve
      )
     if hasattr(_mod, "apply_mempalace_backend_doctor"):
      _mod.apply_mempalace_backend_doctor(result, project.resolve())
@@ -574,10 +574,10 @@ def doctor_with_dependencies(
       sys.modules[_spec.name] = _prev
      raise
     _mod.apply_doctor_official_self_heal(
-     result,
-     project.resolve(),
-     repair=repair_component,
-     bundle=read_bundle_options(project.resolve()),
+    result,
+    project.resolve(),
+    repair=repair_component,
+    bundle=read_bundle_options(project.resolve()),
     )
     _mod.apply_official_self_heal_fix_next(project.resolve(), components)
  except (OSError, RuntimeError, ValueError, AttributeError, ImportError, TypeError):
@@ -623,48 +623,48 @@ def doctor_with_dependencies(
    if not fix_next_msg:
     fix_next_msg = f"Unmount/remount or remove stale PATH entry: {', '.join(stale_entries)}"
    components["stale-fuse-path"] = {
-    "status": "sync-advisory",
-    "taskImpact": "advisory",
-    "code": "CE_STALE_FUSE_PATH",
-    "detail": detail_msg,
-    "fixNext": fix_next_msg,
-    "entries": stale_entries,
-    "hostEnvironment": {
-     "status": "sync-advisory",
-     "code": "CE_STALE_FUSE_PATH",
-     "detail": detail_msg,
-     "fixNext": fix_next_msg,
-    },
+   "status": "sync-advisory",
+   "taskImpact": "advisory",
+   "code": "CE_STALE_FUSE_PATH",
+   "detail": detail_msg,
+   "fixNext": fix_next_msg,
+   "entries": stale_entries,
+   "hostEnvironment": {
+   "status": "sync-advisory",
+   "code": "CE_STALE_FUSE_PATH",
+   "detail": detail_msg,
+   "fixNext": fix_next_msg,
+   },
    }
  except (OSError, RuntimeError, ValueError, AttributeError, ImportError, TypeError):
   pass
  result.setdefault(
-  "officialSelfHeal",
-  {"healed": [], "failed": [], "skipped": []},
+ "officialSelfHeal",
+ {"healed": [], "failed": [], "skipped": []},
  )
  reconcile_doctor_overall_status(result)
  if not verify_clients:
   result.setdefault("activationProof", {})
   result.setdefault(
-   "phaseLedger",
-   {"schemaVersion": 1, "sessions": 0, "status": "absent"},
+  "phaseLedger",
+  {"schemaVersion": 1, "sessions": 0, "status": "absent"},
   )
   result.setdefault(
-   "learningMetrics",
-   {"schemaVersion": 1, "status": "absent"},
+  "learningMetrics",
+  {"schemaVersion": 1, "status": "absent"},
   )
   result.setdefault(
-   "ceBrief",
-   {"schemaVersion": 1, "status": "absent"},
+  "ceBrief",
+  {"schemaVersion": 1, "status": "absent"},
   )
   reconcile_doctor_overall_status(result)
   return result
  apply_plugin_client_health(
-  result,
-  project,
-  host_controller,
-  attach_clients=True,
-  attach_activation_proof=True,
+ result,
+ project,
+ host_controller,
+ attach_clients=True,
+ attach_activation_proof=True,
  )
  try:
   ledger_path = runtime_module(checkout_root(), "phase_ledger.py")
@@ -691,7 +691,7 @@ def doctor_with_dependencies(
   if metrics_path.is_file():
    import importlib.util as _ilu
    _spec = _ilu.spec_from_file_location(
-    "chaos_engine_learning_metrics_doctor", metrics_path
+   "chaos_engine_learning_metrics_doctor", metrics_path
    )
    if _spec is not None and _spec.loader is not None:
     _mod = _ilu.module_from_spec(_spec)
@@ -713,7 +713,7 @@ def doctor_with_dependencies(
   if brief_path.is_file():
    import importlib.util as _ilu
    _spec = _ilu.spec_from_file_location(
-    "chaos_engine_ce_brief_doctor", brief_path
+   "chaos_engine_ce_brief_doctor", brief_path
    )
    if _spec is not None and _spec.loader is not None:
     _mod = _ilu.module_from_spec(_spec)
@@ -770,7 +770,7 @@ def _diagnostic_value(value: object, project: Path) -> object:
     continue
    child = value[key]
    if _SECRET_FIELD.search(key) and not (
-    isinstance(child, dict) and "status" in child
+   isinstance(child, dict) and "status" in child
    ):
     continue
    result[key] = _diagnostic_value(child, project)
@@ -804,7 +804,7 @@ def validate_diagnostic_json(document: object) -> dict[str, object]:
  missing = _DIAGNOSTIC_REQUIRED_FIELDS[str(kind)] - set(document)
  if missing:
   raise ValueError(
-   "diagnostic JSON is missing required fields: " + ", ".join(sorted(missing))
+  "diagnostic JSON is missing required fields: " + ", ".join(sorted(missing))
   )
  return document
 def apply_static_overlay_doctor(state: dict[str, object], project: Path) -> None:
@@ -845,10 +845,10 @@ def status_json(project: Path, *, active_probes: bool = False) -> dict[str, obje
  apply_git_husk_doctor(state, Path(project).resolve())
  apply_agent_summary_doctor(state, Path(project).resolve())
  payload = {
-  "schemaVersion": DIAGNOSTIC_SCHEMA_VERSION,
-  "identity": CANONICAL_IDENTITY,
-  "kind": "doctor" if active_probes else "status",
-  **_diagnostic_value(state, project.resolve()),  # type: ignore[arg-type]
+ "schemaVersion": DIAGNOSTIC_SCHEMA_VERSION,
+ "identity": CANONICAL_IDENTITY,
+ "kind": "doctor" if active_probes else "status",
+ **_diagnostic_value(state, project.resolve()),  # type: ignore[arg-type]
  }
  return validate_diagnostic_json(payload)
 def explain_json(
@@ -869,22 +869,22 @@ def explain_json(
  if host not in kernel.HOST_CAPABILITIES:
   raise ValueError("unsupported diagnostic host")
  normalized = kernel.normalize_event(
-  {
-   "hook_event_name": event,
-   "session_id": session_id,
-   "phase": phase,
-   "target_phase": target_phase,
-   "cancelled": cancelled,
-   "timed_out": timed_out,
-  },
-  host,
+ {
+ "hook_event_name": event,
+ "session_id": session_id,
+ "phase": phase,
+ "target_phase": target_phase,
+ "cancelled": cancelled,
+ "timed_out": timed_out,
+ },
+ host,
  )
  report = kernel.evaluate(normalized).to_dict()
  return validate_diagnostic_json({
-  **_diagnostic_value(report, project.resolve()),  # type: ignore[arg-type]
-  "schemaVersion": DIAGNOSTIC_SCHEMA_VERSION,
-  "identity": CANONICAL_IDENTITY,
-  "kind": "explain",
+ **_diagnostic_value(report, project.resolve()),  # type: ignore[arg-type]
+ "schemaVersion": DIAGNOSTIC_SCHEMA_VERSION,
+ "identity": CANONICAL_IDENTITY,
+ "kind": "explain",
  })
 def uninstall_with_dependencies(
  project: Path,
@@ -970,8 +970,8 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
    generation_pointer = project / generation_controller.POINTER_NAME
    generation_removing = project / generation_controller.POINTER_REMOVING_NAME
    has_runtime_state = any(
-    path.exists() or is_link_or_reparse(path)
-    for path in (runtime, removing, generation_pointer, generation_removing)
+   path.exists() or is_link_or_reparse(path)
+   for path in (runtime, removing, generation_pointer, generation_removing)
    )
    if host_receipt.exists() or is_link_or_reparse(host_receipt):
     host_controller = load_source_controller("hosts")
@@ -1030,10 +1030,10 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
   generation_prepared = False
   host_prepared = False
   host_receipt_path = project / getattr(
-   host_controller, "RECEIPT_NAME", ".chaos-engine-hosts.json"
+  host_controller, "RECEIPT_NAME", ".chaos-engine-hosts.json"
   )
   host_receipt_present = host_receipt_path.exists() or is_link_or_reparse(
-   host_receipt_path
+  host_receipt_path
   )
   try:
    if host_receipt_present:
@@ -1041,22 +1041,22 @@ def _uninstall_with_dependencies(  # noqa: MC0001 - coordinated host, runtime, a
     host_prepared = True
    if generation_mode:
     controller.prepare_generation_remove(
-     project,
-     expected_specification_sha256=controller.specification_digest(
-      specification
-     ),
-     expected_core_sha256=file_sha256(target / MANIFEST_NAME),
+    project,
+    expected_specification_sha256=controller.specification_digest(
+    specification
+    ),
+    expected_core_sha256=file_sha256(target / MANIFEST_NAME),
     )
     generation_prepared = True
    elif runtime.exists() or is_link_or_reparse(runtime):
     controller.prepare_remove(runtime, specification)
     prepared = True
    uninstall(
-    project,
-    expected_commit=commit,
-    _locked=True,
-    allow_content_edits=allow_edits,
-    restore_project_bytes=False,
+   project,
+   expected_commit=commit,
+   _locked=True,
+   allow_content_edits=allow_edits,
+   restore_project_bytes=False,
    )
   except BaseException as error:
    if isinstance(error, (KeyboardInterrupt, SystemExit)):
@@ -1125,32 +1125,32 @@ def finalize_dependency_tombstone(removing: Path) -> None:
  directories = ownership.get("directories") if isinstance(ownership, dict) else None
  links = ownership.get("links", []) if isinstance(ownership, dict) else None
  if (
-  not isinstance(files, dict)
-  or not isinstance(directories, list)
-  or not isinstance(links, list)
-  or not all(
-   isinstance(link, dict)
-   and set(link) == {"path", "target"}
-   and isinstance(link["path"], str)
-   and isinstance(link["target"], str)
-   for link in links
-  )
+ not isinstance(files, dict)
+ or not isinstance(directories, list)
+ or not isinstance(links, list)
+ or not all(
+ isinstance(link, dict)
+ and set(link) == {"path", "target"}
+ and isinstance(link["path"], str)
+ and isinstance(link["target"], str)
+ for link in links
+ )
  ):
   raise ValueError("dependency removal ownership record is invalid")
  expected_links = {link["path"]: link["target"] for link in links}
  present_links = {
-  path.relative_to(removing).as_posix(): os.readlink(path)
-  for path in entries
-  if path.is_symlink()
+ path.relative_to(removing).as_posix(): os.readlink(path)
+ for path in entries
+ if path.is_symlink()
  }
  if not set(present_links) <= set(expected_links) or any(
-  expected_links[path] != target for path, target in present_links.items()
+ expected_links[path] != target for path, target in present_links.items()
  ):
   raise ValueError("dependency removal link ownership drift detected")
  present_files = {
-  path.relative_to(removing).as_posix()
-  for path in entries
-  if not is_link_or_reparse(path) and path.is_file() and path != receipt_path
+ path.relative_to(removing).as_posix()
+ for path in entries
+ if not is_link_or_reparse(path) and path.is_file() and path != receipt_path
  }
  if not present_files <= set(files):
   raise ValueError("dependency removal contains an unowned file")
@@ -1162,20 +1162,20 @@ def finalize_dependency_tombstone(removing: Path) -> None:
  for relative in sorted(present_links):
   (removing / relative).unlink()
  present_directories = {
-  path.relative_to(removing).as_posix()
-  for path in entries
-  if not is_link_or_reparse(path) and path.is_dir()
+ path.relative_to(removing).as_posix()
+ for path in entries
+ if not is_link_or_reparse(path) and path.is_dir()
  }
  if not present_directories <= set(directories):
   raise ValueError("dependency removal directory ownership drift detected")
  for directory in sorted(
-  (
-   path
-   for path in entries
-   if not is_link_or_reparse(path) and path.is_dir()
-  ),
-  key=lambda path: len(path.parts),
-  reverse=True,
+ (
+ path
+ for path in entries
+ if not is_link_or_reparse(path) and path.is_dir()
+ ),
+ key=lambda path: len(path.parts),
+ reverse=True,
  ):
   directory.rmdir()
  receipt_path.unlink()
@@ -1203,7 +1203,7 @@ def stage_project_packs(project: Path, source: Path) -> None:
    shutil.copytree(path, destination, ignore=shutil.ignore_patterns("__pycache__"))
 def _overlay_match_module():
  spec = importlib.util.spec_from_file_location(
-  "ce_overlay_match_repair", runtime_module(checkout_root(), "overlay_match.py")
+ "ce_overlay_match_repair", runtime_module(checkout_root(), "overlay_match.py")
  )
  if spec is None or spec.loader is None:
   raise ValueError("overlay_match.py is missing next to install.py")
@@ -1233,30 +1233,30 @@ def _repair_policy_overlay(project: Path, runner) -> dict[str, object]:
   raise ValueError("ChaosEngine core is missing; rerun the install one-liner before repair")
  if not match.is_repository_checkout(project):
   removed = (
-   remove_nested_install_artifacts(overlay) if match.nested_overlay_drift(overlay) else []
+  remove_nested_install_artifacts(overlay) if match.nested_overlay_drift(overlay) else []
   )
   action = "removed-nested-overlay" if removed else "not-a-repository-checkout"
   return {
-   "status": "repaired",
-   "component": "policy-overlay",
-   "action": action,
-   "removed": removed,
+  "status": "repaired",
+  "component": "policy-overlay",
+  "action": action,
+  "removed": removed,
   }
  if not (source / "install.py").is_file():
   raise ValueError(
-   "policy-overlay drift outside a repository checkout: rerun the ChaosEngine install one-liner"
+  "policy-overlay drift outside a repository checkout: rerun the ChaosEngine install one-liner"
   )
  mismatches = match.policy_hash_mismatches(source, overlay)
  if (
-  mismatches
-  and not match.nested_overlay_drift(overlay)
-  and match.published_commit_ahead_of_checkout(project, mismatches)
+ mismatches
+ and not match.nested_overlay_drift(overlay)
+ and match.published_commit_ahead_of_checkout(project, mismatches)
  ):
   return {
-   "status": "repaired",
-   "component": "policy-overlay",
-   "action": "kept-published-commit",
-   "mismatches": mismatches,
+  "status": "repaired",
+  "component": "policy-overlay",
+  "action": "kept-published-commit",
+  "mismatches": mismatches,
   }
  if not mismatches:
   removed = remove_nested_install_artifacts(overlay) if match.nested_overlay_drift(overlay) else []
@@ -1266,12 +1266,12 @@ def _repair_policy_overlay(project: Path, runner) -> dict[str, object]:
  if refusal:
   raise ValueError("policy-overlay drift in a " + refusal)
  commit = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell.
-  ["git", "-C", str(project), "rev-parse", "HEAD"],
-  capture_output=True,
-  text=True,
-  check=True,
-  stdin=subprocess.DEVNULL,
-  timeout=15,
+ ["git", "-C", str(project), "rev-parse", "HEAD"],
+ capture_output=True,
+ text=True,
+ check=True,
+ stdin=subprocess.DEVNULL,
+ timeout=15,
  ).stdout.strip()
  snapshot = Path(tempfile.mkdtemp(prefix="chaos-engine-repair-")) / "chaos-engine"
  _shutil.copytree(source, snapshot, ignore=_shutil.ignore_patterns("__pycache__"))
@@ -1286,7 +1286,7 @@ def _repair_policy_overlay(project: Path, runner) -> dict[str, object]:
   installed_id = None
  rematerialize = resolve_rematerialize_distribution(installed_id, snapshot, project)
  argv = [sys.executable, str(snapshot / "install.py"), "install", "--project", str(project),
-   "--source", str(snapshot), "--commit", commit, "--distribution", rematerialize, "--no-input"]
+ "--source", str(snapshot), "--commit", commit, "--distribution", rematerialize, "--no-input"]
  if runner is subprocess.run:
   completed = runner(argv, cwd=project, check=False, stdin=subprocess.DEVNULL, timeout=600)
  else:
@@ -1297,28 +1297,28 @@ def _repair_policy_overlay(project: Path, runner) -> dict[str, object]:
  if left:
   raise ValueError("policy-overlay still drifts after reinstall: " + ", ".join(left[:5]))
  return {"status": "repaired", "component": "policy-overlay",
-   "action": "reinstalled-from-local-source", "healed": mismatches}
+ "action": "reinstalled-from-local-source", "healed": mismatches}
 def _is_app_control_block(error: BaseException) -> bool:
  """True when Windows Smart App Control / WDAC blocked the tool probe."""
  if getattr(error, "code", None) == "CE-OS-APP-CONTROL-BLOCKED":
   return True
  components = getattr(error, "components", None)
  if isinstance(components, dict) and any(
-  isinstance(item, dict) and item.get("classification") == "code-integrity-blocked"
-  for item in components.values()
+ isinstance(item, dict) and item.get("classification") == "code-integrity-blocked"
+ for item in components.values()
  ):
   return True
  detail = str(error).casefold()
  return any(
-  marker in detail
-  for marker in (
-   "application control policy has blocked",
-   "os error 4551",
-   "os error 1260",
-   "error_system_integrity_policy_violation",
-   "error_access_disabled_by_policy",
-   "failed to spawn python child process",
-  )
+ marker in detail
+ for marker in (
+ "application control policy has blocked",
+ "os error 4551",
+ "os error 1260",
+ "error_system_integrity_policy_violation",
+ "error_access_disabled_by_policy",
+ "failed to spawn python child process",
+ )
  )
 def _store_runtime_is_healthy(
  project: Path,
@@ -1392,11 +1392,11 @@ def _align_mempalace_repair_payload(
   except ValueError as error:
    payload["palaceError"] = str(error)
  payload["palace"] = str(
-  host_controller.mempalace_runtime_status(project).get("status") or "unknown"
+ host_controller.mempalace_runtime_status(project).get("status") or "unknown"
  )
  if hasattr(host_controller, "ensure_owned_mempalace_excludes"):
   payload["ownedExcludesMerged"] = bool(
-   host_controller.ensure_owned_mempalace_excludes(project)
+  host_controller.ensure_owned_mempalace_excludes(project)
   )
  else:
   controller = load_dependency_controller(target)
@@ -1436,41 +1436,41 @@ def _repair_dependency_component(
   else:
    controller = load_dependency_controller(target)
    merged = bool(controller.apply_owned_mempalace_excludes(project)) if hasattr(
-    controller, "apply_owned_mempalace_excludes"
+   controller, "apply_owned_mempalace_excludes"
    ) else False
   return {
-   "status": "repaired",
-   "component": name,
-   "action": "merge-owned-excludes" if merged else "already-complete",
-   "merged": merged,
+  "status": "repaired",
+  "component": name,
+  "action": "merge-owned-excludes" if merged else "already-complete",
+  "merged": merged,
   }
  if name == "memory" and hasattr(host_controller, "migrate_legacy_memory_store"):
   migrated = host_controller.migrate_legacy_memory_store(project)
   if isinstance(migrated, dict) and migrated.get("status") == "migrated":
    return {
-    "status": "repaired",
-    "component": name,
-    "action": "migrate-legacy-objects",
-    "objects": migrated.get("objects"),
+   "status": "repaired",
+   "component": name,
+   "action": "migrate-legacy-objects",
+   "objects": migrated.get("objects"),
    }
  if name in {"memory", "mempalace", "graphify", "tools"}:
   if name in {"mempalace", "graphify"} and is_husk_git(project):
    return {
-    "status": "blocked",
-    "component": name,
-    "blockedBy": "git-husk",
-    "fixNext": _husk_recovery_advice(project),
+   "status": "blocked",
+   "component": name,
+   "blockedBy": "git-husk",
+   "fixNext": _husk_recovery_advice(project),
    }
   controller = load_dependency_controller(target)
   specification = controller.load_specification(target / "dependencies.json")
   account_receipt = project / ".chaos-engine-dependencies.json"
   if name in {"mempalace", "graphify"} and _store_runtime_is_healthy(
-   project, name, controller, specification, account_receipt
+  project, name, controller, specification, account_receipt
   ):
    fast_payload: dict[str, object] = {
-    "status": "repaired",
-    "component": name,
-    "action": "store-refresh",
+   "status": "repaired",
+   "component": name,
+   "action": "store-refresh",
    }
    if name == "mempalace":
     _align_mempalace_repair_payload(project, target, host_controller, fast_payload)
@@ -1484,13 +1484,13 @@ def _repair_dependency_component(
    repair_kwargs: dict[str, object] = {"runner": runner}
    bundle = read_bundle_options(project)
    disabled = tuple(
-    part for part in ("graphify", "mempalace") if not bundle.get(part, True)
+   part for part in ("graphify", "mempalace") if not bundle.get(part, True)
    )
    try:
     if (
-     disabled
-     and "disabled_components"
-     in inspect.signature(controller.install_account_dependencies).parameters
+    disabled
+    and "disabled_components"
+    in inspect.signature(controller.install_account_dependencies).parameters
     ):
      repair_kwargs["disabled_components"] = disabled
    except (TypeError, ValueError):
@@ -1501,23 +1501,23 @@ def _repair_dependency_component(
     if not _is_app_control_block(error):
      raise
     fix_next = getattr(
-     controller,
-     "APP_CONTROL_FIX_NEXT",
-     "install signed python.org CPython 3.14 and set "
-     "UV_PYTHON_PREFERENCE=only-system, then rerun the install one-liner",
+    controller,
+    "APP_CONTROL_FIX_NEXT",
+    "install signed python.org CPython 3.14 and set "
+    "UV_PYTHON_PREFERENCE=only-system, then rerun the install one-liner",
     )
     return {
-     "status": "blocked",
-     "component": name,
-     "code": "CE-OS-APP-CONTROL-BLOCKED",
-     "blockedBy": "code-integrity",
-     "fixNext": fix_next,
-     "stopped": True,
+    "status": "blocked",
+    "component": name,
+    "code": "CE-OS-APP-CONTROL-BLOCKED",
+    "blockedBy": "code-integrity",
+    "fixNext": fix_next,
+    "stopped": True,
     }
    payload: dict[str, object] = {
-    "status": "repaired",
-    "component": name,
-    "action": "account-reinstall",
+   "status": "repaired",
+   "component": name,
+   "action": "account-reinstall",
    }
   else:
    runtime = project / ".chaos-engine-runtime"
@@ -1529,10 +1529,10 @@ def _repair_dependency_component(
     plan_runner = controller.run_command
    receipt = repair(runtime, specification, runner=plan_runner, force=True)
    payload = {
-    "status": "repaired",
-    "component": name,
-    "action": "runtime-repair",
-    "receiptStatus": receipt.get("status") if isinstance(receipt, dict) else None,
+   "status": "repaired",
+   "component": name,
+   "action": "runtime-repair",
+   "receiptStatus": receipt.get("status") if isinstance(receipt, dict) else None,
    }
   if name == "tools":
    heal = getattr(host_controller, "ensure_managed_temurin_jdk", None)
@@ -1540,7 +1540,7 @@ def _repair_dependency_component(
     produced = heal(specification)
     payload["temurin"] = str(produced) if produced else "absent"
     payload["fixNext"] = getattr(
-     host_controller, "TEMURIN_REPAIR_HINT", "repair --component tools"
+    host_controller, "TEMURIN_REPAIR_HINT", "repair --component tools"
     )
   if name == "mempalace":
    _align_mempalace_repair_payload(project, target, host_controller, payload)
@@ -1623,28 +1623,28 @@ def _repair_core_component(project: Path, target: Path, name: str) -> dict[str, 
  """Verify core after putting pinned ethics texts back from the package."""
  if not target.exists():
   raise ValueError(
-   "core is missing; rerun the ChaosEngine install one-liner "
-   "(repair --component core cannot recreate an absent tree)"
+  "core is missing; rerun the ChaosEngine install one-liner "
+  "(repair --component core cannot recreate an absent tree)"
   )
  restored = restore_pinned_ethics_texts(project, target)
  removed = remove_nested_install_artifacts(target)
  verify_install(target)
  if removed:
   payload: dict[str, object] = {
-   "status": "repaired",
-   "component": name,
-   "action": "removed-nested-overlay",
-   "removed": removed,
+  "status": "repaired",
+  "component": name,
+  "action": "removed-nested-overlay",
+  "removed": removed,
   }
   if restored:
    payload["restored"] = restored
   return payload
  if restored:
   return {
-   "status": "repaired",
-   "component": name,
-   "action": "restored-ethics-texts",
-   "restored": restored,
+  "status": "repaired",
+  "component": name,
+  "action": "restored-ethics-texts",
+  "restored": restored,
   }
  return {"status": "repaired", "component": name, "action": "verified"}
 def repair_component(  # noqa: MC0001 - component switch keeps one operator entrypoint.
@@ -1659,10 +1659,10 @@ def repair_component(  # noqa: MC0001 - component switch keeps one operator entr
  name = str(component).strip().casefold()
  if name not in REPAIRABLE_COMPONENTS:
   raise ValueError(
-   "unsupported repair component: "
-   + name
-   + "; choose one of "
-   + ", ".join(sorted(REPAIRABLE_COMPONENTS))
+  "unsupported repair component: "
+  + name
+  + "; choose one of "
+  + ", ".join(sorted(REPAIRABLE_COMPONENTS))
   )
  runner = runner or subprocess.run
  with project_lock(project):
@@ -1672,7 +1672,7 @@ def repair_component(  # noqa: MC0001 - component switch keeps one operator entr
    return _repair_core_component(project, target, name)
   if not target.exists():
    raise ValueError(
-    "ChaosEngine core is missing; rerun the install one-liner before repair"
+   "ChaosEngine core is missing; rerun the install one-liner before repair"
    )
   manifest = verify_install(target)
   host_controller = load_installed_controller(target, "hosts")
@@ -1688,12 +1688,12 @@ def repair_component(  # noqa: MC0001 - component switch keeps one operator entr
    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
     account_payload = None
    if isinstance(account_payload, dict) and isinstance(
-    account_payload.get("commands"), dict
+   account_payload.get("commands"), dict
    ):
     account_commands = {
-     str(key): str(value)
-     for key, value in account_payload["commands"].items()
-     if isinstance(key, str) and isinstance(value, str)
+    str(key): str(value)
+    for key, value in account_payload["commands"].items()
+    if isinstance(key, str) and isinstance(value, str)
     }
   recover_account_rollback_journal(project)
   if name == "maven-tools-mcp":
@@ -1703,40 +1703,40 @@ def repair_component(  # noqa: MC0001 - component switch keeps one operator entr
      return
     quarantine_orphaned_host_receipt(project)
     host_controller.install(
-     project,
-     core_commit=repair_core_commit,
-     capability_policy_digest=repair_capability,
-     account_commands=account_commands,
+    project,
+    core_commit=repair_core_commit,
+    capability_policy_digest=repair_capability,
+    account_commands=account_commands,
     )
    return repair_maven_tools(
-    project, target, host_controller, runner=runner, rebind=rebind
+   project, target, host_controller, runner=runner, rebind=rebind
    )
   if name == "plugins":
    quarantine_orphaned_host_receipt(project)
    host_controller.install(
-    project,
-    core_commit=repair_core_commit,
-    capability_policy_digest=repair_capability,
-    account_commands=account_commands,
+   project,
+   core_commit=repair_core_commit,
+   capability_policy_digest=repair_capability,
+   account_commands=account_commands,
    )
    activation = host_controller.activate_detected_plugins(project, runner=runner)
    clients = activation.get("clients", {}) if isinstance(activation, dict) else {}
    return {
-    "status": "repaired",
-    "component": name,
-    "action": "republish-activate",
-    "clients": {
-     str(k): (v.get("status") if isinstance(v, dict) else v)
-     for k, v in (clients.items() if isinstance(clients, dict) else [])
-    },
+   "status": "repaired",
+   "component": name,
+   "action": "republish-activate",
+   "clients": {
+   str(k): (v.get("status") if isinstance(v, dict) else v)
+   for k, v in (clients.items() if isinstance(clients, dict) else [])
+   },
    }
   if name == "hosts":
    quarantine_orphaned_host_receipt(project)
    host_controller.install(
-    project,
-    core_commit=repair_core_commit,
-    capability_policy_digest=repair_capability,
-    account_commands=account_commands,
+   project,
+   core_commit=repair_core_commit,
+   capability_policy_digest=repair_capability,
+   account_commands=account_commands,
    )
    targets = read_completion_targets(project)
    shims = wire_selected_receipt_shims(project, targets) if targets else wire_receipt_shims(project)
@@ -1744,26 +1744,26 @@ def repair_component(  # noqa: MC0001 - component switch keeps one operator entr
   if name in {"hooks", "skills", "roles", "mcps"}:
    quarantine_orphaned_host_receipt(project)
    host_controller.install(
-    project,
-    core_commit=repair_core_commit,
-    capability_policy_digest=repair_capability,
-    account_commands=account_commands,
+   project,
+   core_commit=repair_core_commit,
+   capability_policy_digest=repair_capability,
+   account_commands=account_commands,
    )
    payload = {"status": "repaired", "component": name, "action": "rebind"}
    if name == "hooks":
     targets = read_completion_targets(project)
     payload["receiptShims"] = (
-     wire_selected_receipt_shims(project, targets) if targets else wire_receipt_shims(project)
+    wire_selected_receipt_shims(project, targets) if targets else wire_receipt_shims(project)
     )
    return payload
   return _repair_dependency_component(
-   project,
-   name,
-   target,
-   host_controller,
-   runner,
-   repair_core_commit,
-   repair_capability,
-   account_commands,
+  project,
+  name,
+  target,
+  host_controller,
+  runner,
+  repair_core_commit,
+  repair_capability,
+  account_commands,
   )
 _repair_component_locked = repair_component

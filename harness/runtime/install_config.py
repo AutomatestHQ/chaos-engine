@@ -443,6 +443,8 @@ def apply_namespace(args: object, resolved: Resolved) -> None:
      setattr(args, row.enable_dest, value is False)
    if row.key == "git_hooks.secret_guard" and value is False:
     os.environ["CHAOS_ENGINE_SECRET_GUARD"] = "0"
+   if row.key == "self_heal.auto" and value is False:
+    os.environ["CHAOS_ENGINE_AUTO_SELF_HEAL"] = "0"
    continue
   if row.dest in {"branch", "version_pin", "distribution", "shaft_skills_version"}:
    if value in {None, "", row.default} and source == "default":

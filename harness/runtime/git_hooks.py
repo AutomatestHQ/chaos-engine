@@ -11,6 +11,8 @@ Set ``CHAOS_ENGINE_SECRET_GUARD=0`` (or pass ``--no-secret-guard`` to install.py
 """
 from __future__ import annotations
 import argparse
+import contextlib
+import hashlib
 import json
 import os
 import re
@@ -18,12 +20,16 @@ import shutil
 import stat
 import subprocess  # nosec B404 - runs git only, with a resolved path and no shell
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 HOOKS_DIRECTORY = "chaos-engine-hooks"
+HOOKS_MANIFEST = "hooks-manifest.json"
 ADOPTER_PRE_PUSH_CONFIG_REL = ".chaos-engine/pre-push.json"
 CHAIN_KEY = "chaosengine.chainedHooksPath"
 GUARDED = ("pre-commit", "pre-push", "pre-rebase")
+CANONICAL_PY_ARTIFACTS = ("secret_guard.py", "git_hooks.py", "commit_identity.py")
+CANONICAL_HOOK_FILES = (*CANONICAL_PY_ARTIFACTS, *GUARDED)
 GIT_HOOK_NAMES = frozenset({
  "applypatch-msg", "pre-applypatch", "post-applypatch", "pre-commit", "pre-merge-commit",
  "prepare-commit-msg", "commit-msg", "post-commit", "pre-rebase", "post-checkout", "post-merge",
@@ -336,7 +342,66 @@ def _husk_failure(common_dir: Path) -> dict[str, object]:
    "git-husk: restore the clone using references/box-durability.md"
   ),
  }
-def install_secret_guard(project: Path, guard_source: Path) -> dict[str, object]:
+def _atomic_write_bytes(path: Path, data: bytes, *, executable: bool = False) -> None:
+ path.parent.mkdir(parents=True, exist_ok=True)
+ tmp_path: Path | None = None
+ try:
+  with tempfile.NamedTemporaryFile(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp", delete=False) as fh:
+   tmp_path = Path(fh.name)
+   fh.write(data)
+   fh.flush()
+  if executable and os.name != "nt":
+   os.chmod(tmp_path, 0o755)
+  os.replace(tmp_path, path)
+  tmp_path = None
+ finally:
+  if tmp_path is not None:
+   with contextlib.suppress(OSError):
+    tmp_path.unlink()
+def _lock_root() -> Path:
+ try:
+  from runtime.user_paths import state_dir
+  return state_dir() / "hook-locks"
+ except Exception:
+  ov = os.environ.get("CHAOS_ENGINE_STATE_DIR", "").strip()
+  base = Path(ov).expanduser() if ov else Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state").expanduser() / "chaos-engine"
+  return base / "hook-locks"
+@contextlib.contextmanager
+def _repo_hook_lock(common_dir: Path):
+ lock_dir = _lock_root()
+ lock_dir.mkdir(parents=True, exist_ok=True)
+ key = hashlib.sha256(str(common_dir.resolve()).encode("utf-8")).hexdigest()[:16]
+ lock_path = lock_dir / f"{key}.lock"
+ fh = lock_path.open("a+b")
+ locked = False
+ try:
+  if os.name == "nt":
+   import msvcrt
+   fh.seek(0)
+   if fh.tell() == 0 and os.path.getsize(lock_path) == 0:
+    fh.write(b"0")
+    fh.flush()
+   fh.seek(0)
+   msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+   locked = True
+  else:
+   import fcntl
+   fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+   locked = True
+  yield
+ finally:
+  if locked:
+   with contextlib.suppress(OSError):
+    if os.name == "nt":
+     import msvcrt
+     fh.seek(0)
+     msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+     import fcntl
+     fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+  with contextlib.suppress(OSError):
+   fh.close()
+def install_secret_guard(project: Path, guard_source: Path, *, commit: str = "") -> dict[str, object]:
  """Wire the guard into the clone at ``project``; return what was done."""
  if os.environ.get("CHAOS_ENGINE_SECRET_GUARD", "1").strip().casefold() in {"0", "false", "no", "off"}:
   return {"status": "skipped", "reason": "CHAOS_ENGINE_SECRET_GUARD=0"}
@@ -356,68 +421,134 @@ def install_secret_guard(project: Path, guard_source: Path) -> dict[str, object]
     ),
    }
   return {"status": "skipped", "reason": "not a git repository"}
- common_dir = Path(common) if Path(common).is_absolute() else (project / common)
- if not _git_objects_healthy(common_dir.resolve()):
+ common_dir = (Path(common) if Path(common).is_absolute() else (project / common)).resolve()
+ if not _git_objects_healthy(common_dir):
   return _husk_failure(common_dir)
  top = _git(project, "rev-parse", "--show-toplevel", missing_ok=True)
  if not top or Path(top).resolve() != project.resolve():
   return {"status": "skipped", "reason": "not the root of its git repository"}
- common_dir = Path(common) if Path(common).is_absolute() else (project / common)
  target = (common_dir / HOOKS_DIRECTORY).resolve()
- current = _git(project, "config", "--get", "core.hooksPath")
- chained = _git(project, "config", "--get", CHAIN_KEY)
- if current and _absolute(project, current) != target:
-  chained = current
- elif not current:
-  default_hooks = common_dir / "hooks"
-  chained = str(default_hooks.resolve()) if _real_hooks(default_hooks) else ""
- target.mkdir(parents=True, exist_ok=True)
- shutil.copyfile(guard_source, target / "secret_guard.py")
- for sibling in ("commit_identity.py", "git_hooks.py"):
-  sibling_source = guard_source.parent / sibling
-  if sibling_source.is_file():
-   shutil.copyfile(sibling_source, target / sibling)
- for name in GUARDED:
-  _write_executable(target / name, hook_text(name))
- shims = [
-  name for name in _real_hooks(_absolute(project, chained))
-  if name in GIT_HOOK_NAMES and name not in GUARDED
- ] if chained else []
- for name in shims:
-  _write_executable(target / name, hook_text(name))
- if chained:
-  _git(project, "config", CHAIN_KEY, chained)
- elif _git(project, "config", "--get", CHAIN_KEY):
-  _git(project, "config", "--unset", CHAIN_KEY)
- _git(project, "config", "core.hooksPath", str(target))
- status, reason = guard_health(project)
- if status != "pass":
-  raise RuntimeError(f"installed secret guard is broken: {reason}")
- return {"status": "installed", "hooksPath": str(target), "chained": chained or None, "shims": shims}
-def guard_health(project: Path) -> tuple[str, str]:
- """#7323: doctor row. ``fail`` when hooks point at a guard that does not compile (every commit fails)."""
+ with _repo_hook_lock(common_dir):
+  current = _git(project, "config", "--get", "core.hooksPath")
+  chained = _git(project, "config", "--get", CHAIN_KEY)
+  if current and _absolute(project, current) != target:
+   chained = current
+  elif not current:
+   default_hooks = common_dir / "hooks"
+   chained = str(default_hooks.resolve()) if _real_hooks(default_hooks) else ""
+  target.mkdir(parents=True, exist_ok=True)
+  manifest_files: dict[str, str] = {}
+  guard_bytes = Path(guard_source).read_bytes()
+  _atomic_write_bytes(target / "secret_guard.py", guard_bytes)
+  manifest_files["secret_guard.py"] = hashlib.sha256(guard_bytes).hexdigest()
+  for sibling in ("commit_identity.py", "git_hooks.py"):
+   sibling_source = Path(guard_source).parent / sibling
+   if sibling_source.is_file():
+    sib_bytes = sibling_source.read_bytes()
+    _atomic_write_bytes(target / sibling, sib_bytes)
+    manifest_files[sibling] = hashlib.sha256(sib_bytes).hexdigest()
+  for name in GUARDED:
+   h_bytes = hook_text(name).encode("utf-8")
+   _atomic_write_bytes(target / name, h_bytes, executable=True)
+   manifest_files[name] = hashlib.sha256(h_bytes).hexdigest()
+  shims = [
+   name for name in _real_hooks(_absolute(project, chained))
+   if name in GIT_HOOK_NAMES and name not in GUARDED
+  ] if chained else []
+  for name in shims:
+   _atomic_write_bytes(target / name, hook_text(name).encode("utf-8"), executable=True)
+  manifest_doc = {
+   "schemaVersion": 1,
+   "commit": str(commit or ""),
+   "chainedHooksPath": chained or "",
+   "shims": sorted(shims),
+   "files": manifest_files,
+  }
+  manifest_bytes = (json.dumps(manifest_doc, indent=2, sort_keys=True) + "\n").encode("utf-8")
+  _atomic_write_bytes(target / HOOKS_MANIFEST, manifest_bytes)
+  if chained:
+   _git(project, "config", CHAIN_KEY, chained)
+  elif _git(project, "config", "--get", CHAIN_KEY):
+   _git(project, "config", "--unset", CHAIN_KEY)
+  _git(project, "config", "core.hooksPath", str(target))
+  status, reason = guard_health(project, canonical_dir=Path(guard_source).parent)
+  if status != "pass":
+   raise RuntimeError(f"installed secret guard is broken: {reason}")
+ return {
+  "status": "installed",
+  "hooksPath": str(target),
+  "chained": chained or None,
+  "shims": shims,
+  "manifestSha256": hashlib.sha256(manifest_bytes).hexdigest(),
+ }
+def guard_health(project: Path, *, canonical_dir: Path | None = None) -> tuple[str, str]:
+ """#7323/#1488: verify full 6-file hook bundle, exec bits, manifest, and chained shims."""
  current = _git(project, "config", "--get", "core.hooksPath", missing_ok=True)
  if not current:
   return "pass", "not installed"
  target = _absolute(project, current)
  if target.name != HOOKS_DIRECTORY:
   return "fail", f"not live {current}"
- guard = target / "secret_guard.py"
- try:
-  compile(guard.read_text(encoding="utf-8"), str(guard), "exec")
- except (OSError, UnicodeDecodeError) as error:
-  return "fail", f"{guard.name} unreadable: {type(error).__name__}"
- except SyntaxError as error:
-  return "fail", f"{guard.name} line {error.lineno}: {error.msg}"
- canonical = Path(__file__).resolve().with_name("secret_guard.py")
- if canonical.is_file():
+ canon_root = Path(canonical_dir).resolve() if canonical_dir is not None else Path(__file__).resolve().parent
+ for py_name in CANONICAL_PY_ARTIFACTS:
+  art = target / py_name
+  canonical = canon_root / py_name
+  if py_name != "secret_guard.py" and not canonical.is_file():
+   continue
   try:
-   installed = guard.read_bytes()
-   expected = canonical.read_bytes()
+   compile(art.read_text(encoding="utf-8"), str(art), "exec")
+  except (OSError, UnicodeDecodeError) as error:
+   return "fail", f"{art.name} unreadable: {type(error).__name__}"
+  except SyntaxError as error:
+   return "fail", f"{art.name} line {error.lineno}: {error.msg}"
+  if canonical.is_file():
+   try:
+    installed = art.read_bytes()
+    expected = canonical.read_bytes()
+   except OSError as error:
+    return "fail", f"{art.name} unreadable: {type(error).__name__}"
+   if installed != expected:
+    if py_name == "secret_guard.py":
+     return "fail", "secret_guard.py differs from the canonical guard"
+    return "fail", f"{py_name} differs from the canonical hook bundle"
+ for hook_name in GUARDED:
+  hp = target / hook_name
+  try:
+   h_bytes = hp.read_bytes()
   except OSError as error:
-   return "fail", f"{guard.name} unreadable: {type(error).__name__}"
-  if installed != expected:
-   return "fail", "secret_guard.py differs from the canonical guard"
+   return "fail", f"{hook_name} unreadable: {type(error).__name__}"
+  if h_bytes != hook_text(hook_name).encode("utf-8"):
+   return "fail", f"{hook_name} differs from canonical hook template"
+  if os.name != "nt":
+   try:
+    if not (hp.stat().st_mode & stat.S_IXUSR):
+     return "fail", f"{hook_name} is not executable"
+   except OSError as error:
+    return "fail", f"{hook_name} stat failed: {type(error).__name__}"
+ manifest_path = target / HOOKS_MANIFEST
+ try:
+  manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+ except (OSError, ValueError):
+  return "fail", f"{HOOKS_MANIFEST} missing or invalid"
+ if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), dict):
+  return "fail", f"{HOOKS_MANIFEST} schema invalid"
+ for fname, expected_sha in manifest["files"].items():
+  fp = target / str(fname)
+  try:
+   actual_sha = hashlib.sha256(fp.read_bytes()).hexdigest()
+  except OSError:
+   return "fail", f"{fname} missing from hook bundle"
+  if actual_sha != str(expected_sha):
+   return "fail", f"{fname} hash mismatch with {HOOKS_MANIFEST}"
+ chained = _git(project, "config", "--get", CHAIN_KEY, missing_ok=True)
+ if chained:
+  for name in _real_hooks(_absolute(project, chained)):
+   if name in GIT_HOOK_NAMES and name not in GUARDED:
+    sp = target / name
+    if not sp.is_file():
+     return "fail", f"chained hook shim {name} missing"
+    if os.name != "nt" and not (sp.stat().st_mode & stat.S_IXUSR):
+     return "fail", f"chained hook shim {name} not executable"
  return "pass", ""
 _CLOSING_KEYWORD_RE = re.compile(
  r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s*"

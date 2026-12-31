@@ -30,30 +30,30 @@ def _unix_antigravity_command(args: str, event: str | None) -> str:
   np_echo = f"echo '{no_python_json}'"
  if event is not None and event.casefold() == "stop":
   fb = (
-   '[ "$f" ]||{ [ -d "$d/$C" ]||'
-   '{ echo no-harness-runtime>&2;echo "{}";exit 0;};'
-   f"{m_echo};}}"
+  '[ "$f" ]||{ [ -d "$d/$C" ]||'
+  '{ echo no-harness-runtime>&2;echo "{}";exit 0;};'
+  f"{m_echo};}}"
   )
  else:
   fb = f'[ "$f" ]||{{ {m_echo};}}'
  return (
-  hdr
-  + 'd=$(pwd 2>&-);w=$d;c=chaos-engine;C=.$c;h=.chaos-engine/hooks/launch.py;'
-  'while [ ! -f "$d/$h" ]&&[ "$d" ];do d=${d%/*};done;'
-  '[ -f "$d/$h" ]||d=${CLAUDE_PROJECT_DIR-};'
-  '[ -f "$d/$h" ]||{ [ -d "$d" ]&&cd "$d";p=$(git rev-parse --path-format=absolute --git-common-dir 2>&1);p=${p%/.git};'
-  'for n in $C $c .;do for r in runtime/ "";do '
-  's="$p/$n/${r}worktree_overlay.py";[ -f "$s" ]&&python3 "$s" adopt&&break 2;done;done;'
-  'd=$(git rev-parse --show-toplevel 2>&-||echo "$w");};'
-  f'set --{suffix};f=;[ "$d" ]&&[ -f "$d/$h" ]&&f=$d/$h||'
-  '{ [ -d "$d/$C" ]||{ R=current/launch.py;u="${CHAOS_ENGINE_USER_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/$c}/$R";'
-  '[ -f "$u" ]||u="$HOME/Library/Application Support/$c/$R";'
-  '[ -f "$u" ]&&{ f=$u;set -- "$@" --layer user;};};};'
-  + fb
-  + ';i=$(cat "$d/$C-state/hook-python" 2>&-);[ -x "$i" ]&&exec "$i" "$f" "$@";'
-  'for x in python3 python py;do p=$(command -v $x);case $p in ""|*WindowsApps*);;*)'
-  '[ $x = py ]&&k=-3||k=;"$p" $k -c "import sys;exit(sys.version<\'3\')" 2>&-&&exec "$p" $k "$f" "$@";esac;done;'
-  + np_echo
+ hdr
+ + 'd=$(pwd 2>&-);w=$d;c=chaos-engine;C=.$c;h=.chaos-engine/hooks/launch.py;'
+ 'while [ ! -f "$d/$h" ]&&[ "$d" ];do d=${d%/*};done;'
+ '[ -f "$d/$h" ]||d=${CLAUDE_PROJECT_DIR-};'
+ '[ -f "$d/$h" ]||{ [ -d "$d" ]&&cd "$d";p=$(git rev-parse --path-format=absolute --git-common-dir 2>&1);p=${p%/.git};'
+ 'for n in $C $c .;do for r in runtime/ "";do '
+ 's="$p/$n/${r}worktree_overlay.py";[ -f "$s" ]&&python3 "$s" adopt&&break 2;done;done;'
+ 'd=$(git rev-parse --show-toplevel 2>&-||echo "$w");};'
+ f'set --{suffix};f=;[ "$d" ]&&[ -f "$d/$h" ]&&f=$d/$h||'
+ '{ [ -d "$d/$C" ]||{ R=current/launch.py;u="${CHAOS_ENGINE_USER_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/$c}/$R";'
+ '[ -f "$u" ]||u="$HOME/Library/Application Support/$c/$R";'
+ '[ -f "$u" ]&&{ f=$u;set -- "$@" --layer user;};};};'
+ + fb
+ + ';i=$(cat "$d/$C-state/hook-python" 2>&-);[ -x "$i" ]&&exec "$i" "$f" "$@";'
+ 'for x in python3 python py;do p=$(command -v $x);case $p in ""|*WindowsApps*);;*)'
+ '[ $x = py ]&&k=-3||k=;"$p" $k -c "import sys;exit(sys.version<\'3\')" 2>&-&&exec "$p" $k "$f" "$@";esac;done;'
+ + np_echo
  )
 def _py_text_expr(text: str) -> str:
  """Python expression for text. No double quote, dollar, or newline in the result."""
@@ -97,8 +97,8 @@ def chaos_guard_locator_command(
  args = host if event is None else f"{host} {event}"
  target = f"{HOOK_LAUNCH_PY} {args}"
  block = json.dumps(
-  {"decision": "block", "reason": HOOK_LAUNCH_PYTHON_BLOCK},
-  separators=(",", ":"),
+ {"decision": "block", "reason": HOOK_LAUNCH_PYTHON_BLOCK},
+ separators=(",", ":"),
  )
  if "'" in block or "'" in target:
   raise ValueError("hook launch command must stay single-quote safe")
@@ -109,33 +109,33 @@ def chaos_guard_locator_command(
    missing = _antigravity_fail_json(event, f"missing {HOOK_LAUNCH_PY}")
    rendered = _py_text_expr(missing)
    script = (
-    "import os,shutil as H,subprocess as S,sys;from pathlib import Path as P;"
-    "C,O,X='chaos-engine','worktree_overlay.py',sys.executable;r='.'+C+'/hooks/launch.py';d=P.cwd();"
-    "W=lambda:next((x/r for x in(d,*d.parents)if(x/r).is_file()),0);f=W();g=not f and H.which('git');"
-    "c=g and S.run([g,'rev-parse','--git-common-dir'],stdout=-1,stderr=-1,text=1);"
-    "q=c and not c.returncode and(d/c.stdout.strip()).resolve();q=q.parent if q and q.name=='.git'else q;"
-    "s=q and next((q/a/b for a in('.'+C,C,'.')for b in('runtime/'+O,O)if(q/a/b).is_file()),0);"
-    "s and S.call([X,s,'adopt']);f=f or W();e=os.environ.get;"
-    "u=P(e('CHAOS_ENGINE_USER_DIR')or P(e('LOCALAPPDATA')or P.home()/'AppData/Local')/C)/'current/launch.py';"
-    "z=not f and not(d/('.'+C)).is_dir()and u.is_file();f=u if z else f;"
-    f"f or print({rendered});"
-    "sys.exit(0 if not f else S.call([X,f,*sys.argv[1:],*(('--layer','user')if z else())]))"
+   "import os,shutil as H,subprocess as S,sys;from pathlib import Path as P;"
+   "C,O,X='chaos-engine','worktree_overlay.py',sys.executable;r='.'+C+'/hooks/launch.py';d=P.cwd();"
+   "W=lambda:next((x/r for x in(d,*d.parents)if(x/r).is_file()),0);f=W();g=not f and H.which('git');"
+   "c=g and S.run([g,'rev-parse','--git-common-dir'],stdout=-1,stderr=-1,text=1);"
+   "q=c and not c.returncode and(d/c.stdout.strip()).resolve();q=q.parent if q and q.name=='.git'else q;"
+   "s=q and next((q/a/b for a in('.'+C,C,'.')for b in('runtime/'+O,O)if(q/a/b).is_file()),0);"
+   "s and S.call([X,s,'adopt']);f=f or W();e=os.environ.get;"
+   "u=P(e('CHAOS_ENGINE_USER_DIR')or P(e('LOCALAPPDATA')or P.home()/'AppData/Local')/C)/'current/launch.py';"
+   "z=not f and not(d/('.'+C)).is_dir()and u.is_file();f=u if z else f;"
+   f"f or print({rendered});"
+   "sys.exit(0 if not f else S.call([X,f,*sys.argv[1:],*(('--layer','user')if z else())]))"
    )
   else:
    script = (
-    "import pathlib,subprocess,sys,shutil;"
-    "r=pathlib.Path('.chaos-engine/hooks/launch.py');"
-    "d=pathlib.Path.cwd();"
-    "f=next((x/r for x in (d,*d.parents) if (x/r).is_file()), None);"
-    "g=shutil.which('git') if f is None else '';"
-    "c=subprocess.run([g,'rev-parse','--path-format=absolute','--git-common-dir'],capture_output=True,text=True) if g else None;"
-    "q=pathlib.Path(c.stdout.strip()) if c is not None and c.returncode==0 else None;"
-    "q=q.parent if q is not None and q.name=='.git' else q;"
-    "s=next((q/a/b for a in('.chaos-engine','chaos-engine','.') for b in('runtime/worktree_overlay.py','worktree_overlay.py') if q and (q/a/b).is_file()),None);"
-    "subprocess.call([sys.executable,str(s),'adopt']) if s else None;"
-    "f=next((x/r for x in (d,*d.parents) if (x/r).is_file()), None) if f is None else f;"
-    "sys.stderr.write('missing .chaos-engine/hooks/launch.py\\n') if f is None else None;"
-    "sys.exit(2 if f is None else subprocess.call([sys.executable,str(f),*sys.argv[1:]]))"
+   "import pathlib,subprocess,sys,shutil;"
+   "r=pathlib.Path('.chaos-engine/hooks/launch.py');"
+   "d=pathlib.Path.cwd();"
+   "f=next((x/r for x in (d,*d.parents) if (x/r).is_file()), None);"
+   "g=shutil.which('git') if f is None else '';"
+   "c=subprocess.run([g,'rev-parse','--path-format=absolute','--git-common-dir'],capture_output=True,text=True) if g else None;"
+   "q=pathlib.Path(c.stdout.strip()) if c is not None and c.returncode==0 else None;"
+   "q=q.parent if q is not None and q.name=='.git' else q;"
+   "s=next((q/a/b for a in('.chaos-engine','chaos-engine','.') for b in('runtime/worktree_overlay.py','worktree_overlay.py') if q and (q/a/b).is_file()),None);"
+   "subprocess.call([sys.executable,str(s),'adopt']) if s else None;"
+   "f=next((x/r for x in (d,*d.parents) if (x/r).is_file()), None) if f is None else f;"
+   "sys.stderr.write('missing .chaos-engine/hooks/launch.py\\n') if f is None else None;"
+   "sys.exit(2 if f is None else subprocess.call([sys.executable,str(f),*sys.argv[1:]]))"
    )
   if "$" in script:
    raise ValueError("windows cmd walker must stay $-free")
@@ -146,18 +146,18 @@ def chaos_guard_locator_command(
   command = _unix_antigravity_command(args, event)
  else:
   command = _unix_powershell_polyglot(
-   target,
-   block,
-   probe,
-   consumer_stop=event is not None and event.casefold() == "stop",
-   project_env="GEMINI_PROJECT_DIR" if host == "gemini" else "CLAUDE_PROJECT_DIR",
+  target,
+  block,
+  probe,
+  consumer_stop=event is not None and event.casefold() == "stop",
+  project_env="GEMINI_PROJECT_DIR" if host == "gemini" else "CLAUDE_PROJECT_DIR",
   )
  targets = powershell_out_file_targets(command)
  if targets:
   raise ValueError(f"hook command Out-File target {targets[0]}")
  if len(command) > HOOK_COMMAND_MAX_CHARS:
   raise ValueError(
-   f"hook command is {len(command)} chars; max {HOOK_COMMAND_MAX_CHARS} (#7667)"
+  f"hook command is {len(command)} chars; max {HOOK_COMMAND_MAX_CHARS} (#7667)"
   )
  if host == "grok":
   unresolved = grok_unresolved_env_refs(command)
@@ -204,37 +204,37 @@ def _powershell_interpreter_probe(host: str, event: str | None, block: str, *, w
  if walk:
   fail_stmt = "$k" if walk else f"Write-Output '{block}'"
   parent = (
-   "$d=$PWD.Path;"
-   "while($d -and -not (Test-Path -lit (Join-Path $d $a[0]))){"
-   "$n=Split-Path $d;"
-   "if(-not $n -or $n -eq $d){$d='';break};"
-   "$d=$n};"
-   "if(-not $d){"
-   "$c=git rev-parse --path-format=absolute --git-common-dir 2>$null;"
-   "if($c){$p=if($c -match '\\.git$'){Split-Path $c}else{$c};"
-   ":x foreach($b in 'runtime/worktree_overlay.py','worktree_overlay.py'){foreach($n in '.chaos-engine','chaos-engine','.'){"
-   "$s=Join-Path $p \"$n/$b\";if(Test-Path -lit $s){u @($s,'adopt');break x}}};"
-   "$d=git rev-parse --show-toplevel 2>$null;"
-   "if(-not (Test-Path -lit (Join-Path $d $a[0]))){$d=''}};"
-   f"if(-not $d){{{fail_stmt};exit 2}}}};"
-   "$a[0]=(Join-Path $d $a[0]);"
+  "$d=$PWD.Path;"
+  "while($d -and -not (Test-Path -lit (Join-Path $d $a[0]))){"
+  "$n=Split-Path $d;"
+  "if(-not $n -or $n -eq $d){$d='';break};"
+  "$d=$n};"
+  "if(-not $d){"
+  "$c=git rev-parse --path-format=absolute --git-common-dir 2>$null;"
+  "if($c){$p=if($c -match '\\.git$'){Split-Path $c}else{$c};"
+  ":x foreach($b in 'runtime/worktree_overlay.py','worktree_overlay.py'){foreach($n in '.chaos-engine','chaos-engine','.'){"
+  "$s=Join-Path $p \"$n/$b\";if(Test-Path -lit $s){u @($s,'adopt');break x}}};"
+  "$d=git rev-parse --show-toplevel 2>$null;"
+  "if(-not (Test-Path -lit (Join-Path $d $a[0]))){$d=''}};"
+  f"if(-not $d){{{fail_stmt};exit 2}}}};"
+  "$a[0]=(Join-Path $d $a[0]);"
   )
  launch = (
-  "'python3','py','python'|%{if(($c=gcm $_ -ea 0)){"
-  "if($_ -eq'py'){&$c -3 @a}else{&$c @a};if($LASTEXITCODE-9009){exit $LASTEXITCODE}}}"
+ "'python3','py','python'|%{if(($c=gcm $_ -ea 0)){"
+ "if($_ -eq'py'){&$c -3 @a}else{&$c @a};if($LASTEXITCODE-9009){exit $LASTEXITCODE}}}"
  )
  if not walk:
   return f"$a={arr};{parent}{launch};'{block}';exit 2"
  picker = (
-  "function u($p){foreach($i in 'python3','py','python'){$c=Get-Command $i -ea 0;"
-  "if($c){if($i -eq 'py'){if($z){$z|& $c -3 @p}else{& $c -3 @p}}"
-  "else{if($z){$z|& $c @p}else{& $c @p}};if($LASTEXITCODE -ne 9009){$r.v=1;return}}}};"
+ "function u($p){foreach($i in 'python3','py','python'){$c=Get-Command $i -ea 0;"
+ "if($c){if($i -eq 'py'){if($z){$z|& $c -3 @p}else{& $c -3 @p}}"
+ "else{if($z){$z|& $c @p}else{& $c @p}};if($LASTEXITCODE -ne 9009){$r.v=1;return}}}};"
  )
  return (
-  "&{"
-  f"$z=@($input);$k='{block}';$a={arr};{picker}{parent}"
-  "$r=@{};u $a;if($r.v){exit $LASTEXITCODE}"
-  ";$k;exit 2}"
+ "&{"
+ f"$z=@($input);$k='{block}';$a={arr};{picker}{parent}"
+ "$r=@{};u $a;if($r.v){exit $LASTEXITCODE}"
+ ";$k;exit 2}"
  )
 def _unix_powershell_polyglot(
  target: str,
@@ -275,31 +275,31 @@ def _unix_powershell_polyglot(
  opener = "echo `# <#`>/dev/null\n"
  if consumer_stop:
   miss = (
-   '[ -f "$d/$h" ]||{ [ -d "$d/.chaos-engine" ]||'
-   '{ echo no-harness-runtime>&2;exit 0;};'
-   'echo missing $h>&2;exit 2;}\n'
+  '[ -f "$d/$h" ]||{ [ -d "$d/.chaos-engine" ]||'
+  '{ echo no-harness-runtime>&2;exit 0;};'
+  'echo missing $h>&2;exit 2;}\n'
   )
  else:
   miss = '[ -f "$d/$h" ]||{ echo missing $h>&2;exit 2;}\n'
  return (
-  opener
-  + "LASTEXITCODE=\n"
-  "n=\n"
-  "r=\n"
-  "_=\n"
-  'h=.chaos-engine/hooks/launch.py;d=$(pwd 2>/dev/null);while [ ! -f "$d/$h" ]&&[ "$d" ];do d=${d%/*};done;'
-  f'[ -f "$d/$h" ]||d=${{{project_env}-}};'
-  '[ -f "$d/$h" ]||{ [ -d "$d" ]&&cd "$d";p=$(git rev-parse --path-format=absolute --git-common-dir);p=${p%/.git};'
-  'for n in .chaos-engine chaos-engine .;do for r in runtime/ "";do python3 "$p/$n/${r}worktree_overlay.py" adopt 2>/dev/null&&break 2;done;done;'
-  'd=$(git rev-parse --show-toplevel);};'
-  + miss
-  + '[ "${BASH_VERSION-}" ]&&shopt -s execfail\n'
-  + f'f="$d/$h";i=$(cat "$d/.chaos-engine-state/hook-python" 2>/dev/null);[ -x "$i" ]&&exec "$i" "$f"{suffix};'
-  + f'exec python3 "$f"{suffix}||exec py -3 "$f"{suffix}||{{ echo \'{block}\';exit 2;}}\n'
-  ": <<'#'\n"
-  "#> >$null\n"
-  f"{probe}\n"
-  "#\n"
+ opener
+ + "LASTEXITCODE=\n"
+ "n=\n"
+ "r=\n"
+ "_=\n"
+ 'h=.chaos-engine/hooks/launch.py;d=$(pwd 2>/dev/null);while [ ! -f "$d/$h" ]&&[ "$d" ];do d=${d%/*};done;'
+ f'[ -f "$d/$h" ]||d=${{{project_env}-}};'
+ '[ -f "$d/$h" ]||{ [ -d "$d" ]&&cd "$d";p=$(git rev-parse --path-format=absolute --git-common-dir);p=${p%/.git};'
+ 'for n in .chaos-engine chaos-engine .;do for r in runtime/ "";do python3 "$p/$n/${r}worktree_overlay.py" adopt 2>/dev/null&&break 2;done;done;'
+ 'd=$(git rev-parse --show-toplevel);};'
+ + miss
+ + '[ "${BASH_VERSION-}" ]&&shopt -s execfail\n'
+ + f'f="$d/$h";i=$(cat "$d/.chaos-engine-state/hook-python" 2>/dev/null);[ -x "$i" ]&&exec "$i" "$f"{suffix};'
+ + f'exec python3 "$f"{suffix}||exec py -3 "$f"{suffix}||{{ echo \'{block}\';exit 2;}}\n'
+ ": <<'#'\n"
+ "#> >$null\n"
+ f"{probe}\n"
+ "#\n"
  )
 def powershell_hook_parse_error(command: str, *, cursor_pipeline: bool = False) -> str | None:
  """Return why a hook command would fail under Copilot CLI's PowerShell, or None.
@@ -319,11 +319,11 @@ def powershell_hook_parse_error(command: str, *, cursor_pipeline: bool = False) 
  if command.startswith("echo `# <#`") and HOOK_LAUNCH_PY in command:
   return None
  if HOOK_LAUNCH_PY in command and (
-  command.startswith("py -3 ")
-  or command.startswith("python3 ")
-  or command.startswith("command -v python3 ")
-  or command.startswith("$a=")
-  or command.startswith("$c=Get-Command ")
+ command.startswith("py -3 ")
+ or command.startswith("python3 ")
+ or command.startswith("command -v python3 ")
+ or command.startswith("$a=")
+ or command.startswith("$c=Get-Command ")
  ):
   return None
  if command.lstrip().startswith("&{") and "$a=" in command and HOOK_LAUNCH_PY in command:
@@ -344,7 +344,7 @@ def powershell_hook_parse_error(command: str, *, cursor_pipeline: bool = False) 
   return "PowerShell branch does not hand the payload to a probed interpreter"
  arguments = re.findall(r"-c '([^']*)'", invocation)
  if not arguments or '"' in invocation or any(
-   re.fullmatch(r"exec\(bytes\(\([0-9,]+\)\)\)", argument) is None for argument in arguments):
+ re.fullmatch(r"exec\(bytes\(\([0-9,]+\)\)\)", argument) is None for argument in arguments):
   return "PowerShell branch passes a quoted argument; PowerShell 5.1 strips its double quotes"
  return None
 LAUNCH_INVOCATION_PREFIXES = ("if($p){& $c[0]", "$d|& $c[0]")
@@ -382,12 +382,12 @@ def installed_hook_drift(project: Path) -> list[dict[str, str]]:
     differed = True
    if differed:
     findings.append(
-     {
-      "kind": "hook-controller-drift",
-      "path": f"{root}/{name}",
-      "triage": "open",
-      "reason": "installed copy differs from chaos-engine/hooks",
-     }
+    {
+    "kind": "hook-controller-drift",
+    "path": f"{root}/{name}",
+    "triage": "open",
+    "reason": "installed copy differs from chaos-engine/hooks",
+    }
     )
  cursor_hooks = project / ".cursor" / "hooks.json"
  if cursor_hooks.is_file():
@@ -400,15 +400,15 @@ def installed_hook_drift(project: Path) -> list[dict[str, str]]:
    current = platform.system().casefold()
    if recorded and recorded != current:
     findings.append(
-     {
-      "kind": "cursor-platform",
-      "path": ".cursor/hooks.json",
-      "triage": "open",
-      "reason": (
-       f"cursor hooks were generated on {recorded}; "
-       f"this machine is {current}"
-      ),
-     }
+    {
+    "kind": "cursor-platform",
+    "path": ".cursor/hooks.json",
+    "triage": "open",
+    "reason": (
+    f"cursor hooks were generated on {recorded}; "
+    f"this machine is {current}"
+    ),
+    }
     )
    hooks = cursor_document.get("hooks") if isinstance(cursor_document.get("hooks"), dict) else None
    if isinstance(hooks, dict):
@@ -417,20 +417,20 @@ def installed_hook_drift(project: Path) -> list[dict[str, str]]:
      for entry in entries:
       cmd_val = entry.get("command", "") if isinstance(entry, dict) else ""
       if isinstance(cmd_val, str) and (
-       powershell_hook_parse_error(cmd_val, cursor_pipeline=True) is not None
-       or recorded == "windows"
-       or current == "windows"
+      powershell_hook_parse_error(cmd_val, cursor_pipeline=True) is not None
+      or recorded == "windows"
+      or current == "windows"
       ):
        findings.append(
-        {
-         "kind": "cursor-powershell-parse",
-         "path": ".cursor/hooks.json",
-         "triage": "open",
-         "reason": (
-          "legacy `$a=...` command triggers Cursor pipeline ParserError; "
-          "run repair --component hosts"
-         ),
-        }
+       {
+       "kind": "cursor-powershell-parse",
+       "path": ".cursor/hooks.json",
+       "triage": "open",
+       "reason": (
+       "legacy `$a=...` command triggers Cursor pipeline ParserError; "
+       "run repair --component hosts"
+       ),
+       }
        )
  antigravity_hooks = project / ".agents" / "hooks.json"
  if antigravity_hooks.is_file():
@@ -452,26 +452,26 @@ def installed_hook_drift(project: Path) -> list[dict[str, str]]:
   if surfaces_path.is_file():
    surfaces = _ce_load_module("ce_doctor_hook_surfaces", surfaces_path)
    for reason in surfaces.antigravity_hooks_findings(
-    antigravity_document, require_chaos_engine=require_ce
+   antigravity_document, require_chaos_engine=require_ce
    ):
     findings.append(
-     {
-      "kind": "antigravity-hooks",
-      "path": ".agents/hooks.json",
-      "triage": "open",
-      "reason": reason,
-     }
+    {
+    "kind": "antigravity-hooks",
+    "path": ".agents/hooks.json",
+    "triage": "open",
+    "reason": reason,
+    }
     )
  return findings
 def copilot_surface_findings(project: Path) -> list[dict[str, str]]:
  """Open Copilot parity, duplication, token-waste, and blocker findings."""
  findings: list[dict[str, str]] = []
  parse_error = powershell_hook_parse_error(
-  chaos_guard_locator_command(windows=True, host="claude")
+ chaos_guard_locator_command(windows=True, host="claude")
  )
  if parse_error:
   findings.append(
-   {"kind": "powershell-parse", "triage": "open", "reason": parse_error}
+  {"kind": "powershell-parse", "triage": "open", "reason": parse_error}
   )
  document = json.loads(copilot_hooks_document())
  for event, handlers in document["hooks"].items():
@@ -479,16 +479,16 @@ def copilot_surface_findings(project: Path) -> list[dict[str, str]]:
   expected_bash = chaos_guard_locator_command(windows=False, host="copilot", event=event)
   expected_ps = chaos_guard_locator_command(windows=True, host="copilot", event=event)
   if (
-   handler.get("bash") != expected_bash
-   or handler.get("powershell") != expected_ps
-   or handler.get("cwd") != "."
+  handler.get("bash") != expected_bash
+  or handler.get("powershell") != expected_ps
+  or handler.get("cwd") != "."
   ):
    findings.append(
-    {
-     "kind": "copilot-event-command",
-     "triage": "open",
-     "reason": f"{event} is not the shared launcher with that event",
-    }
+   {
+   "kind": "copilot-event-command",
+   "triage": "open",
+   "reason": f"{event} is not the shared launcher with that event",
+   }
    )
  adapter = skill_adapter_bytes("chaos-engine").decode("utf-8")
  skill = project / "chaos-engine/skills/chaos-engine/SKILL.md"
@@ -496,20 +496,20 @@ def copilot_surface_findings(project: Path) -> list[dict[str, str]]:
   body = skill.read_text(encoding="utf-8")
   if body in adapter or "Measure thrice, cut once" in adapter:
    findings.append(
-    {
-     "kind": "skill-body-duplicated",
-     "triage": "open",
-     "reason": "always-on adapter copies the router body",
-    }
+   {
+   "kind": "skill-body-duplicated",
+   "triage": "open",
+   "reason": "always-on adapter copies the router body",
+   }
    )
  work_item = project / "chaos-engine/skills/work-item/SKILL.md"
  if work_item.is_file() and "One work item owns one actionable problem" in adapter:
   findings.append(
-   {
-    "kind": "catalog-skill-in-adapter",
-    "triage": "open",
-    "reason": "catalog skill body is in the always-on adapter",
-   }
+  {
+  "kind": "catalog-skill-in-adapter",
+  "triage": "open",
+  "reason": "catalog skill body is in the always-on adapter",
+  }
   )
  findings.extend(installed_hook_drift(project))
  return findings
@@ -534,10 +534,10 @@ def write_hook_python_pointer(project: Path, managed_python: Path | None) -> Non
  pointer.write_text(f"{managed_python}\n", encoding="utf-8")
 def lifecycle_hooks_document(host: str, events: dict[str, str] | None = None, managed_python: Path | None = None) -> bytes:
  handler = {
-  "type": "command",
-  "command": chaos_guard_locator_command(windows=False, host=host, managed_python=managed_python),
-  "commandWindows": chaos_guard_locator_command(windows=True, host=host, managed_python=managed_python),
-  "timeout": 30,
+ "type": "command",
+ "command": chaos_guard_locator_command(windows=False, host=host, managed_python=managed_python),
+ "commandWindows": chaos_guard_locator_command(windows=True, host=host, managed_python=managed_python),
+ "timeout": 30,
  }
  defaults = lifecycle_event_names(host)
  selected = events or {event: event for event in defaults}
@@ -546,29 +546,29 @@ def lifecycle_hooks_document(host: str, events: dict[str, str] | None = None, ma
   command = dict(handler)
   if native.casefold() == "stop":
    command["command"] = chaos_guard_locator_command(
-    windows=False, host=host, managed_python=managed_python, event="Stop",
+   windows=False, host=host, managed_python=managed_python, event="Stop",
    )
    command["commandWindows"] = chaos_guard_locator_command(
-    windows=True, host=host, managed_python=managed_python, event="Stop",
+   windows=True, host=host, managed_python=managed_python, event="Stop",
    )
   elif native == "SessionStart" and host == "grok":
    command["command"] = chaos_guard_locator_command(
-    windows=False, host=host, managed_python=managed_python, event="SessionStart",
+   windows=False, host=host, managed_python=managed_python, event="SessionStart",
    )
    command["commandWindows"] = chaos_guard_locator_command(
-    windows=True, host=host, managed_python=managed_python, event="SessionStart",
+   windows=True, host=host, managed_python=managed_python, event="SessionStart",
    )
   if (native == "SessionEnd" and host in {"codex", "grok"}) or (
-   native == "Interrupt" and host in {"codex", "claude"}
+  native == "Interrupt" and host in {"codex", "claude"}
   ):
    command["timeout"] = 3
   if host == "grok" and native == "PreToolUse":
    command["failClosed"] = True
   if host == "claude" and native in {
-   "PreToolUse",
-   "PreSkillShellCommand",
-   "UserPromptExpansion",
-   "PermissionRequest",
+  "PreToolUse",
+  "PreSkillShellCommand",
+  "UserPromptExpansion",
+  "PermissionRequest",
   }:
    command["onFailure"] = "block"
   group = {"hooks": [command]}
@@ -591,27 +591,27 @@ def copilot_hooks_document(managed_node: Path | None = None) -> bytes:
  del managed_node
  hooks = {}
  for event in (
-   "sessionStart",
-   "sessionEnd",
-   "userPromptSubmitted",
-   "userPromptTransformed",
-   "preToolUse",
-   "postToolUse",
-   "postToolUseFailure",
-   "permissionRequest",
-   "agentStop",
-   "subagentStart",
-   "subagentStop",
-   "preCompact",
-   "errorOccurred",
-   "notification",
+ "sessionStart",
+ "sessionEnd",
+ "userPromptSubmitted",
+ "userPromptTransformed",
+ "preToolUse",
+ "postToolUse",
+ "postToolUseFailure",
+ "permissionRequest",
+ "agentStop",
+ "subagentStart",
+ "subagentStop",
+ "preCompact",
+ "errorOccurred",
+ "notification",
  ):
   entry: dict[str, object] = {
-   "type": "command",
-   "bash": chaos_guard_locator_command(windows=False, host="copilot", event=event),
-   "powershell": chaos_guard_locator_command(windows=True, host="copilot", event=event),
-   "cwd": ".",
-   "timeoutSec": 30,
+  "type": "command",
+  "bash": chaos_guard_locator_command(windows=False, host="copilot", event=event),
+  "powershell": chaos_guard_locator_command(windows=True, host="copilot", event=event),
+  "cwd": ".",
+  "timeoutSec": 30,
   }
   if event == "sessionEnd":
    entry["timeoutMs"] = 900
@@ -621,24 +621,24 @@ def gemini_hooks_document(managed_node: Path | None = None) -> bytes:
  del managed_node  # #6199: portable, see copilot_hooks_document.
  node = "node"
  handler = {
-  "type": "command",
-  "command": f"{node} .chaos-engine/hooks/launch.js gemini",
-  "name": "ChaosEngine lifecycle",
-  "timeout": 30000,
+ "type": "command",
+ "command": f"{node} .chaos-engine/hooks/launch.js gemini",
+ "name": "ChaosEngine lifecycle",
+ "timeout": 30000,
  }
  hooks = {}
  for event in (
-   "SessionStart",
-   "SessionEnd",
-   "BeforeAgent",
-   "AfterAgent",
-   "BeforeModel",
-   "AfterModel",
-   "BeforeToolSelection",
-   "BeforeTool",
-   "AfterTool",
-   "PreCompress",
-   "Notification",
+ "SessionStart",
+ "SessionEnd",
+ "BeforeAgent",
+ "AfterAgent",
+ "BeforeModel",
+ "AfterModel",
+ "BeforeToolSelection",
+ "BeforeTool",
+ "AfterTool",
+ "PreCompress",
+ "Notification",
  ):
   group = {"hooks": [handler]}
   if event == "BeforeTool":
@@ -662,12 +662,12 @@ def copilot_hook_content(before: bytes | None, managed_node: Path | None = None)
   if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
    raise ValueError("ChaosEngine Copilot hook collision")
   hooks[event] = [
-   entry
-   for entry in entries
-   if not any(
-    chaos_hook_command(entry.get(field))
-    for field in ("bash", "powershell", "command")
-   )
+  entry
+  for entry in entries
+  if not any(
+  chaos_hook_command(entry.get(field))
+  for field in ("bash", "powershell", "command")
+  )
   ]
   if not hooks[event]:
    del hooks[event]
@@ -697,15 +697,15 @@ def chaos_hook_command(command: object) -> bool:
   return True
  tokens = re.findall(r'"([^"]*)"|\'([^\']*)\'|(\S+)', command)
  owned_suffixes = (
-  "scripts/agents/guard.py",
-  ".chaos-engine/hooks/guard.py",
-  "plugins/chaos-engine/hooks/guard.py",
-  ".chaos-engine/hooks/launch.js",
-  "plugins/chaos-engine/hooks/launch.js",
-  ".chaos-engine/hooks/launch.py",
-  "plugins/chaos-engine/hooks/launch.py",
-  "chaos-engine/hooks/launch.py",
-  "${CLAUDE_PLUGIN_ROOT}/hooks/guard.py",
+ "scripts/agents/guard.py",
+ ".chaos-engine/hooks/guard.py",
+ "plugins/chaos-engine/hooks/guard.py",
+ ".chaos-engine/hooks/launch.js",
+ "plugins/chaos-engine/hooks/launch.js",
+ ".chaos-engine/hooks/launch.py",
+ "plugins/chaos-engine/hooks/launch.py",
+ "chaos-engine/hooks/launch.py",
+ "${CLAUDE_PLUGIN_ROOT}/hooks/guard.py",
  )
  for token_parts in tokens:
   token = next((part for part in token_parts if part), "").replace("\\", "/")
@@ -738,9 +738,9 @@ def without_chaos_hooks(before: bytes | None, label: str) -> bytes:
     retained_groups.append(group)
     continue
    retained_hooks = [
-    hook
-    for hook in group["hooks"]
-    if not (isinstance(hook, dict) and chaos_hook_command(hook.get("command")))
+   hook
+   for hook in group["hooks"]
+   if not (isinstance(hook, dict) and chaos_hook_command(hook.get("command")))
    ]
    if retained_hooks:
     retained_group = dict(group)
@@ -774,22 +774,22 @@ def replace_owned_text_block(
  path = relative or label
  if start_count != 1 or end_count != 1:
   _note_merge_handoff(
-   path, "marker count is not a single matching start and end", block
+  path, "marker count is not a single matching start and end", block
   )
   return preserved
  begin = existing.index(start)
  finish = existing.index(end, begin) + len(end)
  if finish < begin:
   _note_merge_handoff(
-   path, "marker count is not a single matching start and end", block
+  path, "marker count is not a single matching start and end", block
   )
   return preserved
  interior = existing[begin:finish].replace("\r\n", "\n")
  if not _is_current_or_recognized_legacy_owned_span(interior, start, end, block):
   _note_merge_handoff(
-   path,
-   "markers exist but the interior is not the current owned block",
-   block,
+  path,
+  "markers exist but the interior is not the current owned block",
+  block,
   )
   return preserved
  if finish < len(existing) and existing[finish] == "\r":
@@ -809,8 +809,8 @@ def strip_owned_text_block(
  try:
   existing = current.decode("utf-8")
   expected_values = (
-   recorded.decode("utf-8") if recorded is not None else "",
-   *(value.decode("utf-8") for value in alternatives),
+  recorded.decode("utf-8") if recorded is not None else "",
+  *(value.decode("utf-8") for value in alternatives),
   )
  except UnicodeDecodeError as error:
   raise ValueError(f"invalid {label} configuration") from error
@@ -840,67 +840,67 @@ def gitignore_content(before: bytes | None) -> bytes:
  except UnicodeDecodeError:
   existing = None
  block = (
-  f"{GITIGNORE_START}\n"
-  ".chaos-engine-runtime/\n.chaos-engine-runtime.lock\n.chaos-engine-runtime.*\n.chaos-engine-state/\n"
-  ".chaos-engine.local.toml\n"
-  ".chaos-engine-runtime-current.json\n.chaos-engine-runtime-current.json.*\n"
-  ".chaos-engine-runtime-generations/\n.chaos-engine-runtime-transactions/\n"
-  ".chaos-engine.lock\n.chaos-engine.transaction.json\n"
-  ".chaos-engine.backup/\n.chaos-engine.backup.*/\n"
-  ".chaos-engine-cross-rollback/\n.chaos-engine-uninstall-*\n"
-  ".chaos-engine-dependencies.json\n"
-  ".chaos-engine-hosts.json\n.chaos-engine-hosts.*\n"
-  ".chaos-engine-directory-claim-*\ngraphify-out/\n"
-  "# Durable native Memory is tracked. Runtime/private only:\n"
-  ".memory/index/\n.memory/context/\n.memory/exports/\n"
-  ".memory/recovery/\n.memory/.backup/\n.memory/.lock\n.memory/private/\n"
-  ".chaos-engine/**/__pycache__/\n"
-  ".chaos-engine/runtime/entry-stamp\n"
-  "!.agents/\n!.agents/plugins/\n!.agents/plugins/marketplace.json\n"
-  "!.agents/skills/\n!.agents/skills/README.md\n"
-  "!.agents/skills/chaos-engine/\n!.agents/skills/chaos-engine/**\n"
-  "!.agents/rules/\n!.agents/rules/testing.md\n"
-  "!.claude/\n!.claude/**\n.claude/settings.local.json\n!.codex/\n!.codex/**\n"
-  "!.grok/\n!.grok/hooks/\n!.grok/hooks/*.json\n"
-  ".grok/rules/session-scratch.md\n"
-  ".claude/**/__pycache__/\n"
-  ".codex/**/__pycache__/\n"
-  ".grok/rules/*.md\n"
-  "/secrets.properties\n"
-  "src/main/resources/properties/secrets.properties\n"
-  "src/main/resources/secrets.properties\n"
-  "!.gemini/\n!.gemini/settings.json\n!.gemini/skills/\n"
-  "!.gemini/skills/chaos-engine/\n!.gemini/skills/chaos-engine/**\n"
-  "!.github/\n!.github/copilot-instructions.md\n!.github/hooks/\n"
-  "!.github/hooks/chaos-engine.json\n!.github/skills/\n"
-  "!.github/skills/chaos-engine/\n!.github/skills/chaos-engine/**\n"
-  "!plugins/\n!plugins/chaos-engine/\n!plugins/chaos-engine/**\n"
-  "!plugins/caveman/\n!plugins/caveman/**\n"
-  "!plugins/ponytail/\n!plugins/ponytail/**\n"
-  "!plugins/icm-architect/\n!plugins/icm-architect/**\n"
-  "!.mcp.json\n\n"
-  "# Machine-local installer and Graphify artifacts remain untracked after the\n"
-  "# installed-harness allowlist above.\n"
-  ".chaos-engine-runtime-pointer.repair-backup-*.json\n"
-  ".claude/*.graphify-bak\n.claude/skills/graphify/\n"
-  ".codex/*.graphify-bak\n.codex/skills/\nplugins/**/__pycache__/\n"
-  "!mempalace.yaml\n!AGENTS.md\n!CLAUDE.md\n!GEMINI.md\n!.gitattributes\n"
-  ".chaos-engine-owned-directory\n"
-  f"{GITIGNORE_END}\n"
+ f"{GITIGNORE_START}\n"
+ ".chaos-engine-runtime/\n.chaos-engine-runtime.lock\n.chaos-engine-runtime.*\n.chaos-engine-state/\n"
+ ".chaos-engine.local.toml\n"
+ ".chaos-engine-runtime-current.json\n.chaos-engine-runtime-current.json.*\n"
+ ".chaos-engine-runtime-generations/\n.chaos-engine-runtime-transactions/\n"
+ ".chaos-engine.lock\n.chaos-engine.transaction.json\n"
+ ".chaos-engine.backup/\n.chaos-engine.backup.*/\n"
+ ".chaos-engine-cross-rollback/\n.chaos-engine-uninstall-*\n"
+ ".chaos-engine-dependencies.json\n"
+ ".chaos-engine-hosts.json\n.chaos-engine-hosts.*\n"
+ ".chaos-engine-directory-claim-*\ngraphify-out/\n"
+ "# Durable native Memory is tracked. Runtime/private only:\n"
+ ".memory/index/\n.memory/context/\n.memory/exports/\n"
+ ".memory/recovery/\n.memory/.backup/\n.memory/.lock\n.memory/private/\n"
+ ".chaos-engine/**/__pycache__/\n"
+ ".chaos-engine/runtime/entry-stamp\n"
+ "!.agents/\n!.agents/plugins/\n!.agents/plugins/marketplace.json\n"
+ "!.agents/skills/\n!.agents/skills/README.md\n"
+ "!.agents/skills/chaos-engine/\n!.agents/skills/chaos-engine/**\n"
+ "!.agents/rules/\n!.agents/rules/testing.md\n"
+ "!.claude/\n!.claude/**\n.claude/settings.local.json\n!.codex/\n!.codex/**\n"
+ "!.grok/\n!.grok/hooks/\n!.grok/hooks/*.json\n"
+ ".grok/rules/session-scratch.md\n"
+ ".claude/**/__pycache__/\n"
+ ".codex/**/__pycache__/\n"
+ ".grok/rules/*.md\n"
+ "/secrets.properties\n"
+ "src/main/resources/properties/secrets.properties\n"
+ "src/main/resources/secrets.properties\n"
+ "!.gemini/\n!.gemini/settings.json\n!.gemini/skills/\n"
+ "!.gemini/skills/chaos-engine/\n!.gemini/skills/chaos-engine/**\n"
+ "!.github/\n!.github/copilot-instructions.md\n!.github/hooks/\n"
+ "!.github/hooks/chaos-engine.json\n!.github/skills/\n"
+ "!.github/skills/chaos-engine/\n!.github/skills/chaos-engine/**\n"
+ "!plugins/\n!plugins/chaos-engine/\n!plugins/chaos-engine/**\n"
+ "!plugins/caveman/\n!plugins/caveman/**\n"
+ "!plugins/ponytail/\n!plugins/ponytail/**\n"
+ "!plugins/icm-architect/\n!plugins/icm-architect/**\n"
+ "!.mcp.json\n\n"
+ "# Machine-local installer and Graphify artifacts remain untracked after the\n"
+ "# installed-harness allowlist above.\n"
+ ".chaos-engine-runtime-pointer.repair-backup-*.json\n"
+ ".claude/*.graphify-bak\n.claude/skills/graphify/\n"
+ ".codex/*.graphify-bak\n.codex/skills/\nplugins/**/__pycache__/\n"
+ "!mempalace.yaml\n!AGENTS.md\n!CLAUDE.md\n!GEMINI.md\n!.gitattributes\n"
+ ".chaos-engine-owned-directory\n"
+ f"{GITIGNORE_END}\n"
  )
  if existing is None:
   _note_merge_handoff(
-   ".gitignore", "file is not valid UTF-8 or does not parse", block
+  ".gitignore", "file is not valid UTF-8 or does not parse", block
   )
   return original
  if existing.count(GITIGNORE_START) > 1 and existing.count(GITIGNORE_START) == existing.count(GITIGNORE_END):
   um = _upgrade_manifest_mod()
   out, status = um.merge_ignore_lines_idempotent(
-   original,
-   block,
-   start_marker=GITIGNORE_START,
-   end_marker=GITIGNORE_END,
-   owned_lines=tuple(l.strip() for l in block.splitlines() if l.strip() and not l.strip().startswith("#")),
+  original,
+  block,
+  start_marker=GITIGNORE_START,
+  end_marker=GITIGNORE_END,
+  owned_lines=tuple(l.strip() for l in block.splitlines() if l.strip() and not l.strip().startswith("#")),
   )
   if status == "healed":
    _healed_merges.append(".gitignore (removed duplicate managed block)")
@@ -914,18 +914,18 @@ def gitignore_content(before: bytes | None) -> bytes:
    finish += 1
   interior = existing[begin:finish].replace("\r\n", "\n")
   if (
-   ".memory/*\n!.memory/\n!.memory/config.json" in interior
-   and ".memory/memory/*" in interior
+  ".memory/*\n!.memory/\n!.memory/config.json" in interior
+  and ".memory/memory/*" in interior
   ):
    return (existing[:begin] + block + existing[finish:]).encode()
  return replace_owned_text_block(
-  existing,
-  GITIGNORE_START,
-  GITIGNORE_END,
-  block,
-  "gitignore",
-  relative=".gitignore",
-  original=original,
+ existing,
+ GITIGNORE_START,
+ GITIGNORE_END,
+ block,
+ "gitignore",
+ relative=".gitignore",
+ original=original,
  )
 def gitattributes_content(before: bytes | None) -> bytes:
  original = b"" if before is None else before
@@ -935,58 +935,58 @@ def gitattributes_content(before: bytes | None) -> bytes:
   existing = None
  repository_root_anchor = "/"
  block = (
-  f"{GITATTRIBUTES_START}\n"
-  f"{repository_root_anchor}.agents/** text eol=lf\n"
-  f"{repository_root_anchor}.chaos-engine/** text eol=lf\n"
-  f"{repository_root_anchor}.chaos-engine/evals/live-tasks/002-stray-cr/environment/script.sh -text\n"
-  f"{repository_root_anchor}.claude-plugin/** text eol=lf\n"
-  f"{repository_root_anchor}.claude/** text eol=lf\n"
-  f"{repository_root_anchor}.codex/** text eol=lf\n"
-  f"{repository_root_anchor}.grok/hooks/** text eol=lf\n"
-  f"{repository_root_anchor}.grok/rules/** text eol=lf\n"
-  f"{repository_root_anchor}.gemini/** text eol=lf\n"
-  f"{repository_root_anchor}.github/hooks/** text eol=lf\n"
-  f"{repository_root_anchor}.github/copilot-instructions.md text eol=lf\n"
-  f"{repository_root_anchor}.github/skills/chaos-engine/** text eol=lf\n"
-  f"{repository_root_anchor}.mcp.json text eol=lf\n"
-  f"{repository_root_anchor}.memory/** text eol=lf\n"
-  f"{repository_root_anchor}plugins/chaos-engine/** text eol=lf\n"
-  f"{repository_root_anchor}plugins/caveman/** text eol=lf\n"
-  f"{repository_root_anchor}plugins/ponytail/** text eol=lf\n"
-  f"{repository_root_anchor}plugins/icm-architect/** text eol=lf\n"
-  f"{repository_root_anchor}AGENTS.md text eol=lf\n"
-  f"{repository_root_anchor}CLAUDE.md text eol=lf\n"
-  f"{repository_root_anchor}GEMINI.md text eol=lf\n"
-  f"{repository_root_anchor}mempalace.yaml text eol=lf\n"
-  f"{repository_root_anchor}.gitignore text eol=lf\n"
-  f"{repository_root_anchor}.gitattributes text eol=lf\n"
-  f"{GITATTRIBUTES_END}\n"
+ f"{GITATTRIBUTES_START}\n"
+ f"{repository_root_anchor}.agents/** text eol=lf\n"
+ f"{repository_root_anchor}.chaos-engine/** text eol=lf\n"
+ f"{repository_root_anchor}.chaos-engine/evals/live-tasks/002-stray-cr/environment/script.sh -text\n"
+ f"{repository_root_anchor}.claude-plugin/** text eol=lf\n"
+ f"{repository_root_anchor}.claude/** text eol=lf\n"
+ f"{repository_root_anchor}.codex/** text eol=lf\n"
+ f"{repository_root_anchor}.grok/hooks/** text eol=lf\n"
+ f"{repository_root_anchor}.grok/rules/** text eol=lf\n"
+ f"{repository_root_anchor}.gemini/** text eol=lf\n"
+ f"{repository_root_anchor}.github/hooks/** text eol=lf\n"
+ f"{repository_root_anchor}.github/copilot-instructions.md text eol=lf\n"
+ f"{repository_root_anchor}.github/skills/chaos-engine/** text eol=lf\n"
+ f"{repository_root_anchor}.mcp.json text eol=lf\n"
+ f"{repository_root_anchor}.memory/** text eol=lf\n"
+ f"{repository_root_anchor}plugins/chaos-engine/** text eol=lf\n"
+ f"{repository_root_anchor}plugins/caveman/** text eol=lf\n"
+ f"{repository_root_anchor}plugins/ponytail/** text eol=lf\n"
+ f"{repository_root_anchor}plugins/icm-architect/** text eol=lf\n"
+ f"{repository_root_anchor}AGENTS.md text eol=lf\n"
+ f"{repository_root_anchor}CLAUDE.md text eol=lf\n"
+ f"{repository_root_anchor}GEMINI.md text eol=lf\n"
+ f"{repository_root_anchor}mempalace.yaml text eol=lf\n"
+ f"{repository_root_anchor}.gitignore text eol=lf\n"
+ f"{repository_root_anchor}.gitattributes text eol=lf\n"
+ f"{GITATTRIBUTES_END}\n"
  )
  if existing is None:
   _note_merge_handoff(
-   ".gitattributes", "file is not valid UTF-8 or does not parse", block
+  ".gitattributes", "file is not valid UTF-8 or does not parse", block
   )
   return original
  if existing.count(GITATTRIBUTES_START) > 1 and existing.count(GITATTRIBUTES_START) == existing.count(GITATTRIBUTES_END):
   um = _upgrade_manifest_mod()
   out, status = um.merge_ignore_lines_idempotent(
-   original,
-   block,
-   start_marker=GITATTRIBUTES_START,
-   end_marker=GITATTRIBUTES_END,
-   owned_lines=tuple(l.strip() for l in block.splitlines() if l.strip() and not l.strip().startswith("#")),
+  original,
+  block,
+  start_marker=GITATTRIBUTES_START,
+  end_marker=GITATTRIBUTES_END,
+  owned_lines=tuple(l.strip() for l in block.splitlines() if l.strip() and not l.strip().startswith("#")),
   )
   if status == "healed":
    _healed_merges.append(".gitattributes (removed duplicate managed block)")
   return out
  return replace_owned_text_block(
-  existing,
-  GITATTRIBUTES_START,
-  GITATTRIBUTES_END,
-  block,
-  "gitattributes",
-  relative=".gitattributes",
-  original=original,
+ existing,
+ GITATTRIBUTES_START,
+ GITATTRIBUTES_END,
+ block,
+ "gitattributes",
+ relative=".gitattributes",
+ original=original,
  )
 def _owned_claude_version_record(existing: dict, entry: dict) -> bool:
  """True when the catalog row matches except for its cache version."""
@@ -1022,7 +1022,7 @@ def owned_claude_plugin_version_bytes(
  if existing is None:
   return None
  if engine_source_checkout(project) and (
-  existing == entry or _owned_claude_version_record(existing, entry)
+ existing == entry or _owned_claude_version_record(existing, entry)
  ):
   return b"" if before is None else before
  if existing == entry:
@@ -1036,9 +1036,9 @@ def owned_claude_plugin_version_bytes(
   existing["source"] = entry.get("source", existing.get("source"))
  else:
   _note_merge_handoff(
-   ".claude-plugin/marketplace.json",
-   "plugin marketplace entry exists with unknown ownership",
-   json.dumps(entry, indent=2, sort_keys=True) + "\n",
+  ".claude-plugin/marketplace.json",
+  "plugin marketplace entry exists with unknown ownership",
+  json.dumps(entry, indent=2, sort_keys=True) + "\n",
   )
   return b"" if before is None else before
  return None
