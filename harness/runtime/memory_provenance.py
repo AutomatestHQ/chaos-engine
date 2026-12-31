@@ -33,6 +33,7 @@ UNTRUSTED_ORIGINS = frozenset(
 ORG_HUB_ORIGIN = "org-hub"
 ORIGINS = TRUSTED_ORIGINS | UNTRUSTED_ORIGINS | {ORG_HUB_ORIGIN}
 TRUST_LEVELS = frozenset({"trusted", "verified", "quarantined"})
+_TRUST_CANONICAL = {"trusted": "trusted", "verified": "verified", "quarantined": "quarantined"}
 ORIGIN_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 PROVENANCE_KEYS = frozenset({"origin", "trust", "verifiedBy", "verifiedAt", "ingestedUntrustedOrigins", "derivedFromQuarantined"})
 _CAUSE = re.compile(r"\b(root cause|caused by|the cause is|because)\b", re.I)
@@ -92,8 +93,9 @@ def stamp_fields(
     if trust is None:
         level = "quarantined" if derived_q else default_trust(origin_name)
     else:
-        level = str(trust).strip().casefold()
-        if level not in TRUST_LEVELS:
+        raw_level = str(trust).strip().casefold()
+        level = _TRUST_CANONICAL.get(raw_level, "")
+        if not level:
             raise ValueError(f"invalid trust level: {trust}")
         if level in {"trusted", "verified"} and derived_q and not verified_by:
             raise ValueError("untrusted origin cannot be stamped trusted; use verify()")
@@ -299,13 +301,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "summary":
-            print(json.dumps(doctor_provenance_summary(args.project), sort_keys=True))
-            return 0
-        if args.command == "stamp":
-            print(json.dumps(stamp_fields(origin=args.origin, trust=args.trust), sort_keys=True))
-            return 0
-        item = {"text": "probe", "origin": args.origin, "trust": "quarantined"}
-        print(json.dumps(verify_item(item, by=args.by), sort_keys=True))
+            out_doc = doctor_provenance_summary(args.project)
+        elif args.command == "stamp":
+            tier = _TRUST_CANONICAL.get(str(args.trust).strip().casefold()) if args.trust is not None else None
+            if args.trust is not None and tier is None:
+                raise ValueError("invalid trust level")
+            out_doc = stamp_fields(origin=args.origin, trust=tier)
+        else:
+            item = {"text": "probe", "origin": args.origin, "trust": "quarantined"}
+            out_doc = verify_item(item, by=args.by)
+        __import__("sys").stdout.write(json.dumps(out_doc, sort_keys=True) + "\n")
         return 0
     except ValueError as error:
         print(str(error), file=__import__("sys").stderr)

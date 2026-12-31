@@ -1040,13 +1040,16 @@ def probe_user_hooks(
      ok, f_shape, f_detail = False, "timeout", f"probe timed out after {timeout}s"
      cancel_event.set(); break
     c_state = p_state / host / shape
+    c_ws = p_ws / host / shape
     c_state.mkdir(parents=True, exist_ok=True)
+    c_ws.mkdir(parents=True, exist_ok=True)
+    case_payload = {**payload_obj, "cwd": str(c_ws)}
     s0 = time.monotonic()
     try:
      done = subprocess.run(
      [py, str(staged_launch), host, "PreToolUse", "--layer", "user"],
-     cwd=str(p_ws), env={**base_env, "CHAOS_ENGINE_STATE_DIR": str(c_state)},
-     input=json.dumps(payload_obj), text=True, capture_output=True, check=False,
+     cwd=str(c_ws), env={**base_env, "CHAOS_ENGINE_STATE_DIR": str(c_state)},
+     input=json.dumps(case_payload), text=True, capture_output=True, check=False,
      timeout=min(float(case_timeout), max(0.05, rem)) if deadline is not None else float(case_timeout),
      )
     except (subprocess.TimeoutExpired, OSError) as exc:

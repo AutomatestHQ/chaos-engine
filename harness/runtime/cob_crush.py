@@ -1,6 +1,6 @@
 """Clean-room Crush lessons: compaction ledger, guards, diagwait, MCP pages (#1145)."""
 from __future__ import annotations
-import hashlib, json, math, os, re, sqlite3, time
+import base64, hashlib, hmac, json, math, os, re, secrets, sqlite3, time
 from pathlib import Path
 try:
     import fcntl
@@ -304,21 +304,76 @@ def paginate(fetch, key: str) -> list:
         if cursor in seen:
             raise RuntimeError("CE_MCP_PAGINATION_OVERFLOW")
         seen.add(cursor)
+def _oauth_key(state_dir: Path) -> bytes:
+    key_path = Path(state_dir) / "mcp-oauth.key"
+    key_path.parent.mkdir(parents=True, exist_ok=True)
+    if key_path.is_file() and not key_path.is_symlink():
+        raw = key_path.read_bytes()
+        if len(raw) == 32:
+            return raw
+    key = secrets.token_bytes(32)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(str(key_path), flags, 0o600)
+    try:
+        os.write(fd, key)
+    finally:
+        os.close(fd)
+    if os.name == "posix":
+        os.chmod(key_path, 0o600)
+    return key
+def _oauth_stream(key: bytes, nonce: bytes, length: int) -> bytes:
+    out = bytearray()
+    counter = 0
+    while len(out) < length:
+        out.extend(hmac.new(key, nonce + counter.to_bytes(4, "big"), hashlib.sha256).digest())
+        counter += 1
+    return bytes(out[:length])
 def store_oauth_token(state_dir: Path, token: dict) -> Path:
     path = Path(state_dir) / "mcp-oauth.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(token), encoding="utf-8")
-    os.chmod(path, 0o600)
+    key = _oauth_key(state_dir)
+    nonce = secrets.token_bytes(16)
+    plaintext = json.dumps(token, sort_keys=True).encode("utf-8")
+    pad = _oauth_stream(key, nonce, len(plaintext))
+    ciphertext = bytes(a ^ b for a, b in zip(plaintext, pad))
+    mac = hmac.new(key, b"ce-oauth-v1:" + nonce + ciphertext, hashlib.sha256).hexdigest()
+    envelope = json.dumps({"v": 1, "nonce": base64.b64encode(nonce).decode("ascii"), "mac": mac, "ct": base64.b64encode(ciphertext).decode("ascii")}).encode("utf-8")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(str(path), flags, 0o600)
+    try:
+        os.write(fd, envelope)
+    finally:
+        os.close(fd)
+    if os.name == "posix":
+        os.chmod(path, 0o600)
     return path
 def load_oauth_token(state_dir: Path) -> dict:
     path = Path(state_dir) / "mcp-oauth.json"
-    if not path.is_file():
+    if not path.is_file() or path.is_symlink():
         return {}
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        return {}
+    if data.get("v") == 1 and isinstance(data.get("nonce"), str) and isinstance(data.get("ct"), str) and isinstance(data.get("mac"), str):
+        key_path = Path(state_dir) / "mcp-oauth.key"
+        if not key_path.is_file() or key_path.is_symlink():
+            return {}
+        try:
+            key = key_path.read_bytes()
+            nonce = base64.b64decode(data["nonce"].encode("ascii"))
+            ciphertext = base64.b64decode(data["ct"].encode("ascii"))
+            expected = hmac.new(key, b"ce-oauth-v1:" + nonce + ciphertext, hashlib.sha256).hexdigest()
+            if not hmac.compare_digest(expected, data["mac"]):
+                return {}
+            pad = _oauth_stream(key, nonce, len(ciphertext))
+            decoded = json.loads(bytes(a ^ b for a, b in zip(ciphertext, pad)).decode("utf-8"))
+            return decoded if isinstance(decoded, dict) else {}
+        except (OSError, ValueError):
+            return {}
+    return data
 def nested_commands(command: str) -> tuple[str, ...]:
     text = str(command or "")
     found = [text] if text else []

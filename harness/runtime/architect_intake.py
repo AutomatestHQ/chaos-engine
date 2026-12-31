@@ -262,7 +262,7 @@ _SAFE_TEARDOWN_CMD = _LazyPattern(
 )
 _GIT_BRANCH_RO = frozenset({"-l", "--list", "-a", "--all", "-r", "--remotes", "-v", "-vv", "--verbose", "--show-current", "--merged", "--no-merged", "--contains", "--no-contains", "--no-color", "--color", "--abbrev", "--no-abbrev"})
 _SAFE_ADB_RAW_CMD = _LazyPattern(
- r"^\s*adb\s+(?:devices|disconnect(?:\s+[A-Za-z0-9._:-]+)?|emu\s+kill|shell\s+(?:am\s+force-stop\s+[A-Za-z0-9._-]+|wm\s+(?:size|density)\s+reset))\s*$",
+ r"^\s*adb\s+(?:-s\s+[A-Za-z0-9._:-]+\s+)?(?:devices(?:\s+-l)?|get-state|get-serialno|disconnect(?:\s+[A-Za-z0-9._:-]+)?|emu\s+kill|shell\s+(?:am\s+force-stop\s+[A-Za-z0-9._-]+|wm\s+(?:size|density)\s+reset|(?:dumpsys|getprop|pidof|pm\s+(?:list|path)|logcat\s+-d)(?:\s+[A-Za-z0-9._:/=+-]+)*))\s*$",
  re.IGNORECASE,
 )
 _SHELL_MUTATION_MARKER = _LazyPattern(

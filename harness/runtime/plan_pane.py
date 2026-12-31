@@ -728,14 +728,12 @@ def _spawn(
 ) -> str:
  del key
  try:
-  if mode != "window":
-   result = _spawn_native(cmd, env, position=position, size=size, cwd=cwd)
-   if result:
-    return result
-  elif mode == "window":
+  if mode == "window":
    result = _spawn_desktop(cmd, env, explicit_user=explicit_user, geometry=geometry, cwd=cwd)
-   if result:
-    return result
+  else:
+   result = _spawn_native(cmd, env, position=position, size=size, cwd=cwd)
+  if result:
+   return result
  except Exception:
   return "skipped"
  return "no-multiplexer"

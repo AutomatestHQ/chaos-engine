@@ -265,9 +265,13 @@ def _lineage_parent_id(project: Path, session_id: str) -> str:
      return par
  return ""
 def _matches_lineage(active_sid: str, session_id: str, parent_sid: str) -> bool:
- if active_sid == session_id or active_sid.startswith(f"{session_id}:agent:"):
+ if not session_id:
+  return False
+ import hashlib as _hl
+ digest = _hl.sha256(session_id.encode("utf-8")).hexdigest()[:24]
+ if active_sid == session_id or active_sid.startswith(f"{session_id}:agent:") or active_sid.endswith((f":agent:{session_id}", f":agent:{digest}")):
   return True
- if parent_sid and active_sid in {parent_sid, f"{parent_sid}:agent:{session_id}"}:
+ if parent_sid and active_sid in {parent_sid, f"{parent_sid}:agent:{session_id}", f"{parent_sid}:agent:{digest}"}:
   return True
  return False
 def _escalation_directive(project: Path | None = None) -> str:
