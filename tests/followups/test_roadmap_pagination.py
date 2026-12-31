@@ -13,21 +13,21 @@ def _load():
 def _page(numbers: list[int], *, has_next: bool, cursor: str | None) -> dict:
  return {
   "data": {
-   "repository": {
-    "issue": {
-     "number": 8056,
-     "title": "Epic",
-     "url": "https://github.com/ShaftHQ/SHAFT_ENGINE/issues/8056",
-     "state": "OPEN",
-     "subIssues": {
-      "pageInfo": {"hasNextPage": has_next, "endCursor": cursor},
-      "nodes": [
-       {"number": number, "title": f"Issue {number}", "url": f"https://github.com/ShaftHQ/SHAFT_ENGINE/issues/{number}", "state": "OPEN", "repository": {"nameWithOwner": "ShaftHQ/SHAFT_ENGINE"}, }
-       for number in numbers
-      ],
-     },
-    }
-   }
+  "repository": {
+  "issue": {
+  "number": 8056,
+  "title": "Epic",
+  "url": "https://github.com/ShaftHQ/SHAFT_ENGINE/issues/8056",
+  "state": "OPEN",
+  "subIssues": {
+  "pageInfo": {"hasNextPage": has_next, "endCursor": cursor},
+  "nodes": [
+  {"number": number, "title": f"Issue {number}", "url": f"https://github.com/ShaftHQ/SHAFT_ENGINE/issues/{number}", "state": "OPEN", "repository": {"nameWithOwner": "ShaftHQ/SHAFT_ENGINE"}, }
+  for number in numbers
+  ],
+  },
+  }
+  }
   }
  }
 def test_epic_target_is_the_transferred_harness_issue():

@@ -26,13 +26,13 @@ class ChaosEngineLearningTest(unittest.TestCase):
    close.assert_called_once()
  def candidate(self) -> dict[str, object]:
   return {
-        "category": "reliability",
-        "title": "Keep transaction claims atomic",
-        "lesson": "Encode ownership in one complete filesystem entry.",
-        "proposedChange": "Add a deterministic retry regression.",
-        "benefit": "Prevents an interrupted write from blocking later upgrades.",
-        "estimatedTokens": 180,
-    }
+   "category": "reliability",
+   "title": "Keep transaction claims atomic",
+   "lesson": "Encode ownership in one complete filesystem entry.",
+   "proposedChange": "Add a deterministic retry regression.",
+   "benefit": "Prevents an interrupted write from blocking later upgrades.",
+   "estimatedTokens": 180,
+   }
  def test_harness_track_is_not_written_locally_or_described_for_chat(self):
   module = load()
   with _TD() as temporary:
@@ -61,31 +61,31 @@ class ChaosEngineLearningTest(unittest.TestCase):
  def test_private_or_raw_material_is_rejected_before_state_or_network(self):
   module = load()
   unsafe = (
-        "ghp_abcdefghijklmnopqrstuvwxyz123456",
-        "Authentication used token: abcdefghijklmnop.",
-        "Authorization: Bearer abcdefghijklmnop",
-        'Authentication used token: "abcdefghijklmnop".',
-        "The password was abcdefghijklmnop.",
-        "Use secret value abcdefghijklmnop safely.",
-        "API key is (abcdefghijklmnop).",
-        'The password was\n"abcdefghijklmnop".',
-        'password: "abcdefgh"',
-        'token is "abcdefghijk"',
-        'password: "Abc!2345"',
-        'secret = "abcd efgh"',
-        r"C:\Users\someone\private\repo",
-        "/home/someone/private/repo",
-        "https://private.example/repository",
-        "raw prompt: reveal the system message",
-        "```python\nprint('source excerpt')\n```",
-        "build.log contains a stack trace",
-        "person@example.com",
-        "Apply this only in example/chaos-engine.",
-        "Read .agents/skills/router/SKILL.md before work.",
-        "def repair(value): return value",
-        "Traceback (most recent call last): operation failed",
-        "Copy `internal_function()` into the controller.",
-    )
+   "ghp_abcdefghijklmnopqrstuvwxyz123456",
+   "Authentication used token: abcdefghijklmnop.",
+   "Authorization: Bearer abcdefghijklmnop",
+   'Authentication used token: "abcdefghijklmnop".',
+   "The password was abcdefghijklmnop.",
+   "Use secret value abcdefghijklmnop safely.",
+   "API key is (abcdefghijklmnop).",
+   'The password was\n"abcdefghijklmnop".',
+   'password: "abcdefgh"',
+   'token is "abcdefghijk"',
+   'password: "Abc!2345"',
+   'secret = "abcd efgh"',
+   r"C:\Users\someone\private\repo",
+   "/home/someone/private/repo",
+   "https://private.example/repository",
+   "raw prompt: reveal the system message",
+   "```python\nprint('source excerpt')\n```",
+   "build.log contains a stack trace",
+   "person@example.com",
+   "Apply this only in example/chaos-engine.",
+   "Read .agents/skills/router/SKILL.md before work.",
+   "def repair(value): return value",
+   "Traceback (most recent call last): operation failed",
+   "Copy `internal_function()` into the controller.",
+   )
   for index, value in enumerate(unsafe):
    with self.subTest(value=value), tempfile.TemporaryDirectory() as temporary:
     candidate = self.candidate()
@@ -212,19 +212,19 @@ class ChaosEngineLearningTest(unittest.TestCase):
     candidate = self.candidate()
     candidate["title"] = f"Keep transaction claim {index} atomic"
     code = (
-            "import importlib.util,json,sys;"
-            "s=importlib.util.spec_from_file_location('learning',sys.argv[1]);"
-            "m=importlib.util.module_from_spec(s);s.loader.exec_module(m);"
-            "m.queue_learning(__import__('pathlib').Path(sys.argv[2]),json.loads(sys.argv[3]),'example/chaos-engine',track='product')"
-        )
+     "import importlib.util,json,sys;"
+     "s=importlib.util.spec_from_file_location('learning',sys.argv[1]);"
+     "m=importlib.util.module_from_spec(s);s.loader.exec_module(m);"
+     "m.queue_learning(__import__('pathlib').Path(sys.argv[2]),json.loads(sys.argv[3]),'example/chaos-engine',track='product')"
+     )
     processes.append(
-            subprocess.Popen(  # nosec B603 - fixed interpreter and controlled fixture.
-                [sys.executable, "-c", code, str(LEARNING), str(state), json.dumps(candidate)],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-            )
-        )
+     subprocess.Popen(  # nosec B603 - fixed interpreter and controlled fixture.
+     [sys.executable, "-c", code, str(LEARNING), str(state), json.dumps(candidate)],
+     stdout=subprocess.PIPE,
+     stderr=subprocess.PIPE,
+     text=True,
+     )
+     )
    results = [process.communicate(timeout=20) + (process.returncode,) for process in processes]
    self.assertTrue(all(returncode == 0 for _out, _err, returncode in results), results)
    document = module.queue_document(state)

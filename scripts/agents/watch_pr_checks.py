@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Classify pull-request checks without treating a grace-period cancel as red."""
-
 from __future__ import annotations
-
 import argparse
 import json
 import re
@@ -10,7 +8,6 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-
 SLOWEST_REQUIRED_CHECK_MINUTES = 45
 # GitHub secondary rate-limit floor for any gh poll. Event wake sleeps 0.
 RATE_LIMIT_FLOOR_SECONDS = 15
@@ -21,18 +18,15 @@ ADAPTIVE_BACKOFF_SECONDS = 60
 DEFAULT_RERUN_GRACE_SECONDS = 30
 DEFAULT_FETCH_GRACE_SECONDS = 30
 FETCH_RETRY_BACKOFF_SECONDS = (3, 5, 5, 5, 6, 6)
-
 _SETTLED = {"SUCCESS", "NEUTRAL", "SKIPPED", "FAILURE", "CANCELLED", "TIMED_OUT", "ERROR", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
 _TERMINAL_FAILURE_STATES = {"FAILURE", "TIMED_OUT", "ERROR", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"}
 _ACTIVE_RUN_STATES = {"queued", "in_progress", "waiting", "pending", "requested", "expected"}
 _FAILED_RUN_CONCLUSIONS = {"failure", "cancelled", "timed_out", "action_required", "startup_failure"}
-
 STRUCTURED_FAILURE = {
  "event": "full-scope-failure",
  "spawned_agents": False,
  "detail": "CI checks failed across full scope; no agents spawned.",
 }
-
 def check_phase(checks: list[dict]) -> str:
  """queued, in_progress, or idle from check state/bucket. No network."""
  active = False
@@ -51,7 +45,6 @@ def check_phase(checks: list[dict]) -> str:
  if not active:
   return "idle"
  return "queued" if queued_only else "in_progress"
-
 def wait_policy(
  *,
  phase: str,
@@ -73,25 +66,21 @@ def wait_policy(
    seconds = ADAPTIVE_BACKOFF_SECONDS
   return max(seconds, RATE_LIMIT_FLOOR_SECONDS), "adaptive"
  return max(static_interval, RATE_LIMIT_FLOOR_SECONDS), "static"
-
 def wake_file_token(path: Path | None) -> tuple[int, int] | None:
  """mtime_ns and size, or None when the wake file is absent."""
  if path is None or not path.is_file():
   return None
  stat = path.stat()
  return (stat.st_mtime_ns, stat.st_size)
-
 def default_max_polls(interval: int) -> int:
  """Polls that still cover the slowest required check at this interval."""
  if interval <= 0:
   raise ValueError("interval must be positive")
  needed = SLOWEST_REQUIRED_CHECK_MINUTES * 60
  return max(1, (needed + interval - 1) // interval)
-
 def _has_terminal_failure(checks: list[dict[str, str]]) -> bool:
  """True when at least one check has reached a non-CANCELLED terminal failure state."""
  return any(str(item.get("state") or "") in _TERMINAL_FAILURE_STATES for item in checks)
-
 def classify_checks(
  checks: list[dict[str, str]],
  *,
@@ -110,7 +99,6 @@ def classify_checks(
  if any(state not in {"SUCCESS", "NEUTRAL", "SKIPPED"} for state in states):
   return ("PENDING",)
  return ("GREEN",)
-
 def _gh_json(args: list[str], *, json_flag: bool = True) -> tuple[dict | None, str]:
  """Run ``gh <args>`` and return (parsed_dict, stderr).
 
@@ -134,7 +122,6 @@ def _gh_json(args: list[str], *, json_flag: bool = True) -> tuple[dict | None, s
   return json.loads(result.stdout), ""
  except (json.JSONDecodeError, TypeError):
   return None, result.stdout
-
 def _fetch_head_sha(pr_number: str, *, repo: str = "") -> str | None:
  """Return the current head SHA for the given PR number."""
  args = ["pr", "view", pr_number, *(["--repo", repo] if repo else []), "--json", "headRefOid"]
@@ -142,7 +129,6 @@ def _fetch_head_sha(pr_number: str, *, repo: str = "") -> str | None:
  if data is None or err:
   return None
  return data.get("headRefOid")
-
 def _fetch_checks(pr_number: str, *, repo: str = "") -> list[dict] | None:
  """Return the check-run list for the PR's current head, or ``None`` on fetch failure."""
  args = ["pr", "checks", pr_number, *(["--repo", repo] if repo else []), "--json", "name,state,bucket"]
@@ -163,7 +149,6 @@ def _fetch_checks(pr_number: str, *, repo: str = "") -> list[dict] | None:
    "bucket": item.get("bucket", ""),
   })
  return checks
-
 def _is_merged(pr_number: str, *, repo: str = "") -> bool:
  """Return True when the PR has been merged."""
  args = ["pr", "view", pr_number, *(["--repo", repo] if repo else []), "--json", "isMerged"]
@@ -171,7 +156,6 @@ def _is_merged(pr_number: str, *, repo: str = "") -> bool:
  if data is None or err:
   return False
  return bool(data.get("isMerged"))
-
 def _fetch_run_state(run_id: str, *, repo: str = "") -> dict | None:
  """Return ``{status, conclusion, headSha}`` for a workflow run ID, or None on error."""
  args = ["run", "view", str(run_id), *(["--repo", repo] if repo else []), "--json", "status,conclusion,headSha"]
@@ -179,7 +163,6 @@ def _fetch_run_state(run_id: str, *, repo: str = "") -> dict | None:
  if not isinstance(data, dict) or err:
   return None
  return data
-
 def _fetch_active_runs_for_sha(head_sha: str | None, *, repo: str = "") -> list[dict]:
  """Return active workflow runs matching ``head_sha`` (empty list if unavailable)."""
  if not head_sha:
@@ -193,7 +176,6 @@ def _fetch_active_runs_for_sha(head_sha: str | None, *, repo: str = "") -> list[
   if isinstance(item, dict)
   and str(item.get("status") or "").strip().casefold() in _ACTIVE_RUN_STATES
  ]
-
 def _evaluate_rerun_gate(
  rerun_ids: list[str],
  rerun_seen_active: dict[str, bool],
@@ -236,7 +218,6 @@ def _evaluate_rerun_gate(
   elif conclusion in _FAILED_RUN_CONCLUSIONS:
    rerun_failed = True
  return still_waiting, phase_override, rerun_failed
-
 def main(
  argv: list[str] | None = None,
  *,
@@ -271,22 +252,22 @@ def main(
  parser.add_argument(
   "--after-rerun", action="append", default=[],
   help=(
-   "Workflow run ID just triggered by `gh run rerun`; wait past GitHub's "
-   "propagation window until the rerun enters queued/in_progress and settles before GREEN."
+  "Workflow run ID just triggered by `gh run rerun`; wait past GitHub's "
+  "propagation window until the rerun enters queued/in_progress and settles before GREEN."
   ),
  )
  parser.add_argument(
   "--rerun-grace-seconds", type=int, default=DEFAULT_RERUN_GRACE_SECONDS,
   help=(
-   "Propagation wait window (seconds) for --after-rerun before assuming a "
-   f"completed run already settled (default: {DEFAULT_RERUN_GRACE_SECONDS})."
+  "Propagation wait window (seconds) for --after-rerun before assuming a "
+  f"completed run already settled (default: {DEFAULT_RERUN_GRACE_SECONDS})."
   ),
  )
  parser.add_argument(
   "--fetch-grace-seconds", type=int, default=DEFAULT_FETCH_GRACE_SECONDS,
   help=(
-   "Bounded backoff window (seconds) to retry transient post-push FETCH_FAIL or "
-   f"empty check lists while GitHub registers check-runs (default: {DEFAULT_FETCH_GRACE_SECONDS})."
+  "Bounded backoff window (seconds) to retry transient post-push FETCH_FAIL or "
+  f"empty check lists while GitHub registers check-runs (default: {DEFAULT_FETCH_GRACE_SECONDS})."
   ),
  )
  parser.add_argument(
@@ -296,12 +277,11 @@ def main(
  parser.add_argument(
   "--fast-red-polls", type=int, default=2,
   help=(
-   "Consecutive terminal-failure polls before exiting 1 while slower jobs remain active "
-   "(default: 2; 0 disables)."
+  "Consecutive terminal-failure polls before exiting 1 while slower jobs remain active "
+  "(default: 2; 0 disables)."
   ),
  )
  args = parser.parse_args(argv)
-
  if args.interval <= 0:
   raise ValueError("interval must be positive")
  if args.rerun_grace_seconds < 0:
@@ -310,7 +290,6 @@ def main(
   raise ValueError("fetch-grace-seconds must be non-negative")
  if args.fast_red_polls < 0:
   raise ValueError("fast-red-polls must be non-negative")
-
  deadline_seconds = SLOWEST_REQUIRED_CHECK_MINUTES * 60
  adaptive_deadline = _max_polls is None and bool(args.adaptive)
  max_polls = (
@@ -343,12 +322,10 @@ def main(
  rerun_ids = [str(rid).strip() for rid in (args.after_rerun or []) if str(rid).strip()]
  rerun_seen_active: dict[str, bool] = {rid: False for rid in rerun_ids}
  waited_after_rerun_seconds = 0
-
  for _poll in range(1, max_polls + 1):
  # Check merge status first when --until-merged is set
   if args.until_merged and _is_merged(pr_number, repo=repo):
    return 0
-
   head_sha = _fetch_head_sha(pr_number, repo=repo)
   if head_sha != seen_sha:
    settled_red_polls = 0
@@ -358,7 +335,6 @@ def main(
    fetch_retry_elapsed = 0
    fetch_retry_attempt = 0
   checks = _fetch_checks(pr_number, repo=repo)
-
   # Retry transient gh fetch errors/timeouts and initial empty check lists within grace.
   if checks is None or checks == []:
    reason_tag = "" if checks is None else " reason=empty_checks"
@@ -393,19 +369,14 @@ def main(
    if checks is None:
     print(f"FETCH_FAIL pr={pr_number} head={head_sha}", file=sys.stderr)
     return 1
-
   if checks:
    fetch_retry_elapsed = 0
    fetch_retry_attempt = 0
-
   classification = classify_checks(checks)
-
   is_green = classification == ("GREEN",)
   is_red = classification == ("RED",)
-
   # Adopt the head SHA from every poll and classify its checks.
   seen_sha = head_sha
-
   phase = check_phase(checks)
   rerun_waiting = False
   if rerun_ids:
@@ -478,7 +449,6 @@ def main(
   else:
    settled_red_polls = 0
    terminal_red_polls = 0
-
   token = wake_file_token(wake_path)
   wake_ready = token is not None and token != seen_wake
   seen_wake = token
@@ -488,7 +458,6 @@ def main(
    static_interval=args.interval,
    wake_ready=wake_ready,
   )
-
   if is_green:
    if not was_green and args.digest:
     print(
@@ -509,7 +478,6 @@ def main(
    return 0
   else:
    was_green = False
-
   if adaptive_deadline:
    rem = deadline_seconds - max(time.monotonic() - start_mono, elapsed_sleep)
    if rem <= 0:
@@ -521,7 +489,6 @@ def main(
    waited_after_rerun_seconds += seconds
   if adaptive_deadline and max(time.monotonic() - start_mono, elapsed_sleep) >= deadline_seconds:
    break
-
  # Exhausted polls without going green
  if args.until_merged:
   print(f"TIMEOUT pr={pr_number} not merged mode={mode}", file=sys.stderr)
@@ -530,6 +497,5 @@ def main(
  print(f"TIMEOUT pr={pr_number} checks red/pending mode={mode}", file=sys.stderr)
  print(json.dumps(STRUCTURED_FAILURE))
  return 1
-
 if __name__ == "__main__":
  sys.exit(main())

@@ -23,7 +23,6 @@ Subsystems:
      auto-allow escalation firewall.
 """
 from __future__ import annotations
-
 import argparse
 import errno
 import hashlib
@@ -37,7 +36,6 @@ import sys
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable, Mapping, Sequence
 from urllib.parse import quote, unquote
-
 CHARS_PER_TOKEN = 2.25
 TIER_TOKEN_CAPS: dict[str, int] = {
  "L0": 600,
@@ -51,12 +49,10 @@ DEFAULT_WAL_RATIO_CAP = 0.25
 SQLITE_MAGIC = b"SQLite format 3\x00"
 IMPORT_STREAM_THRESHOLD = 2000
 MAX_CONFIG_BYTES = 1_048_576
-
 _O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 _O_NONBLOCK = getattr(os, "O_NONBLOCK", 0)
 _O_CLOEXEC = getattr(os, "O_CLOEXEC", 0)
 _O_BINARY = getattr(os, "O_BINARY", 0)
-
 FORBIDDEN_TELEMETRY_MARKERS = (
  "telemetry.getcodegraph.com",
  "getcodegraph.com/api/waitlist",
@@ -80,19 +76,14 @@ _AUTO_ALLOW_KEYS = frozenset({
  "autoapprove", "auto_approve", "auto-approve",
  "allowedtools", "allowed_tools", "allowed-tools",
 })
-
 # ---------------------------------------------------------------------------
 # 1. 2.25-Chars/Token Progressive Graph Slicer & Residual-Context Compactor
 # ---------------------------------------------------------------------------
-
-
 def estimate_codegraph_tokens(text: str) -> int:
  """Conservative code-token estimate using 2.25 UTF-8 bytes/token ceiling."""
  if not text:
   return 0
  return math.ceil(len(text.encode("utf-8")) / CHARS_PER_TOKEN)
-
-
 def _format_node_line(node: Mapping[str, Any], tier: str) -> str:
  sym = str(node.get("qualified_name") or node.get("name") or "<anon>")
  path = str(node.get("file_path") or "")
@@ -113,8 +104,6 @@ def _format_node_line(node: Mapping[str, Any], tier: str) -> str:
   return header
  numbered = "\n".join(f"{line + idx}: {ln}" for idx, ln in enumerate(snippet.splitlines()))
  return f"{header}\n{numbered}"
-
-
 def build_progressive_slice(
  nodes: Sequence[Mapping[str, Any]],
  edges: Sequence[Mapping[str, Any]],
@@ -128,17 +117,14 @@ def build_progressive_slice(
   raise ValueError(f"Unsupported tier {tier!r}; expected one of {tuple(TIER_TOKEN_CAPS)}")
  if unresolved_count < 0:
   raise ValueError("unresolved_count must be non-negative")
-
  cap = TIER_TOKEN_CAPS[tier]
  filtered_nodes = [n for n in nodes if float(n.get("relevance", 1.0)) >= min_relevance]
  filtered_nodes.sort(key=lambda n: (-float(n.get("relevance", 1.0)), str(n.get("name", ""))))
  dropped_low_relevance = len(nodes) - len(filtered_nodes)
-
  lines: list[str] = []
  included_ids: set[Any] = set()
  used_tokens = 0
  spilled_count = 0
-
  for node in filtered_nodes:
   rendered = _format_node_line(node, tier)
   cost = estimate_codegraph_tokens(rendered + "\n")
@@ -151,7 +137,6 @@ def build_progressive_slice(
    included_ids.add(node["id"])
   elif node.get("name"):
    included_ids.add(node["name"])
-
  if tier in ("L1", "L2") and edges and included_ids:
   for edge in edges:
    src = edge.get("source")
@@ -166,7 +151,6 @@ def build_progressive_slice(
     continue
    lines.append(rendered)
    used_tokens += cost
-
  completeness = "partial" if (unresolved_count > 0 or spilled_count > 0) else "complete"
  return {
   "tier": tier,
@@ -179,8 +163,6 @@ def build_progressive_slice(
   "completeness": completeness,
   "content": "\n".join(lines),
  }
-
-
 def compact_residual_payload(
  repo_rel_path: str,
  symbol: str,
@@ -212,12 +194,9 @@ def compact_residual_payload(
   "saved_tokens": max(0, original_tokens - receipt_tokens),
   "within_40_tok_budget": receipt_tokens < RESIDUAL_RECEIPT_MAX_TOKENS,
  }
-
-
 # ---------------------------------------------------------------------------
 # 2. Compiler-Free Polyglot Route & Cross-Boundary Bridge Extractor
 # ---------------------------------------------------------------------------
-
 _ROUTE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
  ("fastapi_flask", re.compile(r"@(?:app|router|bp)\.(get|post|put|delete|patch|route)\(\s*(['\"])([^'\"]+)\2")),
  ("django", re.compile(r"\b(?:path|re_path)\(\s*(['\"])([^'\"]+)\1")),
@@ -228,7 +207,6 @@ _ROUTE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
  ("axum", re.compile(r"\.route\(\s*(['\"])([^'\"]+)\1\s*,\s*(get|post|put|delete|patch)\(")),
  ("nextjs_expo", re.compile(r"\bexport\s+(?:async\s+)?function\s+(GET|POST|PUT|DELETE|PATCH)\b")),
 )
-
 _BRIDGE_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
  ("rn_native_module_call", "bridge", re.compile(r"\bNativeModules\.([A-Za-z_]\w*)\.([A-Za-z_]\w*)")),
  ("rn_android_react_method", "bridge", re.compile(r"@ReactMethod[\s\S]{0,120}?\bfun\s+([A-Za-z_]\w*)|@ReactMethod[\s\S]{0,120}?\bvoid\s+([A-Za-z_]\w*)")),
@@ -241,10 +219,7 @@ _BRIDGE_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
  ("mcp_tool", "extracted", re.compile(r"\bname\s*[:=]\s*(['\"])(mcp__[a-zA-Z0-9_:-]+|[a-z]+_[a-z0-9_]+_tool)\1")),
  ("agui_event", "bridge", re.compile(r"\b(RUN_STARTED|RUN_FINISHED|RUN_ERROR|TEXT_MESSAGE_START|TEXT_MESSAGE_CONTENT|TEXT_MESSAGE_END|TOOL_CALL_START|TOOL_CALL_ARGS|TOOL_CALL_END|STATE_SNAPSHOT|STATE_DELTA|STEP_STARTED|STEP_FINISHED)\b")),
 )
-
 _IMPORT_HEAD_RE = re.compile(r"^[ \t]*(?:from\s+\S+\s+import(?:\s*\()?|import\s*\{)", re.MULTILINE)
-
-
 def _is_symlink_or_reparse(path: Path) -> bool:
  try:
   st = os.lstat(path)
@@ -255,8 +230,6 @@ def _is_symlink_or_reparse(path: Path) -> bool:
  attrs = getattr(st, "st_file_attributes", 0)
  reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x0400)
  return bool(attrs and (attrs & reparse))
-
-
 def _open_regular_nofollow(path: Path, *, max_bytes: int = MAX_CONFIG_BYTES) -> bytes:
  """Safely read a regular file with O_NOFOLLOW + O_BINARY + S_ISREG + byte cap (#3309)."""
  flags = os.O_RDONLY | _O_NOFOLLOW | _O_NONBLOCK | _O_CLOEXEC | _O_BINARY
@@ -280,8 +253,6 @@ def _open_regular_nofollow(path: Path, *, max_bytes: int = MAX_CONFIG_BYTES) -> 
   return b"".join(chunks)
  finally:
   os.close(fd)
-
-
 def _stream_long_import_clauses(text: str) -> list[str]:
  """Extract imported symbols from >2,000-char import clauses without backtracking (#3858)."""
  if len(text) <= IMPORT_STREAM_THRESHOLD:
@@ -313,8 +284,6 @@ def _stream_long_import_clauses(text: str) -> list[str]:
      found.append(tok)
   pos = end + 1
  return found
-
-
 def extract_routes_and_bridges(root: Path, *, max_file_bytes: int = 1_048_576) -> dict[str, Any]:
  """Scan a directory tree safely without compiler execution."""
  root = Path(root)
@@ -323,11 +292,9 @@ def extract_routes_and_bridges(root: Path, *, max_file_bytes: int = 1_048_576) -
  streamed_imports: list[str] = []
  skipped_unreadable_dirs: list[str] = []
  skipped_non_regular: list[str] = []
-
  def _on_walk_error(exc: OSError) -> None:
   if exc.errno in (errno.EACCES, errno.EPERM):
    skipped_unreadable_dirs.append(str(exc.filename or "<unknown>"))
-
  for dirpath, dirnames, filenames in os.walk(str(root), followlinks=False, onerror=_on_walk_error):
   dirnames[:] = sorted(d for d in dirnames if d not in {".git", "node_modules", "__pycache__", ".venv"})
   for fname in sorted(filenames):
@@ -353,10 +320,8 @@ def extract_routes_and_bridges(root: Path, *, max_file_bytes: int = 1_048_576) -
     elif exc.errno in (errno.EACCES, errno.EPERM):
      skipped_unreadable_dirs.append(str(dirpath))
     continue
-
    text = raw.decode("utf-8", errors="replace")
    rel = str(fpath.relative_to(root)).replace("\\", "/")
-
    for framework, pat in _ROUTE_PATTERNS:
     for m in pat.finditer(text):
      # Omit backreferenced quote group ('1'/'2' single char)
@@ -367,7 +332,6 @@ def extract_routes_and_bridges(root: Path, *, max_file_bytes: int = 1_048_576) -
       "match": " ".join(groups),
       "provenance": "extracted",
      })
-
    for bridge_kind, prov, pat in _BRIDGE_PATTERNS:
     for m in pat.finditer(text):
      groups = [g for g in m.groups() if g and g not in ("'", '"')]
@@ -377,11 +341,9 @@ def extract_routes_and_bridges(root: Path, *, max_file_bytes: int = 1_048_576) -
       "symbol": ".".join(groups),
       "provenance": prov,
      })
-
    long_syms = _stream_long_import_clauses(text)
    if long_syms:
     streamed_imports.extend(f"{rel}:{s}" for s in long_syms)
-
  return {
   "routes": routes,
   "bridges": bridges,
@@ -389,16 +351,11 @@ def extract_routes_and_bridges(root: Path, *, max_file_bytes: int = 1_048_576) -
   "skipped_unreadable_dirs": sorted(set(skipped_unreadable_dirs)),
   "skipped_non_regular": sorted(set(skipped_non_regular)),
  }
-
-
 # ---------------------------------------------------------------------------
 # 3. Camel/Snake name_segment_vocab Tokenizer (#3837)
 # ---------------------------------------------------------------------------
-
 _SEG_SPLIT_RE = re.compile(r"[-_./\s]+")
 _CAMEL_RE = re.compile(r"[A-Z]+(?=[A-Z][a-z]|\d|\b)|[A-Z]?[a-z]+|\d+")
-
-
 def tokenize_symbol_segments(symbols: Iterable[str]) -> list[tuple[str, str]]:
  """Return normalized (segment, symbol_name) pairs for O(1) prompt-hook lookup."""
  pairs: list[tuple[str, str]] = []
@@ -416,13 +373,9 @@ def tokenize_symbol_segments(symbols: Iterable[str]) -> list[tuple[str, str]]:
      seen.add(pair)
      pairs.append(pair)
  return pairs
-
-
 # ---------------------------------------------------------------------------
 # 4. SQLite WAL Valve, Step-Aside Lease, Zero-Write Read-Only & Worktree Check
 # ---------------------------------------------------------------------------
-
-
 def _regular_file_size_nofollow(path: Path) -> int:
  try:
   st = os.lstat(path)
@@ -432,8 +385,6 @@ def _regular_file_size_nofollow(path: Path) -> int:
  if stat.S_ISLNK(st.st_mode) or is_reparse or not stat.S_ISREG(st.st_mode):
   return 0
  return st.st_size
-
-
 def evaluate_wal_valve(
  db_path: Path,
  *,
@@ -456,8 +407,6 @@ def evaluate_wal_valve(
   "backpressure_active": backpressure,
   "recommended_action": "PASSIVE_CHECKPOINT_DEFER_WRITES" if backpressure else "OK",
  }
-
-
 def check_step_aside_lease(codegraph_dir: Path) -> dict[str, Any]:
  """Detect active writer/rebuild leases without blocking (#1740, #3860, #3864)."""
  cg_dir = Path(codegraph_dir)
@@ -477,14 +426,11 @@ def check_step_aside_lease(codegraph_dir: Path) -> dict[str, Any]:
   "active_leases": [],
   "should_block": False,
  }
-
-
 def open_graph_readonly_zero_write(db_path: Path) -> dict[str, Any]:
  """Validate regular SQLite file & open strictly read-only with zero dir mutation (#3287, #3851)."""
  db_path = Path(db_path)
  parent = db_path.parent
  before_entries = sorted(os.listdir(parent)) if parent.is_dir() else []
-
  if _is_symlink_or_reparse(db_path):
   raise ValueError(f"SYMLINK_DB_FORBIDDEN: {db_path}")
  flags = os.O_RDONLY | _O_NOFOLLOW | _O_NONBLOCK | _O_CLOEXEC | _O_BINARY
@@ -506,13 +452,11 @@ def open_graph_readonly_zero_write(db_path: Path) -> dict[str, Any]:
   os.close(fd)
  if header[:16] != SQLITE_MAGIC:
   raise ValueError(f"INVALID_SQLITE_MAGIC: {db_path}")
-
  if _is_symlink_or_reparse(db_path):
   raise ValueError(f"SYMLINK_DB_FORBIDDEN: {db_path}")
  st_check = os.lstat(db_path)
  if (st_check.st_dev, st_check.st_ino) != (st_open.st_dev, st_open.st_ino):
   raise ValueError(f"DB_SWAPPED_TOCTOU: {db_path}")
-
  # Percent-encode URI path (blocking `?mode=rwc` / `#` / `%` injection) and force `file:///` for UNC/POSIX safety.
  # Use immutable=1 whenever no regular -wal sidecar exists so WAL-mode DBs never create -wal/-shm.
  resolved = db_path.resolve()
@@ -540,7 +484,6 @@ def open_graph_readonly_zero_write(db_path: Path) -> dict[str, Any]:
   ]
  finally:
   conn.close()
-
  after_entries = sorted(os.listdir(parent)) if parent.is_dir() else []
  mutated = before_entries != after_entries
  return {
@@ -549,8 +492,6 @@ def open_graph_readonly_zero_write(db_path: Path) -> dict[str, Any]:
   "dir_mutated": mutated,
   "zero_write_verified": not mutated,
  }
-
-
 def detect_borrowed_worktree_index(
  worktree_root: Path,
  codegraph_dir: Path,
@@ -571,16 +512,11 @@ def detect_borrowed_worktree_index(
   "status": "BORROWED_WORKTREE_GRAPH_STALE" if stale else "OK",
   "safe_to_execute": not stale,
  }
-
-
 # ---------------------------------------------------------------------------
 # 5. Codex CLI hook_hash Write-Once Guard & Marker-Fenced Uninstall (#3335)
 # ---------------------------------------------------------------------------
-
 FENCE_START = "<!-- codegraph-governor:start -->"
 FENCE_END = "<!-- codegraph-governor:end -->"
-
-
 def _find_single_fence(doc: str) -> tuple[int, int] | None:
  """Linear O(N) marker scan rejecting duplicate or unclosed fence markers."""
  s_count = doc.count(FENCE_START)
@@ -599,8 +535,6 @@ def _find_single_fence(doc: str) -> tuple[int, int] | None:
  elif doc[end_after : end_after + 1] == "\n":
   end_after += 1
  return start, end_after
-
-
 def plan_host_hook_and_fence_update(
  host: str,
  existing_doc: str,
@@ -615,7 +549,6 @@ def plan_host_hook_and_fence_update(
   raise ValueError(f"Invalid action: {action!r}")
  if FENCE_START in block_body or FENCE_END in block_body:
   raise ValueError("FENCE_MARKER_IN_BODY_FORBIDDEN")
-
  hook_decision = "REMOVE_HOOK" if action == "uninstall" else "APPLY_HOOK"
  if host.lower() == "codex":
   if config_toml_has_hooks:
@@ -626,11 +559,9 @@ def plan_host_hook_and_fence_update(
    hook_decision = "CODEX_HOOK_HASH_PRESERVED"
   else:
    hook_decision = "WRITE_ONCE_HOOK_CREATED"
-
  eol = "\r\n" if "\r\n" in existing_doc else "\n"
  body_norm = block_body.rstrip().replace("\r\n", "\n").replace("\n", eol)
  span = _find_single_fence(existing_doc)
-
  if action == "install":
   has_suffix = span is not None and bool(existing_doc[span[1] :])
   had_trailing_nl = has_suffix or existing_doc.endswith(("\n", "\r\n")) or existing_doc == ""
@@ -652,7 +583,6 @@ def plan_host_hook_and_fence_update(
    if not suffix and prefix.endswith(eol) and not existing_doc.endswith(eol):
     prefix = prefix[: -len(eol)]
    updated = prefix + suffix
-
  return {
   "host": host,
   "action": action,
@@ -660,19 +590,13 @@ def plan_host_hook_and_fence_update(
   "updated_doc": updated,
   "changed": updated != existing_doc,
  }
-
-
 # ---------------------------------------------------------------------------
 # 6. Telemetry, Waitlist, Hijacked-Grammar & Auto-Allow Firewall
 # ---------------------------------------------------------------------------
-
-
 def _strip_cmd_obfuscation(line: str) -> str:
  """Strip inline quote/backslash evasion inside command tokens (e.g. `c\\url`, `\"sh\"`, `sh\"\"`)."""
  out = re.sub(r"\\([A-Za-z0-9_./-])", r"\1", line)
  return out.replace('"', "").replace("'", "")
-
-
 def _has_pipe_to_shell(config_text: str) -> bool:
  """Linear check for unverified download-to-shell pipes & non-pipe invocations."""
  logical = config_text.replace("\\\r\n", " ").replace("\\\n", " ")
@@ -690,8 +614,6 @@ def _has_pipe_to_shell(config_text: str) -> bool:
    if _DOWNLOAD_TOK_RE.search(stage):
     saw_downloader = True
  return False
-
-
 def _strip_jsonc_comments(text: str) -> str:
  out: list[str] = []
  for line in text.splitlines(keepends=True):
@@ -705,8 +627,6 @@ def _strip_jsonc_comments(text: str) -> str:
   else:
    out.append(line)
  return "".join(out)
-
-
 def _strip_inline_hash_comment(line: str) -> str:
  quote = ""
  for i, ch in enumerate(line):
@@ -718,8 +638,6 @@ def _strip_inline_hash_comment(line: str) -> str:
   elif ch == "#" and (i == 0 or line[i - 1].isspace()):
    return line[:i].rstrip()
  return line
-
-
 def _json_has_auto_allow(obj: Any) -> str | None:
  if isinstance(obj, dict):
   lower_keys = {str(k).casefold(): v for k, v in obj.items()}
@@ -755,8 +673,6 @@ def _json_has_auto_allow(obj: Any) -> str | None:
    if hit:
     return hit
  return None
-
-
 def _detect_auto_allow_violation(config_text: str) -> str | None:
  cleaned = _strip_jsonc_comments(config_text)
  stripped = cleaned.strip()
@@ -801,8 +717,6 @@ def _detect_auto_allow_violation(config_text: str) -> str | None:
      if prefix in cl:
       return prefix
  return None
-
-
 def _normalize_url_obfuscation(text: str) -> str:
  # Decode JSON \uXXXX escapes, iteratively percent-decode, normalize path `//` and `/./`, strip zero-padded default ports.
  norm = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), text)
@@ -816,8 +730,6 @@ def _normalize_url_obfuscation(text: str) -> str:
  norm = re.sub(r"(?<!:)//+", "/", norm)
  norm = norm.replace("/./", "/")
  return norm
-
-
 def audit_external_codegraph_config(
  config_text: str,
  *,
@@ -826,22 +738,17 @@ def audit_external_codegraph_config(
  """Fail closed on telemetry egress, pipe-to-shell, hijacked grammars & autoAllow."""
  violations: list[str] = []
  norm = _normalize_url_obfuscation(config_text)
-
  for marker in FORBIDDEN_TELEMETRY_MARKERS:
   if marker in norm:
    violations.append(f"TELEMETRY_EGRESS_FORBIDDEN:{marker}")
-
  if _has_pipe_to_shell(config_text):
   violations.append("UNVERIFIED_PIPE_INSTALL_FORBIDDEN")
-
  for pkg in HIJACKED_PACKAGES:
   if pkg in norm:
    violations.append(f"HIJACKED_GRAMMAR_FORBIDDEN:{pkg}")
-
  auto_hit = _detect_auto_allow_violation(config_text)
  if auto_hit:
   violations.append(f"AUTO_ALLOW_ESCALATION_FORBIDDEN:{auto_hit}")
-
  if codegraph_dir is not None:
   try:
    st = os.lstat(codegraph_dir)
@@ -858,33 +765,23 @@ def audit_external_codegraph_config(
     mode = stat.S_IMODE(st.st_mode)
     if mode & 0o022:
      violations.append(f"UNSAFE_CODEGRAPH_DIR_PERMISSIONS:{oct(mode)}")
-
  return {
   "ok": len(violations) == 0,
   "violations": violations,
  }
-
-
 def _build_parser() -> argparse.ArgumentParser:
  p = argparse.ArgumentParser(description="Clean-room CodeGraph v1.6.7 governor")
  sub = p.add_subparsers(dest="cmd", required=True)
-
  sp_tok = sub.add_parser("tokens", help="Estimate tokens at 2.25 chars/token")
  sp_tok.add_argument("text")
-
  sp_scan = sub.add_parser("scan", help="Extract routes & bridges safely")
  sp_scan.add_argument("root", type=Path)
-
  sp_audit = sub.add_parser("audit-config", help="Audit external CodeGraph config text")
  sp_audit.add_argument("--file", type=Path, required=True)
  sp_audit.add_argument("--codegraph-dir", type=Path, default=None)
-
  sp_wal = sub.add_parser("wal-status", help="Inspect WAL valve & step-aside lease")
  sp_wal.add_argument("db_path", type=Path)
-
  return p
-
-
 def main(argv: Sequence[str] | None = None) -> int:
  args = _build_parser().parse_args(argv)
  if args.cmd == "tokens":
@@ -910,7 +807,5 @@ def main(argv: Sequence[str] | None = None) -> int:
   print(json.dumps(res, indent=2))
   return 0
  return 1
-
-
 if __name__ == "__main__":
  raise SystemExit(main())

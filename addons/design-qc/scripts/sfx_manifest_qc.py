@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Clean-room perceptual sync-point & voiceover-pocket SFX manifest validator (stdlib only)."""
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -12,13 +11,11 @@ import sys
 import wave
 from pathlib import Path
 from typing import Any
-
 SCHEMA_ID = "ce-sfx-manifest/v1"
 VALID_MEETS = frozenset({"instant", "action-start", "move-peak", "arrival", "release"})
 VALID_SAMPLE_RATES = frozenset({48000})
 VALID_SAMPLE_WIDTHS = frozenset({2, 3})  # 16/24-bit PCM
 EPS = 1e-3
-
 _NOTE_PC = {
  "C": 0, "C#": 1, "DB": 1, "D": 2, "D#": 3, "EB": 3, "E": 4, "FB": 4, "E#": 5,
  "F": 5, "F#": 6, "GB": 6, "G": 7, "G#": 8, "AB": 8, "A": 9, "A#": 10, "BB": 10,
@@ -42,8 +39,6 @@ _MODE_ALIASES = {
  "min pentatonic": "minor pentatonic",
 }
 _BANNED_CUE_LICENSE_RE = re.compile(r"\b(?:CC[-\s]?BY[-\s]?NC|PROPRIETARY|NOASSERTION|ALL\s+RIGHTS\s+RESERVED)\b", re.IGNORECASE)
-
-
 def compute_cue_start_s(
  visual_s: float, sync_at_s: float, playback_rate: float = 1.0,
  meets: str = "instant", first_transient_s: float = 0.0,
@@ -54,8 +49,6 @@ def compute_cue_start_s(
  if playback_rate <= 0:
   raise ValueError(f"playback_rate must be > 0, got {playback_rate}")
  return visual_s - (sync_at_s / playback_rate) + first_transient_s
-
-
 def _parse_key(s: str) -> tuple[int, str] | None:
  s = s.strip()
  if not s or s.lower() == "untuned":
@@ -72,8 +65,6 @@ def _parse_key(s: str) -> tuple[int, str] | None:
    return None
  pc = _NOTE_PC.get(root.upper())
  return (pc, mode) if pc is not None else None
-
-
 def is_key_compatible(tuning: str, bgm_key: str) -> bool:
  if not tuning or tuning.strip().lower() == "untuned":
   return True
@@ -83,8 +74,6 @@ def is_key_compatible(tuning: str, bgm_key: str) -> bool:
  return {(p_s[0] + p) % 12 for p in _SCALE_PCS[p_s[1]]}.issubset(
   {(p_b[0] + p) % 12 for p in _SCALE_PCS[p_b[1]]}
  )
-
-
 def _decode_pcm(raw: bytes, sw: int) -> list[float]:
  if sw == 2:
   n = len(raw) // 2
@@ -96,8 +85,6 @@ def _decode_pcm(raw: bytes, sw: int) -> list[float]:
    out.append((v - 0x1000000 if v & 0x800000 else v) / 8388608.0)
   return out
  raise ValueError(f"Unsupported sample width: {sw}")
-
-
 def inspect_wav(wav_path: Path) -> dict[str, Any]:
  data = wav_path.read_bytes()
  sha256 = hashlib.sha256(data).hexdigest()
@@ -119,8 +106,6 @@ def inspect_wav(wav_path: Path) -> dict[str, Any]:
   "duration_s": round(nframes / sr, 6) if sr > 0 else 0.0,
   "peak_dbfs": round(peak_dbfs, 3), "stereo_correlation": round(corr, 4), "sha256": sha256,
  }
-
-
 def validate_manifest(
  manifest: dict[str, Any], *, wav_root: Path | None = None, bgm_key: str | None = None,
  speech_segments: list[tuple[float, float]] | None = None, max_hits_per_10s: int = 6,
@@ -132,12 +117,10 @@ def validate_manifest(
  cues = manifest.get("cues")
  if not isinstance(cues, list):
   return {"schema": SCHEMA_ID, "status": "fail", "cue_count": 0, "errors": errors + ["cues must be a list"], "wav_reports": []}
-
  placed: list[tuple[float, str]] = []
  last_by_id: dict[str, float] = {}
  wav_reports: list[dict[str, Any]] = []
  pts_keys = ("audible_start", "onset", "peak", "body_end", "audible_end")
-
  for i, cue in enumerate(cues):
   cid = str(cue.get("id", f"cue_{i}"))
   dur = cue.get("duration_s")
@@ -184,10 +167,8 @@ def validate_manifest(
    errors.append(f"[{cid}] pitched SFX ({tuning}) uncompensated varispeed rate={rate}")
   if bgm_key and not is_key_compatible(tuning, bgm_key) and cue.get("transpose_semitones") is None:
    errors.append(f"[{cid}] tuning '{tuning}' incompatible with bgm_key '{bgm_key}'")
-
   start_s = compute_cue_start_s(float(cue.get("visual_s", 0.0)), float(sync_at), rate, meets, float(cue.get("first_transient_s", 0.0)))
   placed.append((start_s, cid))
-
   if speech_segments and any(max(start_s + onset / rate, s0) < min(start_s + b1 / rate, s1) for s0, s1 in speech_segments):
    duck = cue.get("under_voiceover_db")
    if not isinstance(duck, (int, float)) or not (-12.0 <= float(duck) <= -1.0):
@@ -195,7 +176,6 @@ def validate_manifest(
    sub_db, shelf = cue.get("sub_bass_db"), cue.get("low_shelf_duck_db")
    if isinstance(sub_db, (int, float)) and float(sub_db) > -18.0 and (not isinstance(shelf, (int, float)) or float(shelf) > -3.0):
     errors.append(f"[{cid}] sub_bass_db={sub_db} requires low_shelf_duck_db <= -3.0, got {shelf!r}")
-
   if wav_root is not None and cue.get("file"):
    rel_file = str(cue["file"]).strip()
    root_res = wav_root.resolve()
@@ -225,7 +205,6 @@ def validate_manifest(
      errors.append(f"[{cid}] peak {info['peak_dbfs']} dBFS > {max_peak_dbfs}")
     if info["stereo_correlation"] < min_stereo_corr:
      errors.append(f"[{cid}] stereo correlation {info['stereo_correlation']} < {min_stereo_corr}")
-
  placed.sort()
  for start_s, cid in placed:
   if cid in last_by_id and (start_s - last_by_id[cid]) < min_same_id_gap_s:
@@ -239,8 +218,6 @@ def validate_manifest(
    errors.append(f"hit density {right - left + 1} > max_hits_per_10s={max_hits_per_10s} at t={placed[right][0]:.2f}s")
    break
  return {"schema": SCHEMA_ID, "status": "fail" if errors else "pass", "cue_count": len(cues), "errors": errors, "wav_reports": wav_reports}
-
-
 def main(argv: list[str] | None = None) -> int:
  ap = argparse.ArgumentParser(description="Validate ce-sfx-manifest/v1 manifests.")
  sub = ap.add_subparsers(dest="cmd", required=True)
@@ -258,7 +235,5 @@ def main(argv: list[str] | None = None) -> int:
  rep = validate_manifest(manifest, wav_root=args.wav_root, bgm_key=args.bgm_key, speech_segments=segs)
  print(json.dumps(rep, indent=2))
  return 0 if rep["status"] == "pass" else 1
-
-
 if __name__ == "__main__":
  raise SystemExit(main())

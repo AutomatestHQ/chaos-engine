@@ -3,19 +3,14 @@
 from __future__ import annotations
 import sys as _s; from pathlib import Path as _P; _s.path.insert(0, str(_P(__file__).resolve().parents[1]))  # noqa: E402,E702
 from tests.support import _TD, _wt  # noqa: E402
-
 import os
 import sys
 import unittest
 from pathlib import Path
-
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_DIR = REPO_ROOT / "harness" / "skills" / "architect" / "scripts"
 sys.path.insert(0, str(SCRIPT_DIR))
-
 import seg_harness_governor as seg  # noqa: E402
-
-
 class TestSegHarnessGovernor(unittest.TestCase):
  def test_goldfish_stage6_zero_context_and_symlink_confinement(self) -> None:
   with _TD() as td:
@@ -43,20 +38,18 @@ class TestSegHarnessGovernor(unittest.TestCase):
    self.assertIn("outside:/etc/passwd", s5["pending_external_or_escaped_links"])
    if has_sym:
     self.assertIn("outside:escaped.md", s5["pending_external_or_escaped_links"])
-
    s6 = seg.build_goldfish_context(ws, doc, stage=6, conversation_history=["turn1"])
    self.assertEqual(s6["goldfish_context_files"], [])
    kinds = {g["kind"] for g in s6["comprehension_gaps"]}
    self.assertIn("UNSTATED_CONVERSATIONAL_DEPENDENCY", kinds)
    self.assertIn("UNDEFINED_DOMAIN_ACRONYM", kinds)
-
  def test_goldfish_synthesizer_and_spec_drift_report(self) -> None:
   rep = seg.compile_goldfish_swarm_report(
    8,
    [
-    {"severity": "nit", "scope": "Sec 2", "summary": "Duplicate finding"},
-    {"severity": "blocker", "scope": "Sec 2", "summary": "Duplicate finding"},
-    {"severity": "major", "scope": "Sec 4", "summary": "Added speculative adapter"},
+   {"severity": "nit", "scope": "Sec 2", "summary": "Duplicate finding"},
+   {"severity": "blocker", "scope": "Sec 2", "summary": "Duplicate finding"},
+   {"severity": "major", "scope": "Sec 4", "summary": "Added speculative adapter"},
    ],
    prior_zoom_out_count=1,
   )
@@ -73,7 +66,6 @@ class TestSegHarnessGovernor(unittest.TestCase):
    seg.generate_spec_drift_report("", ["extra_sym"], report_date="../../evil")
   zero_obl = seg.generate_spec_drift_report("# No obligations", ["untracked_fn"])
   self.assertEqual(zero_obl["differences"][0]["category"], "UNEXPLAINED_DIFFERENCE")
-
   spec = (
    "- [OBL-1] `deliver_webhook`: Retry with backoff\n"
    "- [OBL-2] `legacy_xml_hook`: Deprecated XML path\n"
@@ -87,7 +79,6 @@ class TestSegHarnessGovernor(unittest.TestCase):
   self.assertEqual(cats["legacy_xml_hook"], "DELIBERATE_CHANGE")
   self.assertEqual(cats["mystery_backdoor"], "UNEXPLAINED_DIFFERENCE")
   self.assertFalse(drift["auto_mutated"])
-
  def test_readonly_automation_recommender_caps_and_safety(self) -> None:
   rec = seg.recommend_harness_automations({
    "files": ["pyproject.toml", "pom.xml", "src/App.tsx", "openapi.yaml", "docs\\spec.mdx"],
@@ -98,7 +89,6 @@ class TestSegHarnessGovernor(unittest.TestCase):
   self.assertFalse(rec["wildcard_bash_allow_permitted"])
   for items in rec["recommendations"].values():
    self.assertLessEqual(len(items), 2)
-
  def test_strix_diff_scope_operator_precedence_and_poc_sarif_gate(self) -> None:
   for bad_tgt in (
    "https://prod.example.com",
@@ -136,16 +126,16 @@ class TestSegHarnessGovernor(unittest.TestCase):
    requested_skills=["idor", "custom_tenant_isolation"],
    operator_skills=["custom_tenant_isolation", "idor"],
    mcp_servers=[{
-    "name": "tracker",
-    "offered_tools": ["list_issues", "delete_repo"],
-    "allowed_tools": ["list_issues"],
+   "name": "tracker",
+   "offered_tools": ["list_issues", "delete_repo"],
+   "allowed_tools": ["list_issues"],
    }],
    fail_on="high",
    findings=[
-    {"rule_id": "IDOR-1", "severity": "high", "file": "api/auth.py", "poc_verified": "false", "poc_receipt": "nope"},
-    {"rule_id": "IDOR-2", "severity": "high", "file": "api/other.py", "poc_verified": True, "poc_receipt": "r"},
-    {"rule_id": "IDOR-EMPTY", "severity": "high", "file": "", "poc_verified": True, "poc_receipt": "r"},
-    {"rule_id": "IDOR-3", "severity": "high", "file": "./api/auth.py", "poc_verified": True, "poc_receipt": "HTTP 200 cross-tenant"},
+   {"rule_id": "IDOR-1", "severity": "high", "file": "api/auth.py", "poc_verified": "false", "poc_receipt": "nope"},
+   {"rule_id": "IDOR-2", "severity": "high", "file": "api/other.py", "poc_verified": True, "poc_receipt": "r"},
+   {"rule_id": "IDOR-EMPTY", "severity": "high", "file": "", "poc_verified": True, "poc_receipt": "r"},
+   {"rule_id": "IDOR-3", "severity": "high", "file": "./api/auth.py", "poc_verified": True, "poc_receipt": "HTTP 200 cross-tenant"},
    ],
   )
   self.assertEqual(run["exit_code"], 2)
@@ -153,7 +143,6 @@ class TestSegHarnessGovernor(unittest.TestCase):
   self.assertEqual(run["namespaced_mcp_tools"], ["tracker_list_issues"])
   self.assertTrue(all(s["source"] == "operator" for s in run["resolved_skills"]))
   self.assertEqual(run["sarif"]["version"], "2.1.0")
-
  def test_agent_reach_flag_allowlist_poison_filters_and_doctor(self) -> None:
   manifest = {
    "binary": "yt-dlp",
@@ -178,7 +167,6 @@ class TestSegHarnessGovernor(unittest.TestCase):
    seg.validate_channel_invocation(manifest, ["--max-downloads=5\n--exec=id"], "video123")
   with self.assertRaisesRegex(ValueError, "INVALID_CHANNEL_BINARY"):
    seg.validate_channel_invocation({**manifest, "binary": "-x"}, [], "video123")
-
   self.assertEqual(
    seg.classify_upstream_web_payload("https://example.com/x", "Warning: Target URL returned error: 404\nMarkdown Content:\nhi")["status"],
    "NOT_FOUND",
@@ -199,12 +187,11 @@ class TestSegHarnessGovernor(unittest.TestCase):
    seg.classify_upstream_web_payload("https://example.com/x", "Just a moment... verify you are human")["error_code"],
    "PLATFORM_BLOCKED",
   )
-
   doc = seg.run_channel_doctor(
    [
-    {"name": "github", "tier": 0, "active_backend": "gh"},
-    {"name": "reddit", "tier": 1, "active_backend": "rdt-cli", "repair_hint": "login required"},
-    {"name": "strbool", "tier": 2, "active_backend": "sb"},
+   {"name": "github", "tier": 0, "active_backend": "gh"},
+   {"name": "reddit", "tier": 1, "active_backend": "rdt-cli", "repair_hint": "login required"},
+   {"name": "strbool", "tier": 2, "active_backend": "sb"},
    ],
    lambda name: (True, "ok") if name == "github" else (("false", "bad") if name == "strbool" else (_ for _ in ()).throw(RuntimeError("boom"))),
   )
@@ -212,7 +199,6 @@ class TestSegHarnessGovernor(unittest.TestCase):
   self.assertEqual(doc["installed_channels"], ["github"])
   self.assertNotIn("reddit", doc["proportional_skill_md"])
   self.assertNotIn("strbool", doc["proportional_skill_md"])
-
  def test_eight_hazard_external_firewall(self) -> None:
   self.assertTrue(seg.audit_external_seg_config("clean local config", viewer_bind_host="[::1]")["ok"])
   bad = seg.audit_external_seg_config(
@@ -251,7 +237,5 @@ class TestSegHarnessGovernor(unittest.TestCase):
     self.assertEqual(seg.main(["audit-config", "--file", str(lnk)]), 2)
    except (OSError, NotImplementedError):
     pass
-
-
 if __name__ == "__main__":
  unittest.main()

@@ -64,7 +64,8 @@
         "./owned-channel-comms",
         "./reel-style-task",
         "./secure-by-design",
-        "./skill-curator"
+        "./skill-curator",
+        "./voice-asr-skills"
       ],
       "license": "MIT",
       "strict": false

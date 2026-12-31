@@ -29,16 +29,16 @@ TOOL_CALL_PAYLOAD = {
  "model": "default",
  "messages": [{"role": "user", "content": "echo ok"}],
  "tools": [
-  {
-   "type": "function",
-   "function": {
-    "name": "smoke_echo",
-    "parameters": {
-     "type": "object",
-     "properties": {"ok": {"type": "boolean"}},
-    },
-   },
-  }
+ {
+ "type": "function",
+ "function": {
+ "name": "smoke_echo",
+ "parameters": {
+ "type": "object",
+ "properties": {"ok": {"type": "boolean"}},
+ },
+ },
+ }
  ],
  "temperature": 0,
 }
@@ -116,8 +116,8 @@ def run_tool_call_smoke(
   data=json.dumps(payload).encode("utf-8"),
   method="POST",
   headers={
-   "Content-Type": "application/json",
-   "Accept": "application/json",
+  "Content-Type": "application/json",
+  "Accept": "application/json",
   },
  )
  opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -139,7 +139,6 @@ def run_tool_call_smoke(
   "reason": "tool_call_present" if tool_ok else "no_tool_call",
   "has_content_only": len(content_choices) > 0 and not tool_ok,
  }
-
 def _probe_health_detail(base_url: str, timeout: float = 2.0) -> tuple[bool, bool]:
  """Return ``(ok, health_absent)`` for GET ``/health`` on loopback (404 flagged as absent)."""
  if not is_loopback_http_url(base_url):
@@ -232,7 +231,6 @@ def run_wire_suite(base_url: str, model: str, *, reasoning_effort: str = "low", 
  """Thin alias over ``run_full_wire_gate`` returning flat boolean check flags."""
  rep = run_full_wire_gate(base_url, model, reasoning_effort=reasoning_effort, timeout=timeout)
  return {"ok": bool(rep["ok"]), "checks": {k: bool(v.get("ok")) for k, v in rep["checks"].items()}, "reasoning_effort": reasoning_effort}
-
 def evaluate_benchmark(
  prompt_tps: float,
  gen_tps: float,
@@ -301,8 +299,8 @@ def run_benchmark(
   data=json.dumps(payload).encode("utf-8"),
   method="POST",
   headers={
-   "Content-Type": "application/json",
-   "Accept": "application/json",
+  "Content-Type": "application/json",
+  "Accept": "application/json",
   },
  )
  opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))

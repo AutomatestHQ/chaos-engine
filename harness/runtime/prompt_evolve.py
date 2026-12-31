@@ -25,13 +25,13 @@ EVAL_MODULE = "tests.scripts.test_chaos_engine_prompt_evolution_6518"
 KINDS = ("prompt", "skill")
 MAX_TEXT = 240
 PRIVATE = (
-    re.compile(
-        r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
-        r"[A-Za-z0-9_:=./+\-]{8,}"
-    ),
-    re.compile(r"(?i)(?:[A-Z]:\\|/(?:home|users|root|private|opt)/)"),
-    re.compile(r"(?i)https?://"),
-    re.compile(r"`"),
+ re.compile(
+ r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
+ r"[A-Za-z0-9_:=./+\-]{8,}"
+ ),
+ re.compile(r"(?i)(?:[A-Z]:\\|/(?:home|users|root|private|opt)/)"),
+ re.compile(r"(?i)https?://"),
+ re.compile(r"`"),
 )
 def project_root(start: Path | None = None) -> Path:
  here = (start or Path.cwd()).resolve()
@@ -87,11 +87,11 @@ def manifest_lists_task(manifest: Path | None = None) -> bool:
  for task in tasks
  )
 def propose(
-    kind: str,
-    name: str,
-    text: str,
-    *,
-    project: Path | None = None,
+ kind: str,
+ name: str,
+ text: str,
+ *,
+ project: Path | None = None,
 ) -> dict[str, Any]:
  if kind not in KINDS:
   raise ValueError("candidate kind must be prompt or skill")
@@ -120,11 +120,11 @@ def _find(document: dict[str, Any], candidate_id: str) -> dict[str, Any]:
    return row
  raise ValueError("candidate id is unknown")
 def score_candidate(
-    candidate_id: str,
-    report_path: Path,
-    *,
-    project: Path | None = None,
-    eval_manifest: Path | None = None,
+ candidate_id: str,
+ report_path: Path,
+ *,
+ project: Path | None = None,
+ eval_manifest: Path | None = None,
 ) -> dict[str, Any]:
  """Attach the suite score. Refuses unless this task passed inside a passing suite."""
  if not manifest_lists_task(eval_manifest):
@@ -167,10 +167,10 @@ def score_candidate(
  _save(document, project)
  return chosen
 def accept_candidate(
-    candidate_id: str,
-    *,
-    project: Path | None = None,
-    eval_manifest: Path | None = None,
+ candidate_id: str,
+ *,
+ project: Path | None = None,
+ eval_manifest: Path | None = None,
 ) -> Path:
  if not manifest_lists_task(eval_manifest):
   raise ValueError("prompt evolution stays behind the harness eval suite")

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Duplicate file-read deduplication & pre-dispatch token budget projector (#1173)."""
 from __future__ import annotations
-
 import ast
 import hashlib
 import json
@@ -9,24 +8,16 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
-
-
 def normalize_relpath(path: str) -> str:
  text = path.replace("\\", "/").strip()
  while text.startswith("./"):
   text = text[2:]
  return text
-
-
 def content_sha256(content: str) -> str:
  return hashlib.sha256(content.encode("utf-8")).hexdigest()
-
-
 def estimate_tokens(text: str) -> int:
  raw = len(text.encode("utf-8"))
  return 0 if raw == 0 else (raw + 3) // 4
-
-
 @dataclass(frozen=True)
 class ProjectionResult:
  entries: tuple[dict[str, Any], ...]
@@ -37,26 +28,18 @@ class ProjectionResult:
  after_bytes: int
  within_budget: bool
  would_exceed_limit: bool
-
  @property
  def saved_tokens(self) -> int:
   return self.before_tokens - self.after_tokens
-
  @property
  def saved_bytes(self) -> int:
   return self.before_bytes - self.after_bytes
-
-
 def _is_file_read(entry: dict[str, Any]) -> bool:
  return entry.get("kind") == "file_read" or (
   entry.get("role") == "tool" and "path" in entry and "content" in entry
  )
-
-
 def _payload_bytes(entries: Sequence[dict[str, Any]]) -> int:
  return len(json.dumps(list(entries), ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
-
-
 def _entries_tokens(entries: Sequence[dict[str, Any]]) -> int:
  total = 0
  for item in entries:
@@ -66,8 +49,6 @@ def _entries_tokens(entries: Sequence[dict[str, Any]]) -> int:
   else:
    total += estimate_tokens(json.dumps(item, ensure_ascii=False))
  return total
-
-
 def fold_recursive_stack_trace(text: str) -> str:
  """Pre-cache reducer collapsing repeated stack-trace frames into <frame xK>."""
  lines = str(text or "").splitlines()
@@ -83,8 +64,6 @@ def fold_recursive_stack_trace(text: str) -> str:
    out.extend(lines[i:j])
   i = j
  return "\n".join(out)
-
-
 def fold_passing_test_stdout(text: str) -> str:
  """Pre-cache reducer summarizing noisy passing test output."""
  lines = str(text or "").splitlines()
@@ -92,8 +71,6 @@ def fold_passing_test_stdout(text: str) -> str:
   return fold_recursive_stack_trace(text)
  passed = [ln for ln in lines if re.search(r"\b(?:passed|ok)\b", ln, re.I)]
  return f"[passing-test-summary lines={len(lines)}] {passed[-1]}" if len(lines) > 20 and passed else str(text)
-
-
 def ast_repo_map_skeletonize(source: str, budget_tokens: int, *, task_identifiers: Sequence[str] = ()) -> str:
  """Pure-stdlib AstRepoMap skeletonizer + LongCodeZip 0/1 Knapsack block selector."""
  try:
@@ -140,8 +117,6 @@ def ast_repo_map_skeletonize(source: str, budget_tokens: int, *, task_identifier
     w -= blocks[i][3]
  out = [blocks[i][2] if i in chosen else f"{lines[blocks[i][0] - 1]}\n    \u22ee" for i in range(len(blocks))]
  return "\n\n".join(out)
-
-
 def dedupe_and_project(
  entries: Sequence[dict[str, Any]],
  *,
@@ -152,7 +127,6 @@ def dedupe_and_project(
  cloned = [dict(item) for item in entries]
  before_tokens = _entries_tokens(cloned)
  before_bytes = _payload_bytes(cloned)
-
  newest_idx: dict[tuple[str, str], int] = {}
  keys: dict[int, tuple[str, str]] = {}
  for idx, item in enumerate(cloned):
@@ -164,7 +138,6 @@ def dedupe_and_project(
   key = (rel, digest)
   keys[idx] = key
   newest_idx[key] = idx
-
  tombstoned = 0
  for idx, key in keys.items():
   keep_at = newest_idx[key]
@@ -175,7 +148,6 @@ def dedupe_and_project(
   cloned[idx]["sha256"] = digest
   cloned[idx]["deduped"] = True
   tombstoned += 1
-
  after_tokens = _entries_tokens(cloned)
  after_bytes = _payload_bytes(cloned)
  within = after_tokens <= max_tokens and after_bytes <= max_bytes

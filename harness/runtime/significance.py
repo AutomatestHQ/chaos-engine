@@ -21,24 +21,24 @@ MARKS_RELATIVE = Path(".chaos-engine-state") / "significance" / "marks.json"
 MAX_MARKS = 48
 MAX_NOTE = 120
 KINDS = frozenset(
-    {
-        "correction",
-        "repeated-failure",
-        "missing-skill",
-        "denial",
-        "doctor-recovery",
-    }
+ {
+ "correction",
+ "repeated-failure",
+ "missing-skill",
+ "denial",
+ "doctor-recovery",
+ }
 )
 PRIVATE = (
-    re.compile(
-        r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
-        r"[A-Za-z0-9_:=./+\-]{8,}"
-    ),
-    re.compile(r"(?i)(?:[A-Z]:\\|/(?:home|users|root|private|opt)/)"),
-    re.compile(r"(?i)https?://"),
-    re.compile(r"(?i)\b(?:raw\s+)?(?:system\s+)?prompt\b|\btranscript\b|\btraceback\b"),
-    re.compile(r"`"),
-    re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE),
+ re.compile(
+ r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
+ r"[A-Za-z0-9_:=./+\-]{8,}"
+ ),
+ re.compile(r"(?i)(?:[A-Z]:\\|/(?:home|users|root|private|opt)/)"),
+ re.compile(r"(?i)https?://"),
+ re.compile(r"(?i)\b(?:raw\s+)?(?:system\s+)?prompt\b|\btranscript\b|\btraceback\b"),
+ re.compile(r"`"),
+ re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE),
 )
 def project_root(start: Path | None = None) -> Path:
  here = (start or Path.cwd()).resolve()
@@ -91,14 +91,14 @@ def save_marks(document: dict[str, Any], project: Path | None = None) -> Path:
  path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
  return path
 def is_significant(
-    *,
-    kind: str | None = None,
-    event_name: str | None = None,
-    failed: bool = False,
-    denied: bool = False,
-    signature: str | None = None,
-    prior_signatures: set[str] | None = None,
-    explicit: bool = False,
+ *,
+ kind: str | None = None,
+ event_name: str | None = None,
+ failed: bool = False,
+ denied: bool = False,
+ signature: str | None = None,
+ prior_signatures: set[str] | None = None,
+ explicit: bool = False,
 ) -> bool:
  """Return True only for significant friction — never always-on observation."""
  if explicit and kind:
@@ -126,13 +126,13 @@ def _prior_signatures(document: dict[str, Any]) -> set[str]:
    out.add(item["signature"])
  return out
 def record_mark(
-    kind: str,
-    note: str,
-    *,
-    session_id: str = "",
-    signature: str = "",
-    project: Path | None = None,
-    source: str = "manual",
+ kind: str,
+ note: str,
+ *,
+ session_id: str = "",
+ signature: str = "",
+ project: Path | None = None,
+ source: str = "manual",
 ) -> dict[str, Any] | None:
  """Append one privacy-safe mark when significant; return None if filtered out."""
  try:
@@ -189,13 +189,13 @@ def drain_marks(project: Path | None = None) -> list[dict[str, Any]]:
  save_marks(document, project)
  return items
 def soft_post_tool_capture(
-    event: dict[str, Any] | None,
-    *,
-    event_name: str = "",
-    failed: bool = False,
-    denied: bool = False,
-    tool_name: str = "",
-    project: Path | None = None,
+ event: dict[str, Any] | None,
+ *,
+ event_name: str = "",
+ failed: bool = False,
+ denied: bool = False,
+ tool_name: str = "",
+ project: Path | None = None,
 ) -> dict[str, Any] | None:
  """
     Ultra-cheap soft PostToolUse/deny path — state file only, no refs load.

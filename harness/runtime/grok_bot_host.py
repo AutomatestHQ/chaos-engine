@@ -3,7 +3,6 @@
 from __future__ import annotations
 import hashlib, hmac, json
 from pathlib import Path
-
 VERIFIER = '''#!/usr/bin/env python3
 import hashlib, hmac, json, os, sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -28,19 +27,16 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *_): return
 HTTPServer(("127.0.0.1", int(sys.argv[1] if len(sys.argv) > 1 else "8766")), H).serve_forever()
 '''
-
 def verify_inference_signature(body: bytes, header_sig: str, secret: str) -> bool:
-    if not secret or not header_sig:
-        return False
-    return hmac.compare_digest(hmac.new(secret.encode(), body, hashlib.sha256).hexdigest(), header_sig.split("=", 1)[-1].strip())
-
+ if not secret or not header_sig:
+  return False
+ return hmac.compare_digest(hmac.new(secret.encode(), body, hashlib.sha256).hexdigest(), header_sig.split("=", 1)[-1].strip())
 def grok_compat_template() -> str:
-    return "[compat]\nclaude = false\ncursor = false\n"
-
+ return "[compat]\nclaude = false\ncursor = false\n"
 def emit_grok_bot_bundle(project: Path) -> list[str]:
-    b = Path(project) / ".grok-bot"
-    b.mkdir(parents=True, exist_ok=True)
-    cfg = {"schema": 1, "host": "grok-bot", "stdio": {"command": "python3", "args": [".chaos-engine/tool.py", "mcp-gate-serve", "--host", "grok-bot"]}, "streamableHttp": {"url": "http://127.0.0.1:8765/mcp"}, "inferenceHook": {"mode": "Validate Tool Calls", "onError": "Block the Request", "secretPrefix": "whsec_"}}
-    (b / "mcp-server.json").write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
-    (b / "inference-hook-verifier.py").write_text(VERIFIER, encoding="utf-8")
-    return [".grok-bot/mcp-server.json", ".grok-bot/inference-hook-verifier.py"]
+ b = Path(project) / ".grok-bot"
+ b.mkdir(parents=True, exist_ok=True)
+ cfg = {"schema": 1, "host": "grok-bot", "stdio": {"command": "python3", "args": [".chaos-engine/tool.py", "mcp-gate-serve", "--host", "grok-bot"]}, "streamableHttp": {"url": "http://127.0.0.1:8765/mcp"}, "inferenceHook": {"mode": "Validate Tool Calls", "onError": "Block the Request", "secretPrefix": "whsec_"}}
+ (b / "mcp-server.json").write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+ (b / "inference-hook-verifier.py").write_text(VERIFIER, encoding="utf-8")
+ return [".grok-bot/mcp-server.json", ".grok-bot/inference-hook-verifier.py"]

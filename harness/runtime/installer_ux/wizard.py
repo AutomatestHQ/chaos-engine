@@ -11,16 +11,16 @@ HOOKLESS_BOTS = ("Grok Bot", "OpenBot")
 DETECTABLE_HOSTS = ("claude", "codex", "grok", "gemini", "copilot", "opencode", "cursor", "antigravity", "grok-bot", "openbot")
 HOST_LABELS = {"claude": "Claude Code", "codex": "Codex", "grok": "Grok", "gemini": "Gemini CLI", "copilot": "GitHub Copilot", "opencode": "OpenCode", "cursor": "Cursor", "antigravity": "Antigravity", "grok-bot": "Grok Bot", "openbot": "OpenBot"}
 HOST_ACTIVATION = {
-    "claude": "Open Claude Code in this project and use chaos-engine.",
-    "codex": "Start Codex in this project and use chaos-engine.",
-    "grok": "Open Grok in this project and follow AGENTS.md.",
-    "gemini": "Open Gemini CLI in this project and use chaos-engine.",
-    "copilot": "Open in a Copilot IDE and use chaos-engine.",
-    "opencode": "Open OpenCode in this project and use chaos-engine.",
-    "cursor": "Open in Cursor and use chaos-engine.",
-    "antigravity": "Open Antigravity (agy) and use chaos-engine.",
-    "grok-bot": "Paste the ChaosEngine bot-entry block in Grok Bot.",
-    "openbot": "Paste the ChaosEngine bot-entry block in OpenBot.",
+ "claude": "Open Claude Code in this project and use chaos-engine.",
+ "codex": "Start Codex in this project and use chaos-engine.",
+ "grok": "Open Grok in this project and follow AGENTS.md.",
+ "gemini": "Open Gemini CLI in this project and use chaos-engine.",
+ "copilot": "Open in a Copilot IDE and use chaos-engine.",
+ "opencode": "Open OpenCode in this project and use chaos-engine.",
+ "cursor": "Open in Cursor and use chaos-engine.",
+ "antigravity": "Open Antigravity (agy) and use chaos-engine.",
+ "grok-bot": "Paste the ChaosEngine bot-entry block in Grok Bot.",
+ "openbot": "Paste the ChaosEngine bot-entry block in OpenBot.",
 }
 NEXT_60_SMOKE_PROMPT = "Run a quick ChaosEngine health check and summarize this repo's architecture"
 def next_60_card(host: str, *, cli: str = "chaos", project: str = ".", which=shutil.which) -> str:
@@ -48,29 +48,29 @@ class WizardResult:
   """Number of questions asked: 0 when skipped, otherwise exactly 3."""
   return 0 if self.skipped else 3
 def prompt_skipped(
-    *,
-    yes: bool = False,
-    ci: bool = False,
-    tty: bool = False,
+ *,
+ yes: bool = False,
+ ci: bool = False,
+ tty: bool = False,
 ) -> bool:
  """True when the wizard should not ask any questions."""
  if yes or ci:
   return True
  return not tty
 AGENT_NONINTERACTIVE_ENV_VARS = (
-    "ANTIGRAVITY_CONVERSATION_ID",
-    "CLAUDECODE",
-    "CLAUDE_SESSION_ID",
-    "CODEX_SANDBOX",
-    "CODEX_THREAD_ID",
-    "GROK_CLI",
-    "GROK_SESSION_ID",
-    "CURSOR_AGENT",
-    "CURSOR_CONVERSATION_ID",
-    "OPENCODE_SESSION_ID",
-    "GEMINI_CLI",
-    "COPILOT_CLI",
-    "AIDER",
+ "ANTIGRAVITY_CONVERSATION_ID",
+ "CLAUDECODE",
+ "CLAUDE_SESSION_ID",
+ "CODEX_SANDBOX",
+ "CODEX_THREAD_ID",
+ "GROK_CLI",
+ "GROK_SESSION_ID",
+ "CURSOR_AGENT",
+ "CURSOR_CONVERSATION_ID",
+ "OPENCODE_SESSION_ID",
+ "GEMINI_CLI",
+ "COPILOT_CLI",
+ "AIDER",
 )
 def os_ci(environ: dict[str, str] | None = None) -> bool:
  env = _environ(environ)
@@ -104,10 +104,10 @@ def detected_hosts(*, which=shutil.which) -> list[str]:
    found.append(host_id)
  return found
 def hosts_question(
-    detected: list[str] | None = None,
-    *,
-    add_hookless: bool = True,
-    which=shutil.which,
+ detected: list[str] | None = None,
+ *,
+ add_hookless: bool = True,
+ which=shutil.which,
 ) -> dict[str, object]:
  """Question 1: detected hosts pre-checked; hookless bots can be added.
     Detected hosts are pre-checked (selected). Hookless bots are offered but
@@ -131,9 +131,9 @@ def role_question(role: str | None = None) -> dict[str, object]:
  "selected": role,
  }
 def packs_question(
-    project: str | os.PathLike[str],
-    *,
-    suggested: tuple[str, ...] = (),
+ project: str | os.PathLike[str],
+ *,
+ suggested: tuple[str, ...] = (),
 ) -> dict[str, object]:
  """Question 3: optional packs suggested from the repo scan. No fourth question."""
  project_path = Path(project)
@@ -210,17 +210,17 @@ def _chosen_packs(answer: str, suggested: list[str], available: list[str]) -> li
    chosen.append(name)
  return chosen
 def run_wizard(
-    *,
-    yes: bool = False,
-    ci: bool = False,
-    tty: bool = False,
-    detected: list[str] | None = None,
-    role: str | None = None,
-    packs: tuple[str, ...] = (),
-    project: str | os.PathLike[str] = ".",
-    environ: dict[str, str] | None = None,
-    input_stream=None,
-    output=None,
+ *,
+ yes: bool = False,
+ ci: bool = False,
+ tty: bool = False,
+ detected: list[str] | None = None,
+ role: str | None = None,
+ packs: tuple[str, ...] = (),
+ project: str | os.PathLike[str] = ".",
+ environ: dict[str, str] | None = None,
+ input_stream=None,
+ output=None,
 ) -> WizardResult:
  """Run the three-question wizard.
     Returns a WizardResult with question_count == 3 when not skipped, else 0.

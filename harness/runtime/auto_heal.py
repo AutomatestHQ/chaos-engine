@@ -9,7 +9,6 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Iterable, Mapping
-
 KNOWN_PROJECTS_FILE = "known-projects.json"
 SELF_HEAL_STAMP_FILE = "self-heal-stamp.json"
 HEAL_HANDOFF_FILE = "repo-heal-handoff.md"
@@ -19,16 +18,12 @@ _PROMPT_STOPWORDS = frozenset({"test", "tests", "app", "api", "docs", "doc", "co
 _PATH_RE = re.compile(r"(?:(?<=[\s'\"(\[])|^)(~/(?:[^\s'\"`<>|;,)]+)|/(?:[^\s'\"`<>|;,)]+)|[A-Za-z]:\\(?:[^\s'\"`<>|;,)]+))")
 _SLUG_RE = re.compile(r"\b([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\b")
 _WORD_RE = re.compile(r"\b([A-Za-z0-9][A-Za-z0-9_.-]{1,63})\b")
-
-
 def _user_home() -> Path:
  try:
   from runtime.user_paths import home_dir
   return home_dir()
  except Exception:
   return Path("~").expanduser()
-
-
 def _state_root() -> Path:
  try:
   from runtime.user_paths import state_dir
@@ -39,8 +34,6 @@ def _state_root() -> Path:
    return Path(ov).expanduser()
   base = Path(os.environ.get("XDG_STATE_HOME") or (_user_home() / ".local" / "state")).expanduser()
   return base / "chaos-engine"
-
-
 def _data_root() -> Path:
  try:
   from runtime.user_paths import data_dir
@@ -48,8 +41,6 @@ def _data_root() -> Path:
  except Exception:
   base = Path(os.environ.get("XDG_DATA_HOME") or (_user_home() / ".local" / "share")).expanduser()
   return base / "chaos-engine"
-
-
 def _workspace_state_dir(project: Path) -> Path:
  try:
   from runtime.user_paths import workspace_state_dir
@@ -58,8 +49,6 @@ def _workspace_state_dir(project: Path) -> Path:
   slug = re.sub(r"[^A-Za-z0-9_.-]+", "-", project.name)[:32] or "repo"
   h = hashlib.sha256(str(project.resolve()).encode("utf-8")).hexdigest()[:12]
   return _state_root() / "workspaces" / f"{slug}-{h}"
-
-
 def _atomic_write_text(path: Path, text: str) -> None:
  try:
   from runtime.atomic_io import atomic_write_text
@@ -81,8 +70,6 @@ def _atomic_write_text(path: Path, text: str) -> None:
   if tmp is not None:
    with contextlib.suppress(OSError):
     tmp.unlink()
-
-
 @contextlib.contextmanager
 def _advisory_lock(lock_path: Path):
  try:
@@ -92,8 +79,6 @@ def _advisory_lock(lock_path: Path):
   return
  with file_lock(lock_path, timeout=30.0):
   yield
-
-
 def _parse_bool_env(val: str | None) -> bool | None:
  raw = str(val or "").strip().casefold()
  if not raw:
@@ -103,8 +88,6 @@ def _parse_bool_env(val: str | None) -> bool | None:
  if raw in {"1", "true", "yes", "on"}:
   return True
  return None
-
-
 def _read_toml_self_heal_auto(path: Path) -> bool | None:
  if not path.is_file() or path.is_symlink():
   return None
@@ -116,8 +99,6 @@ def _read_toml_self_heal_auto(path: Path) -> bool | None:
    if isinstance(sh, dict) and isinstance(sh.get("auto"), bool):
     return sh["auto"]
  return None
-
-
 def _user_config_dir(env: Mapping[str, str]) -> Path:
  ov = str(env.get("CHAOS_ENGINE_CONFIG_HOME") or "").strip()
  if ov:
@@ -126,8 +107,6 @@ def _user_config_dir(env: Mapping[str, str]) -> Path:
  if xdg:
   return Path(xdg).expanduser() / "chaos-engine"
  return _user_home() / ".config" / "chaos-engine"
-
-
 def auto_self_heal_enabled(project: Path | None = None, *, environ: Mapping[str, str] | None = None) -> bool:
  """Default-ON unless explicitly disabled via env or layered config (#1488)."""
  env = os.environ if environ is None else environ
@@ -153,8 +132,6 @@ def auto_self_heal_enabled(project: Path | None = None, *, environ: Mapping[str,
     if isinstance(doc.get("self_heal.auto"), bool):
      return doc["self_heal.auto"]
  return True
-
-
 def _is_protected_checkout(root: Path) -> bool:
  raw = os.environ.get("CHAOS_ENGINE_PROTECTED_CHECKOUTS", "").strip()
  if not raw:
@@ -174,8 +151,6 @@ def _is_protected_checkout(root: Path) -> bool:
   if resolved == prot or prot in resolved.parents:
    return True
  return False
-
-
 def resolve_git_common_dir(path: Path) -> tuple[Path, Path] | None:
  """Pure-Python O(1) resolution of (worktree_root, git_common_dir) with zero subprocesses."""
  try:
@@ -207,8 +182,6 @@ def resolve_git_common_dir(path: Path) -> tuple[Path, Path] | None:
      return None
    return cand, gd
  return None
-
-
 def _git_config_has_hooks_path(common_dir: Path, expected_hooks: Path) -> bool:
  cfg = common_dir / "config"
  if not cfg.is_file():
@@ -244,8 +217,6 @@ def _git_config_has_hooks_path(common_dir: Path, expected_hooks: Path) -> bool:
    if cand.resolve() == exp_resolved:
     return True
  return False
-
-
 def _active_commit_and_payload(commit: str = "", payload_root: Path | None = None) -> tuple[str, Path | None]:
  if payload_root is not None:
   p = Path(payload_root)
@@ -266,8 +237,6 @@ def _active_commit_and_payload(commit: str = "", payload_root: Path | None = Non
  # Fallback to current runtime tree
  here = Path(__file__).resolve().parents[1]
  return commit or "source", here
-
-
 def _canonical_guard_source(project: Path, payload_root: Path | None) -> tuple[Path | None, str]:
  """Return (secret_guard_path, scope). Project-pin .chaos-engine/ ALWAYS wins."""
  pin = project / ".chaos-engine"
@@ -282,12 +251,8 @@ def _canonical_guard_source(project: Path, payload_root: Path | None) -> tuple[P
     return cand, "user"
  fallback = Path(__file__).resolve().with_name("secret_guard.py")
  return (fallback if fallback.is_file() else None), "user"
-
-
 def known_projects_path() -> Path:
  return _state_root() / KNOWN_PROJECTS_FILE
-
-
 def load_known_projects() -> dict[str, dict[str, Any]]:
  p = known_projects_path()
  if not p.is_file() or p.is_symlink():
@@ -298,8 +263,6 @@ def load_known_projects() -> dict[str, dict[str, Any]]:
   return {}
  projs = doc.get("projects") if isinstance(doc, dict) else None
  return {str(k): dict(v) for k, v in projs.items() if isinstance(v, dict)} if isinstance(projs, dict) else {}
-
-
 def register_known_project(
  project_root: Path,
  common_dir: Path,
@@ -327,8 +290,6 @@ def register_known_project(
   projects[common_str] = entry
   _atomic_write_text(kp_path, json.dumps({"schemaVersion": 1, "projects": projects}, indent=2, sort_keys=True) + "\n")
  return entry
-
-
 def _append_handoff(project: Path, reason: str) -> None:
  hp = _state_root() / HEAL_HANDOFF_FILE
  line = f"- `{project}`: {reason} (fix: `chaos-engine self-heal --project \"{project}\"`)\n"
@@ -336,8 +297,6 @@ def _append_handoff(project: Path, reason: str) -> None:
   existing = hp.read_text(encoding="utf-8") if hp.is_file() else "# ChaosEngine Self-Heal Handoff\n\n"
   if line not in existing:
    _atomic_write_text(hp, existing + line)
-
-
 def _clear_handoff(project: Path) -> None:
  hp = _state_root() / HEAL_HANDOFF_FILE
  if not hp.is_file():
@@ -350,12 +309,8 @@ def _clear_handoff(project: Path) -> None:
   kept = [ln for ln in lines if not ln.startswith(prefix)]
   if len(kept) != len(lines):
    _atomic_write_text(hp, "".join(kept))
-
-
 def _stamp_path(common_dir: Path) -> Path:
  return _workspace_state_dir(common_dir.parent if common_dir.name == ".git" else common_dir) / SELF_HEAL_STAMP_FILE
-
-
 def _read_stamp(common_dir: Path) -> dict[str, Any]:
  sp = _stamp_path(common_dir)
  if not sp.is_file():
@@ -365,13 +320,9 @@ def _read_stamp(common_dir: Path) -> dict[str, Any]:
   return doc if isinstance(doc, dict) else {}
  except (OSError, ValueError):
   return {}
-
-
 def _write_stamp(common_dir: Path, doc: dict[str, Any]) -> None:
  with contextlib.suppress(OSError):
   _atomic_write_text(_stamp_path(common_dir), json.dumps(doc, indent=2, sort_keys=True) + "\n")
-
-
 def _manifest_sha_on_disk(common_dir: Path) -> str:
  mf = common_dir / "chaos-engine-hooks" / "hooks-manifest.json"
  if not mf.is_file():
@@ -380,8 +331,6 @@ def _manifest_sha_on_disk(common_dir: Path) -> str:
   return hashlib.sha256(mf.read_bytes()).hexdigest()
  except OSError:
   return ""
-
-
 def _read_manifest_commit(common_dir: Path) -> str:
  mf = common_dir / "chaos-engine-hooks" / "hooks-manifest.json"
  if not mf.is_file():
@@ -391,8 +340,6 @@ def _read_manifest_commit(common_dir: Path) -> str:
   return str(doc.get("commit") or "") if isinstance(doc, dict) else ""
  except (OSError, ValueError):
   return ""
-
-
 def _canonical_py_digest(guard_source: Path) -> str:
  h = hashlib.sha256()
  for name in ("secret_guard.py", "git_hooks.py", "commit_identity.py"):
@@ -402,16 +349,12 @@ def _canonical_py_digest(guard_source: Path) -> str:
    h.update(b"\x00")
    h.update(fp.read_bytes())
  return h.hexdigest()[:16]
-
-
 def _stat_sig(path: Path) -> tuple[int, int] | None:
  try:
   st = path.stat()
   return (int(st.st_mtime_ns), int(st.st_size))
  except OSError:
   return None
-
-
 def ensure_project_healed(
  project: Path,
  *,
@@ -450,12 +393,10 @@ def ensure_project_healed(
  if guard_source is None:
   register_known_project(proj_root, common_dir, scope=scope, commit=active_commit, status="skipped-no-guard")
   return {"status": "skipped-no-guard", "trigger": trigger, "scope": scope, "project": str(proj_root)}
-
  effective_commit = f"project:{_canonical_py_digest(guard_source)}" if scope == "project" else f"{active_commit}:{_canonical_py_digest(guard_source)}"
  hooks_dir = (common_dir / "chaos-engine-hooks").resolve()
  disk_msha = _manifest_sha_on_disk(common_dir)
  memo_id = (common_str, effective_commit, disk_msha)
-
  # Ultra-fast O(1) warm hit path (<= 1 ms, zero subprocesses)
  if not force and disk_msha and _git_config_has_hooks_path(common_dir, hooks_dir):
   if memo_id in _WARM_MEMO:
@@ -477,7 +418,6 @@ def ensure_project_healed(
    if mf_sig and cfg_sig:
     _FAST_WARM[common_str] = (mf_sig, cfg_sig, scope, effective_commit, cur_payload_env, cur_receipt_sig)
    return {"status": "clean", "warm": True, "trigger": trigger, "scope": scope, "project": str(proj_root), "gitCommonDir": common_str}
-
  # Cold or drifted path: verify health & repair deterministically
  try:
   from runtime import git_hooks, user_overlay
@@ -537,8 +477,6 @@ def ensure_project_healed(
    _append_handoff(proj_root, err_name)
    register_known_project(proj_root, common_dir, scope=scope, commit=effective_commit, status="failed")
   return {"status": "failed", "reason": err_name, "trigger": trigger, "scope": scope, "project": str(proj_root)}
-
-
 def sweep_known_projects(
  *,
  commit: str = "",
@@ -555,7 +493,6 @@ def sweep_known_projects(
  active_commit, eff_payload = _active_commit_and_payload(commit, payload_root)
  targets: dict[str, Path] = {}
  pruned: list[str] = []
-
  kp_path = known_projects_path()
  with _advisory_lock(kp_path.with_suffix(".lock")):
   known = load_known_projects()
@@ -570,13 +507,11 @@ def sweep_known_projects(
     pruned.append(cdir_str)
   if pruned:
    _atomic_write_text(kp_path, json.dumps({"schemaVersion": 1, "projects": alive}, indent=2, sort_keys=True) + "\n")
-
  if current_project is not None:
   resolved = resolve_git_common_dir(current_project)
   if resolved is not None:
    proot, cdir = resolved
    targets[str(cdir)] = proot
-
  results: list[dict[str, Any]] = []
  target_list = list(targets.values())
  if len(target_list) <= 1 or max_workers <= 1:
@@ -589,7 +524,6 @@ def sweep_known_projects(
    futs = [pool.submit(ensure_project_healed, proj, trigger=trigger, commit=active_commit, payload_root=eff_payload, auto_enabled=None) for proj in target_list]
    for fut in futs:
     results.append(fut.result())
-
  healed_n = sum(1 for r in results if r.get("status") == "healed")
  clean_n = sum(1 for r in results if r.get("status") == "clean")
  skipped_n = sum(1 for r in results if str(r.get("status") or "").startswith("skipped"))
@@ -608,15 +542,12 @@ def sweep_known_projects(
  "results": results,
  "summaryLine": summary,
  }
-
-
 def extract_target_repos_from_prompt(prompt: str, known_projects: Mapping[str, Mapping[str, Any]] | None = None) -> list[Path]:
  """Deterministically extract target git repo roots from prompt paths + known-projects names."""
  text = str(prompt or "")
  if not text.strip():
   return []
  seen: dict[str, Path] = {}
-
  def _add_path(raw: str) -> None:
   cleaned = raw.rstrip(".,;:!?\"')]>")
   if not cleaned:
@@ -631,10 +562,8 @@ def extract_target_repos_from_prompt(prompt: str, known_projects: Mapping[str, M
   if resolved is not None:
    proot, cdir = resolved
    seen.setdefault(str(cdir), proot)
-
  for m in _PATH_RE.finditer(text):
   _add_path(m.group(1))
-
  known = load_known_projects() if known_projects is None else known_projects
  if known:
   by_name: dict[str, tuple[str, Path]] = {}
@@ -663,15 +592,12 @@ def extract_target_repos_from_prompt(prompt: str, known_projects: Mapping[str, M
    if hit is not None:
     seen.setdefault(hit[0], hit[1])
  return list(seen.values())
-
-
 def extract_target_repos_from_tool_input(tool_name: str, tool_input: Mapping[str, Any] | None, *, cwd: Path | None = None) -> list[Path]:
  """Extract target git repo roots from file paths, cwd, `git -C`, and `cd` in tool inputs."""
  if not isinstance(tool_input, Mapping):
   return []
  seen: dict[str, Path] = {}
  base_cwd = Path(cwd) if cwd is not None else Path.cwd()
-
  def _consider(raw_val: object) -> None:
   if not isinstance(raw_val, str) or not raw_val.strip():
    return
@@ -691,11 +617,9 @@ def extract_target_repos_from_tool_input(tool_name: str, tool_input: Mapping[str
   resolved = resolve_git_common_dir(p)
   if resolved is not None:
    seen.setdefault(str(resolved[1]), resolved[0])
-
  for key in ("Path", "file_path", "path", "cwd", "directory", "workdir", "SearchPath", "TargetFile", "DirectoryPath"):
   if key in tool_input:
    _consider(tool_input.get(key))
-
  for cmd_key in ("CommandLine", "command", "cmd"):
   raw_cmd = tool_input.get(cmd_key)
   if not isinstance(raw_cmd, str) or not raw_cmd.strip():
@@ -711,8 +635,6 @@ def extract_target_repos_from_tool_input(tool_name: str, tool_input: Mapping[str
    elif tok == "cd" and idx + 1 < len(tokens):
     _consider(tokens[idx + 1])
  return list(seen.values())
-
-
 def heal_prompt_targets(prompt: str, *, cwd: Path | None = None, commit: str = "", payload_root: Path | None = None) -> list[dict[str, Any]]:
  """Trigger C (UserPromptSubmit): heal cwd + any repos referenced in prompt."""
  if not auto_self_heal_enabled(cwd):
@@ -730,8 +652,6 @@ def heal_prompt_targets(prompt: str, *, cwd: Path | None = None, commit: str = "
  for repo in targets.values():
   out.append(ensure_project_healed(repo, trigger="user-prompt", commit=commit, payload_root=payload_root, auto_enabled=None))
  return out
-
-
 def heal_tool_targets(tool_name: str, tool_input: Mapping[str, Any] | None, *, cwd: Path | None = None, commit: str = "", payload_root: Path | None = None) -> list[dict[str, Any]]:
  """Trigger C (PreToolUse): lazy memoized heal for cross-directory repos targeted by a tool call."""
  repos = extract_target_repos_from_tool_input(tool_name, tool_input, cwd=cwd)
@@ -755,8 +675,6 @@ def heal_tool_targets(tool_name: str, tool_input: Mapping[str, Any] | None, *, c
  for repo in cross_repos:
   out.append(ensure_project_healed(repo, trigger="pre-tool", commit=commit, payload_root=payload_root, auto_enabled=None))
  return out
-
-
 def known_projects_parity_report(*, commit: str = "", payload_root: Path | None = None) -> dict[str, Any]:
  """Read-only doctor parity report across all registered known projects."""
  active_commit, eff_payload = _active_commit_and_payload(commit, payload_root)
@@ -807,8 +725,6 @@ def known_projects_parity_report(*, commit: str = "", payload_root: Path | None 
  "missing": missing,
  "projects": rows,
  }
-
-
 def self_heal_cli(project: Path, argv: list[str], guard_source: Path | None = None) -> int:
  """Unified `chaos-engine self-heal [--project DIR | --all-known] [--check] [--json]` CLI."""
  import argparse

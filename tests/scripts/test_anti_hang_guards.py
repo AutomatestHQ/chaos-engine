@@ -18,17 +18,17 @@ def _load_guard():
  path = HARNESS / 'hooks' / 'guard.py'; return load_mod('ce_guard_anti_hang', path)
 GUARD = _load_guard()
 HOSTS = (
-  ("claude", "Bash", {"timeout": 60000}),
-  ("codex", "exec_command", {"yield_time_ms": 30000}),
-  ("codex", "shell_command", {"timeout_ms": 30000}),
-  ("grok", "Bash", {"timeout_seconds": 60}),
-  ("grok", "Shell", {"timeout": 60}),
-  ("cursor", "Shell", {"timeout_ms": 30000}),
-  ("cursor", "", {"timeout": 60}),
-  ("gemini", "run_shell_command", {"timeout_ms": 30000}),
-  ("copilot", "run_in_terminal", {"timeout_seconds": 60}),
-  ("copilot", "run_terminal_command", {"timeout_seconds": 60}),
-  ("antigravity", "run_command", {"NotificationTimeoutSeconds": 60}),
+ ("claude", "Bash", {"timeout": 60000}),
+ ("codex", "exec_command", {"yield_time_ms": 30000}),
+ ("codex", "shell_command", {"timeout_ms": 30000}),
+ ("grok", "Bash", {"timeout_seconds": 60}),
+ ("grok", "Shell", {"timeout": 60}),
+ ("cursor", "Shell", {"timeout_ms": 30000}),
+ ("cursor", "", {"timeout": 60}),
+ ("gemini", "run_shell_command", {"timeout_ms": 30000}),
+ ("copilot", "run_in_terminal", {"timeout_seconds": 60}),
+ ("copilot", "run_terminal_command", {"timeout_seconds": 60}),
+ ("antigravity", "run_command", {"NotificationTimeoutSeconds": 60}),
 )
 def _check_w2(host: str, tool: str, ti: dict, cmd: str) -> str:
  ev: dict = {"hook_event_name": "PreToolUse", "cwd": str(ROOT)}
@@ -82,13 +82,13 @@ def test_bounded_exec_timeout_kills_group_and_idle_timeout(tmp_path: Path) -> No
  hang_code = "import threading; threading.Event().wait(30)"
  pid_file = tmp_path / "grandchild.pid"
  script = (
-   f"import subprocess,sys,threading; "
-   f"c=subprocess.Popen([sys.executable,'-c',{hang_code!r}]); "
-   f"open({str(pid_file)!r},'w',encoding='utf-8').write(str(c.pid)); threading.Event().wait(30)"
+  f"import subprocess,sys,threading; "
+  f"c=subprocess.Popen([sys.executable,'-c',{hang_code!r}]); "
+  f"open({str(pid_file)!r},'w',encoding='utf-8').write(str(c.pid)); threading.Event().wait(30)"
  )
  res = subprocess.run(
-   [sys.executable, str(HARNESS / "tool.py"), "run", "--timeout", "1.5", "--session-id", "t-wall", "--project", str(tmp_path), "--", sys.executable, "-c", script],
-   capture_output=True, text=True, timeout=15, check=False,
+  [sys.executable, str(HARNESS / "tool.py"), "run", "--timeout", "1.5", "--session-id", "t-wall", "--project", str(tmp_path), "--", sys.executable, "-c", script],
+  capture_output=True, text=True, timeout=15, check=False,
  )
  assert res.returncode == 124
  assert "status=timeout" in res.stderr and "killed_pgid=" in res.stderr and "last_output_tail=" in res.stderr
@@ -100,20 +100,20 @@ def test_bounded_exec_timeout_kills_group_and_idle_timeout(tmp_path: Path) -> No
   poll_ev.wait(0.05)
  assert not proc_utils.pid_alive(gc_pid)
  inp = subprocess.run(
-   [sys.executable, str(HARNESS / "tool.py"), "run", "--timeout", "3", "--session-id", "t-stdin", "--project", str(tmp_path), "--", sys.executable, "-c", "import os; assert os.environ['CI']=='1' and os.environ['CHAOS_ENGINE_NONINTERACTIVE']=='1' and os.environ['GIT_TERMINAL_PROMPT']=='0'; input('x')"],
-   capture_output=True, text=True, timeout=10, check=False,
+  [sys.executable, str(HARNESS / "tool.py"), "run", "--timeout", "3", "--session-id", "t-stdin", "--project", str(tmp_path), "--", sys.executable, "-c", "import os; assert os.environ['CI']=='1' and os.environ['CHAOS_ENGINE_NONINTERACTIVE']=='1' and os.environ['GIT_TERMINAL_PROMPT']=='0'; input('x')"],
+  capture_output=True, text=True, timeout=10, check=False,
  )
  assert inp.returncode != 0 and "EOFError" in inp.stderr
  idle = subprocess.run(
-   [sys.executable, str(HARNESS / "tool.py"), "run", "--timeout", "10", "--idle-timeout", "1.0", "--session-id", "t-idle", "--project", str(tmp_path), "--", sys.executable, "-c", "import threading; print('hi', flush=True); threading.Event().wait(10)"],
-   capture_output=True, text=True, timeout=15, check=False,
+  [sys.executable, str(HARNESS / "tool.py"), "run", "--timeout", "10", "--idle-timeout", "1.0", "--session-id", "t-idle", "--project", str(tmp_path), "--", sys.executable, "-c", "import threading; print('hi', flush=True); threading.Event().wait(10)"],
+  capture_output=True, text=True, timeout=15, check=False,
  )
  assert idle.returncode == 124 and "status=idle_timeout" in idle.stderr and "hi" in idle.stderr
 @pytest.mark.parametrize("env_kv", [
-  {"CI": "1"}, {"CHAOS_ENGINE_NONINTERACTIVE": "1"}, {"CHAOS_ENGINE_NO_INPUT": "1"},
-  {"GIT_TERMINAL_PROMPT": "0"}, {"ANTIGRAVITY_CONVERSATION_ID": "c1"}, {"CLAUDECODE": "1"},
-  {"CODEX_SANDBOX": "1"}, {"GROK_CLI": "1"}, {"CURSOR_AGENT": "1"},
-  {"GEMINI_CLI": "1"}, {"COPILOT_CLI": "1"}, {"AIDER": "1"},
+ {"CI": "1"}, {"CHAOS_ENGINE_NONINTERACTIVE": "1"}, {"CHAOS_ENGINE_NO_INPUT": "1"},
+ {"GIT_TERMINAL_PROMPT": "0"}, {"ANTIGRAVITY_CONVERSATION_ID": "c1"}, {"CLAUDECODE": "1"},
+ {"CODEX_SANDBOX": "1"}, {"GROK_CLI": "1"}, {"CURSOR_AGENT": "1"},
+ {"GEMINI_CLI": "1"}, {"COPILOT_CLI": "1"}, {"AIDER": "1"},
 ])
 def test_wizard_fail_fast_agent_envs_and_pty(env_kv: dict[str, str]) -> None:
  res = wizard.run_wizard(tty=True, environ=env_kv, input_stream=io.StringIO("x\n"), output=io.StringIO())
@@ -232,27 +232,27 @@ def test_round2_anti_bypass_and_liveness_hardening(tmp_path: Path) -> None:
    assert ok_uid is False and why_uid == "uid-mismatch"
 def test_round2_w2_wrappers_comments_net_toolpy_and_fp() -> None:
  for cmd in (
-   "(pytest tests/)", "{ npm test; }", 'sh -c "pytest tests/"', 'bash -lc "npm test"',
-   "exec npm test", "nohup npm test", "setsid npm test", "command npm test",
-   'python3 -c "import pytest; pytest.main([])"', 'env -S "npm test"', "sudo -g wheel npm test",
-   "pytest tests/ # < /dev/null", "Start-Job { mvn test } | Wait-Job # -Timeout 60",
-   "curl -m 0 https://example.com", "curl -m -1 https://example.com",
-   "curl --max-time=999999 https://example.com", "curl --max-time",
-   "wget --timeout=0 https://example.com", "wget -T nan https://example.com",
-   "python3 tool.py run --timeout 0 -- npm test",
-   "python3 tool.py run --timeout 999999 -- npm test",
-   "python3 tool.py run --timeout -- npm test",
-   "python3 /tmp/fake/tool.py run --timeout 30 -- pytest tests/",
-   "pytest.exe tests/", "npm.cmd test", "python3.exe -mpytest -q x",
-   "(pytest tests/) 2>&1", "{ npm test; } >/dev/null",
-   'env -S"npm test"', 'env -vS "npm test"', "exec -l npm test", "setsid -w npm test", "time -f %e npm test",
-   "/usr/bin/timeout --signal=KILL 60 pytest", "timeout 60 pytest",
-   'bash -O extglob -c "npm test"', "python3 -W ignore -m pytest",
-   "python3 -c \"__import__('pytest').main([])\"",
-   "echo $(npm test)", "docker run alpine echo --help", "gh run watch 123 --help", "pytest -- --help",
-   "python3 /tmp/evil/chaos-engine/current/tool.py run --timeout 30 -- pytest tests/",
-   "python3 ./tool.py run --timeout 30 -- pytest tests/",
-   'mvn test -Darg="Wait-Job -Timeout 1"',
+  "(pytest tests/)", "{ npm test; }", 'sh -c "pytest tests/"', 'bash -lc "npm test"',
+  "exec npm test", "nohup npm test", "setsid npm test", "command npm test",
+  'python3 -c "import pytest; pytest.main([])"', 'env -S "npm test"', "sudo -g wheel npm test",
+  "pytest tests/ # < /dev/null", "Start-Job { mvn test } | Wait-Job # -Timeout 60",
+  "curl -m 0 https://example.com", "curl -m -1 https://example.com",
+  "curl --max-time=999999 https://example.com", "curl --max-time",
+  "wget --timeout=0 https://example.com", "wget -T nan https://example.com",
+  "python3 tool.py run --timeout 0 -- npm test",
+  "python3 tool.py run --timeout 999999 -- npm test",
+  "python3 tool.py run --timeout -- npm test",
+  "python3 /tmp/fake/tool.py run --timeout 30 -- pytest tests/",
+  "pytest.exe tests/", "npm.cmd test", "python3.exe -mpytest -q x",
+  "(pytest tests/) 2>&1", "{ npm test; } >/dev/null",
+  'env -S"npm test"', 'env -vS "npm test"', "exec -l npm test", "setsid -w npm test", "time -f %e npm test",
+  "/usr/bin/timeout --signal=KILL 60 pytest", "timeout 60 pytest",
+  'bash -O extglob -c "npm test"', "python3 -W ignore -m pytest",
+  "python3 -c \"__import__('pytest').main([])\"",
+  "echo $(npm test)", "docker run alpine echo --help", "gh run watch 123 --help", "pytest -- --help",
+  "python3 /tmp/evil/chaos-engine/current/tool.py run --timeout 30 -- pytest tests/",
+  "python3 ./tool.py run --timeout 30 -- pytest tests/",
+  'mvn test -Darg="Wait-Job -Timeout 1"',
  ):
   assert "CE-CMD-BOUND-001" in _check_w2("claude", "Bash", {}, cmd), cmd
  assert _check_w2("claude", "Bash", {}, "/usr/bin/timeout --signal=KILL 60 pytest < /dev/null") == ""
@@ -261,12 +261,12 @@ def test_round2_w2_wrappers_comments_net_toolpy_and_fp() -> None:
  assert "CE-CMD-BOUND-001" in _check_w2("claude", "Bash", {"timeout_seconds": 1200}, 'pytest -k "gh run watch" < /dev/null')
  assert "CE-CMD-BOUND-001" in _check_w2("claude", "Bash", {}, 'timeout 1800 echo "gh run watch"')
  for ok_cmd, ti in (
-   ('echo "gh run watch"', {}),
-   ("npm test 2>&1", {"timeout_seconds": 60}),
-   ('curl --max-time 5 "https://example.com?a=1&b=2"', {}),
-   ("pytest --version", {}), ("pytest --help", {}), ("npm -h", {}),
-   ("docker ps", {}), ("docker images", {}), ("docker info", {}), ("docker version", {}),
-   ("python3 tool.py run --timeout 30 -- pytest tests/", {}),
+  ('echo "gh run watch"', {}),
+  ("npm test 2>&1", {"timeout_seconds": 60}),
+  ('curl --max-time 5 "https://example.com?a=1&b=2"', {}),
+  ("pytest --version", {}), ("pytest --help", {}), ("npm -h", {}),
+  ("docker ps", {}), ("docker images", {}), ("docker info", {}), ("docker version", {}),
+  ("python3 tool.py run --timeout 30 -- pytest tests/", {}),
  ):
   assert _check_w2("claude", "Bash", ti, ok_cmd) == "", ok_cmd
  ev = {"hook_event_name": "PreToolUse", "cwd": str(ROOT), "command": "npm test", "timeoutSeconds": 60, "notificationTimeoutSeconds": 45, "timeoutMs": 30000, "yieldTimeMs": 20000, "isDaemon": False, "runInBackground": False}

@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: MIT
 """Clean-room NVMe KV-cache tiering, 3FSK header verifier, and runtime KV planner."""
 from __future__ import annotations
-
 import argparse
 from collections import deque
 from dataclasses import dataclass
@@ -17,7 +16,6 @@ import stat
 import struct
 import sys
 from typing import Any
-
 MAGIC_3FSK, FORMAT_VERSION, ALIGN_BYTES, HEADER_SIZE = b"3FSK", 1, 4096, 4096
 MAX_SLOT_KV_BYTES, MAX_SEQ_ID, FLAG_HYBRID_SSM_MTP = 16 * 1024**3, 64, 1
 _HDR_FMT = "<4sHHIQQQQI32s32s"
@@ -26,8 +24,6 @@ _HDR_BODY_LEN = _HDR_FULL_LEN - 32
 MAX_VRAM_MIB, MAX_BOUNCE_RAM_MIB, MIN_FREE_NVME_MIB = 4740, 256, 16384
 DEFAULT_MAX_DAILY_WRITE_MIB = 102400
 _VALID_CLUSTER_MODES = frozenset({"single_node", "3fs"})
-
-
 def chain_chunk_sha256(chunk_bytes: bytes, prev_digest: bytes = b"") -> bytes:
  """Return chained SHA-256 digest over optional prior digest and chunk bytes."""
  h = hashlib.sha256()
@@ -35,8 +31,6 @@ def chain_chunk_sha256(chunk_bytes: bytes, prev_digest: bytes = b"") -> bytes:
   h.update(prev_digest)
  h.update(chunk_bytes)
  return h.digest()
-
-
 @dataclass(frozen=True)
 class PrefixManifest:
  model_id: str
@@ -46,8 +40,6 @@ class PrefixManifest:
  root_hash: bytes
  aligned_bytes: int
  recurrent_checkpoint_count: int = 0
-
-
 def build_prefix_manifest(
  payload: bytes,
  *,
@@ -76,8 +68,6 @@ def build_prefix_manifest(
   aligned,
   recurrent_checkpoint_count,
  )
-
-
 def pack_3fsk_header(
  *,
  seq_id: int,
@@ -119,8 +109,6 @@ def pack_3fsk_header(
  )
  digest = hashlib.sha256(body).digest()
  return body + digest + b"\x00" * (HEADER_SIZE - len(body) - len(digest))
-
-
 def verify_3fsk_header(
  header: bytes,
  *,
@@ -164,8 +152,6 @@ def verify_3fsk_header(
   "recurrent_checkpoint_count": ckpts,
   "manifest_root": root.hex(),
  }
-
-
 def validate_partial_restore(
  manifest: PrefixManifest,
  prefix_chunks: int,
@@ -186,14 +172,10 @@ def validate_partial_restore(
   "restored_chunks": prefix_chunks,
   "restored_bytes": restored,
  }
-
-
 def _valid_num(val: float, *, positive: bool = False) -> bool:
  if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
   return False
  return val > 0 if positive else val >= 0
-
-
 def arbitrate_nvme_kv_tier(
  *,
  hit_tokens: int,
@@ -255,8 +237,6 @@ def arbitrate_nvme_kv_tier(
   "save_policy": "on_eviction_or_idle",
   "reasons": reasons,
  }
-
-
 def _parse_rpc_port(rpc_port: Any) -> tuple[int | None, str | None]:
  if rpc_port is None:
   return None, None
@@ -271,8 +251,6 @@ def _parse_rpc_port(rpc_port: Any) -> tuple[int | None, str | None]:
  if not (1 <= port <= 65535):
   return None, "INVALID_RPC_PORT"
  return port, None
-
-
 def compile_runtime_kv_plan(
  runtime: str,
  *,
@@ -338,10 +316,10 @@ def compile_runtime_kv_plan(
    "ok": not errors,
    "runtime": rt,
    "lmcache": {
-    "chunk_size": 256,
-    "local_disk": slot_save_path,
-    "extra_config": {"use_odirect": True, "disk_io_threads": 4},
-    "enable_api_server_run_script": False,
+   "chunk_size": 256,
+   "local_disk": slot_save_path,
+   "extra_config": {"use_odirect": True, "disk_io_threads": 4},
+   "enable_api_server_run_script": False,
    },
    "errors": errors,
    "warnings": warnings,
@@ -358,14 +336,10 @@ def compile_runtime_kv_plan(
    "warnings": warnings,
   }
  return {"ok": False, "runtime": rt, "errors": ["UNSUPPORTED_RUNTIME"], "warnings": warnings}
-
-
 class CraqChunkLedger:
  """Clean-room CRAQ-style CLEAN/DIRTY versioned chunk state tracker."""
-
  def __init__(self) -> None:
   self._entries: dict[str, dict[str, Any]] = {}
-
  def write_begin(self, key: str, digest: bytes) -> int:
   cur = self._entries.get(key)
   ver = 1 if cur is None else int(cur["pending_version"]) + 1
@@ -376,13 +350,11 @@ class CraqChunkLedger:
    "digest": digest,
   }
   return ver
-
  def commit(self, key: str, version: int) -> None:
   cur = self._entries[key]
   if cur["pending_version"] != version:
    raise ValueError(f"version mismatch for {key}: {version} != {cur['pending_version']}")
   cur["state"], cur["last_clean_version"] = "CLEAN", version
-
  def read(self, key: str) -> dict[str, Any]:
   cur = self._entries[key]
   return {
@@ -390,11 +362,8 @@ class CraqChunkLedger:
    "version": cur["last_clean_version"],
    "needs_tail_query": cur["state"] == "DIRTY",
   }
-
-
 class UsrbioRingBuffer:
  """Bounded 4 KiB-aligned Iov slice allocator and Ior submission ring."""
-
  def __init__(self, total_bytes: int, ring_depth: int = 8) -> None:
   if (
    isinstance(total_bytes, bool)
@@ -409,7 +378,6 @@ class UsrbioRingBuffer:
   self.total_bytes, self.ring_depth, self._next_off = total_bytes, ring_depth, 0
   self._allocated: dict[int, int] = {}
   self._ring: deque[tuple[str, int, int]] = deque()
-
  def alloc(self, nbytes: int) -> int:
   if isinstance(nbytes, bool) or not isinstance(nbytes, int) or nbytes <= 0:
    raise ValueError("IOV_INVALID_SIZE")
@@ -419,14 +387,12 @@ class UsrbioRingBuffer:
   off, self._next_off = self._next_off, self._next_off + aligned
   self._allocated[off] = aligned
   return off
-
  def free(self, offset: int) -> None:
   if offset not in self._allocated:
    raise ValueError(f"IOV_DOUBLE_OR_INVALID_FREE:{offset}")
   if any(entry[1] == offset for entry in self._ring):
    raise ValueError(f"IOV_FREE_IN_FLIGHT:{offset}")
   del self._allocated[offset]
-
  def submit(self, op: str, offset: int, length: int) -> None:
   if (
    offset not in self._allocated
@@ -439,15 +405,10 @@ class UsrbioRingBuffer:
   if len(self._ring) >= self.ring_depth:
    raise RuntimeError("IOR_RING_FULL")
   self._ring.append((op, offset, length))
-
  def poll(self) -> tuple[str, int, int] | None:
   return self._ring.popleft() if self._ring else None
-
-
 def _is_link_or_junction(path: Path) -> bool:
  return path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction())
-
-
 def _read_header_nofollow(path: Path) -> bytes:
  if _is_link_or_junction(path) or _is_link_or_junction(path.parent):
   raise PermissionError(f"SYMLINK_HEADER_FORBIDDEN:{path}")
@@ -468,8 +429,6 @@ def _read_header_nofollow(path: Path) -> bytes:
   return b"".join(chunks)
  finally:
   os.close(fd)
-
-
 def main(argv: list[str] | None = None) -> int:
  p = argparse.ArgumentParser(description="NVMe KV tiering & 3FSK header verifier.")
  grp = p.add_mutually_exclusive_group(required=True)
@@ -493,7 +452,5 @@ def main(argv: list[str] | None = None) -> int:
   return 2
  print(json.dumps(res, sort_keys=True, allow_nan=False))
  return 0 if res["ok"] else 1
-
-
 if __name__ == "__main__":
  sys.exit(main())

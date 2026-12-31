@@ -31,8 +31,8 @@ SCHEMA_VERSION = 1
 OPT_IN_ENV = "CHAOS_ENGINE_DRAFT_SKILL_PRS"
 STATE_RELATIVE = Path(".chaos-engine-state") / "draft-skill-prs"
 DEFAULT_UNIT_TESTS = (
-    "tests.scripts.test_chaos_engine_s2_self_improve",
-    "tests.scripts.test_chaos_engine_s4_self_improve",
+ "tests.scripts.test_chaos_engine_s2_self_improve",
+ "tests.scripts.test_chaos_engine_s4_self_improve",
 )
 EVAL_SCRIPT = Path("scripts/ci/validate_skills.py")
 EVAL_SCRIPT_ARGS = ("--check",)
@@ -136,10 +136,10 @@ def run_eval_parity(root: Path, *, python: str | None = None) -> dict[str, Any]:
  "stderrTail": (completed.stderr or "")[-400:],
  }
 def run_unit_tests(
-    root: Path,
-    *,
-    modules: tuple[str, ...] = DEFAULT_UNIT_TESTS,
-    python: str | None = None,
+ root: Path,
+ *,
+ modules: tuple[str, ...] = DEFAULT_UNIT_TESTS,
+ python: str | None = None,
 ) -> dict[str, Any]:
  existing: list[str] = []
  for module in modules:
@@ -163,9 +163,9 @@ def run_unit_tests(
  "stderrTail": (completed.stderr or "")[-500:],
  }
 def collect_proposals(
-    root: Path,
-    *,
-    skill: str | None = None,
+ root: Path,
+ *,
+ skill: str | None = None,
 ) -> dict[str, Any]:
  compress = _load_sibling("skill_compress_audit.py")
  report = compress.audit_tree(root, skill=skill, include_diff=True)
@@ -186,10 +186,10 @@ def collect_proposals(
  "mutate": False,
  }
 def prepare_artifact(
-    root: Path,
-    *,
-    skill: str | None = None,
-    gate: dict[str, Any] | None = None,
+ root: Path,
+ *,
+ skill: str | None = None,
+ gate: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
  """Write propose-only artifact; never mutates SKILL.md."""
  proposals = collect_proposals(root, skill=skill)
@@ -231,12 +231,12 @@ def prepare_artifact(
  document["artifact"] = str(path)
  return document
 def evaluate_gates(
-    root: Path,
-    *,
-    flag: bool,
-    environ: dict[str, str] | None = None,
-    skip_tests: bool = False,
-    python: str | None = None,
+ root: Path,
+ *,
+ flag: bool,
+ environ: dict[str, str] | None = None,
+ skip_tests: bool = False,
+ python: str | None = None,
 ) -> dict[str, Any]:
  status = gate_status(flag=flag, environ=environ)
  if not status["enabled"]:
@@ -278,14 +278,14 @@ def evaluate_gates(
  "provenance": provenance,
  }
 def open_draft_pr(
-    root: Path,
-    *,
-    flag: bool,
-    dry_run: bool = True,
-    skill: str | None = None,
-    environ: dict[str, str] | None = None,
-    skip_tests: bool = False,
-    gh_runner: Any | None = None,
+ root: Path,
+ *,
+ flag: bool,
+ dry_run: bool = True,
+ skill: str | None = None,
+ environ: dict[str, str] | None = None,
+ skip_tests: bool = False,
+ gh_runner: Any | None = None,
 ) -> dict[str, Any]:
  """Create a *draft* PR only when opt-in + gates pass.
     dry_run=True (default) never calls gh — returns the would-be payload.

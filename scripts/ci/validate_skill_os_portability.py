@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
 """Cross-OS shell/PowerShell portability lint for ChaosSkills, addons, and references (#879, #893)."""
-
 from __future__ import annotations
-
 import argparse
 import re
 import sys
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / "harness") not in sys.path:
  sys.path.insert(0, str(ROOT / "harness"))
@@ -18,7 +15,6 @@ _EXEMPT_MARKERS = ("external-example", "repo-only", "posix-only", "linux-only", 
 _OS_GUARD_RE = re.compile(r"\b(?:Darwin|uname|os\.name|OSTYPE|msys|cygwin|IS_MACOS|Get-CimInstance|PSVersionTable)\b")
 _SHELL_FENCE_LANGS = frozenset({"sh", "bash", "zsh", "shell", "powershell", "pwsh"})
 _FENCE_OPEN_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
-
 _GNU_RULES: tuple[tuple[str, re.Pattern[str], str], ...] = (
  ("OS-GNU-XARGS", re.compile(r"\bxargs\b[^\n;|&]*(?:\s-[a-zA-Z]*r\b|--no-run-if-empty)"), "xargs -r fails on macOS BSD xargs"),
  ("OS-GNU-SETSID", re.compile(r"\bsetsid\s+-f\b"), "setsid -f is missing on macOS BSD userland"),
@@ -35,16 +31,13 @@ _SCAN_SUFFIXES = frozenset({".md", ".sh", ".bash", ".zsh", ".ps1"})
 _PS7_RESPONSE_RE = re.compile(r"\bGetResponseStream\s*\(")
 _TMP_PATH_RE = re.compile(r"(?:^|[\s\"'=])/tmp/[A-Za-z0-9_.-]+")
 _BARE_PYTHON3_RE = re.compile(r"(?<![A-Za-z0-9_./-])python3\s+")
-
 def _has_exempt(line: str, context: list[str]) -> bool:
  blob = "\n".join([*context, line]).casefold()
  return any(marker in blob for marker in _EXEMPT_MARKERS)
-
 def _has_os_guard(lines: list[str], index: int) -> bool:
  lo = max(0, index - 3)
  hi = min(len(lines), index + 4)
  return bool(_OS_GUARD_RE.search("\n".join(lines[lo:hi])))
-
 def scan_text(
  rel_path: str,
  text: str,
@@ -60,10 +53,8 @@ def scan_text(
  fence_len = 0
  fence_lang = ""
  fence_exempt = False
-
  def emit(code: str, lineno: int, detail: str) -> None:
   findings.append({"code": code, "path": norm, "line": lineno, "detail": detail})
-
  for idx, line in enumerate(lines):
   lineno = idx + 1
   if not is_script:
@@ -85,16 +76,13 @@ def scan_text(
      fence_lang = ""
      fence_exempt = False
      continue
-
   in_shell_context = is_script or (fence_char is not None and fence_lang in _SHELL_FENCE_LANGS)
   ctx = lines[max(0, idx - 1):idx]
   if (fence_char is not None and fence_exempt) or _has_exempt(line, ctx):
    continue
-
   stripped = line.strip()
   if is_script and stripped.startswith("#!"):
    continue
-
   if in_shell_context:
    if not _has_os_guard(lines, idx):
     for code, pat, msg in _GNU_RULES:
@@ -108,13 +96,10 @@ def scan_text(
      )
    if _TMP_PATH_RE.search(line):
     emit("OS-POSIX-TMP", lineno, "hardcoded /tmp/ path in portable snippet; use <tmp> or tempfile")
-
   if strict_python3 and norm.startswith("harness/skills/") and (in_shell_context or norm.endswith(".md")):
    if _BARE_PYTHON3_RE.search(line) and not _has_os_guard(lines, idx):
     emit("OS-PYTHON3-CMD", lineno, "hardcoded python3 fails with Windows Store alias; use <python> or py -3 on Windows")
-
  return findings
-
 def scan_repo(
  root: Path = ROOT,
  *,
@@ -145,7 +130,6 @@ def scan_repo(
   text = target.read_text(encoding="utf-8", errors="replace")
   all_findings.extend(scan_text(rel, text, strict_python3=strict_python3))
  return all_findings
-
 def check_skill_file_budget(
  root: Path = ROOT, *, max_files: int = MAX_PORTABLE_SKILL_FILES
 ) -> list[dict[str, object]]:
@@ -170,17 +154,16 @@ def check_skill_file_budget(
    if count > max_files:
     findings.append(
      {
-      "code": "OS-SKILL-FILE-BUDGET",
-      "path": pkg.relative_to(root).as_posix(),
-      "line": 1,
-      "detail": (
-       f"portable skill package has {count} non-script files (> {max_files} ceiling, "
-       "risks Gemini 100-entry ZIP_TOO_MANY_ENTRIES)"
-      ),
+     "code": "OS-SKILL-FILE-BUDGET",
+     "path": pkg.relative_to(root).as_posix(),
+     "line": 1,
+     "detail": (
+     f"portable skill package has {count} non-script files (> {max_files} ceiling, "
+     "risks Gemini 100-entry ZIP_TOO_MANY_ENTRIES)"
+     ),
      }
     )
  return findings
-
 def check_skill_zip_entries(root: Path = ROOT, *, max_entries: int = 88) -> list[dict[str, object]]:
  from runtime.skill_federation import zip_entries
  root = Path(root).resolve()
@@ -218,6 +201,5 @@ def main(argv: list[str] | None = None) -> int:
  for item in findings:
   print(f"{item['code']}: {item['path']}:{item['line']}: {item['detail']}", file=sys.stderr)
  return 1 if findings else 0
-
 if __name__ == "__main__":
  raise SystemExit(main())

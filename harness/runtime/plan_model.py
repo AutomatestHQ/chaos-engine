@@ -40,52 +40,52 @@ ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,63}$")
 CHECKBOX = re.compile(r"^[-*]\s+\[([ xX])\]\s+(.*)$")
 EXIT_LINE = re.compile(r"^exit(?:\s*[:=]\s*|\s+)(\d+)\s*$", re.IGNORECASE)
 _THREE = {
-    "pending": "pending",
-    "in_progress": "inProgress",
-    "done": "completed",
-    "failed": "pending",
-    "skipped": "completed",
-    "blocked": "pending",
+ "pending": "pending",
+ "in_progress": "inProgress",
+ "done": "completed",
+ "failed": "pending",
+ "skipped": "completed",
+ "blocked": "pending",
 }
 _ACP = {
-    "pending": "pending",
-    "in_progress": "in_progress",
-    "done": "completed",
-    "failed": "pending",
-    "skipped": "completed",
-    "blocked": "pending",
+ "pending": "pending",
+ "in_progress": "in_progress",
+ "done": "completed",
+ "failed": "pending",
+ "skipped": "completed",
+ "blocked": "pending",
 }
 HOST_STATUS = {
-    "openbot": _THREE,
-    "codex": _THREE,
-    "acp": _ACP,
-    "claude": _ACP,
-    "opencode": _ACP,
-    "gemini": _ACP,
-    "grok": _ACP,
+ "openbot": _THREE,
+ "codex": _THREE,
+ "acp": _ACP,
+ "claude": _ACP,
+ "opencode": _ACP,
+ "gemini": _ACP,
+ "grok": _ACP,
 }
 _IN_STATUS = {
-    "pending": "pending",
-    "todo": "pending",
-    "not_started": "pending",
-    "notstarted": "pending",
-    "open": "pending",
-    "inprogress": "in_progress",
-    "in_progress": "in_progress",
-    "in-progress": "in_progress",
-    "active": "in_progress",
-    "running": "in_progress",
-    "working": "in_progress",
-    "completed": "done",
-    "complete": "done",
-    "done": "done",
-    "finished": "done",
-    "failed": "failed",
-    "skipped": "skipped",
-    "cancelled": "skipped",
-    "canceled": "skipped",
-    "dropped": "skipped",
-    "blocked": "blocked",
+ "pending": "pending",
+ "todo": "pending",
+ "not_started": "pending",
+ "notstarted": "pending",
+ "open": "pending",
+ "inprogress": "in_progress",
+ "in_progress": "in_progress",
+ "in-progress": "in_progress",
+ "active": "in_progress",
+ "running": "in_progress",
+ "working": "in_progress",
+ "completed": "done",
+ "complete": "done",
+ "done": "done",
+ "finished": "done",
+ "failed": "failed",
+ "skipped": "skipped",
+ "cancelled": "skipped",
+ "canceled": "skipped",
+ "dropped": "skipped",
+ "blocked": "blocked",
 }
 ACTIVE_SESSION_FILE = ".active-session.json"
 SESSIONS_DIR = ".sessions"
@@ -363,13 +363,13 @@ def _approval_for(required: bool, now: float | None = None) -> dict:
  "comments": [],
  }
 def fresh_plan(
-    task: str,
-    steps: list[dict],
-    *,
-    goal: str = "",
-    explanation: str = "",
-    triage: str = "",
-    now: float | None = None,
+ task: str,
+ steps: list[dict],
+ *,
+ goal: str = "",
+ explanation: str = "",
+ triage: str = "",
+ now: float | None = None,
 ) -> dict:
  required = triage.strip().casefold() == "public-contract" or len(steps) >= 3
  stamp = time.time() if now is None else float(now)
@@ -616,11 +616,11 @@ def _scope_ids(session_id: str, terminal_key: str, root: Path | None) -> tuple[s
  tkey = explicit_tkey or current_terminal_key(root)
  return explicit_sid, explicit_tkey, sid, tkey
 def has_foreign_terminal_binding(
-    task: str = "",
-    *,
-    root: Path | None = None,
-    terminal_key: str = "",
-    session_id: str = "",
+ task: str = "",
+ *,
+ root: Path | None = None,
+ terminal_key: str = "",
+ session_id: str = "",
 ) -> bool:
  """True if another distinct live terminal or session currently binds an open non-terminal plan."""
  _, _, sid, tkey = _scope_ids(session_id, terminal_key, root)
@@ -647,10 +647,10 @@ def has_foreign_terminal_binding(
     return True
  return False
 def foreign_bound_tasks(
-    *,
-    root: Path | None = None,
-    session_id: str = "",
-    terminal_key: str = "",
+ *,
+ root: Path | None = None,
+ session_id: str = "",
+ terminal_key: str = "",
 ) -> set[str]:
  """Return plan task names bound exclusively to other sessions or other terminals."""
  _, _, sid, tkey = _scope_ids(session_id, terminal_key, root)
@@ -1065,14 +1065,14 @@ def evidence_mark(item: dict, root: Path | None = None) -> str:
 def _waived(note: str) -> bool:
  return str(note or "").startswith("no-evidence:")
 def set_status(
-    plan: dict,
-    step_id: str,
-    status: str,
-    *,
-    evidence: list[str] | None = None,
-    note: str | None = None,
-    root: Path | None = None,
-    now: float | None = None,
+ plan: dict,
+ step_id: str,
+ status: str,
+ *,
+ evidence: list[str] | None = None,
+ note: str | None = None,
+ root: Path | None = None,
+ now: float | None = None,
 ) -> dict:
  if status not in STATUSES:
   raise PlanError([f"unknown status: {status}"])
@@ -1260,9 +1260,9 @@ def _fold_step(item: dict, index: int, used: set[str]) -> dict | None:
  step["activeText"] = collapse(item.get("activeForm") or item.get("activeText") or "")
  return step
 _FULL_LIST_TODO_TOOLS_FOLDED = frozenset({
-    "todowrite", "todo_write", "write_todos", "update_todos", "update_todo_list", "manage_todo_list",
-    "update_plan", "create_plan", "createplan", "cursor/create_plan", "cursor/update_todos",
-    "set_plan", "set_steps", "update_steps", "plan_write", "plan_steps", "task_boundary", "plan", "session/update",
+ "todowrite", "todo_write", "write_todos", "update_todos", "update_todo_list", "manage_todo_list",
+ "update_plan", "create_plan", "createplan", "cursor/create_plan", "cursor/update_todos",
+ "set_plan", "set_steps", "update_steps", "plan_write", "plan_steps", "task_boundary", "plan", "session/update",
 })
 def _strip_frontmatter_meta(text: str) -> tuple[str, str]:
  lines = text.splitlines()
@@ -1400,10 +1400,10 @@ def _preserve_terminal_delegation(old: dict | None, step: dict) -> dict:
   return kept
  return step
 def merge_folded_steps(
-    existing: list[dict],
-    folded: list[dict],
-    *,
-    preserve_missing: bool = False,
+ existing: list[dict],
+ folded: list[dict],
+ *,
+ preserve_missing: bool = False,
 ) -> list[dict]:
  """Merge folded todo steps into existing steps.
     Keeps delegation steps missing from folded payload so a todo snapshot

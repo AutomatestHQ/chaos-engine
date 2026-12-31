@@ -4,9 +4,7 @@
 The runtime paints these generated tables without parsing SVG. CI fails when the
 checked-in tables drift from this script.
 """
-
 from __future__ import annotations
-
 import argparse
 import base64
 import math
@@ -15,7 +13,6 @@ import struct
 import sys
 import zlib
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[2]
 _HARNESS = ROOT / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -23,7 +20,6 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
 if str(ROOT) not in sys.path:
  sys.path.insert(0, str(ROOT))
 from runtime.repo_layout import brand_root, ensure_import_path, runtime_root  # noqa: E402
-
 ensure_import_path(ROOT)
 _BRAND = brand_root(ROOT)
 SVG = _BRAND / "symbol-primary.svg"
@@ -31,7 +27,6 @@ LOCKUP_LIGHT = _BRAND / "lockup-light.svg"
 LOCKUP_DARK = _BRAND / "lockup-dark.svg"
 TARGET = runtime_root(ROOT) / "ce_ui.py"
 HIDPI_TARGET = runtime_root(ROOT) / "ce_ui_hidpi.py"
-
 # Caliber Design System v2.0 polygon fills (0% #005596 Sapphire in Chaos*).
 _PALETTE_FILLS: dict[str, str] = {
  "#FFFFFF": "bg",
@@ -55,7 +50,6 @@ WIDE = (9, 17)
 STACK = (9, 17)
 SAMPLES = 3
 COVERAGE = SAMPLES * SAMPLES // 2 + 1
-
 # Top=1, Bottom=2. Pure 1:1 square half-blocks (zero font-fragile quadrants in ce_ui.py).
 HALF_BLOCKS = {
  0x0: " ",
@@ -63,7 +57,6 @@ HALF_BLOCKS = {
  0x2: "▄",
  0x3: "█",
 }
-
 # UL=1, UR=2, LL=4, LR=8. Used for lockup wordmark scan and 24-bit HiDPI 2x2 quadrants.
 QUADS = {
  0x0: " ",
@@ -83,8 +76,6 @@ QUADS = {
  0xE: "▟",
  0xF: "█",
 }
-
-
 def parse_path(body: str, *, min_points: int = 3) -> list[list[tuple[float, float]]]:
  """Parse pure M/L/H/V/Z SVG paths into polygonal subpaths."""
  tokens = re.findall(r"[MLHVZ]|-?\d+(?:\.\d+)?", body)
@@ -93,13 +84,11 @@ def parse_path(body: str, *, min_points: int = 3) -> list[list[tuple[float, floa
  index = 0
  cx = cy = 0.0
  start = (0.0, 0.0)
-
  def flush() -> None:
   nonlocal current
   if len(current) >= min_points:
    subpaths.append(current)
   current = []
-
  while index < len(tokens):
   command = tokens[index]
   if command not in "MLHVZ":
@@ -142,8 +131,6 @@ def parse_path(body: str, *, min_points: int = 3) -> list[list[tuple[float, floa
    current.append((cx, cy))
  flush()
  return subpaths
-
-
 def _rect_poly(attrs: str) -> tuple[str, list[list[tuple[float, float]]]] | None:
  fill = re.search(r'fill="(#[0-9A-Fa-f]{6})"', attrs)
  w_m = re.search(r'\bwidth="(\d+(?:\.\d+)?)"', attrs)
@@ -163,8 +150,6 @@ def _rect_poly(attrs: str) -> tuple[str, list[list[tuple[float, float]]]] | None
  if role is None:
   raise SystemExit(f"symbol rect uses disallowed color: {color}")
  return role, [[(x, y), (x + w, y), (x + w, y + h), (x, y + h)]]
-
-
 def load_layers(text: str) -> list[tuple[str, list[list[tuple[float, float]]]]]:
  """Load Caliber v2.0 layers in painter's order (titanium, navy, garnet, white slit)."""
  layers: list[tuple[str, list[list[tuple[float, float]]]]] = []
@@ -187,8 +172,6 @@ def load_layers(text: str) -> list[tuple[str, list[list[tuple[float, float]]]]]:
  if not any(kind in {"garnet", "core"} for kind, _subs in layers):
   raise SystemExit("symbol must contain at least one Cyber Garnet path")
  return layers
-
-
 def winding(subpaths: list[list[tuple[float, float]]], x: float, y: float) -> int:
  total = 0
  for poly in subpaths:
@@ -203,34 +186,24 @@ def winding(subpaths: list[list[tuple[float, float]]], x: float, y: float) -> in
     if x < cross:
      total += 1 if y0 < y1 else -1
  return total
-
-
 def covered(subpaths: list[list[tuple[float, float]]], x: float, y: float) -> bool:
  return winding(subpaths, x, y) != 0
-
-
 def ink_box(layers: list[tuple[str, list[list[tuple[float, float]]]]]) -> tuple[float, float, float, float]:
  xs = [pt[0] for kind, subs in layers if kind != "bg" for sub in subs for pt in sub]
  ys = [pt[1] for kind, subs in layers if kind != "bg" for sub in subs for pt in sub]
  return min(xs), min(ys), max(xs), max(ys)
-
-
 def _sample_role(layers: list[tuple[str, list[list[tuple[float, float]]]]], x: float, y: float) -> str:
  kind = ""
  for layer_kind, subpaths in layers:
   if covered(subpaths, x, y):
    kind = "" if layer_kind == "bg" else layer_kind
  return kind
-
-
 def _bucket(role: str) -> str:
  if role in {"garnet", "core"}:
   return "core"
  if role in {"titanium", "navy", "armour"}:
   return "armour"
  return ""
-
-
 def _cell_half_block(top: str, bottom: str) -> tuple[str, str]:
  """Encode two vertical subpixels into one pure half-block glyph and mask."""
  if top == " " and bottom == " ":
@@ -239,8 +212,6 @@ def _cell_half_block(top: str, bottom: str) -> tuple[str, str]:
  kind = "c" if votes["c"] and votes["c"] >= votes["a"] else "a"
  bits = (0x1 if top == kind else 0) | (0x2 if bottom == kind else 0)
  return HALF_BLOCKS[bits], ("c" if bits and kind == "c" else " ")
-
-
 def raster(layers: list[tuple[str, list]], rows: int, cols: int) -> tuple[tuple[str, str], ...]:
  """Letterbox the ink into ``cols`` by ``rows`` half-block cells (1 wide x 2 tall)."""
  left, top, right, bottom = ink_box(layers)
@@ -257,7 +228,6 @@ def raster(layers: list[tuple[str, list]], rows: int, cols: int) -> tuple[tuple[
  pad_y = (box_h - drawn_h) / 2.0
  px_w = cols
  px_h = rows * 2
-
  def paint(px: int, py: int) -> str:
   hits = {"core": 0, "armour": 0}
   for sy in range(SAMPLES):
@@ -276,7 +246,6 @@ def raster(layers: list[tuple[str, list]], rows: int, cols: int) -> tuple[tuple[
   if hits["armour"] >= COVERAGE:
    return "a"
   return " "
-
  pixels = [[paint(px, py) for px in range(px_w)] for py in range(px_h)]
  table = []
  for row in range(rows):
@@ -290,8 +259,6 @@ def raster(layers: list[tuple[str, list]], rows: int, cols: int) -> tuple[tuple[
  if not any("c" in mask for _glyphs, mask in table):
   raise SystemExit(f"core disappeared at {rows}x{cols}")
  return tuple(table)
-
-
 def raster_rgb_grid(layers: list[tuple[str, list]], size: int) -> bytes:
  """Scan-convert Caliber symbol onto an opaque #FFFFFF rounded tile (size x size RGB)."""
  radius = size * 220.0 / 1024.0
@@ -310,8 +277,6 @@ def raster_rgb_grid(layers: list[tuple[str, list]], size: int) -> bytes:
    buf[off + 1] = rgb[1]
    buf[off + 2] = rgb[2]
  return bytes(buf)
-
-
 def raster_quadrant_grid(layers: list[tuple[str, list]], rows: int = 9, cols: int = 17) -> tuple[tuple[str, str], ...]:
  """Return compact (quadrant_glyphs, role_codes) pairs for 24-bit 2x2 HiDPI rendering."""
  px_w, px_h = cols * 2, rows * 2
@@ -337,8 +302,6 @@ def raster_quadrant_grid(layers: list[tuple[str, list]], rows: int = 9, cols: in
    ms.append(code[fg])
   out.append(("".join(gs), "".join(ms)))
  return tuple(out)
-
-
 def assert_samples(layers: list[tuple[str, list]]) -> None:
  """Verify Caliber ChaosEngine Titanium C-arch, Navy C-base, Garnet gate/octagon, and white slit."""
  expect = {
@@ -353,8 +316,6 @@ def assert_samples(layers: list[tuple[str, list]]) -> None:
   got = _sample_role(layers, x, y)
   if got != wanted:
    raise SystemExit(f"sample {(x, y)} is {got or 'empty'}, expected {wanted or 'empty'}")
-
-
 def _group_transform(attrs: str) -> tuple[float, float, float, float]:
  translate = re.search(rf"translate\(\s*({_NUMBER})(?:[\s,]+({_NUMBER}))?\s*\)", attrs)
  scale = re.search(rf"scale\(\s*({_NUMBER})(?:[\s,]+({_NUMBER}))?\s*\)", attrs)
@@ -366,8 +327,6 @@ def _group_transform(attrs: str) -> tuple[float, float, float, float]:
   sx = float(scale.group(1))
   sy = float(scale.group(2) or sx)
  return tx, ty, sx, sy
-
-
 def _symbol_group_transform(text: str) -> tuple[float, float, float, float]:
  for match in re.finditer(r"<g\b([^>]*)>", text):
   attrs = match.group(1)
@@ -375,15 +334,11 @@ def _symbol_group_transform(text: str) -> tuple[float, float, float, float]:
    continue
   return _group_transform(attrs)
  raise SystemExit("lockup symbol group has no transform")
-
-
 def _wordmark_paths(text: str) -> tuple[str, ...]:
  match = re.search(r'<g id="wordmark"[^>]*>(.*?)</g>', text)
  if match is None:
   raise SystemExit("lockup has no wordmark group")
  return tuple(re.findall(r'\sd="([^"]+)"', match.group(1)))
-
-
 def load_wordmark(text: str) -> tuple[list[list[tuple[float, float]]], float]:
  match = re.search(r'<g id="wordmark"([^>]*)>(.*?)</g>', text)
  if match is None:
@@ -405,8 +360,6 @@ def load_wordmark(text: str) -> tuple[list[list[tuple[float, float]]], float]:
  if not polys:
   raise SystemExit("wordmark has no stroke paths")
  return polys, float(width.group(1))
-
-
 def _segment_hits(
  start: tuple[float, float],
  end: tuple[float, float],
@@ -439,8 +392,6 @@ def _segment_hits(
   if max(projected) < min(other) or max(other) < min(projected):
    return False
  return True
-
-
 def _stroke_hits(
  polys: list[list[tuple[float, float]]],
  half: float,
@@ -454,8 +405,6 @@ def _stroke_hits(
    if _segment_hits(poly[index], poly[index + 1], half, x0, y0, x1, y1):
     return True
  return False
-
-
 def wordmark_span(
  symbol_layers: list,
  polys: list[list[tuple[float, float]]],
@@ -476,11 +425,9 @@ def wordmark_span(
  box_h = float(rows * 2)
  scale = min(float(WIDE[1]) / ink_w, box_h / ink_h)
  pad_y = (box_h - ink_h * scale) / 2.0
-
  def py_of(lock_y: float) -> float:
   user_y = (lock_y - ty) / sy
   return pad_y + (user_y - ink_top) * scale
-
  row0 = math.floor(py_of(top) / 2.0)
  row1 = math.floor((py_of(bottom) - 1e-9) / 2.0)
  if row1 < row0 or row0 < 0 or row1 >= rows:
@@ -488,8 +435,6 @@ def wordmark_span(
  if row0 == 0:
   raise SystemExit("wordmark occupies row 0, which holds the version")
  return row0, row1 - row0 + 1
-
-
 def raster_wordmark(
  polys: list[list[tuple[float, float]]],
  stroke: float,
@@ -527,8 +472,6 @@ def raster_wordmark(
  if not any(glyph != " " for glyphs, _mask in table for glyph in glyphs):
   raise SystemExit("wordmark scan is blank")
  return tuple(table)
-
-
 def scan_wordmark(
  symbol_layers: list,
  lockup_text: str,
@@ -542,8 +485,6 @@ def scan_wordmark(
  ink_h = (max(ys) + half) - (min(ys) - half)
  cols = max(1, round((ink_w / ink_h) * height * 2))
  return raster_wordmark(polys, stroke, height, cols), row
-
-
 def render_text(wide: tuple, stack: tuple, wordmark: tuple, wordmark_row: int) -> str:
  lines = [
   START.rstrip("\n"),
@@ -565,23 +506,18 @@ def render_text(wide: tuple, stack: tuple, wordmark: tuple, wordmark_row: int) -
  lines.append(f"BRAND_WORDMARK_ROW = {wordmark_row}")
  lines.append(END.rstrip("\n"))
  return "\n".join(lines) + "\n"
-
-
 def _png(width: int, height: int, rgb: bytes) -> bytes:
  def chunk(tag: bytes, data: bytes) -> bytes:
   return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-
  raw = b"".join(b"\x00" + rgb[y * width * 3 : (y + 1) * width * 3] for y in range(height))
  return b"".join(
   (
-   b"\x89PNG\r\n\x1a\n",
-   chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)),
-   chunk(b"IDAT", zlib.compress(raw, 9)),
-   chunk(b"IEND", b""),
+  b"\x89PNG\r\n\x1a\n",
+  chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)),
+  chunk(b"IDAT", zlib.compress(raw, 9)),
+  chunk(b"IEND", b""),
   )
  )
-
-
 def render_hidpi_module(layers: list[tuple[str, list]]) -> str:
  """Emit thin harness/runtime/ce_ui_hidpi.py delegating logic to ce_ui_ignition."""
  png_b64 = base64.b64encode(_png(32, 32, raster_rgb_grid(layers, 32))).decode("ascii")
@@ -603,61 +539,59 @@ def render_hidpi_module(layers: list[tuple[str, list]]) -> str:
   lines.append(f"    ({glyphs!r}, {mask!r}),")
  lines.extend(
   [
-   ")",
-   "def _load_sibling(n: str, f: str):",
-   "    import importlib.util, stat, sys",
-   "    b = Path(__file__).parent; p = b / f",
-   '    j = lambda x: x.is_symlink() or bool(getattr(x, "is_junction", lambda: False)())',
-   "    if j(b) or j(p) or not stat.S_ISREG(p.lstat().st_mode): raise ImportError(f)",
-   "    rp = p.resolve()",
-   "    if not rp.is_relative_to(b.resolve()): raise ImportError(f)",
-   "    sp = importlib.util.spec_from_file_location(n, rp)",
-   "    if not sp or not sp.loader: raise ImportError(f)",
-   "    m, prev = importlib.util.module_from_spec(sp), sys.modules.get(n)",
-   "    sys.modules[n] = m",
-   "    try: sp.loader.exec_module(m)",
-   "    except BaseException:",
-   "        if prev is None: sys.modules.pop(n, None)",
-   "        else: sys.modules[n] = prev",
-   "        raise",
-   "    finally:",
-   "        if prev is None: sys.modules.pop(n, None)",
-   "        else: sys.modules[n] = prev",
-   "    return m",
-   "def _ignition():",
-   "    try:",
-   "        from runtime import ce_ui_ignition as mod",
-   "        return mod",
-   "    except ImportError:",
-   '        return _load_sibling("_ce_ui_ignition_hidpi", "ce_ui_ignition.py")',
-   "def detect_tier(environ: Mapping[str, str] | None = None, *, stream: object | None = None, tty: bool | None = None) -> str:",
-   "    return _ignition().detect_emblem_tier_name(environ, stream=stream, tty=tty)",
-   "def render_kitty() -> str:",
-   "    return _ignition().encode_kitty_png(base64.b64decode(EMBLEM_PNG_B64), cols=9)",
-   "def render_iterm2() -> str:",
-   "    return _ignition().encode_iterm2_image(base64.b64decode(EMBLEM_PNG_B64), width=9)",
-   "def render_sixel() -> str:",
-   '    return _ignition().encode_sixel_stub(compact_header=False, raster_band="#0!32~-#1!10~#2!12~#3!10~")',
-   "def render_quadrant24(environ: Mapping[str, str] | None = None, *, dark_bg: bool | None = None) -> str:",
-   '    return "\\n".join(_ignition().render_quadrant_theme_grid(QUADRANT_GRID, _FG, environ=environ, dark_bg=dark_bg))',
-   "def render_emblem(environ: Mapping[str, str] | None = None, *, tier: str | None = None, stream: object | None = None, tty: bool | None = None) -> str:",
-   "    ig = _ignition()",
-   "    chosen = tier or ig.detect_emblem_tier_name(environ, stream=stream, tty=tty)",
-   '    if chosen == "kitty": return render_kitty()',
-   '    if chosen == "iterm2": return render_iterm2()',
-   '    if chosen == "sixel": return render_sixel()',
-   '    if chosen == "quadrant24": return render_quadrant24(environ=environ)',
-   "    try: from runtime import ce_ui",
-   '    except ImportError: ce_ui = _load_sibling("_ce_ui_hidpi_ui", "ce_ui.py")',
-   "    env = os.environ if environ is None else environ",
-   '    is_tty = ig._stream_tty(stream) if tty is None else bool(tty)',
-   '    disabled = bool(not is_tty or env.get("NO_COLOR") or env.get("TERM") == "dumb" or env.get("CHAOS_ENGINE_COLOR") == "never" or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1" or env.get("CHAOS_ENGINE_ASCII") == "1")',
-   '    return "\\n".join(ce_ui.paint_mark_lines(ce_ui.BRAND_MARK_WIDE, level="none" if disabled else "16"))',
+  ")",
+  "def _load_sibling(n: str, f: str):",
+  "    import importlib.util, stat, sys",
+  "    b = Path(__file__).parent; p = b / f",
+  '    j = lambda x: x.is_symlink() or bool(getattr(x, "is_junction", lambda: False)())',
+  "    if j(b) or j(p) or not stat.S_ISREG(p.lstat().st_mode): raise ImportError(f)",
+  "    rp = p.resolve()",
+  "    if not rp.is_relative_to(b.resolve()): raise ImportError(f)",
+  "    sp = importlib.util.spec_from_file_location(n, rp)",
+  "    if not sp or not sp.loader: raise ImportError(f)",
+  "    m, prev = importlib.util.module_from_spec(sp), sys.modules.get(n)",
+  "    sys.modules[n] = m",
+  "    try: sp.loader.exec_module(m)",
+  "    except BaseException:",
+  "        if prev is None: sys.modules.pop(n, None)",
+  "        else: sys.modules[n] = prev",
+  "        raise",
+  "    finally:",
+  "        if prev is None: sys.modules.pop(n, None)",
+  "        else: sys.modules[n] = prev",
+  "    return m",
+  "def _ignition():",
+  "    try:",
+  "        from runtime import ce_ui_ignition as mod",
+  "        return mod",
+  "    except ImportError:",
+  '        return _load_sibling("_ce_ui_ignition_hidpi", "ce_ui_ignition.py")',
+  "def detect_tier(environ: Mapping[str, str] | None = None, *, stream: object | None = None, tty: bool | None = None) -> str:",
+  "    return _ignition().detect_emblem_tier_name(environ, stream=stream, tty=tty)",
+  "def render_kitty() -> str:",
+  "    return _ignition().encode_kitty_png(base64.b64decode(EMBLEM_PNG_B64), cols=9)",
+  "def render_iterm2() -> str:",
+  "    return _ignition().encode_iterm2_image(base64.b64decode(EMBLEM_PNG_B64), width=9)",
+  "def render_sixel() -> str:",
+  '    return _ignition().encode_sixel_stub(compact_header=False, raster_band="#0!32~-#1!10~#2!12~#3!10~")',
+  "def render_quadrant24(environ: Mapping[str, str] | None = None, *, dark_bg: bool | None = None) -> str:",
+  '    return "\\n".join(_ignition().render_quadrant_theme_grid(QUADRANT_GRID, _FG, environ=environ, dark_bg=dark_bg))',
+  "def render_emblem(environ: Mapping[str, str] | None = None, *, tier: str | None = None, stream: object | None = None, tty: bool | None = None) -> str:",
+  "    ig = _ignition()",
+  "    chosen = tier or ig.detect_emblem_tier_name(environ, stream=stream, tty=tty)",
+  '    if chosen == "kitty": return render_kitty()',
+  '    if chosen == "iterm2": return render_iterm2()',
+  '    if chosen == "sixel": return render_sixel()',
+  '    if chosen == "quadrant24": return render_quadrant24(environ=environ)',
+  "    try: from runtime import ce_ui",
+  '    except ImportError: ce_ui = _load_sibling("_ce_ui_hidpi_ui", "ce_ui.py")',
+  "    env = os.environ if environ is None else environ",
+  '    is_tty = ig._stream_tty(stream) if tty is None else bool(tty)',
+  '    disabled = bool(not is_tty or env.get("NO_COLOR") or env.get("TERM") == "dumb" or env.get("CHAOS_ENGINE_COLOR") == "never" or env.get("CI") or env.get("CHAOS_ENGINE_JSON") == "1" or env.get("CHAOS_ENGINE_ASCII") == "1")',
+  '    return "\\n".join(ce_ui.paint_mark_lines(ce_ui.BRAND_MARK_WIDE, level="none" if disabled else "16"))',
   ]
  )
  return "\n".join(lines) + "\n"
-
-
 def splice(source: str, block: str) -> str:
  if START in source and END in source:
   start = source.index(START)
@@ -673,8 +607,6 @@ def splice(source: str, block: str) -> str:
  if at < 0:
   raise SystemExit("ce_ui.py has no brand anchor")
  return source[:at] + block + "\n" + source[at:]
-
-
 def build() -> tuple[str, tuple, tuple, str]:
  symbol_text = SVG.read_text(encoding="utf-8")
  light = LOCKUP_LIGHT.read_text(encoding="utf-8")
@@ -698,8 +630,6 @@ def build() -> tuple[str, tuple, tuple, str]:
    )
  wordmark, wordmark_row = scan_wordmark(layers, light)
  return render_text(wide, stack, wordmark, wordmark_row), wide, stack, render_hidpi_module(layers)
-
-
 def write_proof(directory: Path, table: tuple, name: str) -> None:
  rows = len(table)
  cols = len(table[0][0])
@@ -730,8 +660,6 @@ def write_proof(directory: Path, table: tuple, name: str) -> None:
   path = directory / f"{name}-{theme}.png"
   path.write_bytes(_png(width, height, bytes(buffer)))
   print(path)
-
-
 def main(argv: list[str] | None = None) -> int:
  parser = argparse.ArgumentParser(description=__doc__)
  parser.add_argument("--check", action="store_true")
@@ -759,7 +687,5 @@ def main(argv: list[str] | None = None) -> int:
   changed = True
  print("updated" if changed else "unchanged")
  return 0
-
-
 if __name__ == "__main__":
  raise SystemExit(main())

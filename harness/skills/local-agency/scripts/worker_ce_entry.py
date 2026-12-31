@@ -16,39 +16,39 @@ import sys
 from pathlib import Path
 CE_LOAD = re.compile(r"(?m)^ce_load:\s*required\s*$")
 ENTRY = re.compile(
-    r"(?:(?:python3|py(?:\s+-3)?)\s+)?"
-    r"(?:\.chaos-engine/)?"
-    r"tool\.py\s+entry"
-    r"(?:\s+--(?:full|worker)|\s+--role(?:=|\s+)(?:worker|delegate))?",
-    re.I,
+ r"(?:(?:python3|py(?:\s+-3)?)\s+)?"
+ r"(?:\.chaos-engine/)?"
+ r"tool\.py\s+entry"
+ r"(?:\s+--(?:full|worker)|\s+--role(?:=|\s+)(?:worker|delegate))?",
+ re.I,
 )
 CURSOR_HANDOFF = re.compile(r"cursor cloud agent|cursor bot|launch a cursor", re.I)
 def lint_brief(text: str) -> list[str]:
-    failures: list[str] = []
-    if CE_LOAD.search(text) is None:
-        failures.append("missing `ce_load: required` line")
-    if ENTRY.search(text) is None:
-        failures.append("missing ChaosEngine entry instruction (`tool.py entry`)")
-    if CURSOR_HANDOFF.search(text):
-        failures.append("do not route implementation to a Cursor cloud agent or the Cursor bot")
-    return failures
+ failures: list[str] = []
+ if CE_LOAD.search(text) is None:
+  failures.append("missing `ce_load: required` line")
+ if ENTRY.search(text) is None:
+  failures.append("missing ChaosEngine entry instruction (`tool.py entry`)")
+ if CURSOR_HANDOFF.search(text):
+  failures.append("do not route implementation to a Cursor cloud agent or the Cursor bot")
+ return failures
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    sub = parser.add_subparsers(dest="command", required=True)
-    lint = sub.add_parser("lint", help="lint a worker brief file")
-    lint.add_argument("brief_file", type=Path)
-    args = parser.parse_args(argv)
-    if args.command == "lint":
-        if not args.brief_file.is_file():
-            print(f"worker_ce_entry: not a file: {args.brief_file}", file=sys.stderr)
-            return 2
-        failures = lint_brief(args.brief_file.read_text(encoding="utf-8"))
-        for f in failures:
-            print(f"worker_ce_entry: {f}", file=sys.stderr)
-        if failures:
-            return 1
-        print("worker_ce_entry: pass")
-        return 0
-    return 2
+ parser = argparse.ArgumentParser(description=__doc__)
+ sub = parser.add_subparsers(dest="command", required=True)
+ lint = sub.add_parser("lint", help="lint a worker brief file")
+ lint.add_argument("brief_file", type=Path)
+ args = parser.parse_args(argv)
+ if args.command == "lint":
+  if not args.brief_file.is_file():
+   print(f"worker_ce_entry: not a file: {args.brief_file}", file=sys.stderr)
+   return 2
+  failures = lint_brief(args.brief_file.read_text(encoding="utf-8"))
+  for f in failures:
+   print(f"worker_ce_entry: {f}", file=sys.stderr)
+  if failures:
+   return 1
+  print("worker_ce_entry: pass")
+  return 0
+ return 2
 if __name__ == "__main__":
-    sys.exit(main())
+ sys.exit(main())

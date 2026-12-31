@@ -5,23 +5,23 @@ import sys
 from pathlib import Path
 _WORD_LIMIT = 25
 _UNIT = re.compile(
-    r"(?i)\b\d+(?:\.\d+)?\s*(?:ms|s|sec|secs|seconds|min|minutes|h|hours|kb|mb|gb|%|px|loc)\b"
+ r"(?i)\b\d+(?:\.\d+)?\s*(?:ms|s|sec|secs|seconds|min|minutes|h|hours|kb|mb|gb|%|px|loc)\b"
 )
 _COMPARATOR = re.compile(
-    r"(?i)(?:>=|<=|==|!=|(?<![\w=])>(?![=])|(?<![\w=])<(?![=]))\s*[-+]?\d|"
-    r"\b(?:at least|at most|no more than|no fewer than|under|over|less than|greater than|more than)\s+[-+]?\d"
+ r"(?i)(?:>=|<=|==|!=|(?<![\w=])>(?![=])|(?<![\w=])<(?![=]))\s*[-+]?\d|"
+ r"\b(?:at least|at most|no more than|no fewer than|under|over|less than|greater than|more than)\s+[-+]?\d"
 )
 _EXAMPLE = re.compile(
-    r"(?i)(?:`[^`\n]+`\s*(?:then\s*)?(?:=|shows|returns|equals)\b)|"
-    r"(?:shows|returns|equals)\s+`[^`\n]+`|"
-    r"(?:shows|returns|equals)\s+[-+]?\d|"
-    r"\d[^\n]{0,48}\b(?:shows|returns|equals)\b"
+ r"(?i)(?:`[^`\n]+`\s*(?:then\s*)?(?:=|shows|returns|equals)\b)|"
+ r"(?:shows|returns|equals)\s+`[^`\n]+`|"
+ r"(?:shows|returns|equals)\s+[-+]?\d|"
+ r"\d[^\n]{0,48}\b(?:shows|returns|equals)\b"
 )
 _NAMED_TEST = re.compile(r"(?i)\btest_[A-Za-z0-9_]+\b|\bpytest\b|\bunittest\b")
 _COMMAND = re.compile(r"`[^`\n]*\b(?:pytest|python3?|npm|mvn|cargo|go)\b[^`\n]*`")
 _PATH = re.compile(
-    r"(?:(?:\./|\.\./|/)(?:[\w.-]+/)*[\w.-]+\.\w+|(?:[\w.-]+/)+[\w.-]+\.\w+"
-    r"|\b[\w.-]+\.(?:py|js|ts|java|go|md|json|yml|yaml)\b)"
+ r"(?:(?:\./|\.\./|/)(?:[\w.-]+/)*[\w.-]+\.\w+|(?:[\w.-]+/)+[\w.-]+\.\w+"
+ r"|\b[\w.-]+\.(?:py|js|ts|java|go|md|json|yml|yaml)\b)"
 )
 _MANUAL = re.compile(r"(?i)\(manual:\s*[^)]+\)")
 _SOURCE = re.compile(r"(?im)^source request:\s*(.+?)\s*$")

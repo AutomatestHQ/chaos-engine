@@ -18,13 +18,13 @@ SIGNALS = ("tests", "ci", "doctor")
 OUTCOMES = ("pass", "fail")
 MAX_SUMMARY = 160
 PRIVATE = (
-    re.compile(
-        r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
-        r"[A-Za-z0-9_:=./+\-]{8,}"
-    ),
-    re.compile(r"(?i)(?:[A-Z]:\\|/(?:home|users|root|private|opt)/)"),
-    re.compile(r"(?i)https?://"),
-    re.compile(r"`"),
+ re.compile(
+ r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
+ r"[A-Za-z0-9_:=./+\-]{8,}"
+ ),
+ re.compile(r"(?i)(?:[A-Z]:\\|/(?:home|users|root|private|opt)/)"),
+ re.compile(r"(?i)https?://"),
+ re.compile(r"`"),
 )
 def project_root(start: Path | None = None) -> Path:
  here = (start or Path.cwd()).resolve()
@@ -63,11 +63,11 @@ def _check_summary(value: str) -> str:
    raise ValueError("summary contains private text")
  return text
 def record_reflection(
-    signal: str,
-    outcome: str,
-    summary: str,
-    *,
-    project: Path | None = None,
+ signal: str,
+ outcome: str,
+ summary: str,
+ *,
+ project: Path | None = None,
 ) -> dict[str, Any]:
  """Keep one reflection. signal must be tests, ci, or doctor."""
  if signal not in SIGNALS:

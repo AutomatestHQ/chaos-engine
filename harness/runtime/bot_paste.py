@@ -20,14 +20,14 @@ Identity truth and principles stay in .chaos-engine/identity.md.
 The canonical router is skills/chaos-engine/SKILL.md.
 """
 def main(arguments: list[str] | None = None) -> int:
-    arguments = list(sys.argv[1:] if arguments is None else arguments)
-    if arguments and arguments[0] in {"-h", "--help"}:
-        print("usage: tool.py entry --bot-paste")
-        return 0
-    if arguments:
-        print("entry --bot-paste: unexpected argument", file=sys.stderr)
-        return 2
-    sys.stdout.write(BLOCK)
-    return 0
+ arguments = list(sys.argv[1:] if arguments is None else arguments)
+ if arguments and arguments[0] in {"-h", "--help"}:
+  print("usage: tool.py entry --bot-paste")
+  return 0
+ if arguments:
+  print("entry --bot-paste: unexpected argument", file=sys.stderr)
+  return 2
+ sys.stdout.write(BLOCK)
+ return 0
 if __name__ == "__main__":
-    raise SystemExit(main())
+ raise SystemExit(main())

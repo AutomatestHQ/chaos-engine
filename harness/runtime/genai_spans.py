@@ -27,13 +27,13 @@ ATTR_TOOL = "gen_ai.tool.name"
 MAX_FIELD = 64
 SLUG = re.compile(r"^[a-z0-9]+(?:[._-][a-z0-9]+)*$")
 PRIVATE = (
-    re.compile(
-        r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
-        r"[A-Za-z0-9_:=./+\-]{8,}"
-    ),
-    re.compile(r"(?i)(?:[A-Z]:\\|/(?:home|users|root|private|opt)/)"),
-    re.compile(r"(?i)https?://"),
-    re.compile(r"`"),
+ re.compile(
+ r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
+ r"[A-Za-z0-9_:=./+\-]{8,}"
+ ),
+ re.compile(r"(?i)(?:[A-Z]:\\|/(?:home|users|root|private|opt)/)"),
+ re.compile(r"(?i)https?://"),
+ re.compile(r"`"),
 )
 def project_root(start: Path | None = None) -> Path:
  here = (start or Path.cwd()).resolve()
@@ -92,14 +92,14 @@ def _ids(material: str) -> tuple[str, str]:
  digest = hashlib.sha256(material.encode()).hexdigest()
  return digest[:32], digest[32:48]
 def emit_span(
-    operation: str,
-    provider: str,
-    *,
-    agent: str = "",
-    tool: str = "",
-    parent_span_id: str = "",
-    project: Path | None = None,
-    eval_manifest: Path | None = None,
+ operation: str,
+ provider: str,
+ *,
+ agent: str = "",
+ tool: str = "",
+ parent_span_id: str = "",
+ project: Path | None = None,
+ eval_manifest: Path | None = None,
 ) -> dict[str, Any]:
  if not manifest_lists_task(eval_manifest):
   raise ValueError("genai spans stay behind the harness eval suite")

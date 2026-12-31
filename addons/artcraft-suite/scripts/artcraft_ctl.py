@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """Zero-LLM ArtCraft suite provisioner, MCP configurator, upstream skill sync, and runner."""
 from __future__ import annotations
-
 import argparse, hashlib, json, os, platform, re, shutil, signal, socket, subprocess, sys, tarfile, tempfile, tomllib, urllib.request, zipfile
 from pathlib import Path
-
 UA = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
 CAT = "https://getartcraft.com/launcher-catalog.toml"
 UPSTREAM_SKILLS_REPO = "storytold/craft-ai-integrations"
@@ -32,13 +30,13 @@ mailcraft|v0.17.0|F|r=UCSLabs/mailcraft,b=io.github.billsecond.mailcraft,k=commu
 notecraft|v0.0.35|N|r=AlienTechSoftware/notecraft,b=com.alientechsoftware.notecraft,k=community
 """.split()
 SERVICES = {
-  "craft-ai-mcp": ("stdio", 0, "", ("craft-ai-mcp", "--stdio")),
-  "denoise-serve": ("tcp", 7990, "", ("lightcraft-cli", "denoise-serve", "--listen", "127.0.0.1:7990")),
-  "figcraft-server": ("http", 47900, "/healthz", ("figcraft-server",)),
-  "storyteller-web": ("http", 12345, "/_status", ("storyteller-web",)),
-  "tokencraft": ("http", 4000, "/health", ("tokencraft",)),
-  "font-preview-service": ("http", 8000, "/healthz", ("font-preview-service",)),
-  "autocraft": ("tcp", 8993, "", ("autocraft-server", "dash", "serve")),
+ "craft-ai-mcp": ("stdio", 0, "", ("craft-ai-mcp", "--stdio")),
+ "denoise-serve": ("tcp", 7990, "", ("lightcraft-cli", "denoise-serve", "--listen", "127.0.0.1:7990")),
+ "figcraft-server": ("http", 47900, "/healthz", ("figcraft-server",)),
+ "storyteller-web": ("http", 12345, "/_status", ("storyteller-web",)),
+ "tokencraft": ("http", 4000, "/health", ("tokencraft",)),
+ "font-preview-service": ("http", 8000, "/healthz", ("font-preview-service",)),
+ "autocraft": ("tcp", 8993, "", ("autocraft-server", "dash", "serve")),
 }
 TOOL_REGISTRY: dict[str, dict[str, object]] = {}
 for _e in _SP:
@@ -48,27 +46,25 @@ for _e in _SP:
  TOOL_REGISTRY[_i] = {"id": _i, "name": _NM.get(_i, _i[:-5].capitalize() + "Craft"), "repo": _o.get("r", f"storytold/{_i}"), "version": _v, "gui_bin": _o.get("g", _i), "cli_bin": _o.get("c", f"{_i}-cli"), "bundle_id": _o.get("b", f"ai.storyteller.{_i}"), "kind": _o.get("k", "official"), "channel": _o.get("h", "stable"), "mcp_confinement": _CM[_c], "mcp_app": _o.get("m", "1") == "1", "service": _s, "service_port": SERVICES[_s][1] if _s else 0}
 UPSTREAM_SKILL_IDS = tuple(k for k in TOOL_REGISTRY if k not in LOCAL_SKILL_IDS)
 PRESETS = {
-  "creator-pro": ("craft-launcher", "craft-ai-mcp", "photocraft", "lightcraft", "filmcraft", "effectcraft", "anicraft", "deckcraft", "artcraft-studio"),
-  "design-office": ("vectorcraft", "designcraft", "indd-utils", "figcraft", "pdfcraft", "wordcraft", "gridcraft", "mailcraft", "notecraft"),
-  "cad-3d-audio": ("cadcraft", "solidcraft", "texturecraft", "materialcraft", "soundcraft", "loopcraft", "stencilcraft", "craft-anything"),
-  "platform": ("craft-launcher", "craft-ai-mcp", "artcraft-services", "tokencraft", "autocraft"),
+ "creator-pro": ("craft-launcher", "craft-ai-mcp", "photocraft", "lightcraft", "filmcraft", "effectcraft", "anicraft", "deckcraft", "artcraft-studio"),
+ "design-office": ("vectorcraft", "designcraft", "indd-utils", "figcraft", "pdfcraft", "wordcraft", "gridcraft", "mailcraft", "notecraft"),
+ "cad-3d-audio": ("cadcraft", "solidcraft", "texturecraft", "materialcraft", "soundcraft", "loopcraft", "stencilcraft", "craft-anything"),
+ "platform": ("craft-launcher", "craft-ai-mcp", "artcraft-services", "tokencraft", "autocraft"),
 }
 _BANNED_PARTS = (
-  ("ad", "obe"), ("photo", "shop"), ("light", "room"), ("prem", "iere"), ("final ", "cut"),
-  ("after ", "effects"), ("illus", "trator"), ("corel", "draw"), ("inde", "sign"), ("fig", "ma"),
-  ("ske", "tch app"), ("pen", "pot"), ("acro", "bat"), ("microsoft ", "word"), ("microsoft ", "excel"),
-  ("power", "point"), ("auto", "cad"), ("sub", "stance 3d"), ("sub", "stance painter"),
-  ("sub", "stance designer"), ("fl ", "studio"), ("able", "ton"), ("pro ", "tools"), ("cri", "cut"),
-  ("silhou", "ette"), ("dream", "weaver"), ("one", "note"), ("jop", "lin"), ("extend", "script"), ("zot", "ero"),
+ ("ad", "obe"), ("photo", "shop"), ("light", "room"), ("prem", "iere"), ("final ", "cut"),
+ ("after ", "effects"), ("illus", "trator"), ("corel", "draw"), ("inde", "sign"), ("fig", "ma"),
+ ("ske", "tch app"), ("pen", "pot"), ("acro", "bat"), ("microsoft ", "word"), ("microsoft ", "excel"),
+ ("power", "point"), ("auto", "cad"), ("sub", "stance 3d"), ("sub", "stance painter"),
+ ("sub", "stance designer"), ("fl ", "studio"), ("able", "ton"), ("pro ", "tools"), ("cri", "cut"),
+ ("silhou", "ette"), ("dream", "weaver"), ("one", "note"), ("jop", "lin"), ("extend", "script"), ("zot", "ero"),
 )
 BANNED_TRADEMARKS = tuple(a + b for a, b in _BANNED_PARTS)
 TRADEMARK_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in BANNED_TRADEMARKS) + r")\b", re.IGNORECASE)
 CODE_SPAN_RE = re.compile(r"`([^`\n]+)`")
 MCP_LAUNCH_RE = re.compile(r"^[a-z0-9-]+-cli\s+mcp(?:\s+(.*))?$")
-
 def find_banned_trademarks(text: str) -> list[str]:
  return [m.group(0) for m in TRADEMARK_RE.finditer(text)]
-
 def _append_mcp_launch(examples: list[str], candidate: str) -> None:
  cmd = candidate.strip()
  if not (m := MCP_LAUNCH_RE.match(cmd)):
@@ -76,7 +72,6 @@ def _append_mcp_launch(examples: list[str], candidate: str) -> None:
  rest = (m.group(1) or "").strip()
  if rest != "setup" and not rest.startswith("setup "):
   examples.append(cmd)
-
 def extract_mcp_launch_examples(text: str) -> list[str]:
  examples: list[str] = []
  fch: str | None = None
@@ -112,7 +107,6 @@ def extract_mcp_launch_examples(text: str) -> list[str]:
  if cont:
   _append_mcp_launch(examples, cont)
  return examples
-
 def mcp_confinement_errors(skill_name: str, text: str) -> list[str]:
  if skill_name in NON_MCP_APP_CLI_SKILLS:
   return []
@@ -139,7 +133,6 @@ def mcp_confinement_errors(skill_name: str, text: str) -> list[str]:
   if not matched:
    errors.append(f"{skill_name} missing paired read/write root flags: {ex}")
  return errors
-
 def _sdir() -> Path:
  for p in Path(__file__).resolve().parents:
   for r in ("harness", "."):
@@ -148,7 +141,6 @@ def _sdir() -> Path:
     from runtime.user_paths import config_dir
     return config_dir() / "artcraft-ctl"
  return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state").expanduser() / "artcraft-ctl"
-
 def mcp_dir() -> Path:
  if e := os.environ.get("CRAFT_MCP_DIR", "").strip():
   return Path(e).expanduser().resolve()
@@ -158,12 +150,10 @@ def mcp_dir() -> Path:
  if os.name == "nt":
   return Path(os.environ.get("LOCALAPPDATA") or h / "AppData/Local") / "ArtCraft/mcp"
  return Path(os.environ.get("XDG_CONFIG_HOME") or h / ".config").expanduser() / "ArtCraft/mcp"
-
 def skills_cache_dir() -> Path:
  if e := os.environ.get("CRAFT_SKILLS_CACHE_DIR", "").strip():
   return Path(e).expanduser().resolve()
  return Path.home() / ".local/opt/artcraft/skills"
-
 def find_binary(tid: str, bn: str, udir: Path | None = None, bdir: Path | None = None) -> str | None:
  if not bn:
   return None
@@ -182,7 +172,6 @@ def find_binary(tid: str, bn: str, udir: Path | None = None, bdir: Path | None =
    return str(c.resolve())
  ad = h / "Applications"
  return next((str(p.resolve()) for p in (sorted(ad.glob(f"{ap}*.AppImage")) if ad.is_dir() else ()) if os.access(p, os.X_OK)), None)
-
 def probe_craft_anything_mcp_flags(binary: str | None = None, *, help_text: str | None = None) -> frozenset[str]:
  if help_text is not None:
   return frozenset(re.findall(r"--[a-z0-9-]+", help_text))
@@ -200,16 +189,15 @@ def probe_craft_anything_mcp_flags(binary: str | None = None, *, help_text: str 
  except (OSError, subprocess.TimeoutExpired):
   return frozenset()
  return frozenset(re.findall(r"--[a-z0-9-]+", (p.stdout or "") + "\n" + (p.stderr or "")))
-
 def craft_anything_mcp_args(
-  rr: str,
-  wr: str,
-  headless: bool = False,
-  *,
-  binary: str | None = None,
-  help_text: str | None = None,
-  project_dir: str | None = None,
-  allow_capture: bool = False,
+ rr: str,
+ wr: str,
+ headless: bool = False,
+ *,
+ binary: str | None = None,
+ help_text: str | None = None,
+ project_dir: str | None = None,
+ allow_capture: bool = False,
 ) -> tuple[list[str], str | None]:
  flags = probe_craft_anything_mcp_flags(binary=binary, help_text=help_text)
  if {"--automation-read-root", "--automation-write-root"} <= flags:
@@ -223,17 +211,16 @@ def craft_anything_mcp_args(
  "using --restricted --project (weaker than file-root confinement; not file confinement)."
  )
  return base, warning
-
 def mcp_args(
-  tid: str,
-  rr: str,
-  wr: str,
-  headless: bool = False,
-  *,
-  binary: str | None = None,
-  help_text: str | None = None,
-  project_dir: str | None = None,
-  allow_capture: bool = False,
+ tid: str,
+ rr: str,
+ wr: str,
+ headless: bool = False,
+ *,
+ binary: str | None = None,
+ help_text: str | None = None,
+ project_dir: str | None = None,
+ allow_capture: bool = False,
 ) -> list[str]:
  if tid == "craft-anything":
   args, warning = craft_anything_mcp_args(
@@ -244,15 +231,12 @@ def mcp_args(
   return args
  base = {"automation-roots": ["mcp", "--automation-read-root", rr, "--automation-write-root", wr], "rw-roots": ["mcp", "--read-root", rr, "--write-root", wr], "single-root": ["mcp", "--root", wr, "--compact"], "files-dir": ["mcp", "--files", wr], "notebooks-dir": ["mcp", "--notebooks", wr], "allow-path": ["mcp", "--allow-path", rr, *([] if rr == wr else ["--allow-path", wr])]}.get(str(TOOL_REGISTRY[tid]["mcp_confinement"]), ["mcp"])
  return [base[0], "--headless", *base[1:]] if headless and "--headless" not in base else base
-
 def _req(u: str, to: float = 30.0) -> tuple[bytes, str]:
  with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": UA}), timeout=to) as r:
   return r.read(), r.geturl()
-
 def _rpc(m: str, prm: dict[str, object]) -> str:
  i = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "ce", "version": "1"}}}
  return "\n".join(map(json.dumps, (i, {"jsonrpc": "2.0", "method": "notifications/initialized"}, {"jsonrpc": "2.0", "id": 2, "method": m, "params": prm}))) + "\n"
-
 def _probe(n: str) -> dict[str, object]:
  k, pt, ph, av = SERVICES[n]
  if k == "stdio":
@@ -265,7 +249,6 @@ def _probe(n: str) -> dict[str, object]:
   return {"service": n, "status": "running", "port": pt}
  except OSError:
   return {"service": n, "status": "stopped", "port": pt}
-
 def _inst(tid: str, cha: str, udir: Path, bdir: Path, src: bool, dry: bool) -> dict[str, object]:
  s, dst = TOOL_REGISTRY[tid], udir / tid
  oid = {"Linux": "linux", "Darwin": "macos", "Windows": "windows"}.get(platform.system(), "linux")
@@ -343,7 +326,6 @@ def _inst(tid: str, cha: str, udir: Path, bdir: Path, src: bool, dry: bool) -> d
    ln.unlink(missing_ok=True)
    ln.symlink_to(f.resolve())
  return {**pl, "status": "installed"}
-
 def _hcfg(fmt: str, gw: str, md: Path, pv: str = "") -> str:
  if fmt in {"json", "vscode"}:
   d = json.loads(pv) if pv.strip() else {}
@@ -355,7 +337,6 @@ def _hcfg(fmt: str, gw: str, md: Path, pv: str = "") -> str:
  out = f"{bs}\n\n{bk}" if bs else bk
  tomllib.loads(out)
  return out
-
 def _aw(path: Path, txt: str, mode: int | None = None) -> None:
  path.parent.mkdir(parents=True, exist_ok=True)
  fd, t = tempfile.mkstemp(dir=str(path.parent), prefix=".t-")
@@ -367,15 +348,12 @@ def _aw(path: Path, txt: str, mode: int | None = None) -> None:
   os.replace(t, path)
  finally:
   Path(t).unlink(missing_ok=True)
-
 def _valid_ref(ref: str) -> str:
  if not ref or ".." in ref or not re.fullmatch(r"[A-Za-z0-9._/-]+", ref):
   raise ValueError(f"invalid upstream git ref: {ref!r}")
  return ref
-
 def _upstream_rel_files() -> list[str]:
  return ["README.md", "artcraft-suite/SKILL.md", *(f"{sid}/SKILL.md" for sid in UPSTREAM_SKILL_IDS)]
-
 def _read_upstream_file(rel: str, ref: str, source_dir: Path | None) -> tuple[str, str]:
  if source_dir is not None:
   base = source_dir.resolve()
@@ -385,7 +363,6 @@ def _read_upstream_file(rel: str, ref: str, source_dir: Path | None) -> tuple[st
   return target.read_text(encoding="utf-8"), str(target)
  url = f"https://raw.githubusercontent.com/{UPSTREAM_SKILLS_REPO}/{_valid_ref(ref)}/{UPSTREAM_SKILLS_PATH}/{rel}"
  return _req(url)[0].decode("utf-8"), url
-
 def _resolve_local_source(source_dir: Path | None, *, include_sibling: bool = True) -> Path | None:
  if source_dir is not None:
   return source_dir.expanduser().resolve()
@@ -395,7 +372,6 @@ def _resolve_local_source(source_dir: Path | None, *, include_sibling: bool = Tr
   sibling = Path(__file__).resolve().parents[4] / "craft-ai-integrations" / UPSTREAM_SKILLS_PATH
   return sibling.resolve() if sibling.is_dir() else None
  return None
-
 def sync_skills(dest: Path, ref: str = UPSTREAM_SKILLS_REF, source_dir: Path | None = None, dry_run: bool = False, verify: bool = False) -> dict[str, object]:
  dest = dest.expanduser().resolve()
  src = _resolve_local_source(source_dir, include_sibling=(ref == UPSTREAM_SKILLS_REF))
@@ -417,7 +393,6 @@ def sync_skills(dest: Path, ref: str = UPSTREAM_SKILLS_REF, source_dir: Path | N
  if problems:
   raise ValueError("; ".join(problems))
  return {"repo": UPSTREAM_SKILLS_REPO, "ref": ref, "source_dir": str(src) if src else None, "dest": str(dest), "count": len(synced), "files": synced, "dry_run": dry_run, "verified": bool(verify and not dry_run)}
-
 def read_skill(sid: str, dest: Path, ref: str = UPSTREAM_SKILLS_REF, source_dir: Path | None = None) -> tuple[str, str]:
  if sid in LOCAL_SKILL_IDS or sid in LOCAL_WORKFLOW_SKILL_IDS:
   local = Path(__file__).resolve().parents[1] / "skills" / sid / "SKILL.md"
@@ -436,7 +411,6 @@ def read_skill(sid: str, dest: Path, ref: str = UPSTREAM_SKILLS_REF, source_dir:
   if cand.is_relative_to(sibling) and cand.is_file():
    return cand.read_text(encoding="utf-8"), str(cand)
  return _read_upstream_file(rel, ref, None)
-
 def craft_ai_dir() -> Path:
  raw = os.environ.get("CRAFT_AI_DIR", "").strip()
  if raw:
@@ -446,7 +420,6 @@ def craft_ai_dir() -> Path:
  if sys.platform == "darwin":
   return Path.home() / "Library/Application Support/ArtCraft"
  return Path.home() / ".config/ArtCraft"
-
 def _mounted(prefix: str) -> bool:
  pref = str(Path(prefix))
  try:
@@ -455,7 +428,6 @@ def _mounted(prefix: str) -> bool:
   return Path(pref).exists()
  mounts = {line.split()[1] for line in text.splitlines() if len(line.split()) > 1}
  return pref in mounts or any(pref.startswith(m.rstrip("/") + "/") for m in mounts if m not in {"/", "/media", "/mnt"})
-
 def models_folder(action: str = "status", dest: str = "", require_mount: str = "") -> tuple[int, dict]:
  root = craft_ai_dir()
  cfg = root / "connections.json"
@@ -476,7 +448,6 @@ def models_folder(action: str = "status", dest: str = "", require_mount: str = "
   os.chmod(tmp, 0o600)
   os.replace(tmp, cfg)
  return 0, {"ok": True, "dir": str(root), "models": models, "inline_ipc_max": 32 * 1024 * 1024}
-
 def confine_path(path: str, root: str) -> Path:
  base = Path(root).resolve()
  orig = Path(path)
@@ -490,7 +461,6 @@ def confine_path(path: str, root: str) -> Path:
   fd = os.open(orig, flags)
   os.close(fd)
  return resolved
-
 def filmcraft_env(write_root: str, *, dry_run: bool = False) -> dict:
  env = os.environ.copy()
  scratch = Path(write_root) / ".xdg"
@@ -502,7 +472,6 @@ def filmcraft_env(write_root: str, *, dry_run: bool = False) -> dict:
   env["RAYON_NUM_THREADS"] = "7"
   env["CHAOS_NICE"] = "10"
  return env
-
 def confine_args(args: list[str], read_root: str, write_root: str) -> list[str]:
  out = []
  sufs = (".fcproj", ".ecproj", ".otio", ".mp4", ".mov", ".wav", ".png", ".jpg", ".srt", ".mkv", ".webm", ".json")
@@ -529,7 +498,6 @@ def confine_args(args: list[str], read_root: str, write_root: str) -> list[str]:
   else:
    out.append(_chk(raw))
  return out
-
 def main(argv: list[str] | None = None) -> int:
  ap = argparse.ArgumentParser()
  sub = ap.add_subparsers(dest="cmd", required=True)
@@ -567,7 +535,6 @@ def main(argv: list[str] | None = None) -> int:
  ps["models-folder"].add_argument("--status", action="store_true")
  ps["models-folder"].add_argument("--set", dest="models_set", default="")
  ps["models-folder"].add_argument("--require-mount", default="")
-
  a, lb = ap.parse_args(argv), Path.home() / ".local/bin"
  rr, wr = str(a.read_root.expanduser().resolve()), str(a.write_root.expanduser().resolve())
  if a.cmd == "inventory":
@@ -674,6 +641,5 @@ def main(argv: list[str] | None = None) -> int:
  p = subprocess.run(mc, input=_rpc("tools/call", {"name": a.mcp_tool, "arguments": json.loads(a.mcp_args)}), text=True, capture_output=True, check=False, env=env)
  sys.stdout.write(p.stdout)
  return p.returncode
-
 if __name__ == "__main__":
  raise SystemExit(main())

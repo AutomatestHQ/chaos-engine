@@ -6,7 +6,6 @@ isolated /swarm worktree admission & collision detector, and signal-safe atomic
 session checkpoint envelope.
 """
 from __future__ import annotations
-
 import fnmatch
 import hashlib
 import json
@@ -23,7 +22,6 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
-
 MAX_BLOB_BYTES = 8 * 1024 * 1024  # 8 MiB
 MAX_CHECKPOINT_BYTES = 16 * 1024 * 1024  # 16 MiB
 SECRET_NAME_GLOBS = (
@@ -43,7 +41,6 @@ SECRET_NAME_GLOBS = (
 )
 SKIP_DIRS = frozenset({".git", "node_modules", "__pycache__", ".pytest_cache", ".venv"})
 CACHE_DIRS = frozenset({"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"})
-
 _SNAP_ID_RE = re.compile(r"^[0-9]{1,20}-[0-9a-f]{8}$")
 _DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
 _SESSION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -87,8 +84,6 @@ _SECRET_PATTERNS = (
 )
 _SHELL_SPLIT_RX = re.compile(r"\|\||&&|[;&|\r\n]")
 _DRIVE_ABS_RX = re.compile(r"^[A-Za-z]:")
-
-
 def _fsync_dir(path: Path) -> None:
  try:
   fd = os.open(str(path), os.O_RDONLY)
@@ -98,8 +93,6 @@ def _fsync_dir(path: Path) -> None:
    os.close(fd)
  except OSError:
   pass
-
-
 def atomic_write_0600(target: Path, data: bytes, mode: int = 0o600) -> None:
  """Atomically write bytes with stripped special bits (default 0600), fsync, and os.replace."""
  safe_mode = int(mode) & 0o777
@@ -120,8 +113,6 @@ def atomic_write_0600(target: Path, data: bytes, mode: int = 0o600) -> None:
   except OSError:
    pass
   raise
-
-
 def redact_secrets(text: str) -> str:
  """Scrub common API keys, bearer tokens, and private key blocks."""
  out = _SECRET_PATTERNS[0].sub("[REDACTED_PRIVATE_KEY]", text)
@@ -130,8 +121,6 @@ def redact_secrets(text: str) -> str:
  out = _SECRET_PATTERNS[4].sub(r"\1[REDACTED_TOKEN]", out)
  out = _SECRET_PATTERNS[5].sub(r"\1[REDACTED_SECRET]", out)
  return out
-
-
 def _redact_obj(val: Any) -> Any:
  if isinstance(val, str):
   return redact_secrets(val)
@@ -142,13 +131,9 @@ def _redact_obj(val: Any) -> Any:
  if isinstance(val, tuple):
   return tuple(_redact_obj(v) for v in val)
  return val
-
-
 def _is_secret_name(rel_path: str) -> bool:
  name = Path(rel_path).name.lower()
  return any(fnmatch.fnmatch(name, pat.lower()) for pat in SECRET_NAME_GLOBS)
-
-
 def _normalize_rel(raw_path: str) -> str | None:
  cleaned = raw_path.replace("\\", "/")
  if cleaned.startswith("/") or _DRIVE_ABS_RX.match(cleaned):
@@ -157,8 +142,6 @@ def _normalize_rel(raw_path: str) -> str | None:
  if not parts or ".." in parts:
   return None
  return "/".join(parts)
-
-
 def _read_regular_nofollow(path: Path, max_bytes: int) -> tuple[bytes | None, str | None, int]:
  """Read regular file without following symlinks. Returns (data, reason, mode)."""
  flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
@@ -185,11 +168,8 @@ def _read_regular_nofollow(path: Path, max_bytes: int) -> tuple[bytes | None, st
   return b"".join(chunks), None, stat.S_IMODE(st.st_mode) & 0o777
  finally:
   os.close(fd)
-
-
 class BashAwareShadowUndo:
  """Off-index content-addressed undo snapshotter outside .git/objects."""
-
  def __init__(self, workspace: str | Path, store_dir: str | Path, max_blob_bytes: int = MAX_BLOB_BYTES):
   self.workspace = Path(workspace).resolve()
   self.store_dir = Path(store_dir).resolve()
@@ -199,7 +179,6 @@ class BashAwareShadowUndo:
   self.blobs_dir = self.store_dir / "blobs"
   self.manifests_dir = self.store_dir / "manifests"
   self.max_blob_bytes = max_blob_bytes
-
  def _iter_eligible(self) -> tuple[list[tuple[str, Path]], dict[str, list[str]]]:
   items: list[tuple[str, Path]] = []
   skipped: dict[str, list[str]] = {"symlinks": [], "secrets": [], "too_large": [], "other": []}
@@ -220,14 +199,12 @@ class BashAwareShadowUndo:
      continue
     items.append((rel, fpath))
   return items, skipped
-
  def _put_blob(self, data: bytes) -> str:
   digest = hashlib.sha256(data).hexdigest()
   blob_path = self.blobs_dir / digest[:2] / digest
   if not blob_path.exists():
    atomic_write_0600(blob_path, zlib.compress(data, level=6))
   return digest
-
  def _get_blob(self, digest: str) -> bytes:
   if not isinstance(digest, str) or not _DIGEST_RE.fullmatch(digest):
    raise ValueError(f"invalid blob digest: {digest!r}")
@@ -244,7 +221,6 @@ class BashAwareShadowUndo:
   if hashlib.sha256(data).hexdigest() != digest:
    raise ValueError(f"blob integrity mismatch for {digest}")
   return data
-
  def snapshot(self, label: str = "") -> dict[str, Any]:
   snap_id = f"{int(time.time() * 1000)}-{uuid.uuid4().hex[:8]}"
   entries: dict[str, dict[str, Any]] = {}
@@ -273,7 +249,6 @@ class BashAwareShadowUndo:
    json.dumps(manifest, sort_keys=True).encode("utf-8"),
   )
   return manifest
-
  def rollback(self, snap_id: str) -> dict[str, Any]:
   if not isinstance(snap_id, str) or not _SNAP_ID_RE.fullmatch(snap_id):
    raise ValueError(f"invalid snapshot id: {snap_id!r}")
@@ -291,13 +266,11 @@ class BashAwareShadowUndo:
   removed: list[str] = []
   skipped_symlinks = list(cur_skipped["symlinks"])
   skipped_secrets = list(cur_skipped["secrets"])
-
   for rel, fpath in sorted(cur_map.items()):
    if rel not in saved:
     if not fpath.is_symlink() and fpath.is_file():
      fpath.unlink()
      removed.append(rel)
-
   for rel, meta in sorted(saved.items()):
    norm = _normalize_rel(rel)
    if norm is None:
@@ -321,7 +294,6 @@ class BashAwareShadowUndo:
     safe_mode = int(meta.get("mode", 0o600)) & 0o777
     atomic_write_0600(target, data, mode=safe_mode)
     restored.append(norm)
-
   return {
    "snapshot_id": snap_id,
    "restored": restored,
@@ -329,16 +301,12 @@ class BashAwareShadowUndo:
    "skipped_symlinks": skipped_symlinks,
    "skipped_secrets": sorted(set(skipped_secrets)),
   }
-
-
 @dataclass(frozen=True)
 class PolicyDecision:
  allowed: bool
  reason: str
  mutating: bool = False
  destructive: bool = False
-
-
 @dataclass
 class HeadlessPolicy:
  max_files_touched: int = 20
@@ -346,15 +314,11 @@ class HeadlessPolicy:
  forbid_destructive_git: bool = True
  max_iterations: int = 25
  max_cost_usd: float = 2.0
-
-
 @dataclass
 class RunBudgetState:
  iterations: int = 0
  cost_usd: float = 0.0
  files_touched: set[str] = field(default_factory=set)
-
-
 def _git_subcommand(argv: list[str]) -> str | None:
  i = 1
  while i < len(argv):
@@ -370,18 +334,12 @@ def _git_subcommand(argv: list[str]) -> str | None:
    continue
   return tok
  return None
-
-
 _CRITICAL_ROOTS = frozenset({"/", "/home", "/etc", "/usr", "/var", "/bin", "/sbin", "/lib", "/lib64", "/boot", "/root", "/opt", "/System", "/Users"})
 _INTERP_BINS = frozenset({"node", "perl", "ruby"})
 _DESTRUCTIVE_EXEC_BINS = frozenset({"rm", "sh", "bash", "dash", "zsh", "unlink", "mv"})
-
-
 def _is_interp(exe: str) -> bool:
  low = exe.lower()
  return low.startswith("python") or low in _INTERP_BINS
-
-
 def _is_sed_inplace(argv: list[str]) -> bool:
  i = 1
  while i < len(argv):
@@ -400,8 +358,6 @@ def _is_sed_inplace(argv: list[str]) -> bool:
    continue
   break
  return False
-
-
 def _rm_is_root_destructive(argv: list[str]) -> bool:
  recursive = force = False
  after_dd = False
@@ -435,8 +391,6 @@ def _rm_is_root_destructive(argv: list[str]) -> bool:
    if any(tgt.startswith(r + "/*") for r in _CRITICAL_ROOTS if r != "/"):
     return True
  return False
-
-
 def _find_exec_destructive(argv: list[str]) -> bool:
  i = 1
  while i < len(argv):
@@ -456,14 +410,10 @@ def _find_exec_destructive(argv: list[str]) -> bool:
    continue
   i += 1
  return False
-
-
 class PlanAndHeadlessGuard:
  """Mechanical plan-mode read-only enforcer & headless --yes blast-radius guard."""
-
  MUTATING_TOOLS = frozenset({"write_file", "edit_file", "delete_file", "patch_file", "bash"})
  READ_ONLY_TOOLS = frozenset({"read_file", "search_files", "list_dir", "grep", "glob"})
-
  @staticmethod
  def classify_command(command: str) -> PolicyDecision:
   cmd = (command or "").strip()
@@ -524,7 +474,6 @@ class PlanAndHeadlessGuard:
       continue
      return PolicyDecision(False, f"git_mutating:{sub}", mutating=True)
   return PolicyDecision(True, "read_only_command", mutating=False)
-
  def check_tool_call(
   self,
   tool_name: str,
@@ -545,7 +494,6 @@ class PlanAndHeadlessGuard:
     return PolicyDecision(False, "max_iterations_exceeded", mutating=True)
    if state.cost_usd >= policy.max_cost_usd:
     return PolicyDecision(False, "max_cost_exceeded", mutating=True)
-
   if mode == "plan":
    if tool_name in self.READ_ONLY_TOOLS:
     return PolicyDecision(True, "plan_read_only_tool")
@@ -556,7 +504,6 @@ class PlanAndHeadlessGuard:
      return PolicyDecision(True, "plan_allowlisted_mcp_read")
     return PolicyDecision(False, "plan_blocks_unclassified_mcp", mutating=True)
    return PolicyDecision(False, f"plan_blocks_tool:{tool_name}", mutating=True)
-
   # Headless --yes blast-radius enforcement.
   pol = policy or HeadlessPolicy()
   if tool_name == "bash":
@@ -581,7 +528,6 @@ class PlanAndHeadlessGuard:
     if exe == "find" and _find_exec_destructive(argv):
      return PolicyDecision(False, "destructive_bash_blocked", mutating=True, destructive=True)
    return PolicyDecision(True, "headless_bash_allowed", mutating=True)
-
   if tool_name in self.MUTATING_TOOLS and "path" in args:
    norm = _normalize_rel(str(args["path"]))
    if norm is None:
@@ -599,8 +545,6 @@ class PlanAndHeadlessGuard:
      return PolicyDecision(False, "max_files_touched_exceeded", mutating=True)
     state.files_touched.add(norm)
   return PolicyDecision(True, "allowed", mutating=tool_name in self.MUTATING_TOOLS)
-
-
 def _glob_prefix(glob_pat: str) -> tuple[str, ...]:
  norm = glob_pat.replace("\\", "/").lstrip("./")
  parts: list[str] = []
@@ -610,8 +554,6 @@ def _glob_prefix(glob_pat: str) -> tuple[str, ...]:
   if seg:
    parts.append(seg)
  return tuple(parts)
-
-
 def _globs_overlap(a: str, b: str) -> bool:
  if a == b:
   return True
@@ -619,18 +561,13 @@ def _globs_overlap(a: str, b: str) -> bool:
  if pa == pb or pa[: len(pb)] == pb or pb[: len(pa)] == pa:
   return True
  return fnmatch.fnmatch("/".join(pa), b) or fnmatch.fnmatch("/".join(pb), a)
-
-
 @dataclass(frozen=True)
 class SwarmTask:
  task_id: str
  branch: str
  owned_globs: tuple[str, ...]
-
-
 class SwarmWorktreeGuard:
  """Primary-worktree launch guard, disk admission floor, and hunk collision detector."""
-
  @staticmethod
  def validate_launch(
   cwd: str | Path,
@@ -652,7 +589,6 @@ class SwarmWorktreeGuard:
     break
   if len(tasks) > max_concurrency:
    errors.append(f"concurrency_exceeded:{len(tasks)}>{max_concurrency}")
-
   st = os.statvfs(str(root))
   free_bytes = st.f_bavail * st.f_frsize
   free_inodes = st.f_favail
@@ -660,7 +596,6 @@ class SwarmWorktreeGuard:
    errors.append(f"low_disk_bytes:{free_bytes}<{min_free_bytes}")
   if free_inodes < min_free_inodes:
    errors.append(f"low_disk_inodes:{free_inodes}<{min_free_inodes}")
-
   seen_ids: set[str] = set()
   seen_branches: set[str] = set()
   glob_owners: list[tuple[str, str]] = []
@@ -676,9 +611,7 @@ class SwarmWorktreeGuard:
      if prev_task != t.task_id and _globs_overlap(g, prev_glob):
       errors.append(f"overlapping_glob:{g}:{prev_task}:{t.task_id}")
     glob_owners.append((g, t.task_id))
-
   return {"ok": not errors, "errors": errors, "free_bytes": free_bytes, "free_inodes": free_inodes}
-
  @staticmethod
  def detect_collisions(
   hunks_by_worker: dict[str, dict[str, list[tuple[int, int]]]],
@@ -698,7 +631,6 @@ class SwarmWorktreeGuard:
         "ranges": [(os_, oe), (start, end)],
        })
      bucket.append((worker, start, end))
-
   untracked_conflicts: list[dict[str, Any]] = []
   if untracked_by_worker:
    owners: dict[str, list[str]] = {}
@@ -708,13 +640,11 @@ class SwarmWorktreeGuard:
    for rel, ws in sorted(owners.items()):
     if len(ws) > 1:
      untracked_conflicts.append({"file": rel, "workers": ws})
-
   return {
    "ok": not hunk_conflicts and not untracked_conflicts,
    "hunk_conflicts": hunk_conflicts,
    "untracked_conflicts": untracked_conflicts,
   }
-
  @staticmethod
  def safe_cleanup_plan(
   worktrees: list[dict[str, Any]],
@@ -743,11 +673,8 @@ class SwarmWorktreeGuard:
     if not cp.is_symlink() and cp.is_dir():
      clean_caches.append(str(cp))
   return {"remove": remove, "preserve_for_review": preserve, "clean_caches": clean_caches}
-
-
 class AtomicSessionCheckpointer:
  """0600 atomic checkpoint envelope with CE-EPOCH nonce & SIGINT exit-130 safety."""
-
  def __init__(self, checkpoint_dir: str | Path, session_id: str, cwd: str | Path, epoch: str | None = None):
   if not isinstance(session_id, str) or not _SESSION_ID_RE.fullmatch(session_id):
    raise ValueError(f"invalid session_id: {session_id!r}")
@@ -757,13 +684,11 @@ class AtomicSessionCheckpointer:
   self.epoch = epoch or f"CE-EPOCH-{uuid.uuid4().hex[:12]}"
   self.cancel_requested = False
   self._prev_sigint: Any = None
-
  def path_for(self) -> Path:
   target = self.checkpoint_dir / f"{self.session_id}.checkpoint.json"
   if not target.resolve(strict=False).is_relative_to(self.checkpoint_dir):
    raise ValueError("checkpoint path escapes checkpoint_dir")
   return target
-
  def write(self, turn: int, messages: list[dict[str, Any]], *, status: str = "in_progress") -> Path:
   redacted_msgs = [_redact_obj(m) for m in messages]
   envelope = {
@@ -779,7 +704,6 @@ class AtomicSessionCheckpointer:
   target = self.path_for()
   atomic_write_0600(target, json.dumps(envelope, sort_keys=True).encode("utf-8"))
   return target
-
  def load(self) -> dict[str, Any]:
   target = self.path_for()
   raw, err, _ = _read_regular_nofollow(target, MAX_CHECKPOINT_BYTES)
@@ -797,11 +721,9 @@ class AtomicSessionCheckpointer:
   if not isinstance(doc, dict) or doc.get("schema") != "frg-ce-e1.session-checkpoint.v1" or not str(doc.get("ce_epoch", "")).startswith("CE-EPOCH-"):
    raise ValueError("checkpoint schema or ce_epoch invalid")
   return doc
-
  def install_sigint_handler(self, on_cancel: Callable[[], None] | None = None, *, exit_on_cancel: bool = True) -> Any:
   prev = signal.getsignal(signal.SIGINT)
   self._prev_sigint = prev
-
   def _handler(signum: int, frame: Any) -> None:
    self.cancel_requested = True
    if on_cancel is not None:
@@ -810,5 +732,4 @@ class AtomicSessionCheckpointer:
     prev(signum, frame)
    if exit_on_cancel:
     raise SystemExit(130)
-
   return signal.signal(signal.SIGINT, _handler)

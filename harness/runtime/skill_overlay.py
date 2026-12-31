@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Cross-repo skill-overlay resolver, portable hub exporter, and backup/import validator."""
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
@@ -12,8 +10,6 @@ import subprocess
 import sys
 import zipfile
 from pathlib import Path
-
-
 def _user_cache_dir() -> Path:
  """ChaosEngine user cache. Import works as a package or a standalone runtime script."""
  try:
@@ -21,8 +17,6 @@ def _user_cache_dir() -> Path:
  except ImportError:
   from runtime.user_paths import cache_dir
  return cache_dir()
-
-
 SKILL_REPOS: tuple[dict[str, object], ...] = (
  {"id": "chaos-engine", "repo": "AutomatestHQ/chaos-engine", "kind": "public", "siblings": ("chaos-engine",), "skill_dirs": ("harness/skills", "addons")},
  {"id": "shaft-skills", "repo": "AutomatestHQ/shaft", "kind": "public", "siblings": ("shaft", "SHAFT_ENGINE"), "skill_dirs": ("shaft-skills",)},
@@ -42,12 +36,8 @@ _DISPOSITIONS = frozenset({"public-portable", "private-overlay", "brand-neutral-
 _JS_REMAP = frozenset({".mjs", ".tsx", ".ts", ".jsx", ".cjs"})
 _TXT_REMAP = frozenset({".toml", ".rs", ".lock", ".patch", ".service", ".conf", ".sudoers", ".ini", ""})
 _SKIP_NAMES = frozenset({".git", "__pycache__", ".DS_Store", ".pytest_cache", ".chaos-engine-state", ".chaos-engine-user", "graphify-out", "knowledge", ".memory"})
-
-
 def skill_repo_registry() -> list[dict[str, object]]:
  return [dict(item) for item in SKILL_REPOS]
-
-
 def filter_active_source_repos(repos: list[dict[str, object]]) -> list[dict[str, object]]:
  """Keep only active, non-archived, non-disabled, non-fork repository records."""
  return [
@@ -55,8 +45,6 @@ def filter_active_source_repos(repos: list[dict[str, object]]) -> list[dict[str,
   for r in repos
   if isinstance(r, dict) and not r.get("archived") and not r.get("disabled") and not r.get("fork")
  ]
-
-
 def _env_dirs(var: str) -> list[Path]:
  out: list[Path] = []
  for raw in os.environ.get(var, "").split(os.pathsep):
@@ -66,22 +54,16 @@ def _env_dirs(var: str) -> list[Path]:
    if p.is_dir() and not p.is_symlink() and p.resolve() not in out:
     out.append(p.resolve())
  return out
-
-
 def skill_cache_root() -> Path:
  """Return the standard cache directory for optional public skill-repo clones."""
  override = os.environ.get("CHAOS_ENGINE_SKILL_CACHE", "").strip()
  if override:
   return Path(override).expanduser()
  return _user_cache_dir() / "skill-repos"
-
-
 def _usable_dir(path: Path) -> Path | None:
  if path.is_dir() and not path.is_symlink():
   return path.resolve()
  return None
-
-
 def _cache_checkout(entry: dict[str, object], cache_root: Path | None = None) -> Path | None:
  root = cache_root if cache_root is not None else skill_cache_root()
  if _usable_dir(root) is None:
@@ -94,12 +76,9 @@ def _cache_checkout(entry: dict[str, object], cache_root: Path | None = None) ->
   if hit is not None:
    return hit
  return None
-
-
 def _expand_nested_skill_dirs(base: Path, subs: tuple[str, ...]) -> list[Path]:
  """Collect explicit skill_dirs plus generic brand/*/skills and from-chaos-cut subtrees."""
  dirs: list[Path] = []
-
  def _push(d: Path) -> None:
   if d.is_symlink() or not d.is_dir():
    return
@@ -126,13 +105,11 @@ def _expand_nested_skill_dirs(base: Path, subs: tuple[str, ...]) -> list[Path]:
     return
   if d not in dirs:
    dirs.append(d)
-
  for s in subs:
   if s == ".":
    _push(base)
   elif s and "\\" not in s and not Path(s).is_absolute() and ".." not in Path(s).parts:
    _push(base / s)
-
  brand_roots: list[Path] = []
  bdir = base / "brand"
  if bdir.is_dir() and not bdir.is_symlink():
@@ -144,7 +121,6 @@ def _expand_nested_skill_dirs(base: Path, subs: tuple[str, ...]) -> list[Path]:
  if base.parent.name == "brand" and not base.parent.is_symlink():
   _push(base.parent.parent / "skills")
   _push(base.parent.parent)
-
  for br in brand_roots:
   _push(br / "skills")
   fcc = br / "from-chaos-cut"
@@ -154,12 +130,9 @@ def _expand_nested_skill_dirs(base: Path, subs: tuple[str, ...]) -> list[Path]:
     if lvl1.is_dir() and not lvl1.is_symlink() and lvl1.name not in _SKIP_NAMES:
      _push(lvl1)
  return dirs
-
-
 def configured_overlay_roots(repo_root: Path | None = None, *, include_siblings: bool = True) -> list[dict[str, object]]:
  roots: list[dict[str, object]] = []
  seen: set[Path] = set()
-
  def _add(src: str, kind: str, base: Path, subs: tuple[str, ...]) -> None:
   if not base.is_dir() or base.is_symlink():
    return
@@ -170,7 +143,6 @@ def configured_overlay_roots(repo_root: Path | None = None, *, include_siblings:
   dirs = _expand_nested_skill_dirs(res, subs)
   if dirs:
    roots.append({"source_id": src, "kind": kind, "root": res, "skill_dirs": dirs})
-
  by_id = {str(entry["id"]): entry for entry in SKILL_REPOS}
  brand_dirs = tuple(by_id["brand-overlay"]["skill_dirs"])  # type: ignore[arg-type]
  brain_dirs = tuple(by_id["automatest-brain"]["skill_dirs"])  # type: ignore[arg-type]
@@ -186,7 +158,6 @@ def configured_overlay_roots(repo_root: Path | None = None, *, include_siblings:
   _add("omg-brain", "private-overlay", p, omg_dirs)
  for p in _env_dirs("CHAOSCUT_BRAND_OVERLAY_PATH"):
   _add(f"brand-overlay:{p.name}", "private-overlay", p, brand_dirs)
-
  cache_root = skill_cache_root()
  for entry in SKILL_REPOS:
   if str(entry.get("kind")) != "public" or str(entry["id"]) == "chaos-engine":
@@ -194,7 +165,6 @@ def configured_overlay_roots(repo_root: Path | None = None, *, include_siblings:
   hit = _cache_checkout(entry, cache_root)
   if hit is not None:
    _add(str(entry["id"]), "public", hit, tuple(entry["skill_dirs"]))  # type: ignore[arg-type]
-
  if include_siblings and repo_root is not None:
   base_res = Path(repo_root).resolve()
   for entry in SKILL_REPOS[1:]:
@@ -205,8 +175,6 @@ def configured_overlay_roots(repo_root: Path | None = None, *, include_siblings:
     if cand.is_dir() and not cand.is_symlink() and cand.resolve() != base_res:
      _add(str(entry["id"]), str(entry["kind"]), cand, tuple(entry["skill_dirs"]))  # type: ignore[arg-type]
  return roots
-
-
 def _frontmatter_name(skill_md: Path) -> str | None:
  try:
   head = skill_md.read_text(encoding="utf-8", errors="replace")[:2048]
@@ -221,11 +189,8 @@ def _frontmatter_name(skill_md: Path) -> str | None:
    if _SLUG_RE.fullmatch(val):
     return val
  return None
-
-
 def discover_external_skills(repo_root: Path | None = None, *, include_siblings: bool = True) -> dict[str, dict[str, object]]:
  catalog: dict[str, dict[str, object]] = {}
-
  def _record(name: str, item: dict[str, object], md_path: Path) -> None:
   if name and name not in catalog:
    catalog[name] = {
@@ -234,7 +199,6 @@ def discover_external_skills(repo_root: Path | None = None, *, include_siblings:
     "kind": str(item["kind"]),
     "path": str(md_path),
    }
-
  for item in configured_overlay_roots(repo_root, include_siblings=include_siblings):
   root_dir = Path(str(item["root"]))
   for sdir in item["skill_dirs"]:  # type: ignore[union-attr]
@@ -249,8 +213,6 @@ def discover_external_skills(repo_root: Path | None = None, *, include_siblings:
     if md.is_file() and not md.is_symlink():
      _record(child.name, item, md)
  return catalog
-
-
 def _safe_non_symlink_file(base: Path, target: Path) -> bool:
  try:
   rel = target.relative_to(base)
@@ -262,8 +224,6 @@ def _safe_non_symlink_file(base: Path, target: Path) -> bool:
   if cur.is_symlink():
    return False
  return target.is_file() and target.resolve().is_relative_to(base.resolve())
-
-
 def resolve_skill_path(skill_name: str, repo_root: Path | None = None, *, include_siblings: bool = True) -> Path | None:
  clean = skill_name.strip().strip("/")
  if not clean or "/" in clean or "\\" in clean or clean in {".", ".."}:
@@ -279,8 +239,6 @@ def resolve_skill_path(skill_name: str, repo_root: Path | None = None, *, includ
      return nested
  hit = discover_external_skills(repo_root, include_siblings=include_siblings).get(clean)
  return Path(str(hit["path"])) if hit else None
-
-
 def normalize_portable_frontmatter(text: str, fallback_name: str) -> tuple[str, str]:
  """Normalize SKILL.md YAML frontmatter to portable single-line quoted name & description."""
  m = re.match(r"\A---\r?\n(.*?)\r?\n---\r?\n?(.*)\Z", text, re.S)
@@ -322,8 +280,6 @@ def normalize_portable_frontmatter(text: str, fallback_name: str) -> tuple[str, 
  esc_desc = desc.replace("\\", "\\\\").replace('"', '\\"')
  clean_fm = f'---\nname: "{name}"\ndescription: "{esc_desc}"\n---\n\n'
  return name, clean_fm + body.lstrip("\r\n")
-
-
 def _remap_rel_path(rel_posix: str) -> str:
  if rel_posix == "SKILL.md":
   return rel_posix
@@ -334,8 +290,6 @@ def _remap_rel_path(rel_posix: str) -> str:
  if suf in _TXT_REMAP:
   return (p.with_suffix(".txt") if suf else Path(f"{rel_posix}.txt")).as_posix()
  return rel_posix
-
-
 def export_portable_skill(
  skill_dir: Path,
  out_dir: Path,
@@ -350,7 +304,6 @@ def export_portable_skill(
  skill_md = src / "SKILL.md"
  if not src.is_dir() or not skill_md.is_file() or skill_md.is_symlink():
   raise ValueError(f"missing SKILL.md in {src}")
-
  remapped: dict[str, str] = {}
  files_to_pack: list[tuple[str, bytes]] = []
  subdirs: set[str] = set()
@@ -374,17 +327,14 @@ def export_portable_skill(
     for i in range(1, len(parts) + 1):
      subdirs.add("/".join(parts[:i]) + "/")
    files_to_pack.append((mapped, fp.read_bytes()))
-
  skill_name, norm_md = normalize_portable_frontmatter(skill_md.read_text(encoding="utf-8"), src.name)
  for old_rel, new_rel in sorted(remapped.items(), key=lambda kv: -len(kv[0])):
   pat = re.compile(rf"(?<![A-Za-z0-9_./-])(\./)?{re.escape(old_rel)}(?![A-Za-z0-9_./-])")
   norm_md = pat.sub(lambda m, rep=new_rel: (m.group(1) or "") + rep, norm_md)
  files_to_pack.insert(0, ("SKILL.md", norm_md.encode("utf-8")))
-
  total_entries = len(files_to_pack) + len(subdirs)
  if total_entries > max_zip_entries:
   raise ValueError(f"archive entry count {total_entries} exceeds max_zip_entries {max_zip_entries}")
-
  out_root = Path(out_dir).resolve()
  out_root.mkdir(parents=True, exist_ok=True)
  raw_zip_path = out_root / f"{skill_name}.zip"
@@ -417,12 +367,8 @@ def export_portable_skill(
   "max_zip_entries": max_zip_entries,
   "remapped": remapped,
  }
-
-
 def _sha256(path: Path) -> str:
  return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def verify_backup_before_delete(targets: list[str | Path], backup_roots: list[str | Path]) -> dict[str, object]:
  if not targets:
   return {"ok": False, "verified": [], "missing_or_mismatched": [{"target": "", "reason": "empty-targets"}]}
@@ -445,8 +391,6 @@ def verify_backup_before_delete(targets: list[str | Path], backup_roots: list[st
   else:
    missing.append({"target": str(raw_t), "reason": "backup-missing-or-sha256-mismatch"})
  return {"ok": not missing and len(verified) == len(targets), "verified": verified, "missing_or_mismatched": missing}
-
-
 def validate_repo_import_manifest(manifest: dict[str, object], *, dest_root: Path | None = None, verify_files: bool = False) -> list[str]:
  if not isinstance(manifest, dict):
   return ["manifest-not-object"]
@@ -491,9 +435,6 @@ def validate_repo_import_manifest(manifest: dict[str, object], *, dest_root: Pat
    if bad_sym or Path(raw_dp).is_absolute() or not dp.is_relative_to(base_d) or not dp.is_file() or _sha256(dp) != sha.strip():
     errs.append(f"entries[{i}].dest_verify")
  return errs
-
-
-
 def _safe_non_symlink_path(base: Path, target: Path) -> bool:
  try:
   rel = target.relative_to(base)
@@ -505,8 +446,6 @@ def _safe_non_symlink_path(base: Path, target: Path) -> bool:
   if cur.is_symlink():
    return False
  return (target.is_file() or target.is_dir()) and target.resolve().is_relative_to(base.resolve())
-
-
 def resolve_chaos_uri(
  uri: str,
  repo_root: Path | None = None,
@@ -553,8 +492,6 @@ def resolve_chaos_uri(
     return {"status": "RESOLVED", "uri": raw, "repo_id": repo_id, "rel_path": rel_path, "path": str(cand.resolve())}
    return {"status": "BROKEN", "uri": raw, "repo_id": repo_id, "rel_path": rel_path, "path": None, "reason": "missing-in-mounted-repo"}
  return {"status": "OPTIONAL_ABSENT", "uri": raw, "repo_id": repo_id, "rel_path": rel_path, "path": None, "reason": "repo-not-mounted"}
-
-
 def verify_chaos_links(repo_root: Path, *, include_siblings: bool = True) -> dict[str, object]:
  """Scan markdown files under harness/ and addons/ for chaos:// URIs and verify resolution."""
  base = Path(repo_root).resolve()
@@ -578,8 +515,6 @@ def verify_chaos_links(repo_root: Path, *, include_siblings: bool = True) -> dic
     elif res["status"] == "OPTIONAL_ABSENT":
      optional_absent.append({"file": rel_md, **res})
  return {"ok": not broken, "checked": checked, "broken": broken, "optional_absent": optional_absent}
-
-
 def resolve_skill_repo(repo_id: str, repo_root: Path | None = None, *, include_siblings: bool = True) -> Path | None:
  """Resolve a registered skill repo: env overlay, then cache, then public sibling."""
  clean = str(repo_id or "").strip()
@@ -596,8 +531,6 @@ def resolve_skill_repo(repo_id: str, repo_root: Path | None = None, *, include_s
   if sid == clean or sid.startswith(f"{clean}:"):
    return Path(str(root_info["root"]))
  return None
-
-
 def skill_repo_status(repo_root: Path | None = None, *, include_siblings: bool = True) -> list[dict[str, object]]:
  rows: list[dict[str, object]] = []
  for entry in skill_repo_registry():
@@ -611,8 +544,6 @@ def skill_repo_status(repo_root: Path | None = None, *, include_siblings: bool =
    "present": path is not None,
   })
  return rows
-
-
 def fetch_public_skill_repos(
  *,
  cache_dir: Path | None = None,
@@ -665,8 +596,6 @@ def fetch_public_skill_repos(
    ok = False
    results.append({"id": missing, "status": "unknown-or-private"})
  return {"ok": ok, "cache_dir": str(dest_root.resolve()), "results": results}
-
-
 def audit_tree_zip_budgets(repo_root: Path, *, max_zip_entries: int = 88) -> dict[str, object]:
  """Audit skill directories for portable ZIP entry count <= max_zip_entries."""
  base = Path(repo_root).resolve()
@@ -701,7 +630,6 @@ def audit_tree_zip_budgets(repo_root: Path, *, max_zip_entries: int = 88) -> dic
    if total > max_zip_entries:
     violations.append(row)
  return {"ok": not violations, "count": len(rows), "violations": violations, "skills": rows}
-
 def main(argv: list[str] | None = None) -> int:
  raw_args = list(sys.argv[1:] if argv is None else argv)
  if raw_args and raw_args[0] == "fetch":
@@ -728,7 +656,6 @@ def main(argv: list[str] | None = None) -> int:
    return 1
   print(json.dumps(rep, indent=2))
   return 0
-
  ap = argparse.ArgumentParser(description="Cross-repo skill overlay & audit helper")
  ap.add_argument("--root", type=Path, default=None)
  ap.add_argument("--list-registry", action="store_true")
@@ -776,7 +703,5 @@ def main(argv: list[str] | None = None) -> int:
   print(json.dumps(rep, indent=2))
   return 0 if rep["ok"] else 1
  return 2
-
-
 if __name__ == "__main__":
  raise SystemExit(main())

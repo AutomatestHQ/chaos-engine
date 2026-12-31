@@ -4,9 +4,7 @@ offline zero-hang runtime loads, and daemon log/proxy hygiene.
 
 No third-party dependencies. Compatible with Python 3.11-3.14.
 """
-
 from __future__ import annotations
-
 import hashlib
 import hmac
 import io
@@ -19,39 +17,34 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any, Mapping, Sequence
-
 # --- Constants & Policy Thresholds -------------------------------------------
-
 MAX_OVSVOICE_ENTRIES = 32
 MAX_COMPRESSION_RATIO = 12.0
 MAX_OVSVOICE_TOTAL_BYTES = 64 * 1024 * 1024
 MIN_CONSENT_DURATION_S = 3.0
 RESIDENT_LLM_VOICE_VRAM_CAP_MIB = 4_740
 MAX_HIGGS_ANNUAL_ACTIVE_USERS = 100_000
-
 SUPPORTED_OFFLINE_ENGINES = frozenset(
  {
-  "qwen3-tts-lora",
-  "kokoro-82m",
-  "chatterbox",
-  "sherpa-onnx",
-  "omnivoice",
-  "cosyvoice",
-  "ace-music",
+ "qwen3-tts-lora",
+ "kokoro-82m",
+ "chatterbox",
+ "sherpa-onnx",
+ "omnivoice",
+ "cosyvoice",
+ "ace-music",
  }
 )
-
 CLEARED_COMMERCIAL_SPDX = frozenset(
  {
-  "apache-2.0",
-  "mit",
-  "bsd-2-clause",
-  "bsd-3-clause",
-  "isc",
-  "cc0-1.0",
+ "apache-2.0",
+ "mit",
+ "bsd-2-clause",
+ "bsd-3-clause",
+ "isc",
+ "cc0-1.0",
  }
 )
-
 LOOPBACK_NO_PROXY_DEFAULTS = (
  "127.0.0.1",
  "localhost",
@@ -60,12 +53,9 @@ LOOPBACK_NO_PROXY_DEFAULTS = (
  "172.16.0.0/12",
  "192.168.0.0/16",
 )
-
 _API_KEY_RE = re.compile(
  r"(?i)(?:bearer\s+|sk-|ghp_|gho_|x-api-key[=:\s]+|x-omnivoice-pin[=:\s]+)[A-Za-z0-9._\-]{6,}"
 )
-
-
 @dataclass(frozen=True)
 class LicenseAuditResult:
  allowed: bool
@@ -74,8 +64,6 @@ class LicenseAuditResult:
  app_spdx: str
  weights_spdx: str
  tokenizer_spdx: str
-
-
 @dataclass(frozen=True)
 class BundleInspectionResult:
  allowed: bool
@@ -86,8 +74,6 @@ class BundleInspectionResult:
  consent_audio_sha256: str = ""
  license_audit: LicenseAuditResult | None = None
  metadata: dict[str, Any] = field(default_factory=dict)
-
-
 @dataclass(frozen=True)
 class RuntimeLoadPlan:
  allowed: bool
@@ -98,12 +84,8 @@ class RuntimeLoadPlan:
  allocated_vram_mib: int
  remote_probe_ms: int
  ace_music_enabled: bool
-
-
 def _norm_spdx(value: str) -> str:
  return str(value or "").strip().lower()
-
-
 def _check_single_spdx(
  layer: str,
  raw_spdx: str,
@@ -134,8 +116,6 @@ def _check_single_spdx(
   if "higgs-audio-2" not in spdx and spdx != "llama3-community":
    reasons.append(f"UNVERIFIED_{layer}_SPDX_FOR_COMMERCIAL")
  return reasons
-
-
 def evaluate_triple_stack_voice_license(
  app_spdx: str,
  weights_spdx: str,
@@ -149,39 +129,37 @@ def evaluate_triple_stack_voice_license(
  """Audit (app, weights, tokenizer) SPDX stack before loading or importing."""
  if isinstance(annual_active_users, bool) or not isinstance(annual_active_users, int) or annual_active_users < 0:
   raise ValueError("annual_active_users must be a non-negative integer")
-
  reasons: list[str] = []
  reasons.extend(
   _check_single_spdx(
-   "APP",
-   app_spdx,
-   commercial_use=commercial_use,
-   annual_active_users=annual_active_users,
-   competitive_llm_training=competitive_llm_training,
-   has_boson_llama3_attribution=has_boson_llama3_attribution,
+  "APP",
+  app_spdx,
+  commercial_use=commercial_use,
+  annual_active_users=annual_active_users,
+  competitive_llm_training=competitive_llm_training,
+  has_boson_llama3_attribution=has_boson_llama3_attribution,
   )
  )
  reasons.extend(
   _check_single_spdx(
-   "WEIGHTS",
-   weights_spdx,
-   commercial_use=commercial_use,
-   annual_active_users=annual_active_users,
-   competitive_llm_training=competitive_llm_training,
-   has_boson_llama3_attribution=has_boson_llama3_attribution,
+  "WEIGHTS",
+  weights_spdx,
+  commercial_use=commercial_use,
+  annual_active_users=annual_active_users,
+  competitive_llm_training=competitive_llm_training,
+  has_boson_llama3_attribution=has_boson_llama3_attribution,
   )
  )
  reasons.extend(
   _check_single_spdx(
-   "TOKENIZER",
-   tokenizer_spdx,
-   commercial_use=commercial_use,
-   annual_active_users=annual_active_users,
-   competitive_llm_training=competitive_llm_training,
-   has_boson_llama3_attribution=has_boson_llama3_attribution,
+  "TOKENIZER",
+  tokenizer_spdx,
+  commercial_use=commercial_use,
+  annual_active_users=annual_active_users,
+  competitive_llm_training=competitive_llm_training,
+  has_boson_llama3_attribution=has_boson_llama3_attribution,
   )
  )
-
  allowed = len(reasons) == 0
  return LicenseAuditResult(
   allowed=allowed,
@@ -191,8 +169,6 @@ def evaluate_triple_stack_voice_license(
   weights_spdx=str(weights_spdx or "").strip(),
   tokenizer_spdx=str(tokenizer_spdx or "").strip(),
  )
-
-
 def _wav_pcm_duration_seconds(data: bytes) -> float:
  """Parse minimal PCM RIFF/WAVE header without loading external audio libs."""
  if len(data) < 44 or data[:4] != b"RIFF" or data[8:12] != b"WAVE":
@@ -218,15 +194,11 @@ def _wav_pcm_duration_seconds(data: bytes) -> float:
  if byte_rate <= 0 or data_size <= 0:
   raise ValueError("INVALID_PCM_RIFF_DURATION")
  return data_size / float(byte_rate)
-
-
 def _normalize_archive_path(name: str) -> str:
  norm = name.replace("\\", "/")
  while norm.startswith("./"):
   norm = norm[2:]
  return norm
-
-
 def _is_unsafe_zip_entry(info: zipfile.ZipInfo) -> str | None:
  name = info.filename
  if not name or "\x00" in name:
@@ -248,8 +220,6 @@ def _is_unsafe_zip_entry(info: zipfile.ZipInfo) -> str | None:
  elif info.file_size > 0:
   return "COMPRESSION_BOMB_5011"
  return None
-
-
 def _read_zip_entry_bounded(
  zf: zipfile.ZipFile,
  info: zipfile.ZipInfo,
@@ -262,8 +232,6 @@ def _read_zip_entry_bounded(
  if len(data) > limit:
   raise OverflowError("ARCHIVE_TOTAL_SIZE_EXCEEDED_5011")
  return data
-
-
 def inspect_and_enforce_ovsvoice_bundle(
  bundle_bytes: bytes,
  *,
@@ -283,7 +251,6 @@ def inspect_and_enforce_ovsvoice_bundle(
    reason_codes=("INVALID_ZIP_ARCHIVE",),
    entry_count=0,
   )
-
  with zf:
   infos = zf.infolist()
   if len(infos) > MAX_OVSVOICE_ENTRIES:
@@ -293,7 +260,6 @@ def inspect_and_enforce_ovsvoice_bundle(
     reason_codes=("TOO_MANY_ARCHIVE_ENTRIES_5011",),
     entry_count=len(infos),
    )
-
   by_name: dict[str, zipfile.ZipInfo] = {}
   declared_total = 0
   for info in infos:
@@ -322,7 +288,6 @@ def inspect_and_enforce_ovsvoice_bundle(
      entry_count=len(infos),
     )
    by_name[norm_name] = info
-
   if "manifest.json" not in by_name:
    return BundleInspectionResult(
     allowed=False,
@@ -337,7 +302,6 @@ def inspect_and_enforce_ovsvoice_bundle(
     reason_codes=("MISSING_CONSENT_JSON",),
     entry_count=len(infos),
    )
-
   remaining_bytes = MAX_OVSVOICE_TOTAL_BYTES
   try:
    raw_manifest = _read_zip_entry_bounded(zf, by_name["manifest.json"], remaining_bytes)
@@ -367,14 +331,11 @@ def inspect_and_enforce_ovsvoice_bundle(
     reason_codes=("MALFORMED_BUNDLE_JSON",),
     entry_count=len(infos),
    )
-
   reasons: list[str] = []
   status_code = 200
-
   statement_text = str(consent.get("statement_text") or "").strip()
   if not statement_text:
    reasons.append("EMPTY_CONSENT_STATEMENT")
-
   consent_audio_name = _normalize_archive_path(str(consent.get("consent_audio") or "").strip())
   duration_s = 0.0
   audio_sha = ""
@@ -400,13 +361,11 @@ def inspect_and_enforce_ovsvoice_bundle(
      reasons.append("CONSENT_AUDIO_TOO_SHORT")
    except ValueError as exc:
     reasons.append(str(exc))
-
   include_raw_clip = bool(manifest.get("include_raw_clip", False))
   audioseal_proof = str(manifest.get("audioseal_watermark_proof") or "").strip()
   if require_watermark_for_preview and not include_raw_clip and not audioseal_proof:
    reasons.append("PREVIEW_WATERMARK_REQUIRED")
    status_code = 409
-
   license_audit = evaluate_triple_stack_voice_license(
    str(manifest.get("app_spdx") or ""),
    str(manifest.get("weights_spdx") or ""),
@@ -420,10 +379,8 @@ def inspect_and_enforce_ovsvoice_bundle(
    reasons.extend(license_audit.reason_codes)
    if status_code == 200:
     status_code = 403
-
   if reasons and status_code == 200:
    status_code = 403
-
   return BundleInspectionResult(
    allowed=len(reasons) == 0,
    status_code=status_code,
@@ -434,8 +391,6 @@ def inspect_and_enforce_ovsvoice_bundle(
    license_audit=license_audit,
    metadata={"include_raw_clip": include_raw_clip, "has_audioseal": bool(audioseal_proof)},
   )
-
-
 def plan_offline_zero_hang_engine_load(
  engine_id: str,
  *,
@@ -450,7 +405,6 @@ def plan_offline_zero_hang_engine_load(
  """Plan offline-first model load with deadline abort and VRAM arbitration."""
  if isinstance(estimated_vram_mib, bool) or isinstance(deadline_remaining_ms, bool):
   raise ValueError("numeric load parameters must not be booleans")
-
  norm_engine = str(engine_id or "").strip().lower()
  norm_backend = str(backend or "cpu").strip().lower()
  norm_quant = str(quant or "Q8_0").strip().upper()
@@ -459,7 +413,6 @@ def plan_offline_zero_hang_engine_load(
   "TRANSFORMERS_OFFLINE": "1",
   "HF_HUB_DISABLE_TELEMETRY": "1",
  }
-
  if norm_engine not in SUPPORTED_OFFLINE_ENGINES:
   return RuntimeLoadPlan(
    allowed=False,
@@ -471,7 +424,6 @@ def plan_offline_zero_hang_engine_load(
    remote_probe_ms=0,
    ace_music_enabled=False,
   )
-
  if deadline_remaining_ms <= 0:
   return RuntimeLoadPlan(
    allowed=False,
@@ -483,7 +435,6 @@ def plan_offline_zero_hang_engine_load(
    remote_probe_ms=0,
    ace_music_enabled=False,
   )
-
  if not cache_manifest_present:
   return RuntimeLoadPlan(
    allowed=False,
@@ -495,7 +446,6 @@ def plan_offline_zero_hang_engine_load(
    remote_probe_ms=0,
    ace_music_enabled=False,
   )
-
  if norm_quant not in ("BF16", "Q8_0", "Q4_K_M"):
   return RuntimeLoadPlan(
    allowed=False,
@@ -507,14 +457,11 @@ def plan_offline_zero_hang_engine_load(
    remote_probe_ms=0,
    ace_music_enabled=False,
   )
-
  if norm_backend not in ("cuda", "vulkan", "cpu"):
   norm_backend = "cpu"
-
  alloc_vram = max(0, int(estimated_vram_mib))
  ace_enabled = bool(ace_music_requested)
  reason = "OFFLINE_READY"
-
  if resident_llm_active and norm_backend in ("cuda", "vulkan"):
   if alloc_vram > RESIDENT_LLM_VOICE_VRAM_CAP_MIB:
    if norm_quant == "BF16":
@@ -529,7 +476,6 @@ def plan_offline_zero_hang_engine_load(
   if ace_enabled and (alloc_vram + 1_800) > RESIDENT_LLM_VOICE_VRAM_CAP_MIB:
    ace_enabled = False
    reason = "ACE_MUSIC_DEFERRED_VRAM_CAP_4740"
-
  return RuntimeLoadPlan(
   allowed=True,
   reason_code=reason,
@@ -540,8 +486,6 @@ def plan_offline_zero_hang_engine_load(
   remote_probe_ms=0,
   ace_music_enabled=ace_enabled,
  )
-
-
 def sanitize_voice_log_and_proxy_env(
  message: str,
  *,
@@ -555,7 +499,6 @@ def sanitize_voice_log_and_proxy_env(
   if len(secret_text) >= 4:
    cleaned = cleaned.replace(secret_text, "[REDACTED_VOICE_TEXT]")
  cleaned = _API_KEY_RE.sub("[REDACTED_CREDENTIAL]", cleaned)
-
  base_env = dict(os.environ if existing_env is None else existing_env)
  raw_no_proxy = base_env.get("NO_PROXY") or base_env.get("no_proxy") or ""
  existing_entries = [p.strip() for p in raw_no_proxy.split(",") if p.strip()]

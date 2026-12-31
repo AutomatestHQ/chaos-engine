@@ -14,23 +14,23 @@ import sys
 import tempfile
 from pathlib import Path
 DEFAULT_SUFFIXES = frozenset(
-    {
-        ".py",
-        ".pyi",
-        ".md",
-        ".txt",
-        ".json",
-        ".yml",
-        ".yaml",
-        ".toml",
-        ".cfg",
-        ".ini",
-        ".sh",
-        ".js",
-        ".ts",
-        ".tsx",
-        ".jsx",
-    }
+ {
+ ".py",
+ ".pyi",
+ ".md",
+ ".txt",
+ ".json",
+ ".yml",
+ ".yaml",
+ ".toml",
+ ".cfg",
+ ".ini",
+ ".sh",
+ ".js",
+ ".ts",
+ ".tsx",
+ ".jsx",
+ }
 )
 def planted_marker() -> str:
  """Build the planted needle at runtime (no credential-like string literal)."""
@@ -51,10 +51,10 @@ def scan_file(path: Path, tokens: list[str]) -> list[str]:
    hits.append(f"content-scan: banned token {token!r} in {path}")
  return hits
 def scan_roots(
-    roots: list[Path],
-    tokens: list[str],
-    *,
-    suffixes: frozenset[str] = DEFAULT_SUFFIXES,
+ roots: list[Path],
+ tokens: list[str],
+ *,
+ suffixes: frozenset[str] = DEFAULT_SUFFIXES,
 ) -> list[str]:
  """Content-scan every matching file under roots (not name-only)."""
  findings: list[str] = []

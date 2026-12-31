@@ -6,15 +6,12 @@ Records the encoded/raw ratio of real failure payloads through
 ``bootstrap.encode_issue_form_url``. A signed-in browser is recorded only
 when this process actually has one.
 """
-
 from __future__ import annotations
-
 import importlib.util
 import json
 import subprocess
 import sys
 from pathlib import Path
-
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
  sys.path.insert(0, str(ROOT))
@@ -25,7 +22,6 @@ CURRENT_CAP = 7800
 PROBE_START = 4096
 PROBE_END = 16384
 PROBE_STEP = 256
-
 def load_bootstrap():
  spec = importlib.util.spec_from_file_location("ce_bootstrap_url_cap", installer_entry(ROOT, "bootstrap.py"))
  if spec is None or spec.loader is None:
@@ -33,10 +29,8 @@ def load_bootstrap():
  module = importlib.util.module_from_spec(spec)
  spec.loader.exec_module(module)
  return module
-
 def probe_lengths() -> list[int]:
  return list(range(PROBE_START, PROBE_END + 1, PROBE_STEP))
-
 def issues_new_url(encoded_length: int) -> str:
  base = (
   f"https://github.com/{REPOSITORY}/issues/new"
@@ -45,7 +39,6 @@ def issues_new_url(encoded_length: int) -> str:
  if encoded_length < len(base):
   raise ValueError(f"{encoded_length} is shorter than the base URL ({len(base)})")
  return base + ("a" * (encoded_length - len(base)))
-
 def probe_status(url: str, timeout: float = 30.0) -> int:
  """GET with curl. Redirects are not followed. Nothing is submitted.
 
@@ -54,22 +47,22 @@ def probe_status(url: str, timeout: float = 30.0) -> int:
     """
  completed = subprocess.run(
   [
-   "curl",
-   "-4",
-   "-sS",
-   "-o",
-   "/dev/null",
-   "-w",
-   "%{http_code}",
-   "--max-redirs",
-   "0",
-   "--connect-timeout",
-   "15",
-   "--max-time",
-   str(int(timeout)),
-   "-A",
-   "chaosengine-installer-url-cap",
-   url,
+  "curl",
+  "-4",
+  "-sS",
+  "-o",
+  "/dev/null",
+  "-w",
+  "%{http_code}",
+  "--max-redirs",
+  "0",
+  "--connect-timeout",
+  "15",
+  "--max-time",
+  str(int(timeout)),
+  "-A",
+  "chaosengine-installer-url-cap",
+  url,
   ],
   capture_output=True,
   text=True,
@@ -79,7 +72,6 @@ def probe_status(url: str, timeout: float = 30.0) -> int:
  if text.isdigit():
   return int(text)
  raise RuntimeError((completed.stderr or "curl produced no status").strip())
-
 def choose_cap(failure_lengths: list[int], current: int = CURRENT_CAP) -> dict[str, object]:
  """80% of the lowest failing length. Keep ``current`` when it is still under that."""
  if not failure_lengths:
@@ -88,8 +80,8 @@ def choose_cap(failure_lengths: list[int], current: int = CURRENT_CAP) -> dict[s
    "cap80": None,
    "chosen": current,
    "reason": (
-    f"no 414 or other error from {PROBE_START} to {PROBE_END}; "
-    f"{current} stays because a boundary above the probe puts it under the cap"
+   f"no 414 or other error from {PROBE_START} to {PROBE_END}; "
+   f"{current} stays because a boundary above the probe puts it under the cap"
    ),
   }
  boundary = min(failure_lengths)
@@ -107,7 +99,6 @@ def choose_cap(failure_lengths: list[int], current: int = CURRENT_CAP) -> dict[s
   "chosen": cap80,
   "reason": f"lowered to 80% of the lowest boundary ({boundary})",
  }
-
 def _fields(snippet: str) -> dict[str, str]:
  return {
   "error_code": "CE-INSTALL-FAILED",
@@ -132,7 +123,6 @@ def _fields(snippet: str) -> dict[str, str]:
   "doctor_json": '{"status":"broken","components":{"core":{"status":"absent"}}}\n',
   "additional": "synthetic failure payload for the URL ratio; no secrets",
  }
-
 def payload_ratios(bootstrap) -> list[dict[str, object]]:
  rows = []
  for label, size in (("short", 200), ("trace-4k", 4096), ("trace-50k", 50_000)):
@@ -145,15 +135,14 @@ def payload_ratios(bootstrap) -> list[dict[str, object]]:
   )
   rows.append(
    {
-    "label": label,
-    "rawChars": raw,
-    "urlChars": len(url),
-    "ratio": round(len(url) / raw, 4) if raw else None,
-    "underCurrentCap": len(url) <= CURRENT_CAP,
+   "label": label,
+   "rawChars": raw,
+   "urlChars": len(url),
+   "ratio": round(len(url) / raw, 4) if raw else None,
+   "underCurrentCap": len(url) <= CURRENT_CAP,
    }
   )
  return rows
-
 def length_rejected(status: int, control: int) -> bool:
  """A longer URL failed because of length, not because every URL fails the same way."""
  if status in {414, 431}:
@@ -161,7 +150,6 @@ def length_rejected(status: int, control: int) -> bool:
  if status == control:
   return False
  return status >= 400
-
 def probe_anonymous() -> dict[str, object]:
  control_url = issues_new_url(PROBE_START)
  control = probe_status(control_url)
@@ -213,7 +201,6 @@ def probe_anonymous() -> dict[str, object]:
     high = mid
    else:
     low = mid
-
   def three(length: int) -> list[int]:
    codes = []
    for _ in range(3):
@@ -221,7 +208,6 @@ def probe_anonymous() -> dict[str, object]:
     codes.append(code)
     samples.append({"length": length, "status": code, "refined": True, "repeats": 3})
    return codes
-
   errors = [row["length"] for row in samples if length_rejected(row["status"], control)]
   oks = [row["length"] for row in samples if row["status"] == control and row["length"] < min(errors)]
   start = max(previous, (max(oks) if oks else previous) - 1)
@@ -244,9 +230,9 @@ def probe_anonymous() -> dict[str, object]:
  for length in (7936, 8192):
   samples.append(
    {
-    "length": length,
-    "status": probe_status(issues_new_url(length)),
-    "note": "414-check",
+   "length": length,
+   "status": probe_status(issues_new_url(length)),
+   "note": "414-check",
    }
   )
  return {
@@ -257,7 +243,6 @@ def probe_anonymous() -> dict[str, object]:
   "failureLengths": failures,
   "exactBoundary": exact,
  }
-
 def write_results(document: dict[str, object]) -> None:
  (HERE / "results.json").write_text(
   json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8"
@@ -298,7 +283,6 @@ def write_results(document: dict[str, object]) -> None:
   "",
  ]
  (HERE / "RESULTS.md").write_text("\n".join(lines), encoding="utf-8")
-
 def main() -> int:
  bootstrap = load_bootstrap()
  anonymous = probe_anonymous()
@@ -307,11 +291,11 @@ def main() -> int:
   "repository": REPOSITORY,
   "probe": {"start": PROBE_START, "end": PROBE_END, "step": PROBE_STEP},
   "clients": {
-   "anonymous": anonymous,
-   "signed-in-browser": {
-    "measured": False,
-    "reason": "no signed-in browser session in this environment",
-   },
+  "anonymous": anonymous,
+  "signed-in-browser": {
+  "measured": False,
+  "reason": "no signed-in browser session in this environment",
+  },
   },
   "ratios": payload_ratios(bootstrap),
   "decision": decision,
@@ -320,6 +304,5 @@ def main() -> int:
  write_results(document)
  print(json.dumps({"chosen": decision["chosen"], "boundary": decision["boundary"]}, sort_keys=True))
  return 0
-
 if __name__ == "__main__":
  sys.exit(main())

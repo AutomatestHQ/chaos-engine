@@ -6,7 +6,6 @@ zero-cost TokenWeather context gauge, and failing-test finding proof gate.
 Pure Python 3.14 stdlib (+0 B L1 budget growth, 0 upstream lines copied).
 """
 from __future__ import annotations
-
 import argparse
 import json
 import re
@@ -14,7 +13,6 @@ import sys
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
-
 _LICENSE_FILE_RE = re.compile(r"^(?:LICENSE|COPYING)(?:\.[A-Za-z0-9._-]+)?$", re.IGNORECASE)
 _PERMISSIVE_GRANT_RE = re.compile(
  r"(?:redistribution\s+and\s+use\s+in\s+source\s+and\s+binary\s+forms"
@@ -27,15 +25,15 @@ _RESTRICTED_CLAUSES: tuple[tuple[str, re.Pattern[str]], ...] = (
  ("COMPETITOR_USE_FORBIDDEN", re.compile(r"\bnon[-\s]?anthropic\b", re.IGNORECASE)),
  ("HOST_EXCLUSIVE_LOCK", re.compile(r"\bsolely\s+with\s+claude\b", re.IGNORECASE)),
  (
-  "COPYLEFT_AGPL",
-  re.compile(r"(?:\bAGPL(?:[- ]?(?:v?\d+(?:\.\d+)?))?\b|\bGNU\s+Affero\s+General\s+Public\s+License\b)", re.IGNORECASE),
+ "COPYLEFT_AGPL",
+ re.compile(r"(?:\bAGPL(?:[- ]?(?:v?\d+(?:\.\d+)?))?\b|\bGNU\s+Affero\s+General\s+Public\s+License\b)", re.IGNORECASE),
  ),
  (
-  "COPYLEFT_GPL",
-  re.compile(
-   r"(?:(?<![A-Za-z])L?GPL(?:[- ]?(?:v?\d+(?:\.\d+)?))?\b|\bGNU\s+(?:Lesser\s+|Library\s+)?General\s+Public\s+License\b)",
-   re.IGNORECASE,
-  ),
+ "COPYLEFT_GPL",
+ re.compile(
+ r"(?:(?<![A-Za-z])L?GPL(?:[- ]?(?:v?\d+(?:\.\d+)?))?\b|\bGNU\s+(?:Lesser\s+|Library\s+)?General\s+Public\s+License\b)",
+ re.IGNORECASE,
+ ),
  ),
  ("NON_COMMERCIAL_CC", re.compile(r"\bCC[-\s]?BY[-\s]?NC\b", re.IGNORECASE)),
 )
@@ -45,8 +43,6 @@ _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 _SPARK_BLOCKS = "▁▂▃▄▅▆▇█"
 _ALLOWED_MARKETPLACE_SOURCE_KINDS = frozenset({"path", "url", "git-subdir", "command"})
 _PACK_CONTAINERS = ("skills", "plugins", "external_plugins", "partner-built")
-
-
 def _find_dir_license(directory: Path) -> Path | None:
  if not directory.is_dir():
   return None
@@ -54,8 +50,6 @@ def _find_dir_license(directory: Path) -> Path | None:
   if entry.is_file() and _LICENSE_FILE_RE.match(entry.name):
    return entry
  return None
-
-
 def scan_subtree_licenses(root: Path) -> dict[str, Any]:
  """Fail closed when any subtree carries proprietary/copyleft/NC clauses or lacks
     an inherited license when root LICENSE is absent (catches claude-security & doc-coauthoring)."""
@@ -70,7 +64,6 @@ def scan_subtree_licenses(root: Path) -> dict[str, Any]:
  root_license = _find_dir_license(base)
  violations: list[dict[str, str]] = []
  scanned_files: list[str] = []
-
  for path in sorted(p for p in base.rglob("*") if p.is_file() and not p.is_symlink() and _LICENSE_FILE_RE.match(p.name)):
   rel = path.relative_to(base).as_posix()
   scanned_files.append(rel)
@@ -78,28 +71,27 @@ def scan_subtree_licenses(root: Path) -> dict[str, Any]:
   if _ALL_RIGHTS_RESERVED_RE.search(text) and not _PERMISSIVE_GRANT_RE.search(text):
    violations.append(
     {
-     "code": "SUBTREE_PROPRIETARY_OR_RESTRICTED",
-     "clause": "PROPRIETARY_ALL_RIGHTS_RESERVED",
-     "path": rel,
+    "code": "SUBTREE_PROPRIETARY_OR_RESTRICTED",
+    "clause": "PROPRIETARY_ALL_RIGHTS_RESERVED",
+    "path": rel,
     }
    )
   for clause_code, pattern in _RESTRICTED_CLAUSES:
    if pattern.search(text):
     violations.append(
      {
-      "code": "SUBTREE_PROPRIETARY_OR_RESTRICTED",
-      "clause": clause_code,
-      "path": rel,
+     "code": "SUBTREE_PROPRIETARY_OR_RESTRICTED",
+     "clause": clause_code,
+     "path": rel,
      }
     )
-
  if root_license is None:
   if not scanned_files:
    violations.append(
     {
-     "code": "ORPHAN_SKILL_UNLICENSED",
-     "clause": "MISSING_ROOT_AND_SUBTREE_LICENSE",
-     "path": ".",
+    "code": "ORPHAN_SKILL_UNLICENSED",
+    "clause": "MISSING_ROOT_AND_SUBTREE_LICENSE",
+    "path": ".",
     }
    )
   for container_name in _PACK_CONTAINERS:
@@ -110,20 +102,17 @@ def scan_subtree_licenses(root: Path) -> dict[str, Any]:
     if _find_dir_license(child) is None:
      violations.append(
       {
-       "code": "ORPHAN_SKILL_UNLICENSED",
-       "clause": "MISSING_ROOT_AND_SUBTREE_LICENSE",
-       "path": child.relative_to(base).as_posix(),
+      "code": "ORPHAN_SKILL_UNLICENSED",
+      "clause": "MISSING_ROOT_AND_SUBTREE_LICENSE",
+      "path": child.relative_to(base).as_posix(),
       }
      )
-
  return {
   "ok": len(violations) == 0,
   "has_root_license": root_license is not None,
   "scanned_license_files": scanned_files,
   "violations": violations,
  }
-
-
 def _check_safe_rel_module(plugin_root: Path, mod_ref: str) -> bool:
  ref = str(mod_ref or "").strip()
  if not ref or ref.startswith(("/", "\\")) or Path(ref).is_absolute():
@@ -131,16 +120,12 @@ def _check_safe_rel_module(plugin_root: Path, mod_ref: str) -> bool:
  root_res = plugin_root.resolve()
  cand = (root_res / ref).resolve()
  return cand.is_relative_to(root_res)
-
-
 def _is_safe_https_url(raw: str) -> bool:
  u = str(raw or "").strip()
  if not u:
   return False
  parsed = urlparse(u)
  return parsed.scheme == "https" and bool(parsed.hostname) and parsed.username is None and parsed.password is None
-
-
 def _load_json_dict(path: Path, rel: str, violations: list[dict[str, str]]) -> dict[str, Any] | None:
  try:
   data = json.loads(path.read_text(encoding="utf-8"))
@@ -151,8 +136,6 @@ def _load_json_dict(path: Path, rel: str, violations: list[dict[str, str]]) -> d
   violations.append({"code": "MANIFEST_ROOT_NOT_OBJECT", "path": rel, "detail": type(data).__name__})
   return None
  return data
-
-
 def audit_plugin_manifest_tree(
  root: Path,
  *,
@@ -170,7 +153,6 @@ def audit_plugin_manifest_tree(
   }
  violations: list[dict[str, str]] = []
  allowed_hosts = frozenset(h.lower() for h in allow_remote_http_hosts)
-
  for mp in sorted(base.rglob("marketplace.json")):
   counts["marketplace"] += 1
   rel = mp.relative_to(base).as_posix()
@@ -191,9 +173,9 @@ def audit_plugin_manifest_tree(
     elif kind == "command":
      violations.append(
       {
-       "code": "MARKETPLACE_COMMAND_SOURCE_QUARANTINED",
-       "path": rel,
-       "detail": str(entry.get("name") or idx),
+      "code": "MARKETPLACE_COMMAND_SOURCE_QUARANTINED",
+      "path": rel,
+      "detail": str(entry.get("name") or idx),
       }
      )
     elif kind == "path":
@@ -210,7 +192,6 @@ def audit_plugin_manifest_tree(
       violations.append({"code": "MARKETPLACE_UNSAFE_SOURCE_URL", "path": rel, "detail": str(su)})
      if not isinstance(sp, str) or not _check_safe_rel_module(base, sp):
       violations.append({"code": "MARKETPLACE_SOURCE_TRAVERSAL", "path": rel, "detail": str(sp)})
-
  for pj in sorted(base.rglob("plugin.json")):
   counts["plugin"] += 1
   rel = pj.relative_to(base).as_posix()
@@ -219,7 +200,6 @@ def audit_plugin_manifest_tree(
    continue
   if not str(pdata.get("name") or "").strip():
    violations.append({"code": "PLUGIN_NAME_MISSING", "path": rel, "detail": "name"})
-
  for hj in sorted(base.rglob("hooks.json")):
   counts["hooks"] += 1
   rel = hj.relative_to(base).as_posix()
@@ -235,7 +215,6 @@ def audit_plugin_manifest_tree(
      violations.append({"code": "HOOK_MODULE_PATH_TRAVERSAL", "path": rel, "detail": sref})
     elif not allow_programmatic_hook_modules:
      violations.append({"code": "HOOK_ESM_MODULE_QUARANTINED", "path": rel, "detail": sref})
-
  for mj in sorted(base.rglob(".mcp.json")):
   counts["mcp"] += 1
   rel = mj.relative_to(base).as_posix()
@@ -277,10 +256,7 @@ def audit_plugin_manifest_tree(
      has_creds = parsed.username is not None or parsed.password is not None
      if not valid_scheme or has_creds or not host or (host not in _LOOPBACK_HOSTS and host not in allowed_hosts):
       violations.append({"code": "MCP_REMOTE_URL_NOT_BYO_TENANT", "path": rel, "detail": f"{srv_name}:{u}"})
-
  return {"ok": len(violations) == 0, "manifest_counts": counts, "violations": violations}
-
-
 def compute_token_weather(
  used_tokens: int,
  limit_tokens: int,
@@ -300,7 +276,6 @@ def compute_token_weather(
   band = "Storm"
  else:
   band = "Compact-Soon"
-
  hist = list(history_ratios or []) + [ratio]
  tail = hist[-12:]
  spark = "".join(
@@ -314,8 +289,6 @@ def compute_token_weather(
   "sparkline": spark,
   "ce_epoch_compaction_alert": ratio >= 0.90,
  }
-
-
 def verify_finding_proof(finding: dict[str, Any], *, max_iterations: int = 3) -> dict[str, Any]:
  """Deterministic failing-test proof gate (pr-review-crew & launch-your-agent clean-room port)."""
  errors: list[str] = []
@@ -330,8 +303,6 @@ def verify_finding_proof(finding: dict[str, Any], *, max_iterations: int = 3) ->
  if isinstance(it, bool) or not isinstance(it, int) or it < 1 or it > max_iterations:
   errors.append(f"ITERATION_OUT_OF_BOUNDS:{it}")
  return {"ok": len(errors) == 0, "errors": errors}
-
-
 def main(argv: list[str] | None = None) -> int:
  ap = argparse.ArgumentParser(description=__doc__)
  sub = ap.add_subparsers(dest="cmd", required=True)
@@ -343,7 +314,6 @@ def main(argv: list[str] | None = None) -> int:
  p_tw.add_argument("--used", type=int, required=True)
  p_tw.add_argument("--limit", type=int, required=True)
  args = ap.parse_args(argv)
-
  if args.cmd == "scan-licenses":
   res = scan_subtree_licenses(args.root)
  elif args.cmd == "audit-manifests":
@@ -352,7 +322,5 @@ def main(argv: list[str] | None = None) -> int:
   res = compute_token_weather(args.used, args.limit)
  print(json.dumps(res, indent=2, ensure_ascii=False))
  return 0 if res.get("ok", True) else 1
-
-
 if __name__ == "__main__":
  raise SystemExit(main())

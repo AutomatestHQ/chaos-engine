@@ -25,11 +25,11 @@ from typing import Any
 SCHEMA_VERSION = 1
 LEDGER_RELATIVE = Path(".chaos-engine-state") / "phase-ledger.json"
 PHASES = (
-    "triage",
-    "research",
-    "implement",
-    "check",
-    "learning",
+ "triage",
+ "research",
+ "implement",
+ "check",
+ "learning",
 )
 TRIAGE_VALUES = frozenset({"one-file", "one-module", "public-contract"})
 SESSION_ID_RE = _LazyPattern(r"^[A-Za-z0-9_.:-]{1,128}$")
@@ -53,8 +53,8 @@ def _empty_ledger() -> dict[str, Any]:
  }
 LEDGER_NAME = ".chaos-engine-state/phase-ledger.json"
 LEDGER_CORRUPT = (
-    f"{LEDGER_NAME} is corrupt. "
-    "Remove the corrupt file so the harness can write a fresh one."
+ f"{LEDGER_NAME} is corrupt. "
+ "Remove the corrupt file so the harness can write a fresh one."
 )
 def corrupt_reason(project: Path | None = None) -> str | None:
  """Deny text when the ledger file exists but is not a JSON object.
@@ -114,12 +114,12 @@ def normalize_triage(value: str | None) -> str | None:
  raw = aliases.get(raw, raw)
  return raw if raw in TRIAGE_VALUES else None
 def record_phase(
-    session_id: str,
-    phase: str,
-    *,
-    triage: str | None = None,
-    note: str = "",
-    project: Path | None = None,
+ session_id: str,
+ phase: str,
+ *,
+ triage: str | None = None,
+ note: str = "",
+ project: Path | None = None,
 ) -> dict[str, Any]:
  if not SESSION_ID_RE.fullmatch(session_id or ""):
   raise ValueError("invalid session id")

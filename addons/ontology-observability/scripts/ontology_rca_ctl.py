@@ -1,7 +1,5 @@
 """Clean-room Ontology-Driven Observability & Causal RCA Engine (pure stdlib)."""
-
 from __future__ import annotations
-
 import argparse
 import ast
 import dataclasses
@@ -13,7 +11,6 @@ import pathlib
 import re
 import statistics
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
-
 NAMESPACES: Dict[str, str] = {
  "ops": "https://automatest.org/ns/ops#",
  "chg": "https://automatest.org/ns/chg#",
@@ -30,7 +27,6 @@ NAMESPACES: Dict[str, str] = {
  "sh": "http://www.w3.org/ns/shacl#",
  "xsd": "http://www.w3.org/2001/XMLSchema#",
 }
-
 ALLOWED_ENTITY_TYPES = frozenset({
  "ops:Application",
  "ops:DeviceSlot",
@@ -41,7 +37,6 @@ ALLOWED_ENTITY_TYPES = frozenset({
  "chg:Change",
  "inc:Incident",
 })
-
 FORBIDDEN_EXTERNAL_DEPS = frozenset({
  "pyoxigraph",
  "duckdb",
@@ -54,29 +49,23 @@ FORBIDDEN_EXTERNAL_DEPS = frozenset({
  "jupytext",
  "papermill",
 })
-
 FORBIDDEN_CLOUD_ENV_KEYS = frozenset({
  "MODELSCOPE_API_KEY",
  "ANTHROPIC_API_KEY",
  "OPENAI_API_KEY",
 })
-
 _DISALLOWED_SPDX_RE = re.compile(
  r"\b(?:noassertion|no\s+license|none|unlicensed|sspl|cc-by-nc|proprietary|"
  r"(?<!l)agpl(?:[- ]?v?[123](?:\.0)?)?|(?<!l)gpl(?:[- ]?v?[123](?:\.0)?))\b",
  re.IGNORECASE,
 )
-
 _PREFIXED_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*:(?:[A-Za-z0-9_-]|[A-Za-z0-9_.-]*[A-Za-z0-9_-])$")
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_.:-]+$")
-
 FAST_WINDOW_MS = 600_000
 SLOW_WINDOW_MS = 21_600_000
 SPECIALIST_MARGIN_THRESHOLD = 0.15
 MAX_SPECIALIST_ROUNDS = 3
 DEFAULT_MAX_DEGREE = 64
-
-
 @dataclasses.dataclass(frozen=True)
 class Quad:
  quad_id: str
@@ -90,26 +79,16 @@ class Quad:
  entity_type: str = "ops:Application"
  confidence: Optional[float] = None
  is_canary: bool = False
-
-
 class ShaclLiteViolation(ValueError):
  """Raised when a quad violates write-time SHACL-lite constraints."""
-
-
 class CanaryLeakError(RuntimeError):
  """Raised when a planted post-T0 canary fact leaks into an as-of query."""
-
-
 class ProvenanceFirewallError(PermissionError):
  """Raised when forbidden external deps, cloud keys, or unapproved licenses are detected."""
-
-
 def _require_nonneg_int(val: Any, name: str) -> int:
  if isinstance(val, bool) or not isinstance(val, int) or val < 0:
   raise ShaclLiteViolation(f"Invalid timestamp {name}={val!r}")
  return val
-
-
 def _require_finite_float(val: Any, name: str) -> float:
  if isinstance(val, bool) or not isinstance(val, (int, float)):
   raise ValueError(f"{name} must be finite numeric, not {type(val).__name__}")
@@ -117,12 +96,8 @@ def _require_finite_float(val: Any, name: str) -> float:
  if not math.isfinite(out):
   raise ValueError(f"{name} must be finite")
  return out
-
-
 def _is_declared_curie(val: Any) -> bool:
  return isinstance(val, str) and bool(_PREFIXED_NAME_RE.fullmatch(val)) and val.split(":", 1)[0] in NAMESPACES
-
-
 def _encode_turtle_object(obj: Any) -> str:
  if isinstance(obj, str):
   try:
@@ -139,8 +114,6 @@ def _encode_turtle_object(obj: Any) -> str:
    raise ShaclLiteViolation(f"Non-finite float object rejected: {obj!r}")
   return str(obj)
  raise ShaclLiteViolation(f"Unsupported Turtle object type: {type(obj).__name__}")
-
-
 def check_provenance_firewall(
  source_text: Optional[str] = None,
  *,
@@ -184,8 +157,6 @@ def check_provenance_firewall(
        top = arg_node.value.split(".", 1)[0]
        if top in FORBIDDEN_EXTERNAL_DEPS:
         raise ProvenanceFirewallError(f"FORBIDDEN_EXTERNAL_DEP:{top}")
-
-
 def validate_quad(
  quad: Quad,
  in_degree: int = 0,
@@ -221,15 +192,12 @@ def validate_quad(
    raise ShaclLiteViolation("confidence must be finite and in [0.0, 1.0]")
  if in_degree >= max_degree or out_degree >= max_degree:
   raise ShaclLiteViolation(f"Degree cap exceeded ({max_degree})")
-
-
 class BiTemporalQuadStore:
  def __init__(self, max_degree: int = DEFAULT_MAX_DEGREE) -> None:
   self._quads: List[Quad] = []
   self._in_deg: Dict[str, int] = {}
   self._out_deg: Dict[str, int] = {}
   self._max_degree = max_degree
-
  def add(self, quad: Quad) -> None:
   validate_quad(
    quad,
@@ -240,7 +208,6 @@ class BiTemporalQuadStore:
   self._quads.append(quad)
   self._out_deg[quad.subject] = self._out_deg.get(quad.subject, 0) + 1
   self._in_deg[str(quad.obj)] = self._in_deg.get(str(quad.obj), 0) + 1
-
  def query_as_of(self, t0_ms: int, plant_canary: bool = True) -> List[Quad]:
   cutoff = _require_nonneg_int(t0_ms, "t0_ms")
   items = list(self._quads)
@@ -264,7 +231,6 @@ class BiTemporalQuadStore:
   if any(q.is_canary for q in result):
    raise CanaryLeakError("Post-T0 canary leaked into as-of T0 snapshot")
   return result
-
  def to_turtle(self, t0_ms: Optional[int] = None) -> str:
   lines = [f"@prefix {k}: <{v}> ." for k, v in sorted(NAMESPACES.items())]
   lines.append("")
@@ -274,8 +240,6 @@ class BiTemporalQuadStore:
    val = _encode_turtle_object(q.obj)
    lines.append(f"{q.subject} {q.predicate} {val} . # id={q.quad_id} avail={q.available_ms}")
   return "\n".join(lines) + "\n"
-
-
 def resolve_bitemporal_entity(
  alias: str,
  at_ms: int,
@@ -296,8 +260,6 @@ def resolve_bitemporal_entity(
  slug = re.sub(r"[^a-z0-9_]+", "_", key).strip("_") or "empty"
  suffix = hashlib.sha256(key.encode("utf-8")).hexdigest()[:8]
  return f"ops:unregistered:{slug}_{suffix}", "ops:UnregisteredCandidate"
-
-
 def mad_zscore(value: float, baseline: Sequence[float], sigma_floor: float = 1e-3) -> float:
  floor = _require_finite_float(sigma_floor, "sigma_floor")
  if floor <= 0.0:
@@ -310,8 +272,6 @@ def mad_zscore(value: float, baseline: Sequence[float], sigma_floor: float = 1e-
  mad = statistics.median([abs(x - med) for x in clean])
  denom = max(1.4826 * mad, floor)
  return abs(val - med) / denom
-
-
 def run_five_layer_ladder(
  raw_text: str,
  at_ms: int,
@@ -359,8 +319,6 @@ def run_five_layer_ladder(
   })
  ranked.sort(key=lambda r: (-r["score"], r["evidence_id"]))
  return ranked
-
-
 def build_fact_bundle_and_gate(
  ranked: Sequence[Dict[str, Any]],
  *,
@@ -379,14 +337,10 @@ def build_fact_bundle_and_gate(
   "allowed_evidence_ids": [r["evidence_id"] for r in ranked],
   "facts": list(ranked),
  }
-
-
 def verify_closed_world_citations(cited_ids: Iterable[str], allowed_ids: Iterable[str]) -> Tuple[bool, List[str]]:
  allowed = set(allowed_ids)
  hallucinated = sorted({cid for cid in cited_ids if cid not in allowed})
  return (len(hallucinated) == 0), hallucinated
-
-
 def laplace_flywheel_lift(
  confirmed: int,
  total_changes: int,
@@ -409,8 +363,6 @@ def laplace_flywheel_lift(
  raw_lift = posterior / rate
  penalty = 1.0 / (1.0 + 0.25 * rej_i)
  return round(raw_lift * penalty, 4)
-
-
 def check_ontology_semver_compat(prev_schema: Dict[str, str], next_schema: Dict[str, str]) -> List[str]:
  breaking: List[str] = []
  for pred, prev_range in sorted(prev_schema.items()):
@@ -419,8 +371,6 @@ def check_ontology_semver_compat(prev_schema: Dict[str, str], next_schema: Dict[
   elif next_schema[pred] != prev_range:
    breaking.append(f"CHANGED_RANGE:{pred}:{prev_range}->{next_schema[pred]}")
  return breaking
-
-
 def holm_bonferroni(p_values: Sequence[float], alpha: float = 0.05) -> Tuple[str, List[bool]]:
  sig = _require_finite_float(alpha, "alpha")
  if not (0.0 < sig <= 1.0):
@@ -442,8 +392,6 @@ def holm_bonferroni(p_values: Sequence[float], alpha: float = 0.05) -> Tuple[str
   else:
    break
  return digest, rejected
-
-
 def main(argv: Optional[Sequence[str]] = None) -> int:
  parser = argparse.ArgumentParser(description="Clean-room Ontology Observability RCA CLI")
  parser.add_argument("--self-check", action="store_true")
@@ -454,7 +402,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
   _ = store.query_as_of(1_000, plant_canary=True)
   print(json.dumps({"status": "ok", "namespaces": len(NAMESPACES)}))
  return 0
-
-
 if __name__ == "__main__":
  raise SystemExit(main())

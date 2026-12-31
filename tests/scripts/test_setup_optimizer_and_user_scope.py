@@ -58,25 +58,25 @@ class SetupOptimizerTests(unittest.TestCase):
    _wt(cache_other / "plugin.json", "{}\n")
    known = home / ".claude" / "plugins" / "known_marketplaces.json"
    known.write_text(
-     json.dumps({hashed: {"installLocation": str(market_hashed)}, "chaos-engine-project": {"installLocation": str(project)}, "claude-plugins-official": {"installLocation": "/tmp/official"}, })
-     + "\n",
-     encoding="utf-8",
+    json.dumps({hashed: {"installLocation": str(market_hashed)}, "chaos-engine-project": {"installLocation": str(project)}, "claude-plugins-official": {"installLocation": "/tmp/official"}, })
+    + "\n",
+    encoding="utf-8",
    )
    installed = home / ".claude" / "plugins" / "installed_plugins.json"
    installed.write_text(
-     json.dumps(
-     {
-     "version": 2,
-     "plugins": {
-     f"chaos-engine@{hashed}": [{"installPath": str(cache_hashed)}],
-     f"caveman@{hashed}": [{"installPath": str(cache_hashed)}],
-     "chaos-engine@chaos-engine-project": [{"installPath": str(cache_project)}],
-     "other@claude-plugins-official": [{"installPath": str(cache_other)}],
-     },
-     }
-     )
-     + "\n",
-     encoding="utf-8",
+    json.dumps(
+    {
+    "version": 2,
+    "plugins": {
+    f"chaos-engine@{hashed}": [{"installPath": str(cache_hashed)}],
+    f"caveman@{hashed}": [{"installPath": str(cache_hashed)}],
+    "chaos-engine@chaos-engine-project": [{"installPath": str(cache_project)}],
+    "other@claude-plugins-official": [{"installPath": str(cache_other)}],
+    },
+    }
+    )
+    + "\n",
+    encoding="utf-8",
    )
    healed = heal_upgrade_debris(project, home=home)
    self.assertFalse(market_hashed.exists())
@@ -273,18 +273,18 @@ class SetupOptimizerTests(unittest.TestCase):
    _wt(known, json.dumps({active_name: {"installLocation": str(project)}, repo_b_name: {"installLocation": str(repo_b)}, orphan_name: {"installLocation": str(project.parent / "deleted-repo")}, }) + "\n")
    installed = home / ".claude" / "plugins" / "installed_plugins.json"
    installed.write_text(
-     json.dumps(
-     {
-     "version": 2,
-     "plugins": {
-     f"chaos-engine@{active_name}": [{"projectPath": str(project), "installPath": str(cache_root / active_name)}],
-     f"chaos-engine@{repo_b_name}": [{"projectPath": str(repo_b), "installPath": str(cache_root / repo_b_name)}],
-     f"chaos-engine@{orphan_name}": [{"projectPath": str(project.parent / "deleted-repo"), "installPath": str(cache_root / orphan_name)}],
-     },
-     }
-     )
-     + "\n",
-     encoding="utf-8",
+    json.dumps(
+    {
+    "version": 2,
+    "plugins": {
+    f"chaos-engine@{active_name}": [{"projectPath": str(project), "installPath": str(cache_root / active_name)}],
+    f"chaos-engine@{repo_b_name}": [{"projectPath": str(repo_b), "installPath": str(cache_root / repo_b_name)}],
+    f"chaos-engine@{orphan_name}": [{"projectPath": str(project.parent / "deleted-repo"), "installPath": str(cache_root / orphan_name)}],
+    },
+    }
+    )
+    + "\n",
+    encoding="utf-8",
    )
    healed = heal_upgrade_debris(project, home=home)
    self.assertTrue((cache_root / active_name / "chaos-engine" / "1.2.3" / "plugin.json").is_file())
@@ -327,12 +327,12 @@ class SetupOptimizerTests(unittest.TestCase):
    _wt(data_root / "user-receipt.json", json.dumps({"commit": commit}))
    state_dir = home / "user-state"
    user_env = {
-     "CHAOS_ENGINE_USER_HOME": str(home),
-     "CHAOS_ENGINE_USER_DIR": str(data_root),
-     "CHAOS_ENGINE_STATE_DIR": str(state_dir),
-     "CHAOS_ENGINE_USER_PAYLOAD": str(payload),
-     "CHAOS_ENGINE_HOOK_LAYER": "user",
-     "CHAOS_ENGINE_PROJECT_DIR": str(project),
+    "CHAOS_ENGINE_USER_HOME": str(home),
+    "CHAOS_ENGINE_USER_DIR": str(data_root),
+    "CHAOS_ENGINE_STATE_DIR": str(state_dir),
+    "CHAOS_ENGINE_USER_PAYLOAD": str(payload),
+    "CHAOS_ENGINE_HOOK_LAYER": "user",
+    "CHAOS_ENGINE_PROJECT_DIR": str(project),
    }
    expected_tool = current_tool.as_posix()
    expected_install = (payload / "install.py").as_posix()
@@ -369,9 +369,9 @@ class SetupOptimizerTests(unittest.TestCase):
     self.assertNotIn(".chaos-engine/tool.py", stamped)
     self.assertFalse(dg._editing(stamped))
     denial = dg._micro_worker_entry_denial(
-      {"subagent_type": "worker", "prompt": "Fix bug"},
-      (),
-      cwd=project,
+     {"subagent_type": "worker", "prompt": "Fix bug"},
+     (),
+     cwd=project,
     )
     self.assertIsNotNone(denial)
     self.assertIn(expected_tool, denial)
@@ -390,9 +390,9 @@ class SetupOptimizerTests(unittest.TestCase):
   with self._tmp() as (project, home):
    claude = home / ".claude.json"
    claude.write_text(json.dumps({"mcpServers": {
-     "idea": {"url": "http://127.0.0.1:64342/sse", "headers": {"X-Test": "1"}},
-     "blank": {"url": "   "},
-     "secret": {"url": "http://127.0.0.1:9000", "headers": {"X-API-Key": "lit-key"}},
+    "idea": {"url": "http://127.0.0.1:64342/sse", "headers": {"X-Test": "1"}},
+    "blank": {"url": "   "},
+    "secret": {"url": "http://127.0.0.1:9000", "headers": {"X-API-Key": "lit-key"}},
    }}), encoding="utf-8")
    res = convert_host_mcps_to_cli(project, home=home, scope="project")
    self.assertEqual([i["server"] for i in res["converted"]], ["idea"])

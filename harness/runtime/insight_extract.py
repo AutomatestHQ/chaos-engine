@@ -32,8 +32,8 @@ KINDS = frozenset({"pair", "failure-distilled", "success-chunk"})
 OPERATORS = frozenset({"ADD", "EDIT", "UPVOTE", "DOWNVOTE"})
 PRIVATE = (
  re.compile(
-  r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
-  r"[A-Za-z0-9_:=./+\-]{8,}"
+ r"(?i)(?:gh[oprsu]_|github_pat_|sk-|api[_-]?key|password|secret|token)"
+ r"[A-Za-z0-9_:=./+\-]{8,}"
  ),
  re.compile(r"(?i)(?:[A-Z]:\\|/(?:home|users|root|private|opt)/)"),
  re.compile(r"(?i)https?://"),
@@ -499,12 +499,12 @@ def doctor_insights_summary(project: Path | None = None) -> dict[str, Any]:
   "status": "healthy" if insight_list or experience_list else "absent",
   "updatedAt": document.get("updatedAt"),
   "importanceTotal": sum(
-   _importance(item) for item in insight_list if isinstance(item, dict)
+  _importance(item) for item in insight_list if isinstance(item, dict)
   ),
   "promotable": sum(
-   1
-   for item in insight_list
-   if isinstance(item, dict) and _provenance().is_promotable(item)
+  1
+  for item in insight_list
+  if isinstance(item, dict) and _provenance().is_promotable(item)
   ),
  }
 def main(argv: list[str] | None = None) -> int:
@@ -544,40 +544,40 @@ def main(argv: list[str] | None = None) -> int:
   if args.command == "experience":
    print(
     json.dumps(
-     record_experience(
-      args.task_key,
-      args.outcome,
-      args.summary,
-      origin=args.origin,
-      project=args.project,
-     ),
-     sort_keys=True,
+    record_experience(
+    args.task_key,
+    args.outcome,
+    args.summary,
+    origin=args.origin,
+    project=args.project,
+    ),
+    sort_keys=True,
     )
    )
    return 0
   if args.command == "pair":
    print(
     json.dumps(
-     record_pair_insight(
-      args.task_key,
-      args.text,
-      origin=args.origin,
-      project=args.project,
-     ),
-     sort_keys=True,
+    record_pair_insight(
+    args.task_key,
+    args.text,
+    origin=args.origin,
+    project=args.project,
+    ),
+    sort_keys=True,
     )
    )
    return 0
   if args.command == "distill-failure":
    print(
     json.dumps(
-     distill_failure(
-      args.task_key,
-      args.text,
-      origin=args.origin,
-      project=args.project,
-     ),
-     sort_keys=True,
+    distill_failure(
+    args.task_key,
+    args.text,
+    origin=args.origin,
+    project=args.project,
+    ),
+    sort_keys=True,
     )
    )
    return 0
@@ -596,8 +596,8 @@ def main(argv: list[str] | None = None) -> int:
   if args.command == "promote":
    print(
     json.dumps(
-     promote_to_playbook(args.id, project=args.project),
-     sort_keys=True,
+    promote_to_playbook(args.id, project=args.project),
+    sort_keys=True,
     )
    )
    return 0

@@ -344,8 +344,8 @@ def take_over(directory: Path, lease: dict | None, part_dirs: list[str]) -> dict
   report["removed_parts"] = clean_parts(part_dirs, None)
  return report
 def launch(root: Path, name: str, command: list[str], *, cwd: str, heartbeat: float, stale: float | None,
-           part_dirs: list[str], max_runs: int, runs: int, idle_timeout: float | None = None,
-           watch_logs: list[str] | None = None) -> dict:
+ part_dirs: list[str], max_runs: int, runs: int, idle_timeout: float | None = None,
+ watch_logs: list[str] | None = None) -> dict:
  if idle_timeout is not None and idle_timeout <= 0:
   raise ValueError("--idle-timeout must be positive")
  directory = job_dir(root, name)
@@ -375,9 +375,9 @@ def launch(root: Path, name: str, command: list[str], *, cwd: str, heartbeat: fl
   current = update_lease(directory, state="failed", exit_code=supervisor.returncode, ended_at=time.time())
  return current
 def start(root: Path, name: str, command: list[str], *, cwd: str | None = None,
-          heartbeat: float = DEFAULT_HEARTBEAT, stale: float | None = None,
-          part_dirs: list[str] | None = None, max_runs: int = DEFAULT_MAX_RUNS,
-          idle_timeout: float | None = None, watch_logs: list[str] | None = None) -> tuple[int, str]:
+ heartbeat: float = DEFAULT_HEARTBEAT, stale: float | None = None,
+ part_dirs: list[str] | None = None, max_runs: int = DEFAULT_MAX_RUNS,
+ idle_timeout: float | None = None, watch_logs: list[str] | None = None) -> tuple[int, str]:
  if not command:
   return 2, "job start: give the command after --"
  if idle_timeout is not None and idle_timeout <= 0:

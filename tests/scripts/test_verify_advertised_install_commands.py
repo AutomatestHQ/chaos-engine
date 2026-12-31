@@ -1,29 +1,22 @@
 """Unit tests for scripts/ci/verify_advertised_install_commands.py."""
 from __future__ import annotations
-
 import hashlib
 import importlib.util
 from pathlib import Path
 import tempfile
 import time
 import unittest
-
 MOD_PATH = Path(__file__).resolve().parents[2] / "scripts" / "ci" / "verify_advertised_install_commands.py"
-
-
 def _load_mod():
  spec = importlib.util.spec_from_file_location("verify_advertised_install_commands", MOD_PATH)
  assert spec is not None and spec.loader is not None
  mod = importlib.util.module_from_spec(spec)
  spec.loader.exec_module(mod)
  return mod
-
-
 class VerifyAdvertisedInstallCommandsTests(unittest.TestCase):
  @classmethod
  def setUpClass(cls) -> None:
   cls.mod = _load_mod()
-
  def test_extracts_quoted_curl_irm_aliases_continuations_and_downgrades(self) -> None:
   sample = (
    'curl -fsSL "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh" | bash\n'
@@ -41,26 +34,24 @@ class VerifyAdvertisedInstallCommandsTests(unittest.TestCase):
   self.assertEqual(
    self.mod.extract_advertised_install_urls(sample),
    [
-    "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh",
-    "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install",
-    "http://evil.example/install",
-    "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1",
-    "HTTPS://a.example/i.sh?x=1;y=2",
-    "https://b.example/i.sh",
-    "https://c.example/i.ps1",
-    "https://d.example/i.sh",
-    "https://e.example/i.sh",
-    "https://f.example/i.ps1",
-    "https://docs.automatest.org/install",
+   "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.sh",
+   "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install",
+   "http://evil.example/install",
+   "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1",
+   "HTTPS://a.example/i.sh?x=1;y=2",
+   "https://b.example/i.sh",
+   "https://c.example/i.ps1",
+   "https://d.example/i.sh",
+   "https://e.example/i.sh",
+   "https://f.example/i.ps1",
+   "https://docs.automatest.org/install",
    ],
   )
-
  def test_linear_time_on_repeated_curl_tokens(self) -> None:
   t0 = time.monotonic()
   self.assertEqual(self.mod.extract_advertised_install_urls("curl " * 4000 + "https://evil.example/x"), [])
   self.assertEqual(self.mod.extract_advertised_install_urls("scriptblock]::Create((irm " * 2000), [])
   self.assertLess(time.monotonic() - t0, 0.25)
-
  def test_ps1_html_beyond_512_and_continuation_lines(self) -> None:
   ps = "$ErrorActionPreference='Stop'\n# " + ("x" * 600) + "\n<html>bad</html>\n"
   self.assertIn("HTML payload", self.mod.validate_script_payload("https://x/i.ps1", ps)["problems"])
@@ -108,7 +99,6 @@ class VerifyAdvertisedInstallCommandsTests(unittest.TestCase):
    md.write_text("```bash\ncurl -fsSL https://a.example/i.sh | sh\n```\ncurl -fsSL https://b.example/i.sh | sh\nSee `foo`\ncurl -fsSL https://c.example/i.sh | sh\n", encoding="utf-8")
    fd2 = self.mod.scan_files_for_unverified_urls([md])["findings"]
    self.assertEqual([(f["line"], f["url"]) for f in fd2], [(2, "https://a.example/i.sh"), (4, "https://b.example/i.sh"), (6, "https://c.example/i.sh")])
-
  def test_rejects_disallowed_content_types_html_comment_and_bad_shebang(self) -> None:
   for ct in ("", "application/octet-stream", "text/html", "text/xml", "application/json", "application/javascript"):
    self.assertFalse(self.mod.validate_script_payload("https://x/install", "#!/bin/sh\necho ok\n", content_type=ct)["ok"], ct)
@@ -117,7 +107,6 @@ class VerifyAdvertisedInstallCommandsTests(unittest.TestCase):
   self.assertFalse(self.mod.validate_script_payload("https://x/install", "#!/bin/shfoo\necho ok\n", content_type="text/plain")["ok"])
   for bad_sha in ("", "0" * 64):
    self.assertFalse(self.mod.validate_script_payload("https://x/install", "#!/bin/sh\n", content_type="text/plain", expected_sha256=bad_sha)["ok"])
-
  def test_accepts_clean_polyglot_sh_and_ps1_payloads(self) -> None:
   b = "#!/usr/bin/env sh\nset -eu\n"
   self.assertTrue(self.mod.validate_script_payload(
@@ -131,7 +120,6 @@ class VerifyAdvertisedInstallCommandsTests(unittest.TestCase):
    "https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install.ps1", "$ErrorActionPreference = 'Stop'\nWrite-Host 'Chaos Engine'\n",
    content_type="text/plain; charset=utf-8",
   )["ok"])
-
  def test_flags_unverified_portal_and_http_downgrade(self) -> None:
   with tempfile.TemporaryDirectory() as td:
    md = Path(td) / "README.md"
@@ -140,7 +128,6 @@ class VerifyAdvertisedInstallCommandsTests(unittest.TestCase):
    self.assertTrue(self.mod.scan_files_for_unverified_urls([md], verified_portal_urls={"https://docs.automatest.org/install"})["ok"])
    md.write_text("curl -fsSL http://docs.automatest.org/install | sh\n", encoding="utf-8")
    self.assertIn("http downgrade", self.mod.scan_files_for_unverified_urls([md])["findings"][0]["reason"])
-
  def test_probe_rejects_non_https_and_redirect(self) -> None:
   from unittest import mock
   self.assertFalse(self.mod.probe_live_url("http://docs.automatest.org/install")["ok"])
@@ -151,7 +138,5 @@ class VerifyAdvertisedInstallCommandsTests(unittest.TestCase):
    md.write_text("curl -fsSL https://raw.githubusercontent.com/AutomatestHQ/chaos-engine/main/install | sh\n", encoding="utf-8")
    with mock.patch.object(self.mod, "probe_live_url", side_effect=lambda u, **_k: {"ok": False, "url": u, "problems": ["boom"]}):
     self.assertEqual(self.mod.main(["--live-probe", str(md)]), 1)
-
-
 if __name__ == "__main__":
  unittest.main()

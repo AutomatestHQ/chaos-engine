@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Agent setup, zero-drift, 10-host parity, and byte-budget validator (#1433)."""
-
 from __future__ import annotations
-
 import argparse
 import importlib.util
 import json
@@ -11,7 +9,6 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-
 _REPO = Path(__file__).resolve().parents[2]
 _HARNESS = _REPO / "harness"
 if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
@@ -19,13 +16,11 @@ if _HARNESS.is_dir() and str(_HARNESS) not in sys.path:
 if str(_REPO) not in sys.path:
  sys.path.insert(0, str(_REPO))
 from runtime.repo_layout import harness_root, manifest_path, references_root, skills_root  # noqa: E402
-
 RETIRED_LEAN_SENTENCES = frozenset({
  "- One blocking CI wait per push; retry at most once.",
  "Stop and report.",
  "- An in-tree copy is not a resolved upstream adapter, even when its unit test passes.",
 })
-
 SKILL_MD_MAX_BYTES = 2544
 SKILL_MD_WARN_HEADROOM = 16
 AGENT_REF_MAX_BYTES = 32767
@@ -37,14 +32,10 @@ ALWAYS_LOADED_WARN_HEADROOM = 64
 EXPECTED_HOOK_HOSTS = frozenset({"claude", "codex", "copilot", "gemini", "grok", "opencode", "cursor", "antigravity"})
 EXPECTED_BOT_HOSTS = frozenset({"grok-bot", "openbot"})
 EXPECTED_ALL_HOSTS = EXPECTED_HOOK_HOSTS | EXPECTED_BOT_HOSTS
-
-
 def _sentences(text: str) -> list[str]:
  flat = " ".join(text.split())
  parts = re.split(r"(?<=[.!?])\s+", flat)
  return [part.strip() for part in parts if part.strip()]
-
-
 def unique_sentence_loss(before: dict[str, str], after: dict[str, str]) -> list[tuple[str, str]]:
  """Sentences that had a single home and are absent after the edit."""
  surviving: set[str] = set()
@@ -57,8 +48,6 @@ def unique_sentence_loss(before: dict[str, str], after: dict[str, str]) -> list[
     continue
    losses.append((path, sentence))
  return losses
-
-
 def _load_script(path: Path, name: str):
  spec = importlib.util.spec_from_file_location(name, path)
  if spec is None or spec.loader is None:
@@ -75,8 +64,6 @@ def _load_script(path: Path, name: str):
    sys.modules[name] = prev
   raise
  return mod
-
-
 def _budget_entry(label: str, size: int, max_bytes: int, warn_headroom: int) -> dict[str, object]:
  headroom = max_bytes - size
  if size > max_bytes:
@@ -93,13 +80,9 @@ def _budget_entry(label: str, size: int, max_bytes: int, warn_headroom: int) -> 
   "warn_headroom": warn_headroom,
   "status": status,
  }
-
-
 def _lf_utf8_bytes(path: Path) -> int:
  """Measure LF-normalized UTF-8 byte length so Windows CRLF checkouts do not false-fail."""
  return len(path.read_text(encoding="utf-8").encode("utf-8"))
-
-
 def _run_isolated_script(root: Path, script: Path, args: list[str], label: str) -> list[str]:
  env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
  try:
@@ -120,8 +103,6 @@ def _run_isolated_script(root: Path, script: Path, args: list[str], label: str) 
   return []
  lines = [ln.strip() for ln in (proc.stderr + "\n" + proc.stdout).splitlines() if ln.strip()]
  return [f"{label}: {ln}" for ln in lines] or [f"{label}: exited {proc.returncode}"]
-
-
 def _mandated_chain_errors_offline(root: Path) -> list[str]:
  budget_cfg = root / "scripts" / "ci" / "agent_guidance_budget.json"
  if not budget_cfg.is_file():
@@ -144,8 +125,6 @@ def _mandated_chain_errors_offline(root: Path) -> list[str]:
    except (OSError, UnicodeError) as exc:
     return [f"unreadable mandated chain file {rel}: {exc}"]
  return [f"{host} always-loaded chain exceeds {cap}" for host in hosts if total > cap]
-
-
 def byte_budget_report(
  root: Path,
  *,
@@ -159,7 +138,6 @@ def byte_budget_report(
  rows: list[dict[str, object]] = []
  errors: list[str] = []
  warnings: list[str] = []
-
  def _measure_surface(label: str, path: Path, cap: int, warn_h: int) -> None:
   if not path.is_file():
    errors.append(f"missing {label}")
@@ -170,14 +148,12 @@ def byte_budget_report(
    errors.append(f"unreadable {label}: {exc}")
    return
   rows.append(_budget_entry(label, size, cap, warn_h))
-
  skill_path = root / "harness" / "skills" / "chaos-engine" / "SKILL.md"
  if not skill_path.is_file():
   skill_path = skills_root(root) / "chaos-engine" / "SKILL.md"
  _measure_surface("harness/skills/chaos-engine/SKILL.md", skill_path, SKILL_MD_MAX_BYTES, skill_warn_headroom)
  _measure_surface("docs/agents/reference.md", root / "docs" / "agents" / "reference.md", AGENT_REF_MAX_BYTES, ref_warn_headroom)
  _measure_surface("llms.txt", root / "llms.txt", LLMS_MAX_BYTES, llms_warn_headroom)
-
  budget_path = root / "harness" / "manifests" / "always-loaded-budget.json"
  if not budget_path.is_file():
   budget_path = manifest_path(root, "always-loaded-budget.json")
@@ -193,7 +169,6 @@ def byte_budget_report(
    errors.append(f"invalid always-loaded-budget.json: {exc}")
   else:
    rows.append(_budget_entry("harness/manifests/always-loaded-budget.json", al_bytes, ALWAYS_LOADED_MAX_BYTES, always_loaded_warn_headroom))
-
  idx_path = root / "harness" / "manifests" / "harness-index.json"
  if not idx_path.is_file():
   idx_path = manifest_path(root, "harness-index.json")
@@ -206,7 +181,6 @@ def byte_budget_report(
     errors.append("harness/manifests/harness-index.json has empty or invalid entries")
   except (OSError, ValueError, TypeError) as exc:
    errors.append(f"invalid harness-index.json: {exc}")
-
  for row in rows:
   if row["status"] == "fail":
    errors.append(f"byte-budget exceeded: {row['surface']} is {row['bytes']} B > {row['max_bytes']} B")
@@ -214,10 +188,7 @@ def byte_budget_report(
    warnings.append(
     f"byte-budget headroom alert: {row['surface']} has {row['headroom']} B headroom (< {row['warn_headroom']} B; {row['bytes']}/{row['max_bytes']} B)"
    )
-
  return {"surfaces": rows, "errors": errors, "warnings": warnings}
-
-
 def _host_parity_roster_errors(root: Path) -> list[str]:
  errors: list[str] = []
  parity_path = root / "scripts" / "ci" / "agent_harness_parity.json"
@@ -240,8 +211,6 @@ def _host_parity_roster_errors(root: Path) -> list[str]:
   if not (refs / req).is_file():
    errors.append(f"missing reference {req}")
  return errors
-
-
 def validate_agent_setup(
  root: Path = _REPO,
  *,
@@ -258,7 +227,6 @@ def validate_agent_setup(
  same_repo = root == _REPO.resolve()
  errors: list[str] = []
  warnings: list[str] = []
-
  budgets = byte_budget_report(
   root,
   skill_warn_headroom=skill_warn_headroom,
@@ -269,7 +237,6 @@ def validate_agent_setup(
  errors.extend(budgets["errors"])
  warnings.extend(budgets["warnings"])
  errors.extend(_host_parity_roster_errors(root))
-
  gen_ref_path = root / "scripts" / "docs" / "gen_reference.py"
  if not gen_ref_path.is_file():
   errors.append("missing scripts/docs/gen_reference.py")
@@ -278,7 +245,6 @@ def validate_agent_setup(
   errors.extend(f"gen_reference: {item}" for item in gen_mod.check(root))
  else:
   errors.extend(_run_isolated_script(root, gen_ref_path, ["--check"], "gen_reference"))
-
  readme_val_path = root / "scripts" / "ci" / "validate_chaos_engine_readme.py"
  if not readme_val_path.is_file():
   errors.append("missing scripts/ci/validate_chaos_engine_readme.py")
@@ -287,7 +253,6 @@ def validate_agent_setup(
   errors.extend(f"readme_inventory: {item}" for item in readme_mod.validate(root))
  else:
   errors.extend(_run_isolated_script(root, readme_val_path, ["--root", str(root)], "readme_inventory"))
-
  guidance_path = root / "scripts" / "ci" / "validate_agent_guidance.py"
  if not guidance_path.is_file():
   errors.append("missing scripts/ci/validate_agent_guidance.py")
@@ -306,10 +271,8 @@ def validate_agent_setup(
  else:
   errors.extend(_run_isolated_script(root, guidance_path, ["--root", str(root)], "agent_guidance"))
   errors.extend(_mandated_chain_errors_offline(root))
-
  if strict_headroom and warnings:
   errors.extend(f"strict-headroom: {w}" for w in warnings)
-
  return {
   "ok": not errors,
   "root": str(root),
@@ -318,8 +281,6 @@ def validate_agent_setup(
   "warnings": warnings,
   "errors": errors,
  }
-
-
 def main(argv: list[str] | None = None) -> int:
  parser = argparse.ArgumentParser(description=__doc__)
  parser.add_argument("--root", type=Path, default=_REPO)
@@ -350,10 +311,5 @@ def main(argv: list[str] | None = None) -> int:
   if report["ok"]:
    print(f"validate_agent_setup: pass (warnings={len(report['warnings'])}, hosts={report['hosts_expected']})")
  return 0 if report["ok"] else 1
-
-
 if __name__ == "__main__":
  raise SystemExit(main())
-
-
-

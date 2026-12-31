@@ -18,18 +18,18 @@ _SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 INJECTED_RULES = ("identity.md", "entrypoint.md", "companions.md")
 COVERED_HOSTS = ("grok",)
 HOST_GAPS = {
-    "cursor": (
-        "Cursor aliases subagentStart to SessionStart hook output. "
-        "This module does not read Cursor's injected text."
-    ),
-    "claude": (
-        "Claude SessionStart and SubagentStart use hookSpecificOutput.additionalContext. "
-        "This module does not read Claude's injected text."
-    ),
-    "codex": (
-        "Codex SessionStart and SubagentStart use hookSpecificOutput.additionalContext. "
-        "This module does not read Codex's injected text."
-    ),
+ "cursor": (
+ "Cursor aliases subagentStart to SessionStart hook output. "
+ "This module does not read Cursor's injected text."
+ ),
+ "claude": (
+ "Claude SessionStart and SubagentStart use hookSpecificOutput.additionalContext. "
+ "This module does not read Claude's injected text."
+ ),
+ "codex": (
+ "Codex SessionStart and SubagentStart use hookSpecificOutput.additionalContext. "
+ "This module does not read Codex's injected text."
+ ),
 }
 COMPANIONS = """\
 # ChaosEngine load

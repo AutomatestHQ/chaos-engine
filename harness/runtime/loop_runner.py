@@ -145,14 +145,14 @@ class ActivityHeartbeat:
    self._last_touch = now
    return True
 def _run_with_heartbeat(
-    argv: list[str],
-    *,
-    cwd: str,
-    env: dict[str, str],
-    prompt: str,
-    timeout: float | None,
-    heartbeat: ActivityHeartbeat | None,
-    echoed_out: list[str] | None = None,
+ argv: list[str],
+ *,
+ cwd: str,
+ env: dict[str, str],
+ prompt: str,
+ timeout: float | None,
+ heartbeat: ActivityHeartbeat | None,
+ echoed_out: list[str] | None = None,
 ) -> tuple[int, str, str]:
  kwargs: dict[str, Any] = {}
  if os.name == "posix":
@@ -237,15 +237,15 @@ def _run_with_heartbeat(
      pass
  return rc, "".join(out_chunks), "".join(err_chunks)
 def run_loop(
-    task_name: str,
-    cmd: list[str],
-    *,
-    max_iterations: int = 25,
-    idle_timeout: float = 300.0,
-    session_id: str = "",
-    workdir: str = "",
-    check_cmd: str = "",
-    activity_path: str = "",
+ task_name: str,
+ cmd: list[str],
+ *,
+ max_iterations: int = 25,
+ idle_timeout: float = 300.0,
+ session_id: str = "",
+ workdir: str = "",
+ check_cmd: str = "",
+ activity_path: str = "",
 ) -> int:
  """Execute *cmd* repeatedly until *task_name* closes or continuation halts."""
  if not cmd:

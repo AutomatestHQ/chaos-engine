@@ -17,10 +17,10 @@ SCHEMA_VERSION = honesty.SCHEMA_VERSION
 NewerReceiptError = honesty.NewerReceiptError
 _INVISIBLE_RE = re.compile(r"[\ufeff\u200b\u200c\u200d\u2060\u00ad\u200e\u200f]+")
 _PLACEHOLDER_RE = re.compile(
-    r"^(?:[\(\[\"'<`*{_]\s*)*(?:tbd|pending|not verified|unverified|should work|should pass|"
-    r"looks right|looks correct|seems to work|to be verified|will verify|n/a)"
-    r"(?:$|[\s,;:!?\"\'\)\]>}`*]|(?:_|\.{2,}|\u2026)(?:$|[\s,;:!?\)\]>}\"'`*])|[.\u2026]+(?:\s|$|[\)\]>}\"'`*]))",
-    re.I,
+ r"^(?:[\(\[\"'<`*{_]\s*)*(?:tbd|pending|not verified|unverified|should work|should pass|"
+ r"looks right|looks correct|seems to work|to be verified|will verify|n/a)"
+ r"(?:$|[\s,;:!?\"\'\)\]>}`*]|(?:_|\.{2,}|\u2026)(?:$|[\s,;:!?\)\]>}\"'`*])|[.\u2026]+(?:\s|$|[\)\]>}\"'`*]))",
+ re.I,
 )
 def _validate_delivery_id(delivery_id: str | None) -> str | None:
  if delivery_id is None:
@@ -59,10 +59,10 @@ def is_placeholder_evidence(text: object, *, max_chars: int = 400) -> bool:
  except ValueError:
   return True
 def verify_delivery(
-    receipt: dict | None,
-    *,
-    expected_delivery_id: str | None = None,
-    seen_event_ids: list[int] | None = None,
+ receipt: dict | None,
+ *,
+ expected_delivery_id: str | None = None,
+ seen_event_ids: list[int] | None = None,
 ) -> dict:
  """Verify delivery_id/event_ids receipt ack, failing closed with uncertain_delivery."""
  if not isinstance(receipt, dict):
@@ -91,34 +91,34 @@ def verify_delivery(
    return {"ok": False, "uncertain_delivery": True, "reason": "event_ids_mismatch"}
  return {"ok": True, "uncertain_delivery": False, "reason": "acked"}
 def build(
-    *,
-    task: str,
-    head_sha: str,
-    branch: str = "",
-    pr: str = "",
-    changed_paths: list | None = None,
-    verified: list | None = None,
-    open_next: str = "",
-    blockers: list | None = None,
-    outcome: str = "unknown",
-    usage_ref: str = "",
-    coverage: str = "unknown",
-    unknowns: list | None = None,
-    how_obtained: str | None = None,
-    limitations: list | None = None,
-    review_budget: dict | None = None,
-    review_rounds_used: int | None = None,
-    follow_ups: list | None = None,
-    waste: dict | None = None,
-    wip: dict | None = None,
-    pr_size: int | str | None = None,
-    cycle_time_seconds: int | str | None = None,
-    feedback_receipt: dict | str | None = None,
-    delivery_id: str | None = None,
-    event_ids: list[int] | None = None,
-    uncertain_delivery: bool = False,
-    output_identity: str | None = None,
-    unverified: list[str] | None = None,
+ *,
+ task: str,
+ head_sha: str,
+ branch: str = "",
+ pr: str = "",
+ changed_paths: list | None = None,
+ verified: list | None = None,
+ open_next: str = "",
+ blockers: list | None = None,
+ outcome: str = "unknown",
+ usage_ref: str = "",
+ coverage: str = "unknown",
+ unknowns: list | None = None,
+ how_obtained: str | None = None,
+ limitations: list | None = None,
+ review_budget: dict | None = None,
+ review_rounds_used: int | None = None,
+ follow_ups: list | None = None,
+ waste: dict | None = None,
+ wip: dict | None = None,
+ pr_size: int | str | None = None,
+ cycle_time_seconds: int | str | None = None,
+ feedback_receipt: dict | str | None = None,
+ delivery_id: str | None = None,
+ event_ids: list[int] | None = None,
+ uncertain_delivery: bool = False,
+ output_identity: str | None = None,
+ unverified: list[str] | None = None,
 ) -> dict:
  """Allow-listed handoff object. Waste fields are digests, not transcripts."""
  complete = coverage == "complete"
@@ -205,12 +205,12 @@ def _digest_wip(wip: dict | None) -> dict:
  "openPrs": _digest_number(body.get("openPrs", body.get("open_prs"))),
  }
 def from_step(
-    *,
-    task: str,
-    head: str,
-    branch: str = "",
-    pr: str = "",
-    next_step: str = "",
+ *,
+ task: str,
+ head: str,
+ branch: str = "",
+ pr: str = "",
+ next_step: str = "",
 ) -> dict:
  """Cheap receipt from checkpoint fields. Verification stays unknown."""
  return build(

@@ -3,8 +3,6 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass
 from typing import Any, Sequence
-
-
 @dataclass(frozen=True)
 class StuckThresholds:
  """Losslessly serializable thresholds for stuck-loop detection (#6242)."""
@@ -15,17 +13,14 @@ class StuckThresholds:
  ping_pong_cycles: int = 2
  condensation_stall_limit: int = 2
  exempt_monotonic_edit_test: bool = True
-
  def __post_init__(self) -> None:
   for k in ("identical_repeat_limit", "error_streak_limit", "monologue_limit", "ping_pong_cycles", "condensation_stall_limit"):
    if getattr(self, k) < 1:
     raise ValueError(f"{k} must be >= 1")
   if self.max_recovery_nudges < 0:
    raise ValueError("max_recovery_nudges must be >= 0")
-
  def to_dict(self) -> dict[str, Any]:
   return asdict(self)
-
  @classmethod
  def from_dict(cls, d: dict[str, Any]) -> StuckThresholds:
   return cls(
@@ -33,15 +28,11 @@ class StuckThresholds:
    int(d["monologue_limit"]), int(d["ping_pong_cycles"]), int(d["condensation_stall_limit"]),
    bool(d["exempt_monotonic_edit_test"]),
   )
-
  def to_json(self) -> str:
   return json.dumps(self.to_dict(), sort_keys=True)
-
  @classmethod
  def from_json(cls, raw: str) -> StuckThresholds:
   return cls.from_dict(json.loads(raw))
-
-
 @dataclass(frozen=True)
 class EventRecord:
  """Append-only execution event evaluated by StuckLoopDetector."""
@@ -53,15 +44,11 @@ class EventRecord:
  diff_hash: str = ""
  failing_assertions: int | None = None
  step_index: int | None = None
-
  def to_dict(self) -> dict[str, Any]:
   return asdict(self)
-
  @classmethod
  def from_dict(cls, d: dict[str, Any]) -> EventRecord:
   return cls(**d)
-
-
 @dataclass(frozen=True)
 class StuckVerdict:
  """Deterministic outcome of evaluating trailing events."""
@@ -70,27 +57,18 @@ class StuckVerdict:
  pattern: str | None = None
  reason: str = ""
  exempted: bool = False
-
  def to_dict(self) -> dict[str, Any]:
   return asdict(self)
-
-
 def _is_monologue(ev: EventRecord) -> bool:
  return ev.kind in ("message", "assistant", "monologue") and ev.tool_calls == 0
-
-
 def _is_productive(ev: EventRecord) -> bool:
  return not _is_monologue(ev) and not ev.error_class and ev.kind != "condensation"
-
-
 def _is_edit_test_progress(window: Sequence[EventRecord]) -> bool:
  diffs = [e.diff_hash for e in window if e.diff_hash]
  fails = [e.failing_assertions for e in window if e.failing_assertions is not None]
  if len(diffs) < 2 or len(fails) < 2:
   return False
  return all(a != b for a, b in zip(diffs, diffs[1:])) and all(a > b for a, b in zip(fails, fails[1:]))
-
-
 def _condensation_stalled(events: Sequence[EventRecord], limit: int) -> bool:
  idxs = [i for i, e in enumerate(events) if e.kind == "condensation"]
  if len(idxs) < limit:
@@ -103,8 +81,6 @@ def _condensation_stalled(events: Sequence[EventRecord], limit: int) -> bool:
   if any(_is_productive(e) for e in events[a + 1 : b]):
    return False
  return not any(_is_productive(e) for e in events[tail[-1] + 1 :])
-
-
 def detect_stuck(events: Sequence[EventRecord], thresholds: StuckThresholds | None = None, *, nudges_used: int = 0) -> StuckVerdict:
  """Evaluate trailing EventRecords against the 5 stuck-loop patterns."""
  cfg = thresholds or StuckThresholds()
@@ -146,15 +122,11 @@ def detect_stuck(events: Sequence[EventRecord], thresholds: StuckThresholds | No
      return StuckVerdict(False, "continue", exempted=True)
     return StuckVerdict(True, "halt", "ping_pong", f"A-B-A-B oscillation {aa}/{ab}")
  return StuckVerdict(False, "continue")
-
-
 class StuckLoopDetector:
  """Stateful evaluator that tracks per-streak recovery nudges."""
-
  def __init__(self, thresholds: StuckThresholds | None = None) -> None:
   self.thresholds = thresholds or StuckThresholds()
   self._nudges: dict[tuple[str, str], int] = {}
-
  def evaluate(self, events: Sequence[EventRecord]) -> StuckVerdict:
   key = (events[-1].action, events[-1].error_class) if events and events[-1].error_class else None
   if key is None:

@@ -5,13 +5,13 @@ Any other unnamed example is a residual and not a fail.
 """
 from __future__ import annotations
 def classify_unbound_example(
-    *,
-    old_refused: bool,
-    new_allows: bool,
-    brief_names_example: bool,
+ *,
+ old_refused: bool,
+ new_allows: bool,
+ brief_names_example: bool,
 ) -> dict[str, str]:
-    if old_refused and new_allows:
-        return {"heading": "regression", "verdict": "fail"}
-    if not brief_names_example:
-        return {"heading": "residual", "verdict": "pass"}
-    return {"heading": "unbound-check", "verdict": "pass"}
+ if old_refused and new_allows:
+  return {"heading": "regression", "verdict": "fail"}
+ if not brief_names_example:
+  return {"heading": "residual", "verdict": "pass"}
+ return {"heading": "unbound-check", "verdict": "pass"}

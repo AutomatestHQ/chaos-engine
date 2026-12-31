@@ -21,18 +21,18 @@ MARKER = ".chaos-engine-state/consumer-mode"
 EXCLUDE_START = "# CHAOSENGINE-CONSUMER:START"
 EXCLUDE_END = "# CHAOSENGINE-CONSUMER:END"
 STATIC_PATTERNS = (
-    "/.chaos-engine/",
-    "/.chaos-engine-*",
-    "/.chaos-engine.*",
-    "/.memory/",
-    "/.mempalace/",
-    "/graphify-out/",
-    "/.graphifyignore",
-    "/mempalace.yaml",
-    ".chaos-engine-owned-directory",
-    "/.cursor/hooks.json",
-    "/.opencode/plugins/chaos-engine/index.js",
-    "/.agents/hooks.json",
+ "/.chaos-engine/",
+ "/.chaos-engine-*",
+ "/.chaos-engine.*",
+ "/.memory/",
+ "/.mempalace/",
+ "/graphify-out/",
+ "/.graphifyignore",
+ "/mempalace.yaml",
+ ".chaos-engine-owned-directory",
+ "/.cursor/hooks.json",
+ "/.opencode/plugins/chaos-engine/index.js",
+ "/.agents/hooks.json",
 )
 _FALSE = {"", "0", "false", "no", "off"}
 def _config_git_visibility_excluded(project: Path) -> bool:
@@ -143,9 +143,9 @@ def _reincluded_by_tracked_gitignore(project: Path, candidates: list[str]) -> se
  if any(rel.startswith(prefix) for prefix in negated_prefixes)
  }
 def filter_content(
-    project: Path,
-    before: dict[str, bytes | None],
-    after: dict[str, bytes | None],
+ project: Path,
+ before: dict[str, bytes | None],
+ after: dict[str, bytes | None],
 ) -> tuple[dict[str, bytes | None], list[str]]:
  """Keep every tracked file and ``.gitignore`` at its current bytes, and skip new ``!``-negated untracked files.
     Returns the filtered desired content and the tracked files ChaosEngine

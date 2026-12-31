@@ -14,14 +14,14 @@ SHA = "0123456789abcdef" * 2 + "01234567"
 HEAD = "fedcba9876543210" * 2 + "fedcba98"
 assert len(SHA) == 40 and len(HEAD) == 40
 SURFACE_PATHS = {
-  "claude": ".claude/settings.json",
-  "codex": ".codex/hooks.json",
-  "copilot": ".github/hooks/chaos-engine.json",
-  "gemini": ".gemini/settings.json",
-  "grok": ".grok/hooks/lifecycle.json",
-  "opencode": ".opencode/plugins/chaos-engine/index.js",
-  "cursor": ".cursor/hooks.json",
-  "antigravity": ".agents/hooks.json",
+ "claude": ".claude/settings.json",
+ "codex": ".codex/hooks.json",
+ "copilot": ".github/hooks/chaos-engine.json",
+ "gemini": ".gemini/settings.json",
+ "grok": ".grok/hooks/lifecycle.json",
+ "opencode": ".opencode/plugins/chaos-engine/index.js",
+ "cursor": ".cursor/hooks.json",
+ "antigravity": ".agents/hooks.json",
 }
 HOOK_HOSTS = ("claude", "codex", "copilot", "gemini", "grok", "opencode", "cursor", "antigravity")
 SELF_ENFORCED = ("entry --full", "retrieve", "delete-check", "ethics-check", "pre-done", "dod", "checkpoint", "resume", "maintain")
@@ -94,9 +94,9 @@ class ReleaseCommitTests(unittest.TestCase):
   self.assertNotIn(SHA, identity)
  def test_release_line_keeps_the_short_healthy_report_within_four_lines(self):
   document = {
-    "status": "healthy",
-    "commit": "a" * 40,
-    "components": {"core": {"status": "healthy", "taskImpact": "required"}, "hooks": {"status": "healthy", "taskImpact": "required"}, "maven-tools-mcp": {"status": "absent", "taskImpact": "optional"}, },
+   "status": "healthy",
+   "commit": "a" * 40,
+   "components": {"core": {"status": "healthy", "taskImpact": "required"}, "hooks": {"status": "healthy", "taskImpact": "required"}, "maven-tools-mcp": {"status": "absent", "taskImpact": "optional"}, },
   }
   rendered = self.install.format_health_report(document)
   self.assertLessEqual(len(rendered.splitlines()), 4)
@@ -149,11 +149,11 @@ class GitHuskTests(unittest.TestCase):
    project = Path(temporary)
    self._husk(project, remote=True)
    result = {
-     "status": "healthy",
-     "components": {
-     "graphify": {"status": "degraded", "fixNext": "python3 .chaos-engine/install.py repair --project . --component graphify", },
-     "mempalace": {"status": "healthy", "fixNext": "python3 .chaos-engine/install.py repair --project . --component mempalace", },
-     },
+    "status": "healthy",
+    "components": {
+    "graphify": {"status": "degraded", "fixNext": "python3 .chaos-engine/install.py repair --project . --component graphify", },
+    "mempalace": {"status": "healthy", "fixNext": "python3 .chaos-engine/install.py repair --project . --component mempalace", },
+    },
    }
    self.install.apply_git_husk_doctor(result, project)
   husk = result["components"]["git-husk"]
@@ -381,24 +381,24 @@ class CompletionHookTests(unittest.TestCase):
   for relative in ("skills/chaos-engine/SKILL.md", "vendor/caveman/PIN.json", "vendor/ponytail/PIN.json", "vendor/icm-architect/PIN.json", "skills/self-improve/SKILL.md", "references/work-github-playbook.md", "manifest.json"):
    touch(target / relative, "#\n")
   for relative in (
-    ".agents/skills/chaos-engine/SKILL.md",
-    "plugins/caveman/skills/caveman/SKILL.md",
-    "plugins/ponytail/skills/ponytail/SKILL.md",
-    "plugins/icm-architect/skills/icm-architect/SKILL.md",
-    ".agents/plugins/marketplace.json",
-    ".claude-plugin/marketplace.json",
-    "plugins/chaos-engine/.codex-plugin/plugin.json",
-    "plugins/chaos-engine/.claude-plugin/plugin.json",
-    "plugins/caveman/.codex-plugin/plugin.json",
-    "plugins/caveman/.claude-plugin/plugin.json",
-    "plugins/ponytail/.codex-plugin/plugin.json",
-    "plugins/ponytail/.claude-plugin/plugin.json",
-    "plugins/icm-architect/.codex-plugin/plugin.json",
-    "plugins/icm-architect/.claude-plugin/plugin.json",
-    ".mcp.json",
-    ".codex/config.toml",
-    ".memory/config.json",
-    "mempalace.yaml",
+   ".agents/skills/chaos-engine/SKILL.md",
+   "plugins/caveman/skills/caveman/SKILL.md",
+   "plugins/ponytail/skills/ponytail/SKILL.md",
+   "plugins/icm-architect/skills/icm-architect/SKILL.md",
+   ".agents/plugins/marketplace.json",
+   ".claude-plugin/marketplace.json",
+   "plugins/chaos-engine/.codex-plugin/plugin.json",
+   "plugins/chaos-engine/.claude-plugin/plugin.json",
+   "plugins/caveman/.codex-plugin/plugin.json",
+   "plugins/caveman/.claude-plugin/plugin.json",
+   "plugins/ponytail/.codex-plugin/plugin.json",
+   "plugins/ponytail/.claude-plugin/plugin.json",
+   "plugins/icm-architect/.codex-plugin/plugin.json",
+   "plugins/icm-architect/.claude-plugin/plugin.json",
+   ".mcp.json",
+   ".codex/config.toml",
+   ".memory/config.json",
+   "mempalace.yaml",
   ):
    touch(project / relative)
   agents = project / ".claude" / "agents"
@@ -508,12 +508,12 @@ class CompletionHookTests(unittest.TestCase):
   self.assertEqual("Stop", healthy["learningSession"]["enforcedBy"])
  def test_agent_summary_names_the_grok_bot_gap_without_changing_the_verdict(self):
   document = {
-    "status": "healthy",
-    "policySha256": "cd" * 32,
-    "components": {
-    "core": {"status": "healthy"},
-    "hooks": {"status": "sync-advisory", "taskImpact": "advisory", "instructionOnly": [{"host": "grok-bot", "gap": "GAP-GROKBOT-HOOKS", "residualRisk": "GAP-BOT-ENTRY", "selfEnforced": list(SELF_ENFORCED), }], },
-    },
+   "status": "healthy",
+   "policySha256": "cd" * 32,
+   "components": {
+   "core": {"status": "healthy"},
+   "hooks": {"status": "sync-advisory", "taskImpact": "advisory", "instructionOnly": [{"host": "grok-bot", "gap": "GAP-GROKBOT-HOOKS", "residualRisk": "GAP-BOT-ENTRY", "selfEnforced": list(SELF_ENFORCED), }], },
+   },
   }
   rendered = self.install.format_agent_summary(document)
   self.assertLessEqual(len(rendered.splitlines()), self.install.AGENT_SUMMARY_MAX_LINES)
@@ -539,24 +539,24 @@ class CompletionHookTests(unittest.TestCase):
   self.assertIn("escalatingChecks", fields)
   self.assertIn("escalatingChecks", optional)
   document = {
-    "schemaVersion": 2,
-    "identity": self.install.CANONICAL_IDENTITY,
-    "kind": "doctor",
-    "status": "recovery-required",
-    "commit": "a" * 40,
-    "distribution": "harness",
-    "policySha256": "b" * 64,
-    "kernel": {},
-    "hosts": {},
-    "dependencies": {},
-    "components": {},
-    "clients": {},
-    "activationProof": {},
-    "phaseLedger": {},
-    "learningMetrics": {},
-    "ceBrief": {},
-    "officialSelfHeal": {},
-    "escalatingChecks": [{"name": "hosts", "status": "recovery-required", "reason": "drift", "fixNext": "repair", }],
+   "schemaVersion": 2,
+   "identity": self.install.CANONICAL_IDENTITY,
+   "kind": "doctor",
+   "status": "recovery-required",
+   "commit": "a" * 40,
+   "distribution": "harness",
+   "policySha256": "b" * 64,
+   "kernel": {},
+   "hosts": {},
+   "dependencies": {},
+   "components": {},
+   "clients": {},
+   "activationProof": {},
+   "phaseLedger": {},
+   "learningMetrics": {},
+   "ceBrief": {},
+   "officialSelfHeal": {},
+   "escalatingChecks": [{"name": "hosts", "status": "recovery-required", "reason": "drift", "fixNext": "repair", }],
   }
   validated = self.install.validate_diagnostic_json(document)
   self.assertEqual(1, len(validated["escalatingChecks"]))
