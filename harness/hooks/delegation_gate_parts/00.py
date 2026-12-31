@@ -569,24 +569,26 @@ def _subagent_type_blob(tool_input: object) -> str:
 _WRITE_DISABLE_KEYS = ("EnableWriteTools", "enableWriteTools", "enable_write_tools", "allowWrites", "allow_writes", "writeEnabled", "write_enabled")
 _READONLY_BOOL_KEYS = ("readonly", "read_only", "readOnly")
 _READONLY_MODES = frozenset({"read-only", "readonly", "research", "explore"})
-def _hard_readonly_boundary(tool_input: object) -> bool:
-    if not isinstance(tool_input, dict):
-        return False
+def _has_conflicting_write_flags(tool_input: dict) -> bool:
     if any(tool_input.get(k) is True for k in _WRITE_DISABLE_KEYS):
-        return False
+        return True
     if any(tool_input.get(k) is False for k in _READONLY_BOOL_KEYS):
-        return False
-    mode = str(tool_input.get("mode") or tool_input.get("sandbox_mode") or "").strip().casefold()
-    if mode and mode not in _READONLY_MODES:
+        return True
+    for mk in ("mode", "sandbox_mode"):
+        mv = str(tool_input.get(mk) or "").strip().casefold()
+        if mv and mv not in _READONLY_MODES:
+            return True
+    return False
+def _hard_readonly_boundary(tool_input: object) -> bool:
+    if not isinstance(tool_input, dict) or _has_conflicting_write_flags(tool_input):
         return False
     return any(tool_input.get(k) is False for k in _WRITE_DISABLE_KEYS) or any(tool_input.get(k) is True for k in _READONLY_BOOL_KEYS)
 def _explicit_readonly_flag(tool_input: object) -> bool:
+    if not isinstance(tool_input, dict) or _has_conflicting_write_flags(tool_input):
+        return False
     if _hard_readonly_boundary(tool_input):
         return True
-    if not isinstance(tool_input, dict):
-        return False
-    mode = str(tool_input.get("mode") or tool_input.get("sandbox_mode") or "").strip().casefold()
-    return mode in {"read-only", "readonly", "research", "explore"}
+    return any(str(tool_input.get(mk) or "").strip().casefold() in _READONLY_MODES for mk in ("mode", "sandbox_mode"))
 def _unquoted(text: str) -> str:
     """Drop quoted spans so a mention inside a string is not a dispatch."""
     out: list[str] = []
@@ -990,8 +992,10 @@ def _is_agent_scratch_path(raw: str) -> bool:
         return False
     if lowered[0] == ".gemini":
         tail = lowered[1:]
-        if "brain" in tail and "scratch" in tail[tail.index("brain") + 1 :]:
-            return True
+        if "brain" in tail:
+            after_brain = tail[tail.index("brain") + 1 :]
+            if "scratch" in after_brain and after_brain.index("scratch") < len(after_brain) - 1:
+                return True
     if lowered[0] in {".agents", ".claude", ".codex", ".cursor", ".grok"} and len(lowered) >= 3 and lowered[1] == "scratch":
         return True
     return False

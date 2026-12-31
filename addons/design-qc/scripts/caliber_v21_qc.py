@@ -454,7 +454,9 @@ class _HTMLAuditor(HTMLParser):
   if not is_root and tag in _BAD_SVG: self.emit(self.rel, ln, "svg-unsafe-content", f"Forbidden inline <{tag}>")
   for rk, rv in raw_attrs:
    k, v = rk.lower(), (rv or "")
-   if k in _SVG_W3C_NS and v == _SVG_W3C_NS[k]: continue
+   if k == "xmlns" or k.startswith("xmlns:"):
+    if k in _SVG_W3C_NS and v == _SVG_W3C_NS[k]: continue
+    self.emit(self.rel, ln, "svg-unsafe-content", f"Forbidden inline SVG {k}"); continue
    if k.startswith("on") or _svg_unsafe_val(v, is_uri=(k in _URI_ATTRS)): self.emit(self.rel, ln, "svg-unsafe-content", f"Forbidden inline SVG {k}")
  def handle_starttag(self, tag: str, raw_attrs: list[tuple[str, str | None]]) -> None:
   t, ln = tag.lower(), self.getpos()[0]

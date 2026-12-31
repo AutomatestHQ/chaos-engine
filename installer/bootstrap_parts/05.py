@@ -629,7 +629,7 @@ def _requested_source_version(source: Path) -> str:
  resolved = _local_git_version(source) or _release_meta_stamp(source) or ""
  file_ver = ""
  for cand in (source / "VERSION", source / "harness" / "VERSION"):
-  if cand.is_file() and not cand.is_symlink():
+  if cand.is_file() and not _is_reparse(cand):
    try:
     file_ver = cand.read_text(encoding="utf-8").strip()
     break

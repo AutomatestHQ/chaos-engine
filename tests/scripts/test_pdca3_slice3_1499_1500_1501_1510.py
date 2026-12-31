@@ -22,6 +22,9 @@ class TestPdca3Slice3(unittest.TestCase):
    good_svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="#005596"/></svg>', encoding="utf-8")
    bad_cases = {
     "evil.html": _wrap_html('<svg xmlns="http://evil.example/ns" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32"/></svg>'),
+    "proto_rel.html": _wrap_html('<svg xmlns="//evil.example/ns" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32"/></svg>'),
+    "urn.html": _wrap_html('<svg xmlns="urn:evil" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32"/></svg>'),
+    "evil_pfx.html": _wrap_html('<svg xmlns:foo="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32"/></svg>'),
     "dup.html": _wrap_html('<svg xmlns="http://evil.example/ns" xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32"/></svg>'),
     "pad.html": _wrap_html('<svg xmlns=" http://www.w3.org/2000/svg " width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32"/></svg>'),
     "evil_href.html": _wrap_html('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><a xlink:href="http://evil.example/x"><rect width="32" height="32"/></a></svg>'),
@@ -40,6 +43,8 @@ class TestPdca3Slice3(unittest.TestCase):
   self.assertEqual(delegation_gate.classify("invoke_subagent", {"TypeName": "adversarial-reviewer", "Role": "Adversarial Reviewer", "EnableWriteTools": False, "Prompt": "Run adversarial review on PR"}, ()), "review")
   self.assertEqual(delegation_gate.classify("define_subagent", {"Name": "writer-subagent", "EnableWriteTools": True, "Description": "Implement code edit"}, ()), "host-writer")
   self.assertEqual(delegation_gate.classify("define_subagent", {"Name": "conflict", "EnableWriteTools": True, "readOnly": True, "Description": "Edit code"}, ()), "host-writer")
+  self.assertEqual(delegation_gate.classify("define_subagent", {"Name": "conflict2", "EnableWriteTools": True, "mode": "read-only", "Description": "Edit code"}, ()), "host-writer")
+  self.assertEqual(delegation_gate.classify("define_subagent", {"Name": "conflict3", "mode": "read-only", "sandbox_mode": "workspace-write", "Description": "Edit code"}, ()), "host-writer")
   self.assertEqual(delegation_gate.classify("invoke_subagent", {"subagent_type": "worker", "readOnly": True, "Prompt": "Implement fix in file.py"}, ()), "host-writer")
   with tempfile.TemporaryDirectory() as td:
    home_dir = Path(td)
@@ -103,6 +108,15 @@ class TestPdca3Slice3(unittest.TestCase):
    (root / "user-receipt.json").write_text(json.dumps({"commit": sha_a}), encoding="utf-8")
    self.assertEqual(bootstrap._release_meta_stamp(old_payload), "")
    self.assertEqual(upgrade_manifest._detect_installed_version(old_payload), "")
+   # Invalid CalVer date and project-overlay manifest.json commit mismatch fail closed
+   self.assertFalse(upgrade_manifest._valid_calver_str("2.20261399.0"))
+   self.assertFalse(upgrade_manifest._valid_calver_str("1.2.3"))
+   ov = root / "overlay"
+   ov.mkdir()
+   (ov / "RELEASE_META.json").write_text(json.dumps({"version": "2.20261231.11", "commit": sha_a}), encoding="utf-8")
+   (ov / "manifest.json").write_text(json.dumps({"source": {"commit": sha_b, "version": "2.20261231.12"}}), encoding="utf-8")
+   self.assertEqual(upgrade_manifest._detect_installed_version(ov), "2.20261231.12")
+   self.assertEqual(bootstrap._release_meta_stamp(ov), "")
    rep = bootstrap.InstallReporter(stream=io.StringIO())
    rep.note_version_transition("2.20261231.10", "2.20261231.4", new_is_fallback=True)
    self.assertEqual(rep.version_transition, "Update 2.20261231.10 -> 2.20261231.4 (embedded fallback, may lag)")

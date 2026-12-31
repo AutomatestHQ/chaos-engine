@@ -605,7 +605,7 @@ def _release_meta_stamp(root: Path) -> str:
     mdoc = json.loads(mf.read_text(encoding="utf-8"))
     msrc = mdoc.get("source") if isinstance(mdoc, dict) else None
     mcommit = str(msrc.get("commit") or "").strip().casefold() if isinstance(msrc, dict) else ""
-    if mcommit and mcommit != meta_commit:
+    if not mcommit or mcommit != meta_commit:
      continue
    except (OSError, UnicodeError, ValueError):
     continue

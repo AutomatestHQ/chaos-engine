@@ -2290,7 +2290,7 @@ def _release_meta_stamp(root: Path) -> str:
     mdoc = json.loads(mf.read_text(encoding="utf-8"))
     msrc = mdoc.get("source") if isinstance(mdoc, dict) else None
     mcommit = str(msrc.get("commit") or "").strip().casefold() if isinstance(msrc, dict) else ""
-    if mcommit and mcommit != meta_commit:
+    if not mcommit or mcommit != meta_commit:
      continue
    except (OSError, UnicodeError, ValueError):
     continue
@@ -8886,7 +8886,7 @@ def _requested_source_version(source: Path) -> str:
  resolved = _local_git_version(source) or _release_meta_stamp(source) or ""
  file_ver = ""
  for cand in (source / "VERSION", source / "harness" / "VERSION"):
-  if cand.is_file() and not cand.is_symlink():
+  if cand.is_file() and not _is_reparse(cand):
    try:
     file_ver = cand.read_text(encoding="utf-8").strip()
     break

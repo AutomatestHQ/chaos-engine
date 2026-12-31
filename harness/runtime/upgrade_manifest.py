@@ -1,8 +1,10 @@
 """Per-scope install manifests, idempotent merges, and upgrade reporting (#857)."""
 from __future__ import annotations
 import base64
+import datetime as dt
 import hashlib
 import json
+import os
 import re
 import time
 from dataclasses import dataclass
@@ -72,17 +74,34 @@ def write_install_manifest(path: Path, *, scope: str, commit: str, version: str,
   return False
  atomic_write_text(path, json.dumps(doc, indent=2, sort_keys=True) + "\n")
  return True
+_CALVER_RE = re.compile(r"^[1-9]\d*\.(\d{8})\.\d+\Z")
+def _is_reparse_um(path: Path) -> bool:
+ if path.is_symlink():
+  return True
+ if os.name == "nt":
+  try:
+   return bool(os.lstat(path).st_file_attributes & 0x0400)
+  except (AttributeError, OSError):
+   return False
+ return False
 def _valid_calver_str(value: object) -> bool:
  if not isinstance(value, str):
   return False
- parts = value.strip().split(".")
- return len(parts) == 3 and all(p.isascii() and p.isdigit() for p in parts)
+ m = _CALVER_RE.fullmatch(value.strip())
+ if not m:
+  return False
+ d = m.group(1)
+ try:
+  dt.date(int(d[:4]), int(d[4:6]), int(d[6:8]))
+  return True
+ except ValueError:
+  return False
 def _detect_installed_version(root: Path) -> str:
  rm_cands = [(root / "RELEASE_META.json", False)]
  if root.parent.name == "payload" and len(root.parents) >= 2:
   rm_cands.append((root.parents[1] / "RELEASE_META.json", True))
  for rm, from_payload_parent in rm_cands:
-  if rm.is_file() and not rm.is_symlink():
+  if rm.is_file() and not _is_reparse_um(rm):
    try:
     rdoc = json.loads(rm.read_text(encoding="utf-8"))
     if not isinstance(rdoc, dict):
@@ -92,12 +111,21 @@ def _detect_installed_version(root: Path) -> str:
     if from_payload_parent and (not mcommit or root.name.casefold() != mcommit):
      continue
     rec = rm.parent / "user-receipt.json"
-    if rec.exists() or rec.is_symlink():
-     if rec.is_symlink() or not mcommit:
+    if rec.exists() or _is_reparse_um(rec):
+     if _is_reparse_um(rec) or not mcommit:
       continue
      rec_doc = json.loads(rec.read_text(encoding="utf-8"))
      rc = str(rec_doc.get("commit") or "").strip().casefold() if isinstance(rec_doc, dict) else ""
      if not rc or rc != mcommit:
+      continue
+    mf_sib = rm.parent / "manifest.json"
+    if mf_sib.exists() or _is_reparse_um(mf_sib):
+     if _is_reparse_um(mf_sib) or not mcommit:
+      continue
+     mf_doc = json.loads(mf_sib.read_text(encoding="utf-8"))
+     msrc = mf_doc.get("source") if isinstance(mf_doc, dict) else None
+     mc = str(msrc.get("commit") or "").strip().casefold() if isinstance(msrc, dict) else ""
+     if not mc or mc != mcommit:
       continue
     if _valid_calver_str(rver):
      return str(rver).strip()
