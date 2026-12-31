@@ -61,7 +61,7 @@ def _open_regular_nofollow(path: Path, flags: int, mode: int = 0o600) -> int:
  """Open regular file refusing symlinks/reparse points with O_NOFOLLOW + fstat verification (#1472)."""
  if _is_link_or_reparse(path):
   raise OSError(errno.ELOOP, f"refusing symlink or reparse point: {path}")
- extra = (0 if os.name == "nt" else getattr(os, "O_NOFOLLOW", 0)) | getattr(os, "O_BINARY", 0)
+ extra = (0 if os.name == "nt" else (getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))) | getattr(os, "O_BINARY", 0)
  fd = os.open(str(path), flags | extra, mode)
  try:
   st = os.fstat(fd)
@@ -220,7 +220,7 @@ def _rotate_health_log_locked(
   os.close(act_fd)
   tmp_active_path = Path(act_name)
   src_fd = _open_regular_nofollow(path, os.O_RDONLY)
-  with gzip.open(tmp_gz_path, "wb", compresslevel=1) as gz, os.fdopen(src_fd, "rb") as src:
+  with os.fdopen(src_fd, "rb") as src, gzip.open(tmp_gz_path, "wb", compresslevel=1) as gz:
    max_line_read = 1024 * 1024
    while True:
     raw = src.readline(max_line_read)

@@ -199,14 +199,19 @@ class CalVerTagParityAndCodeQL1458Test(unittest.TestCase):
   job = doc["jobs"]["codeql-sast"]
   self.assertEqual({"actions": "read", "contents": "read", "security-events": "write"}, job.get("permissions"))
   langs = {entry["language"] for entry in job["strategy"]["matrix"]["include"]}
-  self.assertIn("python", langs)
+  self.assertEqual({"python", "actions"}, langs)
   sha_pin = _re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?@[0-9a-f]{40}$")
   for step in job["steps"]:
    uses = step.get("uses")
    if uses:
     self.assertRegex(uses, sha_pin, f"unpinned action in codeql.yml: {uses}")
+    if uses.startswith("actions/checkout@"):
+     self.assertIs(False, step.get("with", {}).get("persist-credentials"))
   self.assertIn("ce_version.py check --check-tags --require-tags", _rt(ROOT / ".github" / "workflows" / "ci.yml"))
-  rel = _rt(ROOT / ".github" / "workflows" / "release-daily.yml")
+  rel_path = ROOT / ".github" / "workflows" / "release-daily.yml"
+  rel = _rt(rel_path)
+  rel_doc = yaml.safe_load(rel)
+  self.assertIs(False, rel_doc["jobs"]["release"]["steps"][0].get("with", {}).get("persist-credentials"))
   self.assertIn("version_lags_tag", rel)
   self.assertIn("ce_version.py sync --version \"$TAG\" --all-mirrors", rel)
 if __name__ == "__main__":

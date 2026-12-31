@@ -22,6 +22,7 @@ jobs:
         with:
           fetch-depth: 0
           fetch-tags: true
+          persist-credentials: false
       - name: Setup Python (bot-compat audit)
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -113,6 +114,8 @@ jobs:
           for _ in range(3):
               tot = sum((root / r).stat().st_size for r in crh._census_paths(root) if (root / r).is_file())
               sl = crh.SIZE_CAP - tot
+              if sl < 0:
+                  raise SystemExit(f"SIZE_CAP exceeded during VERSION sync: {tot} > {crh.SIZE_CAP}")
               lines = hyg.read_text(encoding="utf-8").splitlines(keepends=True)
               idx = next((i for i, ln in enumerate(lines) if ln.startswith("SIZE_CAP =")), None)
               if idx is None or idx == 0:
@@ -157,5 +160,17 @@ jobs:
             )"
             gh pr edit "$pr_url" --add-label skip-release-notes >/dev/null 2>&1 || true
           else
-            gh pr edit "$existing" --title "chore(release): sync VERSION to CalVer $TAG"
+            gh pr edit "$existing" --title "chore(release): sync VERSION to CalVer $TAG" \
+              --body-file - <<EOF
+          <!-- chaos-engine:agentic -->
+          ## Plan
+          Align tree \`VERSION\` and all generated mirrors with published CalVer tag \`$TAG\`.
+
+          ## Scope
+          - \`VERSION\`, \`installer/bootstrap.py\`, \`installer/bootstrap_parts/01.py\`, \`package.json\`, changelogs, generated docs, and installer golden banners.
+
+          ## Riskiest assumption
+          - Automated mirror sync preserves \`ce_version.py check\` and offline hygiene checks.
+          $token_note
+          EOF
           fi

@@ -751,6 +751,10 @@ _NON_MACOS_PLATFORM_NAME = _LazyPattern(
     r"(?:^|[^a-z0-9])(?:linux|ubuntu|windows|win(?=\d)|manylinux|android|debian|fedora|alpine|centos|rhel|freebsd|openbsd|wasm|chromeos|cros)(?:\d|$|[^a-z0-9])",
     re.IGNORECASE,
 )
+_MACOS_RUNNER_LABEL = _LazyPattern(
+    r"macos-(?:latest|\d+(?:\.\d+)?|arm64|x64|x86_64|intel)(?:-(?:intel|arm64|x64|x86_64|large|xlarge|xl))?",
+    re.IGNORECASE,
+)
 _STARVED_MACOS_PENDING_STATUSES = frozenset({"QUEUED", "WAITING", "PENDING", "REQUESTED", "IN_PROGRESS"})
 _STARVED_MACOS_PENDING_STATES = frozenset({"PENDING", "EXPECTED"})
 _STARVED_MACOS_CONCLUSIONS = frozenset({"CANCELLED", "TIMED_OUT"})
@@ -778,7 +782,7 @@ def _is_macos_runner_labels(check: Mapping) -> bool:
         return False
     for lbl in raw:
         low = lbl.casefold()
-        if "${{" in low or "self-hosted" in low or _NON_MACOS_PLATFORM_NAME.search(lbl) or not _MACOS_CHECK_NAME.fullmatch(lbl):
+        if "${{" in low or "self-hosted" in low or _NON_MACOS_PLATFORM_NAME.search(lbl) or not _MACOS_RUNNER_LABEL.fullmatch(lbl):
             return False
     return True
 def _is_macos_check(check: object) -> bool:
@@ -834,13 +838,11 @@ def _enrich_actions_jobs(
         if deadline is not None and time.monotonic() >= deadline:
             break
         raw_db_id = check.get("databaseId")
-        from_url = False
         if isinstance(raw_db_id, int) and not isinstance(raw_db_id, bool) and raw_db_id > 0:
             job_id = raw_db_id
         else:
             m = url_re.match(str(check.get("detailsUrl") or "").strip())
             job_id = int(m.group(1)) if m else 0
-            from_url = job_id > 0
         if not (isinstance(job_id, int) and not isinstance(job_id, bool) and job_id > 0):
             continue
         if need_labels and not need_steps:
@@ -861,7 +863,7 @@ def _enrich_actions_jobs(
                 if isinstance(run_attempt, int) and not isinstance(run_attempt, bool) and run_attempt >= 1:
                     check["runAttempt"] = run_attempt
             if need_labels:
-                if from_url and ((expected_head_oid and job_sha != expected_head_oid) or (chk_name and job_name != chk_name)):
+                if (expected_head_oid and job_sha != expected_head_oid) or (chk_name and job_name != chk_name):
                     continue
                 raw_labels = job_payload.get("labels")
                 if isinstance(raw_labels, list) and raw_labels and all(isinstance(item, str) for item in raw_labels):
