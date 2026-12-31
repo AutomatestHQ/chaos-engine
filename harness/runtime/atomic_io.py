@@ -199,7 +199,9 @@ def atomic_write_bytes(path: Path, data: bytes, *, fsync: bool = True, seal_ance
   _replace(tmp, target); tmp = None
   if fsync: _seal_dirs(target.parent, seal_ancestors=seal_ancestors)
  finally:
-  if created and tmp is not None: tmp.unlink(missing_ok=True)
+  if created and tmp is not None:
+   with contextlib.suppress(OSError):
+    tmp.unlink(missing_ok=True)
 def atomic_write_text(path: Path, text: str, *, encoding: str = "utf-8", fsync: bool = True, seal_ancestors: bool = False, mode: int = 0o600, newline: str | None = "\n") -> None:
  """Write text atomically (O_CREAT|O_EXCL|O_NOFOLLOW, os.replace, dir fsync)."""
  if newline != "":
@@ -211,14 +213,16 @@ def atomic_write_json(path: Path, payload: object, *, indent: int | None = 2, so
  """Serialize JSON with a trailing newline and write it atomically."""
  atomic_write_text(path, json.dumps(payload, indent=indent, sort_keys=sort_keys) + "\n", fsync=fsync, seal_ancestors=seal_ancestors, mode=mode)
 def _replace(source: Path, target: Path) -> None:
- delay = 0.01
- for attempt in range(3):
+ delay = 0.02
+ max_attempts = 6 if os.name == "nt" else 3
+ for attempt in range(max_attempts):
   try:
    os.replace(source, target)
    return
   except PermissionError as error:
    winerror = getattr(error, "winerror", None)
-   if winerror not in {5, 32} or attempt == 2:
+   retryable = winerror in {5, 32} or (os.name == "nt" and error.errno == errno.EACCES)
+   if not retryable or attempt == max_attempts - 1:
     raise
    time.sleep(delay)
-   delay *= 2
+   delay = min(delay * 2, 0.32)

@@ -236,12 +236,12 @@ def note_verification_failure(
   "directive": _escalation_directive(project) if tripped else "",
  }
 def _lineage_parent_id(project: Path, session_id: str) -> str:
- """Resolve verified parent session ID from env or liveness registry (#1477)."""
+ """Resolve verified parent session ID from scoped session, env, or liveness registry (#1477)."""
+ if ":agent:" in session_id:
+  return session_id.split(":agent:", 1)[0]
  penv = str(os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID") or os.environ.get("ANTIGRAVITY_PARENT_CONVERSATION_ID") or "").strip()
  if penv:
   return penv
- if ":agent:" in session_id:
-  return session_id.split(":agent:", 1)[0]
  lv = _sibling_module("liveness.py", "_ce_arch_esc_liveness")
  if lv is not None and hasattr(lv, "list_sessions"):
   try:
@@ -265,10 +265,13 @@ def _lineage_parent_id(project: Path, session_id: str) -> str:
      return par
  return ""
 def _matches_lineage(active_sid: str, session_id: str, parent_sid: str) -> bool:
+ if not session_id:
+  return False
  if active_sid == session_id or active_sid.startswith(f"{session_id}:agent:"):
   return True
- if parent_sid and active_sid in {parent_sid, f"{parent_sid}:agent:{session_id}"}:
-  return True
+ if parent_sid:
+  digest = hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:24]
+  return active_sid in {parent_sid, f"{parent_sid}:agent:{session_id}", f"{parent_sid}:agent:{digest}"}
  return False
 def _escalation_directive(project: Path | None = None) -> str:
  up = _sibling_module("user_paths.py", "_ce_arch_esc_user_paths")

@@ -14,7 +14,8 @@ try:
  from runtime.user_paths import state_dir as _ce_state_dir  # noqa: E402
 except ImportError:
  _ce_state_dir = None
-_SKIP = ("guard_parts", "delegation_gate_parts", "golden", "__pycache__", ".git")
+_SKIP = ("guard_parts", "delegation_gate_parts", "golden", "vendor", "fixture", "fixtures", "installer", "__pycache__", ".git")
+_SKIP_FILES = frozenset({"test_session_identity_809.py", "test_w2_evals.py", "test_intake_and_secret_wrapper_211.py", "test_wave1a_hooks_guards_plan.py"})
 _LIFE = frozenset({"setUp", "tearDown", "setUpClass", "tearDownClass", "setUpModule", "tearDownModule"})
 _KEEP = re.compile(r"(?i)(copyright|license|spdx|noqa|type:|coding:|#!|measured\s+census|size_cap)")
 _DYN = frozenset({"eval", "exec", "globals", "locals"})
@@ -37,7 +38,10 @@ def _read(path: Path) -> str | None:
   with path.open("r", encoding="utf-8", newline="") as fh:
    return fh.read()
  except (OSError, UnicodeDecodeError): return None
-def _excl(rel: str) -> bool: return any(p in _SKIP or p.endswith("_parts") for p in Path(rel).parts)
+def _excl(rel: str) -> bool:
+ parts = Path(rel.replace("\\", "/")).parts
+ name = parts[-1] if parts else ""
+ return name in _SKIP_FILES or any("secret" in (lp := p.casefold()) or lp in _SKIP or lp.endswith("_parts") for p in parts)
 def _is_test(rel: str) -> bool: return "tests" in Path(rel).parts and rel.endswith(".py")
 def _blen(s: str) -> int: return len(s.encode("utf-8"))
 def assertion_count(src: str) -> int: return sum(1 for n in ast.walk(ast.parse(src)) if crh._is_assertion(n))

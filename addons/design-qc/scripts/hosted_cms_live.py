@@ -104,16 +104,16 @@ def measure_header_viewports(
  try:
   for width in widths:
    viewports[str(width)] = _measure_width(
-    driver,
-    home=home,
-    page_url=page_url,
-    width=width,
-    height=height,
-    logo_sel=logo_sel,
-    nav_sel=nav_sel,
-    By=By,
-    WebDriverWait=WebDriverWait,
-    EC=EC,
+ driver,
+ home=home,
+ page_url=page_url,
+ width=width,
+ height=height,
+ logo_sel=logo_sel,
+ nav_sel=nav_sel,
+ By=By,
+ WebDriverWait=WebDriverWait,
+ EC=EC,
    )
  finally:
   driver.quit()

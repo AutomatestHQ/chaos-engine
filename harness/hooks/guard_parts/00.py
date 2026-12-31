@@ -1468,13 +1468,8 @@ def _safety_pretool_reason(
     if not skip_session_gates:
         intake = _architect_intake()
         if intake is not None:
-            planned = intake.write_block(
-                tool_name,
-                cwd,
-                _event_session_id(event),
-                tool_input=tool_input,
-                commands=commands,
-            )
+            scoped_sid, is_sub = intake.scope_event_session(event, _event_session_id(event), _event_parent_session_id(event))
+            planned = intake.write_block(tool_name, cwd, scoped_sid, is_subagent=is_sub, tool_input=tool_input, commands=commands)
             if planned:
                 return planned
         approved = _plan_approval_reason()
