@@ -187,7 +187,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_SIGNIFICANCE_CAPTURE`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/runtime/significance.py#L203)|
 |`CHAOS_ENGINE_SKILL_CACHE`|value|`unset`|Override th…|[owner](../../harness/runtime/skill_overlay.py#L73)|
 |`CHAOS_ENGINE_SKILL_OVERLAY_PATH`|value|`unset`|Optional ov…|[owner](../../harness/runtime/skill_overlay.py#L179)|
-|`CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL`|opt-out|`unset`|Set to 1 to…|[owner](../../harness/hooks/entry_gate.py#L345)|
+|`CHAOS_ENGINE_SKIP_CHAOSBRAIN_HEAL`|opt-out|`unset`|Set to 1 to…|[owner](../../harness/hooks/entry_gate.py#L350)|
 |`CHAOS_ENGINE_SKIP_UPDATE_CHECK`|opt-out|`unset`|Set to 1 to…|[owner](../../harness/hooks/lifecycle.py#L571)|
 |`CHAOS_ENGINE_SKIP_WORKER_ENTRY`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/hooks/delegation_gate_parts/02.py#L1102)|
 |`CHAOS_ENGINE_SMALL_WINDOW_THRESHOLD`|value|`256000`|Threshold b…|[owner](../../harness/runtime/context_budget.py#L46)|
