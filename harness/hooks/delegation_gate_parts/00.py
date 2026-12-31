@@ -967,7 +967,7 @@ def _is_agent_scratch_path(raw: str) -> bool:
         expanded = Path(raw.strip()).expanduser()
         resolved = expanded.resolve()
         home_env = (os.environ.get("CHAOS_ENGINE_USER_HOME") or "").strip()
-        home = Path(home_env).expanduser().resolve() if home_env else Path.home().resolve()
+        home = Path(home_env).expanduser().resolve() if home_env else _ce_loader_mod().safe_home().resolve()
     except OSError:
         return False
     for cand in (resolved, *resolved.parents):
