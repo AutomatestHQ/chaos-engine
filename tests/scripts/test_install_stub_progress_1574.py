@@ -1,0 +1,330 @@
+"""Regression tests for #1574: pre-TUI progress, curl stall timeouts & non-blocking version resolution."""
+from __future__ import annotations
+from tests.support import ROOT, _TD, _rt, _wt
+import contextlib
+import hashlib
+import io
+import os
+import pty
+import select
+import shlex
+import shutil
+import subprocess
+import sys
+import tarfile
+import unittest
+from pathlib import Path
+COMMIT_SHA = "a" * 40
+INSTALL = ROOT / "install"
+INSTALL_SH = ROOT / "install.sh"
+INSTALL_PS1 = ROOT / "install.ps1"
+def _which(name: str) -> str | None:
+ found = shutil.which(name)
+ if found:
+  return found
+ cand = Path.home() / ".local" / "bin" / name
+ return str(cand) if cand.is_file() and os.access(cand, os.X_OK) else None
+def _run_pty_stderr(args: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str, str]:
+ master, slave = pty.openpty()
+ try:
+  proc = subprocess.Popen(args, cwd=str(cwd), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=slave, close_fds=True)
+  os.close(slave)
+  chunks: list[bytes] = []
+  while True:
+   ready, _, _ = select.select([master], [], [], 0.2)
+   if ready:
+    try:
+     data = os.read(master, 65536)
+    except OSError:
+     break
+    if not data:
+     break
+    chunks.append(data)
+   elif proc.poll() is not None:
+    break
+  out = proc.stdout.read().decode("utf-8", errors="replace") if proc.stdout is not None else ""
+  if proc.stdout is not None:
+   proc.stdout.close()
+  rc = proc.wait(timeout=30)
+  return rc, out, b"".join(chunks).decode("utf-8", errors="replace")
+ finally:
+  with contextlib.suppress(OSError):
+   os.close(master)
+def _make_stub_tarball(path: Path) -> bytes:
+ buf = io.BytesIO()
+ boot_py = (
+  b"import os, sys\n"
+  b"sys.stdout.write(f\"BOOTSTRAP_OK:{os.environ.get('CHAOS_ENGINE_DERIVED_VERSION', '')}:{bool(os.environ.get('CHAOS_ENGINE_STAGE_DIR'))}\\n\")\n"
+ )
+ vr_trap = b"raise AssertionError('pre-TUI derive_remote_commit_version must not run')\n"
+ with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+  for rel, body in (("ce-head/installer/bootstrap.py", boot_py), ("ce-head/harness/runtime/version_resolver.py", vr_trap)):
+   ti = tarfile.TarInfo(name=rel)
+   ti.size = len(body)
+   tf.addfile(ti, io.BytesIO(body))
+ raw = buf.getvalue()
+ path.write_bytes(raw)
+ return raw
+def _write_fake_curl(bindir: Path, log: Path, *, tgz: Path | None = None, legacy_body: str = "echo LEGACY_OK\n") -> None:
+ bindir.mkdir(parents=True, exist_ok=True)
+ script = bindir / "curl"
+ tgz_q = shlex.quote(str(tgz)) if tgz is not None else "''"
+ log_q = shlex.quote(str(log))
+ body_q = shlex.quote(legacy_body)
+ script.write_text(
+  "#!/bin/sh\n"
+  f"printf '%s\\n' \"$*\" >> {log_q}\n"
+  "out=''\nurl=''\nprev=''\n"
+  "for a in \"$@\"; do\n"
+  "  if [ \"$prev\" = '-o' ]; then out=$a; prev=''; continue; fi\n"
+  "  case \"$a\" in\n"
+  "    -o|--proto|--retry|--retry-delay|--connect-timeout|--max-time|--max-filesize|--speed-time|--speed-limit|--proxy|--cacert) prev=$a ;;\n"
+  "    https://*) url=$a ;;\n"
+  "  esac\n"
+  "done\n"
+  "case \"$url\" in\n"
+  f"  *api.github.com/repos/*/commits/*) printf '{{\"sha\":\"{COMMIT_SHA}\"}}' ;;\n"
+  f"  *codeload.github.com/*/tar.gz/*) cp {tgz_q} \"$out\" ;;\n"
+  f"  */install.sh) printf '%s' {body_q} > \"$out\" ;;\n"
+  "  */bootstrap.py) printf 'raise SystemExit(0)\\n' > \"$out\" ;;\n"
+  "  *) printf 'UNEXPECTED_URL:%s\\n' \"$url\" >&2; exit 99 ;;\n"
+  "esac\n"
+  "exit 0\n",
+  encoding="utf-8",
+ )
+ script.chmod(0o755)
+def _clean_env(bindir: Path, tmp: Path) -> dict[str, str]:
+ drop = {
+  "CHAOS_ENGINE_QUIET", "CHAOS_ENGINE_JSON", "CHAOS_ENGINE_DERIVED_VERSION",
+  "CHAOS_ENGINE_INSTALL_SHA256", "CHAOS_ENGINE_REPO", "CHAOS_ENGINE_REPOSITORY",
+  "CHAOS_ENGINE_REF", "CHAOS_ENGINE_BRANCH", "CHAOS_ENGINE_VERSION",
+  "CHAOS_ENGINE_STAGE_DIR", "CHAOS_ENGINE_OFFLINE", "CHAOS_ENGINE_SCOPE", "JAVA_HOME",
+ }
+ env = {k: v for k, v in os.environ.items() if k not in drop}
+ env["PATH"] = str(bindir) + os.pathsep + env.get("PATH", "")
+ env["CHAOS_ENGINE_NO_NATIVE"] = "1"
+ env["CHAOS_ENGINE_NO_INPUT"] = "1"
+ env["HOME"] = str(tmp / "home")
+ (tmp / "home").mkdir(exist_ok=True)
+ return env
+class InstallStubProgress1574Tests(unittest.TestCase):
+ @unittest.skipIf(os.name == "nt", "POSIX shell & PTY test")
+ def test_install_tty_emits_phases_progress_bar_and_stall_timeouts_without_pre_tui_version_api(self) -> None:
+  with _TD() as td:
+   root = Path(td)
+   tgz = root / "src.tgz"
+   _make_stub_tarball(tgz)
+   log = root / "curl.log"
+   bindir = root / "bin"
+   _write_fake_curl(bindir, log, tgz=tgz)
+   env = _clean_env(bindir, root)
+   rc, out, err = _run_pty_stderr(["sh", str(INSTALL)], root, env)
+   self.assertEqual(0, rc, err + out)
+   self.assertIn("BOOTSTRAP_OK::True", out)
+   for phase in (
+    "Chaos Engine: resolving ",
+    "Chaos Engine: downloading ",
+    "Chaos Engine: extracting installer payload",
+    "Chaos Engine: launching installer",
+   ):
+    self.assertIn(phase, err, err)
+   self.assertLess(err.index("Chaos Engine: resolving "), err.index("Chaos Engine: downloading "))
+   self.assertLess(err.index("Chaos Engine: downloading "), err.index("Chaos Engine: extracting installer payload"))
+   self.assertLess(err.index("Chaos Engine: extracting installer payload"), err.index("Chaos Engine: launching installer"))
+   calls = _rt(log).splitlines()
+   self.assertEqual(2, len(calls), calls)
+   self.assertIn("/commits/main", calls[0])
+   for flag in ("--proto =https", "--tlsv1.2", "-fsSL", "--connect-timeout 10", "--max-time 15", "--speed-time 10", "--speed-limit 1024"):
+    self.assertIn(flag, calls[0], calls[0])
+   self.assertIn(f"codeload.github.com/AutomatestHQ/chaos-engine/tar.gz/{COMMIT_SHA}", calls[1])
+   for flag in ("--proto =https", "--tlsv1.2", "-fL --progress-bar", "--connect-timeout 15", "--speed-time 20", "--speed-limit 10240", "--retry 2", "--max-time 120", "--max-filesize 67108864"):
+    self.assertIn(flag, calls[1], calls[1])
+   self.assertNotIn("-fsSL", calls[1], calls[1])
+ @unittest.skipIf(os.name == "nt", "POSIX shell & PTY test")
+ def test_install_preserves_derived_version_override_and_silences_quiet_json_non_tty(self) -> None:
+  with _TD() as td:
+   root = Path(td)
+   tgz = root / "src.tgz"
+   _make_stub_tarball(tgz)
+   log = root / "curl.log"
+   bindir = root / "bin"
+   _write_fake_curl(bindir, log, tgz=tgz)
+   env = _clean_env(bindir, root)
+   env["CHAOS_ENGINE_DERIVED_VERSION"] = "2.20270101.7"
+   res = subprocess.run(["sh", str(INSTALL)], cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, check=False)
+   self.assertEqual(0, res.returncode, res.stderr + res.stdout)
+   self.assertEqual("", res.stderr, res.stderr)
+   self.assertIn("BOOTSTRAP_OK:2.20270101.7:True", res.stdout)
+   calls = _rt(log).splitlines()
+   self.assertEqual(2, len(calls), calls)
+   self.assertIn("-fsSL", calls[1])
+   self.assertNotIn("--progress-bar", calls[1])
+   self.assertIn("--connect-timeout 15 --speed-time 20 --speed-limit 10240", calls[1])
+   for label, extra_args, extra_env in (
+    ("quiet-flag", ["--quiet"], {}),
+    ("short-q", ["-q"], {}),
+    ("json-flag", ["--json"], {}),
+    ("quiet-env", [], {"CHAOS_ENGINE_QUIET": "1"}),
+    ("json-env", [], {"CHAOS_ENGINE_JSON": "1"}),
+   ):
+    log.unlink(missing_ok=True)
+    case_env = {**_clean_env(bindir, root), **extra_env}
+    rc, out, err = _run_pty_stderr(["sh", str(INSTALL), *extra_args], root, case_env)
+    self.assertEqual(0, rc, f"{label}: {err}{out}")
+    self.assertEqual("", err, f"{label}: unexpected stderr: {err!r}")
+    case_calls = _rt(log).splitlines()
+    self.assertEqual(2, len(case_calls), f"{label}: {case_calls}")
+    self.assertIn("-fsSL", case_calls[1], label)
+    self.assertNotIn("--progress-bar", case_calls[1], label)
+ @unittest.skipIf(os.name == "nt", "POSIX shell & PTY test")
+ def test_install_legacy_fallback_progress_stall_flags_and_sha256_gate(self) -> None:
+  with _TD() as td:
+   root = Path(td)
+   legacy_body = "echo LEGACY_OK\n"
+   digest = hashlib.sha256(legacy_body.encode("utf-8")).hexdigest()
+   log = root / "curl.log"
+   bindir = root / "bin"
+   _write_fake_curl(bindir, log, legacy_body=legacy_body)
+   env = {**_clean_env(bindir, root), "CHAOS_ENGINE_INSTALL_SHA256": digest}
+   rc, out, err = _run_pty_stderr(["sh", str(INSTALL)], root, env)
+   self.assertEqual(0, rc, err + out)
+   self.assertIn("LEGACY_OK", out)
+   self.assertIn("Chaos Engine: downloading ", err)
+   self.assertIn("Chaos Engine: launching installer", err)
+   call = _rt(log).splitlines()[0]
+   self.assertIn("-fL --progress-bar", call)
+   self.assertIn("--connect-timeout 15 --speed-time 20 --speed-limit 10240", call)
+   log.unlink(missing_ok=True)
+   res_pipe = subprocess.run(["sh", str(INSTALL)], cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, check=False)
+   self.assertEqual(0, res_pipe.returncode, res_pipe.stderr + res_pipe.stdout)
+   self.assertEqual("", res_pipe.stderr)
+   call_pipe = _rt(log).splitlines()[0]
+   self.assertIn("-fsSL", call_pipe)
+   self.assertNotIn("--progress-bar", call_pipe)
+   bad_env = {**_clean_env(bindir, root), "CHAOS_ENGINE_INSTALL_SHA256": "0" * 64}
+   res_bad = subprocess.run(["sh", str(INSTALL)], cwd=root, env=bad_env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, check=False)
+   self.assertEqual(1, res_bad.returncode)
+   self.assertIn("SHA-256 mismatch", res_bad.stderr)
+ @unittest.skipIf(os.name == "nt", "POSIX shell & PTY test")
+ def test_install_sh_tty_progress_bar_stall_timeouts_and_quiet_silence(self) -> None:
+  with _TD() as td:
+   root = Path(td)
+   proj = root / "proj"
+   proj.mkdir()
+   wrapper = root / "install.sh"
+   wrapper.write_bytes(INSTALL_SH.read_bytes())
+   wrapper.chmod(0o755)
+   log = root / "curl.log"
+   bindir = root / "bin"
+   _write_fake_curl(bindir, log)
+   env = _clean_env(bindir, root)
+   rc, _out, err = _run_pty_stderr(["sh", str(wrapper)], proj, env)
+   self.assertEqual(0, rc, err)
+   for phase in (
+    "Chaos Engine: starting user-scoped installation",
+    "Chaos Engine: resolving ",
+    "Chaos Engine: downloading installer bootstrap...",
+    "Chaos Engine: launching installer...",
+   ):
+    self.assertIn(phase, err, err)
+   call_tty = _rt(log).splitlines()[0]
+   self.assertIn("-fL --progress-bar", call_tty)
+   self.assertIn("--connect-timeout 15 --speed-time 20 --speed-limit 10240", call_tty)
+   log.unlink(missing_ok=True)
+   res_pipe = subprocess.run(["sh", str(wrapper)], cwd=proj, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, check=False)
+   self.assertEqual(0, res_pipe.returncode, res_pipe.stderr + res_pipe.stdout)
+   self.assertNotIn("Chaos Engine: resolving ", res_pipe.stderr)
+   self.assertNotIn("Chaos Engine: launching installer...", res_pipe.stderr)
+   call_pipe = _rt(log).splitlines()[0]
+   self.assertIn("-fsSL", call_pipe)
+   self.assertNotIn("--progress-bar", call_pipe)
+   self.assertIn("--connect-timeout 15 --speed-time 20 --speed-limit 10240", call_pipe)
+   for extra_args, extra_env in ((["--quiet"], {}), (["--json"], {}), ([], {"CHAOS_ENGINE_QUIET": "1"}), ([], {"CHAOS_ENGINE_JSON": "1"})):
+    log.unlink(missing_ok=True)
+    rc_q, _out_q, err_q = _run_pty_stderr(["sh", str(wrapper), *extra_args], proj, {**env, **extra_env})
+    self.assertEqual(0, rc_q, err_q)
+    self.assertEqual("", err_q, err_q)
+    call_q = _rt(log).splitlines()[0]
+    self.assertIn("-fsSL", call_q)
+    self.assertNotIn("--progress-bar", call_q)
+ def test_polyglot_powershell_and_install_ps1_parity(self) -> None:
+  raw_install = INSTALL.read_bytes()
+  self.assertNotIn(b"\r\n", raw_install)
+  install_txt = raw_install.decode("utf-8")
+  self.assertNotIn("derive_remote_commit_version", install_txt)
+  self.assertIn("_cePhase", install_txt)
+  self.assertIn("-TimeoutSec 20", install_txt)
+  self.assertIn("[Console]::IsErrorRedirected", install_txt)
+  ps1_raw = INSTALL_PS1.read_bytes()
+  self.assertFalse(ps1_raw.startswith(b"\xef\xbb\xbf"))
+  ps1_txt = ps1_raw.decode("utf-8")
+  for needle in ("Test-ChaosEngineStage0Tty", "--progress-bar", "--speed-time", "--speed-limit", "10240", "-TimeoutSec 20", "launching installer..."):
+   self.assertIn(needle, ps1_txt, needle)
+  if os.name != "nt":
+   self.assertEqual(0, subprocess.run(["sh", "-n", str(INSTALL), str(INSTALL_SH)], capture_output=True, text=True, check=False).returncode)
+  pwsh = _which("pwsh") or _which("powershell")
+  if pwsh is None:
+   self.skipTest("pwsh not available")
+  with _TD() as td:
+   root = Path(td)
+   d1 = root / "check.ps1"
+   _wt(
+    d1,
+    "Set-StrictMode -Version Latest\n"
+    "$ErrorActionPreference = 'Stop'\n"
+    "foreach ($p in @($args[0], $args[1])) {\n"
+    "  $tokens = $null; $errs = $null\n"
+    "  [void][System.Management.Automation.Language.Parser]::ParseInput([IO.File]::ReadAllText($p), [ref]$tokens, [ref]$errs)\n"
+    "  if ($errs.Count -gt 0) { throw \"Parse error in $p\" }\n"
+    "}\n"
+    ". $args[1] -ParseOnly\n"
+    "if (Test-ChaosEngineStage0Tty) { throw 'expected false when stderr is redirected' }\n"
+    "$Quiet = $true\n"
+    "if (Test-ChaosEngineStage0Tty) { throw 'expected false under -Quiet' }\n"
+    "$Quiet = $false; $Json = $true\n"
+    "if (Test-ChaosEngineStage0Tty) { throw 'expected false under -Json' }\n"
+    "Write-Output 'PS_PARITY_OK'\n",
+   )
+   res = subprocess.run([pwsh, "-NoProfile", "-File", str(d1), str(INSTALL), str(INSTALL_PS1)], capture_output=True, text=True, timeout=30, check=False)
+   self.assertEqual(0, res.returncode, res.stderr + res.stdout)
+   self.assertIn("PS_PARITY_OK", res.stdout)
+   d2 = root / "exec.ps1"
+   _wt(
+    d2,
+    "$ErrorActionPreference = 'Stop'\n"
+    "function Invoke-WebRequest { param($Uri, $TimeoutSec, [switch]$UseBasicParsing)\n"
+    "  if ($TimeoutSec -ne 20) { throw \"expected TimeoutSec 20, got $TimeoutSec\" }\n"
+    "  return [pscustomobject]@{ RawContentStream = $null; Content = 'Write-Output \"PS_STUB_LAUNCHED\"' }\n"
+    "}\n"
+    "$env:CHAOS_ENGINE_NO_NATIVE = '1'\n"
+    "$script = [IO.File]::ReadAllText($args[0])\n"
+    "$pass = @(if ($args.Count -gt 1) { $args[1..($args.Count - 1)] })\n"
+    "& ([scriptblock]::Create($script)) @pass\n",
+   )
+   res2 = subprocess.run([pwsh, "-NoProfile", "-File", str(d2), str(INSTALL), "-Quiet"], capture_output=True, text=True, timeout=30, check=False)
+   self.assertEqual(0, res2.returncode, res2.stderr + res2.stdout)
+   self.assertIn("PS_STUB_LAUNCHED", res2.stdout)
+   self.assertEqual("", res2.stderr, res2.stderr)
+   if os.name != "nt":
+    clean_ps_env = {k: v for k, v in os.environ.items() if k not in {"CHAOS_ENGINE_QUIET", "CHAOS_ENGINE_JSON"}}
+    rc_tty, out_tty, err_tty = _run_pty_stderr([pwsh, "-NoProfile", "-File", str(d2), str(INSTALL)], root, clean_ps_env)
+    self.assertEqual(0, rc_tty, err_tty + out_tty)
+    self.assertIn("PS_STUB_LAUNCHED", out_tty)
+    self.assertIn("Chaos Engine: resolving ", err_tty)
+    self.assertIn("Chaos Engine: downloading ", err_tty)
+    self.assertIn("Chaos Engine: launching installer", err_tty)
+    for ps_flags, ps_env in (
+     (["-q"], {}),
+     (["-Quiet"], {}),
+     (["--quiet"], {}),
+     (["-Json"], {}),
+     (["--json"], {}),
+     ([], {"CHAOS_ENGINE_QUIET": "1"}),
+     ([], {"CHAOS_ENGINE_JSON": "1"}),
+    ):
+     rc_q, out_q, err_q = _run_pty_stderr([pwsh, "-NoProfile", "-File", str(d2), str(INSTALL), *ps_flags], root, {**clean_ps_env, **ps_env})
+     self.assertEqual(0, rc_q, f"{ps_flags}/{ps_env}: {err_q}{out_q}")
+     self.assertIn("PS_STUB_LAUNCHED", out_q)
+     self.assertEqual("", err_q, f"{ps_flags}/{ps_env}: {err_q!r}")
+if __name__ == "__main__":
+ unittest.main()
