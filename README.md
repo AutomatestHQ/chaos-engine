@@ -8,7 +8,7 @@
 
 <p align="center">
   <strong>Prompts Are Wishes. Hooks Are Laws.</strong><br>
-  Mechanical pre-tool safety gates, &lt;= 9.5 KiB context budget, and persistent memory across 10 AI coding hosts.
+  Mechanical pre-tool safety gates, &lt;= 9.5 KB (9,500 B) context budget, and persistent memory across 10 AI coding hosts.
 </p>
 
 <p align="center">

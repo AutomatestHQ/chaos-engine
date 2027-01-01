@@ -532,7 +532,9 @@ def note_hook_time() -> None:
   return
  if root is None:
   return
- record_hook_time(root, _HOOK_NOTE["event"] or "unknown", (time.perf_counter() - started) * 1000.0)
+ if not _HOOK_NOTE["event"]:
+  return
+ record_hook_time(root, _HOOK_NOTE["event"], (time.perf_counter() - started) * 1000.0)
 _USER_PATHS_LAUNCH_MOD = None
 def _user_paths_launch():
  global _USER_PATHS_LAUNCH_MOD

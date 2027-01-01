@@ -380,7 +380,7 @@ def _note_span(words: list[str]) -> None:
   _SPAN.set(text)
 def _gh_is_body_args(rest: list[str]) -> bool:
  pos = [tok for tok in rest if not tok.startswith("-")]
- return len(pos) >= 2 and pos[0] in {"issue", "pr"} and pos[1] in {"create", "comment", "edit", "close"}
+ return len(pos) >= 2 and pos[0] in {"issue", "pr"} and pos[1] in {"create", "comment", "edit", "close", "review"}
 def _command_has_delete_hint(command: str) -> bool:
  """True when the full command text builds or names a delete."""
  if not command:

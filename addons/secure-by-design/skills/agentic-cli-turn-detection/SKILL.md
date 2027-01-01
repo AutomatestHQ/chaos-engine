@@ -7,7 +7,7 @@ license: MIT
 # Agentic CLI Turn Detection & Notification State Machines
 
 ## 1. Core Invariant: Sub-Command Exit != Agent Turn End
-An agentic CLI (Claude Code, Codex, Gemini CLI, OpenCode, Antigravity) spawns many short-lived tool sub-commands and pauses silently during LLM reasoning. Treating `activeToolChildCount == 0` or brief stdout silence as `TASK_FINISHED` causes constant false alarms.
+An agentic CLI across all 10 ChaosEngine-supported providers (`claude`, `codex`, `grok`, `cursor`, `agy`, `copilot`, `opencode`, `gemini`, `grok-bot`, `openbot`) spawns many short-lived tool sub-commands and pauses silently during LLM reasoning. Treating `activeToolChildCount == 0` or brief stdout silence as `TASK_FINISHED` causes constant false alarms.
 
 ## 2. Positive Turn-End Gating (Once Per Turn)
 For recognized agent sessions, emit `TASK_FINISHED` **at most once per turn** only when **all** conditions hold simultaneously:
@@ -24,3 +24,8 @@ For recognized agent sessions, emit `TASK_FINISHED` **at most once per turn** on
   - `250ms` user-input echo guard and `1.2s` bracketed-paste echo guard.
   - Bell-storm throttle (`>5` BEL/s suppresses for `3s`), `8s` server-side `TASK_FINISHED` cooldown, and `15s` client dedup + `90s` staleness filter.
   - **Explicit Mute Preservation:** Treat an explicit empty watch list (`watchedSessionIds: []`) as an intentional mute — never fall back to "watch all" on reconnect or `WATCH_MODE_SET`.
+
+## 4. 10-Provider Parity, Persistent MCP/LSP Sidecars & Foreground/Background Done Delivery
+- **Persistent MCP/LSP Sidecar Exclusion:** Exclude both hyphenated and underscored language servers (`language_server*`, `*-language-server`) and persistent ChaosEngine MCP servers (`tool.py mcp`) from `activeToolChildCount` so idle agent turns are not pinned in `WORKING` indefinitely.
+- **Raw-Shell FG-PGID Gating:** Apply foreground-process-group idle completion only when `effectiveAgent == NONE` (or after a 60s stale hook expiry at an idle prompt) so interactive TUI agents do not drop or false-fire turn completion.
+- **Foreground + Background Done Delivery Parity:** Deliver the `Done` pill, foreground completion chip, and OS notification consistently across all 10 supported providers regardless of foreground-service (FGS) state.

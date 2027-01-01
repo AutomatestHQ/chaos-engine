@@ -404,21 +404,21 @@ def _is_shared_tasks_dir(tasks_dir: Path) -> bool:
   return Path(tasks_dir).resolve() == task_ledger.tasks_root().resolve()
  except (ImportError, OSError):
   return False
-def plan_matches_root(tasks_dir: Path, task: str, root: Path | None) -> bool:
+def plan_matches_root(tasks_dir: Path, task: str, root: Path | None, *, fail_closed: bool | None = None) -> bool:
  """False when *task* belongs to another repo root (fail closed on shared tasks root)."""
  if root is None:
   return True
- fail_closed = _is_shared_tasks_dir(tasks_dir)
+ fc = _is_shared_tasks_dir(tasks_dir) if fail_closed is None else bool(fail_closed)
  owner_file = plan_owner_path(tasks_dir, task)
  if not owner_file.is_file():
-  return not fail_closed
+  return not fc
  try:
   data = json.loads(owner_file.read_text(encoding="utf-8"))
  except (OSError, json.JSONDecodeError):
-  return not fail_closed
+  return not fc
  if not isinstance(data, dict):
-  return not fail_closed
+  return not fc
  recorded = str(data.get("projectRoot") or "").strip()
  if not recorded:
-  return not fail_closed
+  return not fc
  return recorded == normalize_project_root(root)

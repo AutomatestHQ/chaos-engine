@@ -16,6 +16,8 @@ apksigner sign --ks "$SIGNING_P12_PATH" --ks-type PKCS12 --ks-pass env:SIGNING_K
 ```
 
 - **Sideload:** `adb devices` -> `adb install -r build/rel.apk`; remote -> Route 0 `ChaosControl` ([android-background-control.md](android-background-control.md)).
+- **OP13 / ColorOS Consent Pre-Flight (`D24-A`):** Preserve `verifier_verify_adb_installs=1`; never automate lockscreen/PIN/biometric/OS-consent taps. Run `python3 scripts/release/adb_sideload_preflight.py --apk build/rel.apk` (read-only `dumpsys power` awake check + `dumpsys window` `com.oplus.stdsp/.extappdetail.model.scan.ui.InstallGuideActivity` probe + bounded `45s` `adb install -r` timeout -> clean `blocking: unverifiable` when awaiting owner tap).
+- **Universal Contract (`D21-A`/`D25-A`):** Use `scripts/release/release_contract.py` (`preflight`/`build-sealed`/`verify`/`publish-drive`/`upgrade-local`) + `scripts/release/chaos_release.py` (full JDK `javac` required, `--min-sdk-version 24` v2/v3, zero `*.idsig`, upload + `rclone check --one-way` before archiving to `archived-superseded/v<old>/`).
 
 ## 2. iOS `.ipa` (`xtool` & `xcodebuild`)
 

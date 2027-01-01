@@ -193,7 +193,14 @@ def _pyproject(text: str, evidence: str) -> list[dict]:
 def inventory(repo: Path, *, file_cap: int = FILE_CAP) -> list[dict]:
  """Languages, frameworks, and tools with version and evidence. Manifests first."""
  repo = Path(repo)
- files = [path for path in repo.rglob("*") if path.is_file() and not path.is_symlink()]
+ _sd = {".git", ".chaos-engine", ".chaos-engine-state", ".chaos-engine-user", ".grok", ".claude", ".cursor", ".codex", ".gemini", ".opencode", ".windsurf", ".junie", ".roo", "node_modules"}
+ _pp = {"chaos-engine", "caveman", "ponytail", "icm-architect"}
+ files = [
+  path for path in repo.rglob("*")
+  if path.is_file() and not path.is_symlink()
+  and not any(part in _sd for part in path.relative_to(repo).parts[:-1])
+  and not (len(path.relative_to(repo).parts) >= 3 and path.relative_to(repo).parts[0] == "plugins" and path.relative_to(repo).parts[1] in _pp)
+ ]
  files.sort(key=lambda path: (0 if path.name in MANIFEST_NAMES or path.name.endswith((".yml", ".yaml")) else 1, path.as_posix()))
  files = files[:file_cap]
  found: list[dict] = []
@@ -219,7 +226,7 @@ def inventory(repo: Path, *, file_cap: int = FILE_CAP) -> list[dict]:
    image = re.search(r"^FROM\s+(\S+)", text, re.M)
    if image:
     found.append({"name": image.group(1).split(":")[0], "version": image.group(1).split(":")[-1], "evidence": relative})
-  elif path.name in {".github", "ci.yml"} or relative.startswith(".github/workflows/"):
+  elif relative.startswith(".github/workflows/"):
    found.append({"name": "github-actions", "version": "", "evidence": relative})
  unique: dict[tuple[str, str], dict] = {}
  for item in found:

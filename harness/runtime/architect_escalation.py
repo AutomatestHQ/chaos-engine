@@ -31,7 +31,7 @@ ESCALATION_DIRECTIVE = (
  "(and refresh the plan with tool.py plan new <task> --replace ...) "
  "before making any further code edits."
 )
-_IGNORED_FAILURE_CLASSES = frozenset({"env-unavailable", "blocked", "interrupted", "edit-mismatch"})
+_IGNORED_FAILURE_CLASSES = frozenset({"env-unavailable", "blocked", "interrupted", "edit-mismatch", "context canceled"})
 _VERIFICATION_MARKERS = (
  "pytest",
  " -m unittest",

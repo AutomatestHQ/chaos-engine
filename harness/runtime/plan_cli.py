@@ -170,6 +170,7 @@ def latest_active_task(
  root: Path | None = None,
  session_id: str = "",
  terminal_key: str = "",
+ include_terminal: bool = False,
 ) -> str | None:
  """Bound session/terminal task when active registry exists, else newest non-foreign open plan."""
  clean_sid = plan_model.unwrap_session_id(session_id)
@@ -227,6 +228,8 @@ def latest_active_task(
    return task
   all_term = bool(steps) and all(step.get("status") in plan_model.TERMINAL_STATUSES for step in steps)
   if all_term:
+   if not include_terminal:
+    continue
    explicit_match = bool((clean_sid or explicit_tkey) and task == own_sess)
    owner_match = False
    if not clean_sid and not explicit_tkey and root is not None:

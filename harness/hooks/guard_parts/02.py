@@ -1372,6 +1372,8 @@ def classify_result_failure(
         return "env-unavailable", tool
     if is_edit_mm:
         return "edit-mismatch", None
+    if "context canceled" in low_blob or str(payload.get("status", "")).casefold() == "context canceled":
+        return "context canceled", None
     if blocked_outcome_reason(blob):
         return "blocked", None
     return "tool-failure", None

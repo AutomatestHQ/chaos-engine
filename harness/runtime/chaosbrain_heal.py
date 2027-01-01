@@ -148,6 +148,8 @@ def _resolve_wiki_dir(project: Path) -> Path:
 def _arm_states(project: Path, wiki_dir: Path) -> dict[str, Any]:
  product_ok = (wiki_dir / "product" / "l0-product-map.md").is_file()
  business_ok = (wiki_dir / "business" / "l0-domain-landscape.md").is_file()
+ decisions_ok = (wiki_dir / "decisions").is_dir()
+ legacy_ops = (wiki_dir / "operations").is_dir()
  dt = _sibling_module("domain_technology")
  if dt is not None and hasattr(dt, "technology_drift_status"):
   drift = dt.technology_drift_status(project)
@@ -161,6 +163,8 @@ def _arm_states(project: Path, wiki_dir: Path) -> dict[str, Any]:
  return {
  "product": product_ok,
  "business": business_ok,
+ "decisions": decisions_ok,
+ "legacy_operations": legacy_ops,
  "technology": tech_ok and not tech_stale,
  "technology_stale": tech_stale,
  "manifest_fingerprint": fp,

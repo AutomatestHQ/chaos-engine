@@ -468,3 +468,29 @@ def test_1390_pre_pr_skill_doc_replan_clear_delete_guard_and_negated_closing(tmp
  monkeypatch.setattr(dg, "_git", lambda _p, *a: type("R", (), {"returncode": 0, "stdout": " M .chaos-engine-state/foo.json\n"})())
  monkeypatch.setattr(dg, "_remaining_non_ce_dirty", lambda *_a, **_k: [".chaos-engine-state/foo.json"])
  assert "git restore" in dg._worktree_remove_reason(wt, forced=False)
+
+
+def test_context_canceled_manage_task_kill_does_not_trip_two_strike(tmp_path: Path) -> None:
+ post = _load("ce_post_ctx_cancel", HOOKS / "guard.py")
+ esc = _load("ce_esc_ctx_cancel", RUNTIME / "architect_escalation.py")
+ project = tmp_path / "ctx_cancel"
+ project.mkdir()
+ sid = "ctx-cancel-sid"
+ esc.note_edit(project, sid, "harness/runtime/foo.py")
+ for idx in range(3):
+  cls, missing = post.classify_result_failure(
+   {"error": "context canceled", "exit_code": 1},
+   ("pytest tests/scripts/test_x.py",),
+   tool_name="Bash",
+  )
+  assert cls == "context canceled" and missing is None
+  res = esc.note_verification_failure(
+   project,
+   sid,
+   tool="Bash",
+   command="pytest tests/scripts/test_x.py",
+   target=f"task-{idx}",
+   failure_class=cls,
+  )
+  assert res["tripped"] is False and res["streak"] == 0
+ assert esc.load_streak(project, sid)["escalated"] is False

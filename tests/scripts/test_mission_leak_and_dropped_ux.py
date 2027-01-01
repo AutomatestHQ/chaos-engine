@@ -28,7 +28,7 @@ class TestPlanWave1(unittest.TestCase):
     plan_model.save(plan_model.fresh_plan("m-1", [plan_model.blank_step("s1", "Old", "skipped")], now=10.0))
     self.assertIsNone(plan_cli.latest_active_task(root=ra))
     plan_sticky.write_plan_owner(sh, "m-1", root=ra, explicit_root=True)
-    self.assertEqual(plan_cli.latest_active_task(root=ra), "m-1")
+    self.assertEqual(plan_cli.latest_active_task(root=ra, include_terminal=True), "m-1")
     self.assertIsNone(plan_cli.latest_active_task(root=ra, session_id="new-s"))
 
  def test_dropped_grok_completed_at_and_actionable(self) -> None:

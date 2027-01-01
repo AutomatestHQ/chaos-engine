@@ -928,7 +928,7 @@ def _is_safe_gh_body_file_opener(prefix: str) -> bool:
         break
     if idx + 1 >= len(toks):
         return False
-    if toks[idx] not in {"pr", "issue"} or toks[idx + 1] not in {"comment", "create", "edit", "merge"}:
+    if toks[idx] not in {"pr", "issue"} or toks[idx + 1] not in {"comment", "create", "edit", "merge", "close", "review"}:
         return False
     rest = toks[idx + 2 :]
     for k, tok in enumerate(rest):
@@ -1814,7 +1814,7 @@ def _has_sub_outside_single_quotes(command: str) -> bool:
         char = command[index]
         if char == "'":
             end = command.find("'", index + 1)
-            index = end if end != -1 else len(command)
+            index = end + 1 if end != -1 else len(command)
             continue
         if command.startswith("$(", index):
             return True
@@ -1994,18 +1994,14 @@ def read_only_diagnostic_command(command: str) -> bool:
             return False
     return True
 _GH_REMOTE_POST_PAIRS = frozenset({
-    ("issue", "create"), ("issue", "comment"), ("issue", "edit"),
-    ("pr", "create"), ("pr", "comment"), ("pr", "edit"),
+    ("issue", "create"), ("issue", "comment"), ("issue", "edit"), ("issue", "close"),
+    ("pr", "create"), ("pr", "comment"), ("pr", "edit"), ("pr", "review"),
 })
-_GH_SKIP_FLAGS = frozenset({
-    "--repo", "-R", "--hostname", "-H",
-    "--title", "-t", "--body", "-b", "--body-file", "-F", "--label", "-l",
-})
+_GH_SKIP_FLAGS = frozenset({"--repo", "-R", "--hostname", "-H", "--title", "-t", "--body", "-b", "--body-file", "-F", "--label", "-l"})
 def _is_gh_remote_post(command: str) -> bool:
-    parsed = shell_tokens(command)
-    if not parsed or any(item in {";", "&&", "||", "|", "&"} for item in parsed):
-        return False
-    if _has_sub_outside_single_quotes(command):
+    scan_cmd = _strip_safe_gh_data_heredocs(command) if "<<" in command and ("\n" in command or "\r" in command) else command
+    parsed = shell_tokens(scan_cmd)
+    if not parsed or any(item in {";", "&&", "||", "|", "&"} for item in parsed) or _has_sub_outside_single_quotes(scan_cmd):
         return False
     head, arguments = command_head(parsed)
     if head != "gh":

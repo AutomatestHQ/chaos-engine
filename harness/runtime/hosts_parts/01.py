@@ -1041,6 +1041,19 @@ def detected_plugin_status(
    "reason": detail,
    "hint": f"Run `{client} plugin list --json` or `install.py repair --project . --component plugins`.",
    }
+ grok_hooks = project / ".grok" / "hooks" / "lifecycle.json"
+ if grok_hooks.is_file():
+  try:
+   grok_doc = json.loads(grok_hooks.read_text(encoding="utf-8"))
+   grok_ok = isinstance(grok_doc, dict) and bool(grok_doc.get("hooks"))
+  except (OSError, json.JSONDecodeError):
+   grok_ok = False
+  status["grok"] = {
+   "status": "healthy" if grok_ok else "absent",
+   "marketplace": "project-hooks" if grok_ok else "absent",
+   "plugin": "healthy" if grok_ok else "absent",
+   "plugins": {"chaos-engine": "healthy" if grok_ok else "absent"},
+  }
  return status
 def publish_vendor_plugin(
  after: dict[str, bytes],
