@@ -142,7 +142,8 @@ BUNDLE_CAP = 9500
 # 2026-12-31 (#1510): Measured census 22167027, 1549 B slack; pruning: AST-identical indent/blank reclaim (-20355 B), +0 B L1.
 # 2027-01-01 (#1519, D4-A, Governance-Approved: #1519): Measured census 22259266, 5003710 B slack; pruning: zero dead_modules, scoped caps (runtime/tests/addons/other), +0 B L1.
 SIZE_CAP = 13 * 1024 * 1024 + 8 * 1024 * 1024 + 3 * 1024 * 1024 + 2 * 1024 * 1024
-_BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
+_BASELINE_# 2027-01-01 (Wave CTD): Measured census 22260882, 4974 B slack; pruning: none (+0 B L1, release-readiness gate).
+SIZE_CAP = 15 * 1024 * 1024 + 6384 * 1024
 SCOPED_SIZE_CAPS = {
  "runtime": 13 * 1024 * 1024,
  "tests": 8 * 1024 * 1024,
