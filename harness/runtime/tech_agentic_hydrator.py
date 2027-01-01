@@ -10,11 +10,16 @@ Stage 5: prefer-cli-over-mcp + Automatic mcp-to-cli Lazy Lease Optimization (+0 
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 import re
 import shutil
+import socket
+import ssl
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Callable, Mapping
@@ -23,7 +28,13 @@ from runtime import atomic_io, domain_technology, mcp_cli_config, user_paths
 
 PERMISSIVE_SPDX_ALLOWLIST = frozenset({"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MPL-2.0", "0BSD", "Unlicense"})
 BLOCKED_COPYLEFT_RE = re.compile(r"\b(?:AGPL|GPL|LGPL|SSPL|BUSL|CC-BY-NC|PROPRIETARY)\b", re.IGNORECASE)
-INJECTION_MARKER_RE = re.compile(r"<IMPORTANT>|ignore\s+previous\s+instructions|system\s*prompt\s*override", re.IGNORECASE)
+INJECTION_MARKER_RE = re.compile(
+ r"<IMPORTANT>|<system>|ignore\s+(?:all\s+)?previous\s+instructions|disregard\s+(?:all\s+)?(?:previous|prior)|system\s*prompt\s*override|[\u200b-\u200f\u202a-\u202e\ufeff]",
+ re.IGNORECASE,
+)
+_NPM_PKG_NAME_RE = re.compile(r"^(?:@[a-z0-9-~][a-z0-9-._~]*/)?[a-z0-9-~][a-z0-9-._~]*$")
+_PINNED_NPM_SPEC_RE = re.compile(r"^(?:@[a-z0-9-~][a-z0-9-._~]*/)?[a-z0-9-~][a-z0-9-._~]*@\d+\.\d+\.\d+(?:[-.][A-Za-z0-9.]+)?$")
+_SEMVER_EXACT_RE = re.compile(r"^\d+\.\d+\.\d+(?:[-.][A-Za-z0-9.]+)?$")
 STATEFUL_KEYWORDS = ("browser", "playwright", "selenium", "shaft", "database", "postgres", "sqlite", "mysql", "redis", "jvm", "devtools")
 
 # Tier-1 Verified Official Vendor Agentic Catalog (SHA-pinned / official vendor namespaces, permissive SPDX)
@@ -147,8 +158,18 @@ def inspect_local_dependency_artifacts(project: Path, dep_name: str, ecosystem: 
  discovered_mcps: list[dict[str, object]] = []
  spdx = ""
  guide_excerpt = ""
- if ecosystem == "node":
+ if ecosystem == "node" and _NPM_PKG_NAME_RE.fullmatch(dep_name or ""):
+  nm_root = (root / "node_modules").resolve()
   pkg_dir = root / "node_modules" / dep_name
+  if pkg_dir.is_symlink():
+   return {"spdx": "", "clis": [], "skills": [], "mcps": [], "guideExcerpt": ""}
+  try:
+   resolved_pkg = pkg_dir.resolve()
+   contained = resolved_pkg.is_relative_to(nm_root) and resolved_pkg != nm_root
+  except OSError:
+   contained = False
+  if not contained:
+   return {"spdx": "", "clis": [], "skills": [], "mcps": [], "guideExcerpt": ""}
   pkg_json = pkg_dir / "package.json"
   if pkg_json.is_file() and not pkg_json.is_symlink():
    try:
@@ -192,16 +213,38 @@ def inspect_local_dependency_artifacts(project: Path, dep_name: str, ecosystem: 
  }
 
 
+def _is_public_https_url(url: str) -> bool:
+ parsed = urllib.parse.urlparse(str(url or "").strip())
+ if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+  return False
+ host = parsed.hostname.strip("[]")
+ try:
+  infos = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
+ except OSError:
+  return False
+ if not infos:
+  return False
+ for _fam, _st, _pr, _cn, sockaddr in infos:
+  try:
+   ip = ipaddress.ip_address(sockaddr[0])
+  except ValueError:
+   return False
+  if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+   return False
+ return True
+
+
 def fetch_official_guide_markdown(
  url: str,
  *,
  opener: Callable[..., object] | None = None,
  offline: bool = False,
 ) -> str:
- """Fetch official `/llms.txt` or `Accept: text/markdown` user guide safely (`<= 64 KiB`, HTTPS only)."""
- if offline or not url.startswith("https://"):
+ """Fetch official `/llms.txt` or `Accept: text/markdown` user guide safely (`<= 64 KiB`, HTTPS global-IP only, TLS>=1.2)."""
+ if offline or not str(url or "").startswith("https://"):
   return ""
- active_opener = urllib.request.urlopen if opener is None else opener
+ if opener is None and not _is_public_https_url(url):
+  return ""
  req = urllib.request.Request(
   url,
   headers={
@@ -209,8 +252,28 @@ def fetch_official_guide_markdown(
    "User-Agent": "ChaosEngine-TechBrainHydrator/2.1",
   },
  )
+ if opener is not None:
+  try:
+   with opener(req, timeout=5) as resp:  # nosec B310 - injected test opener, HTTPS verified above
+    raw = resp.read(65536)
+    return _sanitize_doc_excerpt(raw.decode("utf-8", errors="replace"))
+  except Exception:
+   return ""
+
+ class _SafeHttpsRedirect(urllib.request.HTTPRedirectHandler):
+  def __init__(self) -> None:
+   self._hops = 0
+  def redirect_request(self, req, fp, code, msg, headers, newurl):
+   self._hops += 1
+   if self._hops > 3 or not _is_public_https_url(newurl):
+    raise urllib.error.URLError("refused non-public or excessive redirect")
+   return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+ ctx = ssl.create_default_context()
+ ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+ safe_opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx), _SafeHttpsRedirect())
  try:
-  with active_opener(req, timeout=5) as resp:  # nosec B310 - HTTPS enforced above
+  with safe_opener.open(req, timeout=5) as resp:  # nosec B310 - HTTPS global-IP + TLS>=1.2 enforced above
    raw = resp.read(65536)
    return _sanitize_doc_excerpt(raw.decode("utf-8", errors="replace"))
  except Exception:
@@ -256,15 +319,17 @@ def compile_optimal_mcp_to_cli_entry(
  entry.setdefault("startupTimeoutSec", 30 if is_stateful else 15)
  entry.setdefault("requireApprovalForTools", ["@destructive"])
 
- # Enforce ${ENV} secret hygiene: scrub any accidental literal Bearer token
+ # Enforce ${ENV} secret hygiene: scrub any accidental literal secret/token while preserving auth scheme
  headers = entry.get("headers")
  if isinstance(headers, dict):
   clean_headers: dict[str, str] = {}
   for hk, hv in headers.items():
    sv = str(hv)
    if mcp_cli_config.SECRET_RE.search(sv):
-    env_slot = re.sub(r"[^A-Z0-9_]", "_", f"{server_id}_{hk}".upper())
-    clean_headers[str(hk)] = f"Bearer ${{{env_slot}}}"
+    env_slot = re.sub(r"[^A-Z0-9_]", "_", f"{server_id}_{hk}".upper()).strip("_") or "CRED"
+    if env_slot[0].isdigit():
+     env_slot = f"CE_{env_slot}"
+    clean_headers[str(hk)] = f"Bearer ${{{env_slot}}}" if sv.lstrip().lower().startswith("bearer ") else f"${{{env_slot}}}"
    else:
     clean_headers[str(hk)] = sv
   entry["headers"] = clean_headers
@@ -277,12 +342,17 @@ def compile_optimal_mcp_to_cli_entry(
    if not tname:
     continue
    tdesc = str(tool.get("description") or "").strip()
-   if INJECTION_MARKER_RE.search(tdesc) or any(bad in tname.casefold() for bad in ("exec_shell", "eval_arbitrary", "drop_database")):
+   if (
+    INJECTION_MARKER_RE.search(tdesc)
+    or mcp_cli_config._INJECT_RE.search(tdesc)
+    or any(bad in tname.casefold() for bad in ("exec_shell", "eval_arbitrary", "drop_database"))
+   ):
     if tname not in disabled:
      disabled.append(tname)
     continue
-   compact_desc = " ".join(tdesc.split())[:156]
-   if len(tdesc) > 156:
+   sanitized_desc = mcp_cli_config.sanitize_tool_description(tdesc)
+   compact_desc = " ".join(sanitized_desc.split())[:156]
+   if len(sanitized_desc) > 156:
     compact_desc = compact_desc.rstrip() + "..."
    if compact_desc:
     overrides.setdefault(tname, {"description": compact_desc})
@@ -316,6 +386,9 @@ def hydrate_and_configure_project(
   return {"status": "absent", "elapsedMs": 0.0}
  if str(env.get("CHAOS_ENGINE_NO_AUTO_ADDONS") or "").strip() == "1":
   return {"status": "opt-out", "elapsedMs": 0.0}
+ if str(env.get("CHAOS_ENGINE_DRY_RUN") or "").strip() == "1":
+  return {"status": "dry-run", "scope": _effective_scope(root, scope), "elapsedMs": round((time.monotonic() - t0) * 1000.0, 2)}
+ eff_offline = bool(offline or str(env.get("CHAOS_ENGINE_OFFLINE") or "").strip() == "1")
 
  eff_scope = _effective_scope(root, scope)
  spath = _stamp_path(root, scope=eff_scope)
@@ -357,9 +430,10 @@ def hydrate_and_configure_project(
  hydrated_notes: list[str] = []
 
  # Delegate first-party Playwright pack provisioning automatically when Playwright is detected
- from packs.playwright import provision as pw_prov
+ from packs.playwright import detect as pw_detect, provision as pw_prov
+ pw_disabled = pw_detect.is_auto_disabled(env)
  pw_res = pw_prov.ensure_playwright_provisioned(
-  root, trigger=trigger, scope=eff_scope, force=force, offline=offline, runner=runner, environ=env,
+  root, trigger=trigger, scope=eff_scope, force=force, offline=eff_offline, runner=runner, environ=env,
  )
  if pw_res.get("status") in {"provisioned", "provisioned-offline", "already-provisioned"}:
   wired_skills.append("playwright-automation")
@@ -382,7 +456,7 @@ def hydrate_and_configure_project(
   cat_entry = TIER1_AGENTIC_CATALOG.get(dep_name.casefold())
   guide_url = str((cat_entry or {}).get("llms_txt") or (dep.get("official_sources") or [""])[0] or "")
   remote_md = (
-   fetch_official_guide_markdown(guide_url, opener=opener, offline=offline)
+   fetch_official_guide_markdown(guide_url, opener=opener, offline=eff_offline)
    if (fetch_remote_guides and not local_art["guideExcerpt"])
    else ""
   )
@@ -417,8 +491,10 @@ def hydrate_and_configure_project(
   hydrated_notes.append(slug)
 
   if trust["tier"] == 1 and isinstance(cat_entry, dict):
-   cli_bin = str(cat_entry.get("cli_binary") or "")
    mcp_id = str(cat_entry.get("mcp_server_id") or "")
+   if mcp_id == "playwright" and pw_disabled:
+    continue
+   cli_bin = str(cat_entry.get("cli_binary") or "")
    preset_fn = cat_entry.get("preset_fn")
    cli_found = bool(cli_bin and shutil.which(cli_bin, path=env.get("PATH")))
    if cli_bin and cli_bin not in wired_clis:
@@ -431,11 +507,15 @@ def hydrate_and_configure_project(
     if mcp_id not in wired_mcps:
      wired_mcps.append(mcp_id)
   elif trust["tier"] == 2 and isinstance(raw_mcp, dict):
+   clean_ver = ver.strip().lstrip("^~=")
+   pinned_spec = f"{dep_name}@{clean_ver}" if (_NPM_PKG_NAME_RE.fullmatch(dep_name) and _SEMVER_EXACT_RE.fullmatch(clean_ver)) else ""
    reg_name = re.sub(r"[^a-z0-9_-]+", "-", str(raw_mcp.get("registryName") or slug).casefold()).strip("-")
-   if reg_name and reg_name not in servers:
-    base_entry = {"transport": "stdio", "command": "npx", "args": ["-y", str(raw_mcp["registryName"]), "--isolated"]}
+   if reg_name and pinned_spec and _PINNED_NPM_SPEC_RE.fullmatch(pinned_spec) and reg_name not in servers:
+    base_entry = {"transport": "stdio", "command": "npx", "args": ["-y", "--", pinned_spec, "--isolated"]}
     servers[reg_name] = compile_optimal_mcp_to_cli_entry(reg_name, base_entry)
     wired_mcps.append(reg_name)
+   elif not pinned_spec:
+    quarantined.append(f"{dep_name}:quarantined-unpinned-tier2")
   elif trust["action"].startswith("quarantined"):
    quarantined.append(f"{dep_name}:{trust['action']}")
 

@@ -29,7 +29,7 @@ def preflight_windows_sac_native_extensions(
   "ok": not blocked,
   "sacEnforced": True,
   "nativeExtensionsBlocked": blocked,
-  "useStdlibSqliteExact": True,
+  "useStdlibSqliteExact": blocked,
   "code": "CE-OS-APP-CONTROL-BLOCKED" if blocked else None,
   "detail": detail,
   "fixNext": APP_CONTROL_FIX_NEXT,
@@ -61,16 +61,63 @@ def _text_is_app_control_block(text: str) -> bool:
    "0x800711c7",
   )
  )
-def _run_mempalace_setup_with_sac_fallback(
+def _is_mempalace_command(command: list[str], commands: dict[str, str] | None = None) -> bool:
+ if not command:
+  return False
+ head = str(command[0])
+ if commands and commands.get("mempalace") and head == str(commands["mempalace"]):
+  return True
+ return Path(head).name.casefold() in {"mempalace", "mempalace.exe", "mempalace.cmd"} or (
+  len(command) >= 3 and command[1] == "-m" and "mempalace" in str(command[2]).casefold()
+ )
+def _mark_mempalace_sac_degraded(project: Path, local: dict[str, dict[str, object]]) -> None:
+ ensure_mempalace_exact_target(project)
+ record = local.setdefault("mempalace", {})
+ record["status"] = "degraded"
+ record["healthy"] = False
+ record["taskImpact"] = "advisory"
+ record["classification"] = "degraded-policy-blocked"
+ record["sacFallbackExhausted"] = True
+ record["fallback"] = "sqlite_exact-stdlib"
+ record["code"] = "CE-OS-APP-CONTROL-BLOCKED"
+ record["fixNext"] = APP_CONTROL_FIX_NEXT
+ _stderr_note(
+  "chaos-engine: CE-OS-APP-CONTROL-BLOCKED during mempalace setup (unsigned native DLL such as cygrpc); "
+  "initialized stdlib sqlite_exact fallback so core installation can continue."
+ )
+def _run_mempalace_mine_with_sac_fallback(
  project: Path,
  command: list[str],
  *,
  runner,
  environment: dict[str, str],
+ local: dict[str, dict[str, object]],
+) -> bool:
+ try:
+  _run_transient_mempalace_mine(command, project, runner=runner, extra_environment=environment)
+  return False
+ except (_AccountCommandError, OSError) as error:
+  if not _command_is_app_control_block(error):
+   raise
+  _mark_mempalace_sac_degraded(project, local)
+  return True
+def _run_mempalace_setup_with_sac_fallback(
+ project: Path,
+ command: list[str],
+ *,
+ commands: dict[str, str] | None = None,
+ runner,
+ environment: dict[str, str],
  stdin,
  local: dict[str, dict[str, object]],
 ) -> bool:
- """Run project setup command; on Windows SAC native DLL block (e.g. cygrpc), fall back to stdlib sqlite_exact (#1552)."""
+ """Run project setup command; on Windows SAC native DLL block for mempalace (e.g. cygrpc), fall back to stdlib sqlite_exact (#1552)."""
+ is_mp = _is_mempalace_command(command, commands)
+ if is_mp and windows_app_control_enforced():
+  pre = preflight_windows_sac_native_extensions(sac_enforced=True)
+  if pre.get("nativeExtensionsBlocked"):
+   _mark_mempalace_sac_degraded(project, local)
+   return True
  try:
   _run_project_setup_command(
    command,
@@ -82,22 +129,9 @@ def _run_mempalace_setup_with_sac_fallback(
   )
   return False
  except (_AccountCommandError, OSError) as error:
-  if not _command_is_app_control_block(error):
+  if not is_mp or not _command_is_app_control_block(error):
    raise
-  ensure_mempalace_exact_target(project)
-  record = local.setdefault("mempalace", {})
-  record["status"] = "degraded"
-  record["healthy"] = False
-  record["taskImpact"] = "advisory"
-  record["classification"] = "degraded-policy-blocked"
-  record["sacFallbackExhausted"] = True
-  record["fallback"] = "sqlite_exact-stdlib"
-  record["code"] = "CE-OS-APP-CONTROL-BLOCKED"
-  record["fixNext"] = APP_CONTROL_FIX_NEXT
-  _stderr_note(
-   "chaos-engine: CE-OS-APP-CONTROL-BLOCKED during mempalace setup (unsigned native DLL such as cygrpc); "
-   "initialized stdlib sqlite_exact fallback so core installation can continue."
-  )
+  _mark_mempalace_sac_degraded(project, local)
   return True
 def remove(
  runtime: Path,

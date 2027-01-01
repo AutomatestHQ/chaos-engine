@@ -659,7 +659,7 @@ class InstallReporter:
     if len(rows) >= 2:
      return rows[:2]
   if len(rows) < 2:
-   rows.append(self._truncate(prefix + separator.join(metrics)))
+   rows.append(fit_visible_cells(prefix + separator.join(metrics), max(1, self._width() - 1), unicode=self._unicode))
   return rows[:2]
 
  def _hide_cursor(self) -> None:
@@ -1403,10 +1403,11 @@ def summarize_install_hosts(
  probe_map = probes or {}
  phrases: list[str] = []
  actions: list[str] = []
+ distinct_bots = {"grok-bot", "openbot"}
  for host_id, _command, label in HOST_DETECT_COMMANDS:
   found = bool(detected_map.get(host_id))
   turned_on = host_id in activated_names or any(
-  name == host_id or name.startswith(f"{host_id}-") for name in activated_names
+  name == host_id or (name not in distinct_bots and name.startswith(f"{host_id}-")) for name in activated_names
   )
   probe = probe_map.get(host_id)
   probe = probe if isinstance(probe, dict) else None
@@ -1978,6 +1979,30 @@ HOST_ONBOARDING_CARDS = {
  "gap": (
  "Antigravity treats non-zero hook exits as fail-open; ChaosEngine denies via "
  "exit-0 JSON decisions."
+ ),
+ },
+ "cursor": {
+ "label": "Cursor",
+ "path": "file/hook injection",
+ "how": (
+ "Install writes `.cursor/rules/chaos-engine.mdc`, `.cursor/hooks.json`, "
+ "and `.cursor/skills/chaos-engine/SKILL.md`. Open Cursor in this project "
+ "and invoke `/chaos-engine`."
+ ),
+ "gap": (
+ "Cursor IDE hooks run on agent tool calls; restart Cursor if hooks were newly added."
+ ),
+ },
+ "opencode": {
+ "label": "OpenCode",
+ "path": "file/hook injection",
+ "how": (
+ "Install writes `.opencode/plugins/chaos-engine.js`, AGENTS.md guidance, "
+ "and skills under `.opencode/skills/`. Open OpenCode in this project "
+ "and invoke `/chaos-engine`."
+ ),
+ "gap": (
+ "Requires the `opencode` CLI on PATH for automatic plugin session loading."
  ),
  },
 }

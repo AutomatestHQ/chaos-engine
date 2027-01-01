@@ -116,11 +116,11 @@ def ensure_playwright_provisioned(
  active_runner = subprocess.run if runner is None else runner
  if not skip_tools and cli_status != "deferred-offline" and runner is not None:
   if pw_cli_bin:
-   active_runner([pw_cli_bin, "install", "--skills"], cwd=str(root), env=env, capture_output=True, text=True, check=False)
-   cli_status = "playwright-cli-skills-installed"
+   proc = active_runner([pw_cli_bin, "install", "--skills"], cwd=str(root), env=env, capture_output=True, text=True, check=False)
+   cli_status = "playwright-cli-skills-installed" if getattr(proc, "returncode", 0) == 0 else "playwright-cli-install-failed"
   elif npx_bin and "node" in (info.get("ecosystems") or []):
-   active_runner([npx_bin, "playwright", "--version"], cwd=str(root), env=env, capture_output=True, text=True, check=False)
-   cli_status = "npx-playwright-verified"
+   proc = active_runner([npx_bin, "playwright", "--version"], cwd=str(root), env=env, capture_output=True, text=True, check=False)
+   cli_status = "npx-playwright-verified" if getattr(proc, "returncode", 0) == 0 else "npx-playwright-verify-failed"
  elif pw_cli_bin:
   cli_status = "playwright-cli-on-path"
  elif npx_bin:

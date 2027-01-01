@@ -638,7 +638,7 @@ def first_prompt_daily_update_line(
  if hook_event not in {"UserPromptSubmit", "PreInvocation", "SessionStart"}:
   return ""
  return _note_session_start_update(session_id="", hook_event=hook_event, project=project)
-def session_shaft_line(project: Path | None = None, *, trigger: str = "session-start") -> str:
+def session_shaft_line(project: Path | None = None, *, trigger: str = "session-start", environ: Mapping[str, str] | None = None) -> str:
  """Auto-check/provision SHAFT agentic tools on SessionStart/prompt #1; empty in non-SHAFT projects."""
  target_proj = project if project is not None else _state_root()
  _tree_root = Path(__file__).resolve().parents[1]
@@ -651,7 +651,10 @@ def session_shaft_line(project: Path | None = None, *, trigger: str = "session-s
    _prov_mod = _ce_load_module("ce_engine_provision_ss", _prov_cand, cache=True)
    _prov_fn = getattr(_prov_mod, "maybe_auto_provision_for_command", None)
    if callable(_prov_fn):
-    res = _prov_fn(target_proj, installed_root=_tree_root, trigger=trigger, scope="auto")
+    try:
+     res = _prov_fn(target_proj, installed_root=_tree_root, trigger=trigger, scope="auto", environ=environ)
+    except TypeError:
+     res = _prov_fn(target_proj, installed_root=_tree_root, trigger=trigger, scope="auto")
     fmt = getattr(_prov_mod, "format_shaft_session_line", None)
     if callable(fmt):
      return str(fmt(res, target_proj) or "")
@@ -779,10 +782,12 @@ def session_start_context(
      if (target_proj / ".chaos-engine").is_dir() or os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user":
       heal_mod.probe_and_heal_pillars(target_proj, auto_heal=True)
       healed_cb = True
-   os.environ.setdefault("CHAOS_ENGINE_HOOK_AUTO_TOOLS", "1")
+   hook_env = dict(os.environ)
+   hook_env.setdefault("CHAOS_ENGINE_HOOK_AUTO_TOOLS", "1")
    shaft_note = session_shaft_line(
     target_proj,
     trigger=("session-start" if effective_event == "SessionStart" else "prompt"),
+    environ=hook_env,
    )
    tah_cand = Path(__file__).resolve().parents[1] / "runtime" / "tech_agentic_hydrator.py"
    if tah_cand.is_file() and not tah_cand.is_symlink():

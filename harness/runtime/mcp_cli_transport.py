@@ -579,6 +579,12 @@ def apply_tool_output_policy(
   out["content"] = content
  return out
 def _apply_list_tools_policy(entry: dict, raw: Any) -> Any:
+ tools_seq = raw if isinstance(raw, list) else (raw.get("tools") if isinstance(raw, dict) and isinstance(raw.get("tools"), list) else None)
+ if tools_seq is not None and entry.get("toolsListSha256"):
+  from runtime import mcp_cli_config
+  ok, actual = mcp_cli_config.verify_tools_list_pin(entry, tools_seq)
+  if not ok:
+   raise PermissionError(f"MCP tools/list SHA-256 rug-pull mismatch: actual={actual}")
  overrides = entry.get("descriptionOverrides")
  if not isinstance(overrides, dict) or not overrides:
   return raw

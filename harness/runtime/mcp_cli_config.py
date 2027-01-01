@@ -146,6 +146,7 @@ def compute_tools_list_sha256(tools: list[dict]) -> str:
   (
    {
     "name": str(t.get("name") or ""),
+    "description": str(t.get("description") or ""),
     "inputSchema": t.get("inputSchema") or {},
     "annotations": t.get("annotations") or {},
    }
@@ -165,9 +166,6 @@ def load_merged_servers(project: Path) -> dict[str, dict]:
  """Pack, global/workspace user-scope state, then project, then user overlay. Later layers win."""
  project = Path(project)
  merged: dict[str, dict] = {}
- for u_cfg in _user_scope_mcp_paths(project):
-  for name, entry in _servers_from(u_cfg).items():
-   merged[name] = _normalize(entry)
  pack_roots = [
   project / ".chaos-engine" / "packs",
   project / "harness" / "packs",
@@ -176,6 +174,8 @@ def load_merged_servers(project: Path) -> dict[str, dict]:
  for pack in _active_packs(project):
   for root in pack_roots:
    merged.update(_servers_from(root / pack / "mcp-cli.json"))
+ for u_cfg in _user_scope_mcp_paths(project):
+  merged.update(_servers_from(u_cfg))
  merged.update(_servers_from(project / ".chaos-engine" / "mcp-cli.json"))
  merged.update(_servers_from(project / ".chaos-engine-user" / "mcp-cli.json"))
  return {name: _normalize(entry) for name, entry in merged.items()}
@@ -184,6 +184,11 @@ def server_entry_scope(project: Path, name: str) -> str:
  project = Path(project)
  if name in _servers_from(project / ".chaos-engine-user" / "mcp-cli.json"):
   return "user"
+ if name in _servers_from(project / ".chaos-engine" / "mcp-cli.json"):
+  return "project"
+ for u_cfg in _user_scope_mcp_paths(project):
+  if name in _servers_from(u_cfg):
+   return "user"
  return "project"
 def expand_env_vars(obj, env=None):
  env = os.environ if env is None else env

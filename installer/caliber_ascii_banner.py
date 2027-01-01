@@ -203,8 +203,7 @@ def render_banner(cfg: BannerConfig) -> str:
   lines.append(f"{t_sgr}{f'{cfg.brand} | Caliber v2.1 | tier=1 | mode={cfg.mode}'[:max_w]}{rst}")
   body = "\n".join(lines)
  elif tier == 2 and max_w >= 53:
-  badge = "⬡" if max_w >= 53 else "*"
-  hdr = f"{badge} {cfg.brand} | Caliber v2.1 | tier=2"[:max_w]
+  hdr = f"⬡ {cfg.brand} | Caliber v2.1 | tier=2"[:max_w]
   rule = ("═" * min(len(hdr), max_w))
   body = f"{p_sgr}{hdr}{rst}\n{e_sgr}{rule}{rst}"
  else:

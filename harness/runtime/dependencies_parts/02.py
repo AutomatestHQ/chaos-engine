@@ -630,12 +630,11 @@ def _run_account_mempalace_setup(
     _stderr_note(
     "chaos-engine: merged missing MemPalace owned exclude_patterns into mempalace.yaml"
     )
-   _run_transient_mempalace_mine(
-   command, project, runner=runner, extra_environment=environment
-   )
+   if _run_mempalace_mine_with_sac_fallback(project, command, runner=runner, environment=environment, local=local):
+    continue
   else:
    if _run_mempalace_setup_with_sac_fallback(
-    project, command, runner=runner, environment=environment, stdin=stdin, local=local
+    project, command, commands=commands, runner=runner, environment=environment, stdin=stdin, local=local
    ):
     continue
   if action in {"init", "mine"}:

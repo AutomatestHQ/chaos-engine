@@ -87,11 +87,39 @@ def detect(project: Path) -> dict[str, object]:
     doc = tomllib.loads(text)
    except ValueError:
     doc = {}
-   blob = json.dumps(doc).casefold()
-   if any(pk in blob for pk in _PY_PACKAGES):
-    hit = True
-    if "python" not in ecosystems:
-     ecosystems.append("python")
+   dep_strings: list[str] = []
+   if isinstance(doc, dict):
+    proj = doc.get("project")
+    if isinstance(proj, dict):
+     for item in proj.get("dependencies") or ():
+      if isinstance(item, str): dep_strings.append(item)
+     opt = proj.get("optional-dependencies")
+     if isinstance(opt, dict):
+      for grp in opt.values():
+       if isinstance(grp, list):
+        dep_strings.extend(x for x in grp if isinstance(x, str))
+    dgroups = doc.get("dependency-groups")
+    if isinstance(dgroups, dict):
+     for grp in dgroups.values():
+      if isinstance(grp, list):
+       dep_strings.extend(x for x in grp if isinstance(x, str))
+    poetry = (doc.get("tool") or {}).get("poetry") if isinstance(doc.get("tool"), dict) else None
+    if isinstance(poetry, dict):
+     for sec in ("dependencies", "dev-dependencies"):
+      blk = poetry.get(sec)
+      if isinstance(blk, dict):
+       dep_strings.extend(str(k) for k in blk)
+     groups = poetry.get("group")
+     if isinstance(groups, dict):
+      for grp in groups.values():
+       if isinstance(grp, dict) and isinstance(grp.get("dependencies"), dict):
+        dep_strings.extend(str(k) for k in grp["dependencies"])
+   for dep_str in dep_strings:
+    stem = re.split(r"[=<>!~\[@\s;]", dep_str.strip(), maxsplit=1)[0].casefold()
+    if stem in _PY_PACKAGES:
+     hit = True
+     if "python" not in ecosystems:
+      ecosystems.append("python")
   elif path.name.startswith("requirements") and path.name.endswith(".txt"):
    for ln in text.splitlines():
     stem = re.split(r"[=<>!~\[@\s]", ln.strip(), maxsplit=1)[0].casefold()

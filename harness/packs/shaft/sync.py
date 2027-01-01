@@ -1106,6 +1106,8 @@ def _detect_host_clients(
     user_found.append(cid)
  return user_found
 def _in_ci_or_no_input(env: Mapping[str, str]) -> bool:
+ if str(env.get("CHAOS_ENGINE_SHAFT_AUTO_TOOLS") or "").strip() == "1":
+  return False
  for key in ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE", "JENKINS_URL", "TF_BUILD"):
   if str(env.get(key) or "").strip().lower() in {"1", "true", "yes"}:
    return True

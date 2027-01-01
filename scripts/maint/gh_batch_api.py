@@ -8,6 +8,28 @@ GITHUB_HARD_BODY_LIMIT = 65536
 GITHUB_EPIC_BODY_LIMIT = 59000
 GITHUB_OFFLINE_BROKER_LIMIT = 62000
 
+def _split_h2_fence_aware(body: str) -> list[str]:
+ """Split markdown on top-level `## ` headings while ignoring lines inside ```/~~~ fences."""
+ sections: list[str] = []
+ buf: list[str] = []
+ fence: tuple[str, int] | None = None
+ for line in body.splitlines(keepends=True):
+  stripped = line.lstrip()
+  fm = re.match(r'^(`{3,}|~{3,})', stripped)
+  if fm:
+   ch, ln = fm.group(1)[0], len(fm.group(1))
+   if fence is None:
+    fence = (ch, ln)
+   elif fence[0] == ch and ln >= fence[1] and not stripped[ln:].strip():
+    fence = None
+  elif fence is None and re.match(r'^##\s+', line) and buf:
+   sections.append(''.join(buf))
+   buf = []
+  buf.append(line)
+ if buf:
+  sections.append(''.join(buf))
+ return sections or [body]
+
 def plan_zero_truncation_subissues(slices: Sequence[Mapping[str, Any]], *, per_issue_cap: int = GITHUB_EPIC_BODY_LIMIT) -> list[dict[str, Any]]:
  """Never truncate details to fit one ticket; validate or split slices into linked native GitHub sub-issues."""
  planned: list[dict[str, Any]] = []
@@ -17,7 +39,7 @@ def plan_zero_truncation_subissues(slices: Sequence[Mapping[str, Any]], *, per_i
   if len(body) <= per_issue_cap:
    planned.append({'index': len(planned) + 1, 'title': title, 'body': body, 'chars': len(body)})
    continue
-  sections = re.split(r'(?=^##\s+)', body, flags=re.MULTILINE)
+  sections = _split_h2_fence_aware(body)
   chunk, part_no = '', 1
   for sec in sections:
    if len(sec) > per_issue_cap:
@@ -110,7 +132,7 @@ def parse_repo(slug: str) -> tuple[str, str]:
 class GitHubBatchClient:
  def __init__(self, token: str | None = None, *, api_base: str = "https://api.github.com", max_retries: int = 3) -> None:
   self._token, self.api_base, self.max_retries = token, api_base.rstrip("/"), max_retries
- def _req(self, method: str, path: str, payload: dict[str, Any] | None = None) -> Any:
+ def _req(self, method: str, path: str, payload: dict[str, Any] | None = None, *, extra_headers: Mapping[str, str] | None = None) -> Any:
   import urllib.parse
   url = path if path.startswith(("http://", "https://")) else f"{self.api_base}/{path.lstrip('/')}"
   parsed_url, parsed_base = urllib.parse.urlsplit(url), urllib.parse.urlsplit(self.api_base)
@@ -118,6 +140,8 @@ class GitHubBatchClient:
    raise GitHubConfigError(f"Refused insecure or invalid API URL: {url}")
   data = json.dumps(payload).encode("utf-8") if payload is not None else None
   hdrs = {"User-Agent": GOOGLE_AGENT_USER_AGENT, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+  if extra_headers:
+   hdrs.update(extra_headers)
   if self._token and parsed_url.scheme == parsed_base.scheme and parsed_url.netloc == parsed_base.netloc:
    hdrs["Authorization"] = f"Bearer {self._token}"
   if data is not None:
@@ -134,8 +158,8 @@ class GitHubBatchClient:
      continue
     raise GitHubAPIError(e.code, redact_secrets(msg[:400], self._token)) from e
   raise GitHubAPIError(503, "Exhausted retries")
- def graphql(self, q: str, v: dict[str, Any] | None = None) -> dict[str, Any]:
-  r = self._req("POST", "/graphql", {"query": q, "variables": v or {}})
+ def graphql(self, q: str, v: dict[str, Any] | None = None, *, extra_headers: Mapping[str, str] | None = None) -> dict[str, Any]:
+  r = self._req("POST", "/graphql", {"query": q, "variables": v or {}}, extra_headers=extra_headers)
   if isinstance(r, dict) and r.get("errors"):
    raise GitHubAPIError(422, redact_secrets(json.dumps(r["errors"]), self._token))
   return r.get("data", {}) if isinstance(r, dict) else {}
@@ -163,7 +187,12 @@ class GitHubBatchClient:
  def set_issue_type_graphql(self, node_id: str, type_id: str) -> dict[str, Any]:
   return self.graphql("mutation($id:ID!,$tid:ID!){updateIssue(input:{id:$id,issueTypeId:$tid}){issue{id number}}}", {"id": node_id, "tid": type_id})
  def add_sub_issue_graphql(self, parent_node_id: str, child_node_id: str) -> dict[str, Any]:
-  return self.graphql("mutation($pid:ID!,$cid:ID!){addSubIssue(input:{issueId:$pid,subIssueId:$cid}){issue{id number}subIssue{id number}}}", {"pid": parent_node_id, "cid": child_node_id})
+  q = "mutation($pid:ID!,$cid:ID!){addSubIssue(input:{issueId:$pid,subIssueId:$cid}){issue{id number}subIssue{id number}}}"
+  v = {"pid": parent_node_id, "cid": child_node_id}
+  try:
+   return self.graphql(q, v, extra_headers={"GraphQL-Features": "sub_issues"})
+  except TypeError:
+   return self.graphql(q, v)
  def add_blocked_by_graphql(self, issue_node_id: str, blocking_node_id: str) -> dict[str, Any]:
   return self.graphql("mutation($iid:ID!,$bid:ID!){addBlockedBy(input:{issueId:$iid,blockingIssueId:$bid}){issue{id number}blockingIssue{id number}}}", {"iid": issue_node_id, "bid": blocking_node_id})
  def close_consolidated(self, repo: str, num: int, ref: str, *, allow_protected: bool = False) -> dict[str, Any]:
@@ -196,15 +225,37 @@ class GitHubBatchClient:
     self.close_consolidated(rp, int(op["number"]), rf)
     out.append({"op": k, "repo": rp, "number": int(op["number"])})
    elif k == "add_sub_issue":
-    parent_doc = self.get_issue(rp, int(op["parent_number"]))
-    child_doc = self.get_issue(str(op.get("child_repo") or rp), int(op["child_number"]))
+    def _res_num(raw_v: Any, default_repo: str) -> tuple[str, int]:
+     s = str(raw_v)
+     for ak, av in al.items(): s = s.replace(f"{{{{{ak}}}}}", av)
+     if "#" in s:
+      r_part, n_part = s.rsplit("#", 1)
+      return r_part, int(n_part)
+     return default_repo, int(s)
+    pr_repo, pr_num = _res_num(op["parent_number"], rp)
+    ch_repo, ch_num = _res_num(op["child_number"], str(op.get("child_repo") or rp))
+    parent_doc = self.get_issue(pr_repo, pr_num)
+    child_doc = self.get_issue(ch_repo, ch_num)
+    self.check_active_pr_lock(parent_doc)
+    self.check_active_pr_lock(child_doc)
     self.add_sub_issue_graphql(str(parent_doc["node_id"]), str(child_doc["node_id"]))
-    out.append({"op": k, "repo": rp, "parent": int(op["parent_number"]), "child": int(op["child_number"])})
+    out.append({"op": k, "repo": pr_repo, "parent": pr_num, "child": ch_num})
    elif k == "add_blocked_by":
-    iss_doc = self.get_issue(rp, int(op["issue_number"]))
-    blk_doc = self.get_issue(str(op.get("blocking_repo") or rp), int(op["blocking_number"]))
+    def _res_num_b(raw_v: Any, default_repo: str) -> tuple[str, int]:
+     s = str(raw_v)
+     for ak, av in al.items(): s = s.replace(f"{{{{{ak}}}}}", av)
+     if "#" in s:
+      r_part, n_part = s.rsplit("#", 1)
+      return r_part, int(n_part)
+     return default_repo, int(s)
+    is_repo, is_num = _res_num_b(op["issue_number"], rp)
+    bk_repo, bk_num = _res_num_b(op["blocking_number"], str(op.get("blocking_repo") or rp))
+    iss_doc = self.get_issue(is_repo, is_num)
+    blk_doc = self.get_issue(bk_repo, bk_num)
+    self.check_active_pr_lock(iss_doc)
+    self.check_active_pr_lock(blk_doc)
     self.add_blocked_by_graphql(str(iss_doc["node_id"]), str(blk_doc["node_id"]))
-    out.append({"op": k, "repo": rp, "issue": int(op["issue_number"]), "blocked_by": int(op["blocking_number"])})
+    out.append({"op": k, "repo": is_repo, "issue": is_num, "blocked_by": bk_num})
    else:
     raise GitHubConfigError(f"Unknown op: {k}")
   return out

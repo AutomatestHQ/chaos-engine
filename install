@@ -108,6 +108,11 @@ if command -v curl >/dev/null 2>&1;then curl --proto =https --tlsv1.2 -fsSL --ma
 elif command -v wget >/dev/null 2>&1;then ce_wh="$(wget --help 2>&1 || true)";case "$ce_wh" in *--https-only*) case "$ce_wh" in *--secure-protocol*) wget --https-only --secure-protocol=TLSv1_2 -qO "$ce_legacy" --timeout=60 "$ce_lu";; *) wget --https-only -qO "$ce_legacy" --timeout=60 "$ce_lu";; esac;; *) printf 'Chaos Engine: curl or GNU wget (--https-only) required to avoid HTTPS downgrade\n' >&2;exit 1;; esac
 else printf 'Chaos Engine: curl or wget required\n' >&2;exit 1;fi
 [ -s "$ce_legacy" ] || { printf 'Chaos Engine: failed to download %s\n' "$ce_lu" >&2;exit 1; }
+if [ -n "${CHAOS_ENGINE_INSTALL_SHA256:-}" ];then
+ ce_want="$(printf '%s' "$CHAOS_ENGINE_INSTALL_SHA256" | tr 'A-F' 'a-f' | tr -d '[:space:]')"
+ ce_got="$(_ce_sha256 "$ce_legacy" 2>/dev/null | tr 'A-F' 'a-f' || true)"
+ [ "$ce_got" = "$ce_want" ] || { printf 'Chaos Engine: SHA-256 mismatch (%s)\n' "$ce_got" >&2;exit 1; }
+fi
 _ce_rlc
 CHAOS_ENGINE_INSTALL_URL="$ce_lu" CHAOS_ENGINE_REPOSITORY="${CHAOS_ENGINE_REPOSITORY:-$ce_repo}" CHAOS_ENGINE_BRANCH="${CHAOS_ENGINE_BRANCH:-$ce_ref}" sh "$ce_legacy" ${1+"$@"}
 exit $?
@@ -127,8 +132,9 @@ exit $?
  if(($env:CHAOS_ENGINE_OFFLINE -match '^(?i:1|true|yes|on)$')-or($args -contains '-Offline')-or($args -contains '--offline')){throw 'Chaos Engine: offline mode requires local chaos binary'}
  $ceUrl="https://raw.githubusercontent.com/$ceRepo/$ceRef/install.ps1"
  if(-not(($env:CHAOS_ENGINE_QUIET -eq '1')-or($env:CHAOS_ENGINE_JSON -eq '1')-or($args -contains '-Quiet')-or($args -contains '--quiet')-or($args -contains '--json'))){Write-Host "Chaos Engine: launching $ceRepo@$ceRef (windows/$ceArch)"}
- $s=$null;for($ceTry=1;$ceTry -le 3;$ceTry++){try{$s=(Invoke-RestMethod -Uri $ceUrl -TimeoutSec 60 -UseBasicParsing);if(-not [string]::IsNullOrWhiteSpace($s)){break}}catch{if($ceTry -eq 3){throw};Start-Sleep -Seconds $ceTry}};if($env:CHAOS_ENGINE_INSTALL_SHA256){$ceActual=([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($s))).Replace('-','').ToLowerInvariant());if($ceActual -ne $env:CHAOS_ENGINE_INSTALL_SHA256.Trim().ToLowerInvariant()){throw "Chaos Engine: SHA-256 mismatch ($ceActual)"}}
+ $ceBytes=$null;$s=$null;for($ceTry=1;$ceTry -le 3;$ceTry++){try{$ceResp=(Invoke-WebRequest -Uri $ceUrl -TimeoutSec 60 -UseBasicParsing);if($ceResp.RawContentStream -and $ceResp.RawContentStream.Length -gt 0){$ceMs=New-Object IO.MemoryStream;$ceResp.RawContentStream.Position=0;$ceResp.RawContentStream.CopyTo($ceMs);$ceBytes=$ceMs.ToArray();$ceMs.Dispose();$s=[Text.Encoding]::UTF8.GetString($ceBytes)}elseif(-not [string]::IsNullOrWhiteSpace([string]$ceResp.Content)){$s=[string]$ceResp.Content;$ceBytes=[Text.Encoding]::UTF8.GetBytes($s)};if(-not [string]::IsNullOrWhiteSpace($s)){break}}catch{if($ceTry -eq 3){throw};Start-Sleep -Seconds $ceTry}}
  if([string]::IsNullOrWhiteSpace($s)){throw "Chaos Engine: empty installer from $ceUrl"}
+ if($env:CHAOS_ENGINE_INSTALL_SHA256){$ceSha=[Security.Cryptography.SHA256]::Create();try{$ceActual=([BitConverter]::ToString($ceSha.ComputeHash($ceBytes)).Replace('-','').ToLowerInvariant())}finally{$ceSha.Dispose()};if($ceActual -ne $env:CHAOS_ENGINE_INSTALL_SHA256.Trim().ToLowerInvariant()){throw "Chaos Engine: SHA-256 mismatch ($ceActual)"}}
  $pr=$env:CHAOS_ENGINE_REPOSITORY;$pb=$env:CHAOS_ENGINE_BRANCH
  try{if(-not $env:CHAOS_ENGINE_REPOSITORY){$env:CHAOS_ENGINE_REPOSITORY=$ceRepo};if(-not $env:CHAOS_ENGINE_BRANCH){$env:CHAOS_ENGINE_BRANCH=$ceRef};&([scriptblock]::Create($s))@args}finally{$env:CHAOS_ENGINE_REPOSITORY=$pr;$env:CHAOS_ENGINE_BRANCH=$pb}
 } @args

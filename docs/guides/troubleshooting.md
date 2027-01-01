@@ -36,7 +36,7 @@ Windows 11 Smart App Control (SAC) and App Control / WDAC policies can block bot
 
 ### Release Checklist — Windows 11 Smart App Control (SAC-ON) Verification
 
-GitHub `windows-latest` runners do not enforce Windows 11 Smart App Control (`VerifiedAndReputablePolicyState == 1`). Before closing any Windows Smart App Control installer issue (including `#1552`) or cutting a release:
+GitHub `windows-latest` runners do not enforce Windows 11 Smart App Control (`VerifiedAndReputablePolicyState == 1`), so release sign-off requires a manual check on a real Windows 11 host. Before closing any Windows Smart App Control installer issue (including `#1552`) or cutting a release:
 1. Run the documented one-line PowerShell install command from `main` on a real Windows 11 host with Smart App Control **On** (Evaluation/Enforced).
 2. Confirm signed CPython 3.14 is selected, native extension DLL blocks (e.g., `cygrpc`) degrade cleanly to stdlib `sqlite_exact` without aborting core installation, and `doctor` exits cleanly.
 3. Record the verified commit SHA in the tracking issue before closing.

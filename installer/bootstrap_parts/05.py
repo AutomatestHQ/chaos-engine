@@ -506,7 +506,12 @@ def _provision_shaft_agentic_tools(
     if str(h_root) not in sys.path:
      sys.path.insert(0, str(h_root))
     from runtime import tech_agentic_hydrator as _tah
-    _tah.hydrate_and_configure_project(project, scope=scope, trigger="installer")
+    _tah.hydrate_and_configure_project(
+     project,
+     scope=scope,
+     trigger="installer",
+     offline=(os.environ.get("CHAOS_ENGINE_OFFLINE") == "1"),
+    )
   except Exception:  # noqa: BLE001
    pass
 

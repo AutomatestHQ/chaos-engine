@@ -61,10 +61,10 @@ class OsEnvironmentProfile:
 
 def detect_linux_libc(*, elf_header_probe: bytes | None = None, musl_glob: tuple[str, ...] = ()) -> str:
  """Detect musl vs glibc safely without spawning `ldd` (which crashes or hangs on stripped containers)."""
- if musl_glob or any(Path(p).exists() for p in ("/lib/ld-musl-x86_64.so.1", "/lib/ld-musl-aarch64.so.1")):
-  return "musl"
  if elf_header_probe is not None:
   return "musl" if b"ld-musl-" in elf_header_probe else "glibc"
+ if musl_glob or any(Path(p).exists() for p in ("/lib/ld-musl-x86_64.so.1", "/lib/ld-musl-aarch64.so.1")):
+  return "musl"
  try:
   exe = Path(sys.executable)
   if exe.is_file():
@@ -103,7 +103,8 @@ def normalize_cross_os_path(
    rest = m.group(2).replace("/", BS) or BS
    text = f"{drive}:{rest}"
  if eff_os == "nt":
-  text = text.replace("/", BS)
+  import ntpath
+  text = ntpath.normpath(text.replace("/", BS))
   if enable_win_long_path and len(text) >= 248 and not text.startswith(WIN_LONG_PREFIX):
    if text.startswith(WIN_UNC_HEAD):
     return WIN_UNC_LONG_PREFIX + text.lstrip(BS)
@@ -162,21 +163,31 @@ def resolve_failure_artifact_dir(
  try:
   candidate.mkdir(parents=True, exist_ok=True)
   probe = candidate / f".write-probe-{os.getpid()}"
-  probe.write_text("ok", encoding="utf-8")
-  probe.unlink()
+  flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
+  fd = os.open(probe, flags, 0o600)
+  try:
+   os.write(fd, b"ok")
+  finally:
+   os.close(fd)
+  probe.unlink(missing_ok=True)
   return candidate
- except OSError as exc:
-  if exc.errno in {errno.EROFS, errno.EACCES, errno.EPERM} or True:
-   fallback.mkdir(parents=True, exist_ok=True)
-   return fallback
+ except OSError:
+  fallback.mkdir(parents=True, exist_ok=True)
+  return fallback
 
 
 def windows_self_upgrade_replace(target_bin: Path, staged_bin: Path, *, pid: int | None = None) -> dict[str, str]:
  """Stage locked-executable self-upgrade on Windows via `.old.<pid>` rename-aside trampoline."""
  target = Path(target_bin)
  staged = Path(staged_bin)
+ if staged.is_symlink() or not staged.is_file():
+  raise FileNotFoundError(f"staged binary missing or symlinked: {staged}")
+ if target.is_symlink():
+  raise ValueError(f"refusing to replace symlink target: {target}")
  cur_pid = os.getpid() if pid is None else int(pid)
  aside = target.with_name(f"{target.name}.old.{cur_pid}")
+ if aside.is_symlink():
+  raise ValueError(f"refusing to clobber symlink aside path: {aside}")
  if target.exists():
   if aside.exists():
    aside.unlink()
@@ -190,33 +201,61 @@ def windows_self_upgrade_replace(target_bin: Path, staged_bin: Path, *, pid: int
  return {"status": "replaced", "target": str(target), "aside": str(aside)}
 
 
+def _pid_is_alive(owner_pid: int) -> bool:
+ if owner_pid <= 0:
+  return False
+ if os.name == "nt":
+  import ctypes
+  SYNCHRONIZE = 0x00100000
+  handle = ctypes.windll.kernel32.OpenProcess(SYNCHRONIZE, False, owner_pid)
+  if handle:
+   ctypes.windll.kernel32.CloseHandle(handle)
+   return True
+  return False
+ try:
+  os.kill(owner_pid, 0)
+  return True
+ except ProcessLookupError:
+  return False
+ except PermissionError:
+  return True
+ except OSError:
+  return False
+
+
 def recover_or_acquire_pid_lock(lock_path: Path, *, current_pid: int | None = None, alive_pids: set[int] | None = None) -> dict[str, object]:
- """Acquire installer PID lock, recovering deterministically from crashed/stale PIDs."""
+ """Acquire installer PID lock atomically (O_CREAT|O_EXCL), recovering deterministically from stale PIDs."""
  pid = os.getpid() if current_pid is None else int(current_pid)
  lock_path = Path(lock_path)
  lock_path.parent.mkdir(parents=True, exist_ok=True)
- if lock_path.is_file() and not lock_path.is_symlink():
+ if lock_path.is_symlink():
+  return {"acquired": False, "reason": "symlink-lock"}
+ payload = (json.dumps({"pid": pid, "schemaVersion": 1}, sort_keys=True) + "\n").encode("utf-8")
+ create_flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
+ for _attempt in range(2):
   try:
-   existing = json.loads(lock_path.read_text(encoding="utf-8"))
-   owner_pid = int(existing.get("pid") or -1)
-  except (OSError, ValueError, TypeError):
-   owner_pid = -1
-  is_alive = (owner_pid in alive_pids) if alive_pids is not None else False
-  if alive_pids is None and owner_pid > 0 and owner_pid != pid:
+   fd = os.open(lock_path, create_flags, 0o600)
    try:
-    os.kill(owner_pid, 0)
-    is_alive = True
-   except ProcessLookupError:
-    is_alive = False
-   except PermissionError:
-    is_alive = True
-  if is_alive and owner_pid != pid:
-   return {"acquired": False, "reason": "contended", "ownerPid": owner_pid}
- payload = {"pid": pid, "schemaVersion": 1}
- tmp = lock_path.with_name(f".{lock_path.name}.{pid}.tmp")
- tmp.write_text(json.dumps(payload, sort_keys=True) + "\n", encoding="utf-8")
- tmp.replace(lock_path)
- return {"acquired": True, "pid": pid}
+    os.write(fd, payload)
+   finally:
+    os.close(fd)
+   return {"acquired": True, "pid": pid}
+  except FileExistsError:
+   try:
+    existing = json.loads(lock_path.read_text(encoding="utf-8"))
+    owner_pid = int(existing.get("pid") or -1)
+   except (OSError, ValueError, TypeError):
+    owner_pid = -1
+   if owner_pid == pid:
+    return {"acquired": True, "pid": pid}
+   is_alive = (owner_pid in alive_pids) if alive_pids is not None else _pid_is_alive(owner_pid)
+   if is_alive:
+    return {"acquired": False, "reason": "contended", "ownerPid": owner_pid}
+   try:
+    lock_path.unlink(missing_ok=True)
+   except OSError:
+    return {"acquired": False, "reason": "stale-unlink-failed", "ownerPid": owner_pid}
+ return {"acquired": False, "reason": "contended"}
 
 
 def evaluate_version_transition_policy(
@@ -232,8 +271,8 @@ def evaluate_version_transition_policy(
  cur = installed_version.strip().lstrip("vV")
  if cur == tgt:
   return {"scenario": "idempotent-reinstall", "allowed": True, "reason": "same-version"}
- cur_parts = tuple(int(x) for x in cur.split(".") if x.isdigit())
- tgt_parts = tuple(int(x) for x in tgt.split(".") if x.isdigit())
+ cur_parts = tuple(int(x) for x in cur.split(".") if x.isascii() and x.isdigit())
+ tgt_parts = tuple(int(x) for x in tgt.split(".") if x.isascii() and x.isdigit())
  if cur_parts and tgt_parts:
   if tgt_parts < cur_parts:
    return {
@@ -252,14 +291,16 @@ def verify_provider_lifecycle_matrix() -> dict[str, object]:
  for provider in SUPPORTED_10_PROVIDERS:
   kind = "bot-instruction-only" if provider in BOT_2_PROVIDERS else "hook-integrated-cli"
   for scenario in LIFECYCLE_9_SCENARIOS:
-   pol = (
-    evaluate_version_transition_policy("2.20261231.4", "2.20261220.0", allow_downgrade=False)
-    if scenario == "downgrade-guard"
-    else evaluate_version_transition_policy(
-     None if scenario == "fresh-install" else ("1.20261201.0" if scenario == "major-upgrade" else "2.20261230.1"),
-     "2.20261231.4",
-    )
-   )
+   if scenario == "downgrade-guard":
+    pol = evaluate_version_transition_policy("2.20261231.4", "2.20261220.0", allow_downgrade=False)
+   elif scenario == "fresh-install":
+    pol = evaluate_version_transition_policy(None, "2.20261231.4")
+   elif scenario == "idempotent-reinstall":
+    pol = evaluate_version_transition_policy("2.20261231.4", "2.20261231.4")
+   elif scenario == "major-upgrade":
+    pol = evaluate_version_transition_policy("1.20261201.0", "2.20261231.4")
+   else:
+    pol = evaluate_version_transition_policy("2.20261230.1", "2.20261231.4")
    cells.append({"provider": provider, "kind": kind, "scenario": scenario, "policy": pol})
  return {
   "ok": len(cells) == 90,

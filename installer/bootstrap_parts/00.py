@@ -1443,13 +1443,14 @@ def elide_middle_path(path_text: str, max_width: int, *, unicode: bool = True) -
  if len(raw) <= cap:
   return raw
  ell = "…" if unicode else "..."
- parts = [p for p in raw.replace("\\", "/").split("/") if p]
+ norm = raw.replace("\\", "/")
+ parts = [p for p in norm.split("/") if p]
  if len(parts) >= 2:
   tail = "/".join(parts[-2:])
   if len(tail) + len(ell) + 1 <= cap:
    head_budget = cap - len(tail) - len(ell) - 2
    if head_budget >= 2:
-    return f"{raw[:head_budget].rstrip('/')}/{ell}/{tail}"
+    return f"{norm[:head_budget].rstrip('/')}/{ell}/{tail}"
    return f"{ell}/{tail}"
   fname = parts[-1]
   if len(fname) + len(ell) + 1 <= cap:
@@ -1457,7 +1458,7 @@ def elide_middle_path(path_text: str, max_width: int, *, unicode: bool = True) -
  keep = max(4, cap - len(ell))
  left = keep // 2
  right = keep - left
- return f"{raw[:left]}{ell}{raw[-right:]}"
+ return f"{norm[:left]}{ell}{norm[-right:]}"
 def render_caliber_progress_bar(
  completed: int | float,
  total: int | float,
@@ -1469,7 +1470,6 @@ def render_caliber_progress_bar(
  dark_bg: bool = True,
 ) -> str:
  """Render a deterministic Caliber v2.1 progress bar ([████████░░░░] 62% or [#####...] 62%)."""
- del dark_bg
  slots = max(6, min(40, int(width)))
  denom = float(total) if float(total) > 0 else 1.0
  ratio = max(0.0, min(1.0, float(completed) / denom))
@@ -1481,8 +1481,12 @@ def render_caliber_progress_bar(
  else:
   bar_fill, bar_empty = "#" * filled, "." * empty
  if color:
-  painted_fill = f"{CYBERNETIC_RED}{bar_fill}\x1b[0m" if (truecolor and pct < 100) else paint(bar_fill, "ok" if pct >= 100 else "accent", color=True)
-  painted_empty = paint(bar_empty, "dim", color=True, intensity=True)
+  if bar_fill:
+   fill_sgr = CYBERNETIC_RED if dark_bg else "\x1b[38;2;155;17;30m"
+   painted_fill = f"{fill_sgr}{bar_fill}\x1b[0m" if (truecolor and pct < 100) else paint(bar_fill, "ok" if pct >= 100 else "accent", color=True)
+  else:
+   painted_fill = ""
+  painted_empty = paint(bar_empty, "dim", color=True, intensity=True) if bar_empty else ""
   return f"[{painted_fill}{painted_empty}] {pct:>3d}%"
  return f"[{bar_fill}{bar_empty}] {pct:>3d}%"
 def caliber_osc94_progress(percent: int | None = None, *, enabled: bool = False, state: str = "normal") -> str:
