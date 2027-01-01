@@ -1806,19 +1806,19 @@ def _has_output_redirection(command: str) -> bool:
         index += 1
     return False
 def _has_sub_outside_single_quotes(command: str) -> bool:
-    """True if ``$(...)`` or backtick appears outside single-quoted spans.
-    Double-quoted command substitutions are NOT skipped because bash expands them,
-    so ``_is_gh_remote_post`` rejects ``gh ... --body "$(rm -rf ...)"``."""
-    index = 0
-    while index < len(command):
+    """True if ``$(...)`` or backtick appears outside single-quoted spans (respecting double quotes and escapes)."""
+    index, n, in_double = 0, len(command), False
+    while index < n:
         char = command[index]
-        if char == "'":
+        if char == "\\" and index + 1 < n:
+            index += 2; continue
+        if not in_double and char == "'":
             end = command.find("'", index + 1)
-            index = end + 1 if end != -1 else len(command)
+            index = end + 1 if end != -1 else n
             continue
-        if command.startswith("$(", index):
-            return True
-        if char == "`":
+        if char == '"':
+            in_double = not in_double; index += 1; continue
+        if command.startswith("$(", index) or char == "`":
             return True
         index += 1
     return False
@@ -2000,8 +2000,14 @@ _GH_REMOTE_POST_PAIRS = frozenset({
 _GH_SKIP_FLAGS = frozenset({"--repo", "-R", "--hostname", "-H", "--title", "-t", "--body", "-b", "--body-file", "-F", "--label", "-l"})
 def _is_gh_remote_post(command: str) -> bool:
     scan_cmd = _strip_safe_gh_data_heredocs(command) if "<<" in command and ("\n" in command or "\r" in command) else command
-    parsed = shell_tokens(scan_cmd)
-    if not parsed or any(item in {";", "&&", "||", "|", "&"} for item in parsed) or _has_sub_outside_single_quotes(scan_cmd):
+    segs = [(sep, part.strip()) for sep, part in _merge_command_segments(scan_cmd) if part.strip()]
+    if len(segs) != 1 or segs[0][0] or _has_output_redirection(scan_cmd) or _has_sub_outside_single_quotes(scan_cmd):
+        return False
+    uq = _unquoted_shell_spans(scan_cmd)
+    if any(uq[i] and scan_cmd.startswith(op, i) for i in range(len(scan_cmd)) for op in ("<<", "<(", ">(")):
+        return False
+    parsed = shell_tokens(segs[0][1])
+    if not parsed or any(item in {";", "&&", "||", "|", "&"} for item in parsed):
         return False
     head, arguments = command_head(parsed)
     if head != "gh":

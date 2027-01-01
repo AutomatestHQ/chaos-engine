@@ -32,7 +32,15 @@ def _adb_base(serial: str = "") -> list[str]:
 def inspect_device_readiness(*, serial: str = "", runner: Runner = _default_runner) -> dict[str, object]:
     """Read-only check of screen wakefulness and ColorOS InstallGuideActivity presence."""
     base = _adb_base(serial)
-    power_proc = runner([*base, "shell", "dumpsys", "power"], timeout=15)
+    try:
+        power_proc = runner([*base, "shell", "dumpsys", "power"], timeout=15)
+    except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
+        return {
+            "ok": False,
+            "awake": False,
+            "consentDialogVisible": False,
+            "status": "blocking: unverifiable (adb dumpsys power failed)",
+        }
     if power_proc.returncode != 0:
         return {
             "ok": False,
@@ -42,7 +50,22 @@ def inspect_device_readiness(*, serial: str = "", runner: Runner = _default_runn
         }
     awake = bool(AWAKE_RE.search(power_proc.stdout))
 
-    win_proc = runner([*base, "shell", "dumpsys", "window"], timeout=15)
+    try:
+        win_proc = runner([*base, "shell", "dumpsys", "window"], timeout=15)
+    except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
+        return {
+            "ok": False,
+            "awake": awake,
+            "consentDialogVisible": False,
+            "status": "blocking: unverifiable (adb dumpsys window failed)",
+        }
+    if win_proc.returncode != 0:
+        return {
+            "ok": False,
+            "awake": awake,
+            "consentDialogVisible": False,
+            "status": "blocking: unverifiable (adb dumpsys window failed)",
+        }
     win_text = f"{win_proc.stdout}\n{win_proc.stderr}"
     consent_visible = INSTALL_GUIDE_ACTIVITY in win_text or "com.oplus.stdsp" in win_text
 

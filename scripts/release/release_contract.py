@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -29,7 +30,10 @@ CREDENTIAL_LEAK_RE = re.compile(
     r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|(?<![A-Za-z0-9])(?:ghp_|github_pat_|chp_|chci_)[A-Za-z0-9_]{8,}"
 )
 CERT_SHA256_RE = re.compile(r"certificate\s+SHA-256\s+digest:\s*([0-9a-fA-F:]{64,95})", re.IGNORECASE)
+V2_SCHEME_TRUE_RE = re.compile(r"verified\s+using\s+v2\s+scheme[^:\n]*:\s*true\b", re.IGNORECASE)
 RCLONE_ZERO_DIFF_RE = re.compile(r"\b0\s+differences\s+found\b", re.IGNORECASE)
+SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 RELEASE_STAGES = ("preflight", "build-sealed", "verify", "publish-drive", "upgrade-local")
 MIN_SDK_SIGNING = 24
 Runner = Callable[..., subprocess.CompletedProcess[str]]
@@ -59,14 +63,16 @@ def compute_calver_version_code(calver: str) -> int:
 
 
 def derive_calver(repo: Path, *, major: int = 1, runner: Runner = _default_runner) -> dict[str, object]:
-    """Derive CalVer + monotonic versionCode from git HEAD date and same-day first-parent count."""
+    """Derive CalVer + monotonic versionCode from git HEAD UTC date and same-day first-parent count."""
     head_proc = runner(["git", "-C", str(repo), "rev-parse", "HEAD"])
     if head_proc.returncode != 0 or not head_proc.stdout.strip():
         raise RuntimeError("unable to resolve git HEAD")
     commit_sha = head_proc.stdout.strip()
-    date_proc = runner(["git", "-C", str(repo), "show", "-s", "--format=%cd", "--date=format-local:%Y%m%d", "HEAD"])
-    day_stamp = date_proc.stdout.strip()
-    if date_proc.returncode != 0 or not re.fullmatch(r"[0-9]{8}", day_stamp):
+    ts_proc = runner(["git", "-C", str(repo), "show", "-s", "--format=%ct", "HEAD"])
+    raw_ts = ts_proc.stdout.strip()
+    if ts_proc.returncode == 0 and raw_ts.isdigit():
+        day_stamp = datetime.fromtimestamp(int(raw_ts), timezone.utc).strftime("%Y%m%d")
+    else:
         day_stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
     day_iso = f"{day_stamp[:4]}-{day_stamp[4:6]}-{day_stamp[6:8]}"
     count_proc = runner(
@@ -94,7 +100,9 @@ def _normalize_fingerprint(raw: str) -> str:
     return re.sub(r"[^0-9a-f]", "", str(raw or "").casefold())
 
 
-def _resolve_java_bin(java_home: Path | None, binary: str) -> Path | None:
+def _resolve_java_bin(
+    java_home: Path | None, binary: str, which: Callable[[str], str | None] = shutil.which
+) -> Path | None:
     if java_home is not None:
         cand = java_home / "bin" / binary
         if cand.is_file():
@@ -103,7 +111,7 @@ def _resolve_java_bin(java_home: Path | None, binary: str) -> Path | None:
         if exe.is_file():
             return exe
         return None
-    found = shutil.which(binary)
+    found = which(binary)
     return Path(found) if found else None
 
 
@@ -122,8 +130,8 @@ def run_preflight(
     errors: list[str] = []
     resolved_java = java_home or (Path(os.environ["JAVA_HOME"]) if os.environ.get("JAVA_HOME") else None)
 
-    javac = _resolve_java_bin(resolved_java, "javac")
-    java_bin = _resolve_java_bin(resolved_java, "java")
+    javac = _resolve_java_bin(resolved_java, "javac", which=which)
+    java_bin = _resolve_java_bin(resolved_java, "java", which=which)
     if javac is None:
         errors.append(
             f"full JDK with javac is required (JRE-only JAVA_HOME rejected: {resolved_java or 'PATH'})"
@@ -245,8 +253,8 @@ def run_build_sealed(
             errors.append(f"apksigner verify failed for {apk.name}")
         else:
             out_text = f"{verify_proc.stdout}\n{verify_proc.stderr}"
-            if "v2 scheme" in out_text.lower() and "false" in out_text.lower():
-                errors.append(f"v2 signing scheme disabled for {apk.name}")
+            if not V2_SCHEME_TRUE_RE.search(out_text):
+                errors.append(f"v2 signing scheme not verified true for {apk.name}")
             cert_match = CERT_SHA256_RE.search(out_text)
             if cert_match:
                 cert_digest = _normalize_fingerprint(cert_match.group(1))
@@ -254,14 +262,17 @@ def run_build_sealed(
     commit_proc = runner(["git", "-C", str(root), "rev-parse", "HEAD"])
     commit_sha = commit_proc.stdout.strip() if commit_proc.returncode == 0 else ""
 
-    sums_path, meta_path = _write_release_manifests(
-        out_dir,
-        app_name=app_name,
-        calver=calver,
-        version_code=version_code,
-        commit=commit_sha,
-        cert_sha256=cert_digest,
-    )
+    sums_str, meta_str = "", ""
+    if not errors:
+        sums_path, meta_path = _write_release_manifests(
+            out_dir,
+            app_name=app_name,
+            calver=calver,
+            version_code=version_code,
+            commit=commit_sha,
+            cert_sha256=cert_digest,
+        )
+        sums_str, meta_str = str(sums_path), str(meta_path)
     return {
         "ok": not errors,
         "stage": "build-sealed",
@@ -269,8 +280,8 @@ def run_build_sealed(
         "releaseDir": str(out_dir),
         "apks": [p.name for p in apks],
         "companions": [p.name for p in zips],
-        "sha256Sums": str(sums_path),
-        "releaseMeta": str(meta_path),
+        "sha256Sums": sums_str,
+        "releaseMeta": meta_str,
         "certSha256": cert_digest,
         "errors": errors,
     }
@@ -292,7 +303,8 @@ def run_verify(
 
     sums_path = out_dir / "SHA256SUMS.txt"
     meta_path = out_dir / "RELEASE_META.json"
-    if not sums_path.is_file():
+    listed_names: set[str] = set()
+    if not sums_path.is_file() or sums_path.is_symlink():
         errors.append("missing SHA256SUMS.txt")
     else:
         raw_sums = sums_path.read_text(encoding="utf-8", errors="replace")
@@ -307,15 +319,27 @@ def run_verify(
                 errors.append(f"malformed SHA256SUMS.txt line: {line}")
                 continue
             expected_hex, rel_name = parts[0].lower(), parts[1].strip().lstrip("*")
-            artifact = out_dir / rel_name
-            if not artifact.is_file():
-                errors.append(f"listed artifact missing: {rel_name}")
+            if not SHA256_HEX_RE.fullmatch(expected_hex):
+                errors.append(f"invalid SHA-256 hex digest for {rel_name}")
                 continue
+            if not rel_name or rel_name != Path(rel_name).name or "/" in rel_name or "\\" in rel_name:
+                errors.append(f"unsafe artifact path in SHA256SUMS.txt: {rel_name}")
+                continue
+            artifact = out_dir / rel_name
+            if artifact.is_symlink() or not artifact.is_file() or artifact.resolve().parent != out_dir:
+                errors.append(f"listed artifact missing or unsafe: {rel_name}")
+                continue
+            listed_names.add(rel_name)
             actual_hex = _sha256_file(artifact)
             if actual_hex != expected_hex:
                 errors.append(f"checksum mismatch for {rel_name}")
 
-    if not meta_path.is_file():
+    apks, zips = _collect_release_artifacts(out_dir)
+    for art in [*apks, *zips]:
+        if art.name not in listed_names:
+            errors.append(f"unlisted artifact not covered by SHA256SUMS.txt: {art.name}")
+
+    if not meta_path.is_file() or meta_path.is_symlink():
         errors.append("missing RELEASE_META.json")
     else:
         raw_meta = meta_path.read_text(encoding="utf-8", errors="replace")
@@ -329,7 +353,6 @@ def run_verify(
             errors.append("RELEASE_META.json is invalid JSON")
 
     expected_pin = _normalize_fingerprint(expected_cert_sha256)
-    apks, _ = _collect_release_artifacts(out_dir)
     verified_certs: dict[str, str] = {}
     for apk in apks:
         proc = runner(
@@ -339,6 +362,8 @@ def run_verify(
             errors.append(f"apksigner verify failed for {apk.name}")
             continue
         combined = f"{proc.stdout}\n{proc.stderr}"
+        if not V2_SCHEME_TRUE_RE.search(combined):
+            errors.append(f"v2 signing scheme not verified true for {apk.name}")
         match = CERT_SHA256_RE.search(combined)
         cert_fp = _normalize_fingerprint(match.group(1)) if match else ""
         verified_certs[apk.name] = cert_fp
@@ -370,6 +395,14 @@ def run_publish_drive(
 
     if not out_dir.is_dir():
         return {"ok": False, "stage": "publish-drive", "errors": ["release_dir does not exist"], "archived": []}
+    if not remote or ":" not in remote or remote.startswith("-"):
+        return {"ok": False, "stage": "publish-drive", "errors": [f"invalid rclone remote_root: {remote_root!r}"], "archived": []}
+    if previous_calver:
+        clean_prev = previous_calver.lstrip("v")
+        if not CALVER_RE.fullmatch(clean_prev):
+            return {"ok": False, "stage": "publish-drive", "errors": [f"invalid previous_calver: {previous_calver!r}"], "archived": []}
+    else:
+        clean_prev = ""
 
     copy_proc = runner(["rclone", "copy", str(out_dir), remote], timeout=300)
     if copy_proc.returncode != 0:
@@ -382,8 +415,8 @@ def run_publish_drive(
         errors.append("rclone check --one-way did not confirm 0 differences found; aborting archive")
         return {"ok": False, "stage": "publish-drive", "remote": remote, "archived": archived, "errors": errors}
 
-    if previous_calver and prior_files:
-        archive_dest = f"{remote}/archived-superseded/v{previous_calver.lstrip('v')}"
+    if clean_prev and prior_files:
+        archive_dest = f"{remote}/archived-superseded/v{clean_prev}"
         for name in prior_files:
             clean_name = Path(name).name
             if not clean_name:
@@ -431,15 +464,18 @@ def run_upgrade_local(
 
     health_status = 0
     if health_url:
-        if http_get is not None:
+        parsed_url = urllib.parse.urlparse(health_url)
+        if parsed_url.scheme not in {"http", "https"} or (parsed_url.hostname or "").casefold() not in LOOPBACK_HOSTS:
+            errors.append(f"health_url must target loopback http/https host: {health_url}")
+        elif http_get is not None:
             health_status = http_get(health_url)
         else:
             try:
-                with urllib.request.urlopen(health_url, timeout=15) as resp:  # nosec B310 - local health probe
+                with urllib.request.urlopen(health_url, timeout=15) as resp:  # nosec B310 - validated loopback http/https
                     health_status = int(resp.status)
             except (urllib.error.URLError, OSError, ValueError):
                 health_status = 0
-        if health_status != 200:
+        if not any("loopback" in e for e in errors) and health_status != 200:
             errors.append(f"health check {health_url} returned {health_status}")
 
     return {

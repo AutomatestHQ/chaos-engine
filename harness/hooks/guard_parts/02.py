@@ -1372,7 +1372,9 @@ def classify_result_failure(
         return "env-unavailable", tool
     if is_edit_mm:
         return "edit-mismatch", None
-    if "context canceled" in low_blob or str(payload.get("status", "")).casefold() == "context canceled":
+    _ctx_meta = "\n".join(str(payload.get(k) or "") for k in ("error", "message", "status")).casefold()
+    _ctx_err = [ln.strip().casefold() for ln in str(payload.get("stderr") or "").splitlines() if ln.strip()]
+    if any(m in _ctx_meta for m in ("context canceled", "context cancelled")) or any(ln in {"context canceled", "context cancelled"} or ln.endswith((": context canceled", ": context cancelled")) for ln in _ctx_err):
         return "context canceled", None
     if blocked_outcome_reason(blob):
         return "blocked", None

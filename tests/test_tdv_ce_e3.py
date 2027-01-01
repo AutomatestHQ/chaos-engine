@@ -132,3 +132,13 @@ def test_tdv_ce_07_grok_user_hosts_and_doctor_and_step_counter(tmp_path: Path) -
     last_line = [ln for ln in buf.getvalue().splitlines() if "DONE" in ln][-1]
     assert "[14/14]" in last_line
     assert "[14/15]" not in last_line
+
+    # Rollback completion must preserve original _planned_total for failure reporting
+    rep2 = boot.InstallReporter(stream=io.StringIO(), environ={"CHAOS_ENGINE_NO_COLOR": "1"})
+    rep2._planned_total = 11
+    rep2.start("Install core", remaining=("Verify", "Clean up"))
+    rep2.fail("boom")
+    rep2.start("Roll back", remaining=())
+    rep2.complete("Roll back", remaining=())
+    rep2.close()
+    assert rep2._planned_total == 11

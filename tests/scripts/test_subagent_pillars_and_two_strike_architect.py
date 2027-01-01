@@ -478,8 +478,9 @@ def test_context_canceled_manage_task_kill_does_not_trip_two_strike(tmp_path: Pa
  sid = "ctx-cancel-sid"
  esc.note_edit(project, sid, "harness/runtime/foo.py")
  for idx in range(3):
+  err_txt = "context cancelled" if idx == 2 else "context canceled"
   cls, missing = post.classify_result_failure(
-   {"error": "context canceled", "exit_code": 1},
+   {"error": err_txt, "exit_code": 1},
    ("pytest tests/scripts/test_x.py",),
    tool_name="Bash",
   )
@@ -494,3 +495,10 @@ def test_context_canceled_manage_task_kill_does_not_trip_two_strike(tmp_path: Pa
   )
   assert res["tripped"] is False and res["streak"] == 0
  assert esc.load_streak(project, sid)["escalated"] is False
+ # Arbitrary stdout mentioning "context canceled" in a real test failure stays tool-failure
+ cls_stdout, _ = post.classify_result_failure(
+  {"stdout": "FAIL TestContext: context canceled", "exit_code": 1},
+  ("go test ./...",),
+  tool_name="Bash",
+ )
+ assert cls_stdout == "tool-failure"

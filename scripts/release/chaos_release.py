@@ -40,6 +40,8 @@ def _stage_argv(
     app_name: str,
     calver: str = "",
     remote_root: str = "",
+    previous_calver: str = "",
+    prior_files: list[str] | None = None,
     expected_cert_sha256: str = "",
     service_name: str = "",
     health_url: str = "",
@@ -55,7 +57,12 @@ def _stage_argv(
             args.extend(["--expected-cert-sha256", expected_cert_sha256])
         return args
     if stage == "publish-drive":
-        return [*base, "--release-dir", str(release_dir), "--remote-root", remote_root]
+        args = [*base, "--release-dir", str(release_dir), "--remote-root", remote_root]
+        if previous_calver:
+            args.extend(["--previous-calver", previous_calver])
+        for pf in prior_files or []:
+            args.extend(["--prior-file", str(pf)])
+        return args
     args = list(base)
     if service_name:
         args.extend(["--service", service_name])
@@ -84,6 +91,9 @@ def orchestrate_release(
         contract_script = repo / "scripts" / "release" / "release_contract.py"
         calver = str(spec.get("calver") or "")
         remote_root = str(spec.get("remoteRoot") or f"gdrive:{app_name}")
+        previous_calver = str(spec.get("previousCalver") or "")
+        raw_prior = spec.get("priorFiles")
+        prior_files = [str(p) for p in raw_prior] if isinstance(raw_prior, list) else []
         cert_pin = str(spec.get("expectedCertSha256") or "")
         service_name = str(spec.get("service") or "")
         health_url = str(spec.get("healthUrl") or "")
@@ -111,6 +121,8 @@ def orchestrate_release(
                 app_name=app_name,
                 calver=calver,
                 remote_root=remote_root,
+                previous_calver=previous_calver,
+                prior_files=prior_files,
                 expected_cert_sha256=cert_pin,
                 service_name=service_name,
                 health_url=health_url,
@@ -124,7 +136,7 @@ def orchestrate_release(
                         parsed = loaded
                 except json.JSONDecodeError:
                     parsed = {}
-            stage_ok = proc.returncode == 0 and bool(parsed.get("ok", True))
+            stage_ok = proc.returncode == 0 and bool(parsed.get("ok", False))
             if stage == "preflight" and not calver and isinstance(parsed.get("calver"), str):
                 calver = str(parsed["calver"])
             stage_logs.append(

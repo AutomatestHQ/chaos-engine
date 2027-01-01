@@ -70,7 +70,7 @@ def test_preflight_and_build_verify_publish_upgrade_happy_and_fail_paths(tmp_pat
         if "rev-parse" in cmd:
             return _cp(0, "b" * 40 + "\n")
         if "show" in cmd:
-            return _cp(0, "20270101\n")
+            return _cp(0, "1798761600\n")  # 2027-01-01T00:00:00Z
         if "rev-list" in cmd:
             return _cp(0, "2\n")
         return _cp(0, "")
@@ -96,7 +96,15 @@ def test_preflight_and_build_verify_publish_upgrade_happy_and_fail_paths(tmp_pat
     def build_runner(cmd: list[str], **_kw):
         if cmd[0] == "apksigner":
             assert "--min-sdk-version" in cmd and "24" in cmd
-            return _cp(0, f"Verified using v2 scheme: true\nSigner #1 certificate SHA-256 digest: {cert_hex}\n")
+            return _cp(
+                0,
+                "Verifies\n"
+                "Verified using v1 scheme (JAR signing): false\n"
+                "Verified using v2 scheme (APK Signature Scheme v2): true\n"
+                "Verified using v3 scheme (APK Signature Scheme v3): true\n"
+                "Verified using v4 scheme (APK Signature Scheme v4): false\n"
+                f"Signer #1 certificate SHA-256 digest: {cert_hex}\n",
+            )
         if cmd[0] == "git":
             return _cp(0, "b" * 40 + "\n")
         return _cp(0, "package: name='org.automatest.app'\n")
@@ -116,6 +124,22 @@ def test_preflight_and_build_verify_publish_upgrade_happy_and_fail_paths(tmp_pat
     assert ver_idsig["ok"] is False
     assert any(".idsig" in e for e in ver_idsig["errors"])
     (rel / "extra.idsig").unlink()
+
+    # Path traversal & unlisted artifact rejected in run_verify
+    unlisted = rel / "rogue.zip"
+    unlisted.write_bytes(b"zip")
+    ver_unlisted = rc.run_verify(rel, expected_cert_sha256=cert_hex, runner=build_runner)
+    assert ver_unlisted["ok"] is False and any("unlisted" in e for e in ver_unlisted["errors"])
+    unlisted.unlink()
+    orig_sums = (rel / "SHA256SUMS.txt").read_text(encoding="utf-8")
+    (rel / "SHA256SUMS.txt").write_text(f"{'0'*64}  ../outside.apk\n", encoding="utf-8")
+    ver_trav = rc.run_verify(rel, expected_cert_sha256=cert_hex, runner=build_runner)
+    assert ver_trav["ok"] is False and any("unsafe artifact path" in e for e in ver_trav["errors"])
+    (rel / "SHA256SUMS.txt").write_text(orig_sums, encoding="utf-8")
+
+    # Reject invalid remote_root and previous_calver traversal
+    assert rc.run_publish_drive(rel, remote_root="-flag:bad")["ok"] is False
+    assert rc.run_publish_drive(rel, remote_root="gdrive:app", previous_calver="../../evil")["ok"] is False
 
     # publish-drive must NEVER archive if rclone check --one-way fails
     calls: list[list[str]] = []
@@ -163,6 +187,8 @@ def test_preflight_and_build_verify_publish_upgrade_happy_and_fail_paths(tmp_pat
         http_get=lambda _u: 200,
     )
     assert upg["ok"] is True
+    upg_ssrf = rc.run_upgrade_local(health_url="file:///etc/passwd")
+    assert upg_ssrf["ok"] is False and any("loopback" in e for e in upg_ssrf["errors"])
 
 
 def test_chaos_release_orchestrator_and_markdown(tmp_path: Path) -> None:
@@ -172,24 +198,59 @@ def test_chaos_release_orchestrator_and_markdown(tmp_path: Path) -> None:
     (repo_a / "scripts" / "release" / "release_contract.py").write_text("# stub\n", encoding="utf-8")
 
     seen_stages: list[str] = []
+    seen_cmds: list[list[str]] = []
 
     def fake_runner(cmd: list[str], **_kw):
+        seen_cmds.append(cmd)
         stage = cmd[3]
         seen_stages.append(stage)
         payload = {"ok": True, "stage": stage, "calver": "1.20270101.0"}
         return _cp(0, json.dumps(payload) + "\n")
 
-    report = cr.orchestrate_release([{"app": "chaos-control", "repo": str(repo_a)}], runner=fake_runner)
+    report = cr.orchestrate_release(
+        [
+            {
+                "app": "chaos-control",
+                "repo": str(repo_a),
+                "previousCalver": "1.20261231.0",
+                "priorFiles": ["old.apk"],
+            }
+        ],
+        runner=fake_runner,
+    )
     assert report["ok"] is True
     assert seen_stages == list(cr.STAGES)
+    pub_cmd = next(c for c in seen_cmds if c[3] == "publish-drive")
+    assert "--previous-calver" in pub_cmd and "--prior-file" in pub_cmd
     md = cr.render_markdown_summary(report)
     assert "`chaos-control`" in md and "**PASS**" in md
+
+    # Non-JSON stdout must fail closed
+    rep_bad = cr.orchestrate_release(
+        [{"app": "chaos-control", "repo": str(repo_a)}],
+        stages=("preflight",),
+        runner=lambda _c, **_k: _cp(0, "not-json\n"),
+    )
+    assert rep_bad["ok"] is False
 
 
 def test_adb_sideload_preflight_blocks_cleanly_without_bypass(tmp_path: Path) -> None:
     adb = _load("adb_preflight_t1", ADB_PATH)
     apk = tmp_path / "app.apk"
     apk.write_bytes(b"apk")
+
+    # dumpsys window failure must fail closed
+    r_win_fail = adb.inspect_device_readiness(
+        runner=lambda cmd, **_kw: _cp(0, "mWakefulness=Awake\n") if "power" in cmd else _cp(1, "", "error: device offline"),
+    )
+    assert r_win_fail["ok"] is False and "dumpsys window failed" in r_win_fail["status"]
+
+    # dumpsys timeout must fail closed cleanly
+    def _raise_to(cmd, **_kw):
+        raise subprocess.TimeoutExpired(cmd=cmd, timeout=15)
+
+    r_pow_to = adb.inspect_device_readiness(runner=_raise_to)
+    assert r_pow_to["ok"] is False and "blocking: unverifiable" in r_pow_to["status"]
 
     # Screen asleep -> blocking: unverifiable
     r_asleep = adb.sideload_apk_bounded(

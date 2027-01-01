@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import time
 import urllib.error
@@ -195,12 +196,19 @@ def inventory(repo: Path, *, file_cap: int = FILE_CAP) -> list[dict]:
  repo = Path(repo)
  _sd = {".git", ".chaos-engine", ".chaos-engine-state", ".chaos-engine-user", ".grok", ".claude", ".cursor", ".codex", ".gemini", ".opencode", ".windsurf", ".junie", ".roo", "node_modules"}
  _pp = {"chaos-engine", "caveman", "ponytail", "icm-architect"}
- files = [
-  path for path in repo.rglob("*")
-  if path.is_file() and not path.is_symlink()
-  and not any(part in _sd for part in path.relative_to(repo).parts[:-1])
-  and not (len(path.relative_to(repo).parts) >= 3 and path.relative_to(repo).parts[0] == "plugins" and path.relative_to(repo).parts[1] in _pp)
- ]
+ files: list[Path] = []
+ for dirpath, dirnames, filenames in os.walk(repo, followlinks=False):
+  rel_dir = Path(dirpath).relative_to(repo).parts
+  dirnames[:] = sorted(
+   d for d in dirnames
+   if d not in _sd
+   and not (rel_dir == ("plugins",) and d in _pp)
+   and not (Path(dirpath) / d).is_symlink()
+  )
+  for fname in filenames:
+   fpath = Path(dirpath) / fname
+   if fpath.is_file() and not fpath.is_symlink():
+    files.append(fpath)
  files.sort(key=lambda path: (0 if path.name in MANIFEST_NAMES or path.name.endswith((".yml", ".yaml")) else 1, path.as_posix()))
  files = files[:file_cap]
  found: list[dict] = []
