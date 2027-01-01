@@ -6,6 +6,7 @@ import importlib.util
 import json
 import subprocess
 from pathlib import Path
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 RC_PATH = ROOT / "scripts" / "release" / "release_contract.py"
@@ -395,6 +396,49 @@ def test_d26a_chaos_release_status_and_fleet_doctor(tmp_path: Path, capsys) -> N
     assert bad_doc["ok"] is False
     codes = {f["code"] for f in bad_doc["findings"]}
     assert {"COPPA-ZERO-EGRESS", "INV-01-VISIBILITY", "HEALTH-UNHEALTHY"} <= codes
+    # P2 #7: failing apps report ok=False and render **FAIL** in Markdown
+    hub_row = next(a for a in bad_doc["apps"] if a["app"] == "chaos-hub")
+    assert hub_row["ok"] is False
+    bad_md = cr.render_fleet_markdown(bad_doc)
+    assert "| `chaos-hub` |" in bad_md and "**FAIL**" in bad_md
+
+    # P1 #1: path traversal app identifiers rejected
+    for bad_app in ("../evil", "/tmp/evil", "a/b", "-flag"):
+        with pytest.raises(ValueError):
+            cr.collect_fleet_status([{"app": bad_app}], repo_root=tmp_path, which=lambda _: None)
+
+    # P1 #2: intermediate symlink dir & non-UTF8 RELEASE_META.json fail closed safely
+    ext_dir = tmp_path / "external_scripts"
+    ext_dir.mkdir()
+    (ext_dir / "fleet_doctor.py").write_text('import json\nprint(json.dumps({"ok": True}))\n', encoding="utf-8")
+    sym_repo = tmp_path / "sym-app"
+    (sym_repo / "scripts").mkdir(parents=True)
+    (sym_repo / "scripts" / "release").symlink_to(ext_dir)
+    (sym_repo / "RELEASE_META.json").write_bytes(b"\xff\xfe\x00invalid-utf8")
+    meta = cr._probe_repo_metadata(sym_repo)
+    assert meta["hasFleetDoctor"] is False and meta["delegatedOk"] is None and meta["releaseMetaCalver"] == ""
+
+    # P1 #3: userinfo@host, backslash, bad port, DNS-rebound localhost rejected; HTTPException caught
+    for bad_url in (
+        "http://user:pass@127.0.0.1:8080/health",
+        "http://evil.com\\@127.0.0.1/health",
+        "http://127.0.0.1:99999/health",
+        "http://127.0.0.1\n/health",
+    ):
+        h_bad = cr.probe_local_health(bad_url, http_probe=lambda _u, _t: (_ for _ in ()).throw(AssertionError("must not dial")))
+        assert h_bad["loopback"] is False and h_bad["ok"] is False
+    h_rebind = cr.probe_local_health("http://localhost:8080/health", resolver=lambda _h: ["93.184.216.34"])
+    assert h_rebind["loopback"] is False and h_rebind["ok"] is False
+
+    # P1 #4: option injection rejected, Linux rc!=0 -> probe-error & not-found -> state=not-found, Windows anchored fields
+    assert cr.probe_os_unit(service="--system", platform_name="linux", which=lambda _: "/usr/bin/systemctl")["state"] == "invalid-unit"
+    assert cr.probe_os_unit(launch_agent="-evil", platform_name="darwin", which=lambda _: "/bin/launchctl")["state"] == "invalid-unit"
+    assert cr.probe_os_unit(scheduled_task="/TN", platform_name="win32", which=lambda _: "schtasks")["state"] == "invalid-unit"
+    assert cr.probe_os_unit(service="a.service", platform_name="linux", which=lambda _: "/usr/bin/systemctl", runner=lambda _c, **_k: _cp(1, ""))["state"] == "probe-error"
+    nf = cr.probe_os_unit(service="missing.service", platform_name="linux", which=lambda _: "/usr/bin/systemctl", runner=lambda _c, **_k: _cp(0, "LoadState=not-found\nActiveState=inactive\n"))
+    assert nf["installed"] is False and nf["state"] == "not-found"
+    win_ready = cr.probe_os_unit(scheduled_task="RunningTask", platform_name="win32", which=lambda _: "schtasks", runner=lambda _c, **_k: _cp(0, "TaskName: \\RunningTask\nNext Run Time: Disabled\nStatus: Ready\nScheduled Task State: Enabled\n"))
+    assert win_ready["active"] is False and win_ready["enabled"] is True
 
     # Redaction strips accidental bearer/PAT tokens
     redacted = cr._redact_sensitive_text("Bearer supersecrettoken123 ghp_1234567890abcdef")

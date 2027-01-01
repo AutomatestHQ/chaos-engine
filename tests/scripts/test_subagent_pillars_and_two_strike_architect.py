@@ -519,3 +519,6 @@ def test_context_canceled_manage_task_kill_does_not_trip_two_strike(tmp_path: Pa
   assert r1["tripped"] is False and r1["streak"] == 1
   assert r2["tripped"] is True and r2["streak"] == 2
   assert esc.load_streak(project, real_sid)["escalated"] is True
+ # Multiline stdout starting with "context canceled" + "FAIL" must NOT collide with ignored cancellation fingerprint
+ fp_multi = post._failure_fingerprint({"stdout": "context canceled\nFAIL TestReal"}, "t1", "tool-failure")
+ assert fp_multi != "tool-failure:context canceled" and "FAIL TestReal" in fp_multi

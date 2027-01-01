@@ -276,3 +276,21 @@ def test_1562_discover_llama_user_units_non_path_and_vram(monkeypatch):
   monkeypatch.setattr(SG.shutil,"which",lambda _:None)
   res_win=SG.discover_local_coding_envs(sensors=OK)
   assert res_win["environments"]==[] and res_win["alignment_required"]is False
+  # R1 P2: deduplicate shared unit names, keep disabled --user unit, and match script-backed vllm via aliases
+  py_dir=td/"2002";py_dir.mkdir()
+  (py_dir/"cmdline").write_bytes(b"/usr/bin/python3.12\0/usr/local/bin/vllm\0serve\0")
+  (py_dir/"comm").write_text("python3.12\n",encoding="utf-8")
+  (py_dir/"status").write_text("VmRSS:\t204800 kB\n",encoding="utf-8")
+  monkeypatch.setattr(SG.sys,"platform","linux")
+  monkeypatch.setattr(SG.glob,"glob",lambda p:[str(py_dir)]if p=="/proc/[0-9]*"else[])
+  monkeypatch.setattr(SG.shutil,"which",lambda b:"/usr/bin/systemctl"if b=="systemctl"else None)
+  def _fake_sp_r1(cmd):
+   if"ollama.service"in cmd:return mock.Mock(returncode=0,stdout="active\n"if"is-active"in cmd else"enabled\n")
+   if"--user"in cmd and"vllm.service"in cmd:return mock.Mock(returncode=3 if"is-active"in cmd else 1,stdout="inactive\n"if"is-active"in cmd else"disabled\n")
+   return mock.Mock(returncode=4,stdout="inactive\n"if"is-active"in cmd else"not-found\n")
+  monkeypatch.setattr(SG,"_sp",_fake_sp_r1)
+  res_r1=SG.discover_local_coding_envs(sensors=OK)
+  ol=next(e for e in res_r1["environments"]if e["name"]=="ollama")
+  assert ol["units"]==["ollama.service"]
+  vl=next(e for e in res_r1["environments"]if e["name"]=="vllm")
+  assert vl["running"]is True and vl["boot_enabled"]is False and vl["rollback_hint"]=="systemctl --user start vllm.service"

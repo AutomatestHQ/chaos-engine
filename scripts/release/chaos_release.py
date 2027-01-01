@@ -10,9 +10,12 @@ stateless ``status`` / ``fleet-doctor`` commands across all 4 Chaos apps (0 MiB 
 from __future__ import annotations
 
 import argparse
+import http.client
+import ipaddress
 import json
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import urllib.error
@@ -23,7 +26,9 @@ from typing import Callable
 
 STAGES = ("preflight", "build-sealed", "verify", "publish-drive", "upgrade-local")
 DEFAULT_REPOS = ("chaos-control", "chaos-terminal", "chaos-vr", "chaos-hub")
-LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+_APP_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_POSIX_UNIT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9@._:-]{0,127}$")
+_WIN_TASK_RE = re.compile(r"^[A-Za-z0-9\\][A-Za-z0-9 _./\\-]{0,127}$")
 _SENSITIVE_TEXT_RE = re.compile(
     r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|(?<![A-Za-z0-9])(?:ghp_|github_pat_|chp_|chci_|sk-)[A-Za-z0-9_.-]{8,}|(?i:bearer\s+[A-Za-z0-9._~+/=-]{8,})"
 )
@@ -85,9 +90,41 @@ def _redact_sensitive_text(value: object) -> str:
     return _SENSITIVE_TEXT_RE.sub("[REDACTED]", text)
 
 
-def _is_loopback_http_url(url: str) -> bool:
-    parsed = urllib.parse.urlparse(str(url or "").strip())
-    return parsed.scheme in {"http", "https"} and (parsed.hostname or "").casefold() in LOOPBACK_HOSTS
+def _is_loopback_http_url(
+    url: str,
+    *,
+    resolver: Callable[[str], list[str]] | None = None,
+) -> bool:
+    raw = str(url or "").strip()
+    if not raw or "\\" in raw or any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in raw):
+        return False
+    parsed = urllib.parse.urlparse(raw)
+    if parsed.scheme not in {"http", "https"}:
+        return False
+    if parsed.username is not None or parsed.password is not None or "@" in (parsed.netloc or ""):
+        return False
+    try:
+        _ = parsed.port
+    except ValueError:
+        return False
+    host = (parsed.hostname or "").strip().casefold()
+    if not host:
+        return False
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        pass
+    if host != "localhost":
+        return False
+    try:
+        if resolver is not None:
+            addrs = resolver(host)
+        else:
+            infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+            addrs = [str(info[4][0]) for info in infos if info and info[4]]
+        return bool(addrs) and all(ipaddress.ip_address(addr.split("%", 1)[0]).is_loopback for addr in addrs)
+    except (OSError, ValueError):
+        return False
 
 
 def _default_http_probe(url: str, timeout: int = 5) -> tuple[int, str]:
@@ -102,7 +139,7 @@ def _default_http_probe(url: str, timeout: int = 5) -> tuple[int, str]:
             return int(resp.status), _redact_sensitive_text(raw)
     except urllib.error.HTTPError as exc:
         return int(exc.code), ""
-    except (urllib.error.URLError, OSError, ValueError):
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
         return 0, ""
 
 
@@ -123,12 +160,16 @@ def probe_os_unit(
         sc = which("systemctl")
         if not unit or not sc:
             return {"supervisor": "systemd-user", "unit": unit, "installed": False, "active": False, "enabled": None, "state": "unavailable"}
+        if not _POSIX_UNIT_RE.fullmatch(unit):
+            return {"supervisor": "systemd-user", "unit": unit, "installed": False, "active": False, "enabled": None, "state": "invalid-unit"}
         try:
             proc = runner(
-                [sc, "--user", "show", unit, "--property=LoadState,ActiveState,SubState,UnitFileState"],
+                [sc, "--user", "show", "--property=LoadState,ActiveState,SubState,UnitFileState", "--", unit],
                 timeout=timeout,
             )
         except (OSError, subprocess.SubprocessError):
+            return {"supervisor": "systemd-user", "unit": unit, "installed": False, "active": False, "enabled": None, "state": "probe-error"}
+        if proc.returncode != 0:
             return {"supervisor": "systemd-user", "unit": unit, "installed": False, "active": False, "enabled": None, "state": "probe-error"}
         props: dict[str, str] = {}
         for line in (proc.stdout or "").splitlines():
@@ -139,27 +180,30 @@ def probe_os_unit(
         active_state = props.get("ActiveState", "")
         unit_file_state = props.get("UnitFileState", "")
         installed = bool(load_state and load_state not in {"not-found", "masked"})
-        active = active_state == "active"
+        active = installed and active_state == "active"
         enabled: bool | None = (
             unit_file_state in {"enabled", "enabled-runtime", "static"}
-            if unit_file_state and unit_file_state != "not-found"
+            if installed and unit_file_state and unit_file_state != "not-found"
             else None
         )
+        state = load_state if load_state in {"not-found", "masked"} else (active_state or load_state or "unknown")
         return {
             "supervisor": "systemd-user",
             "unit": unit,
             "installed": installed,
             "active": active,
             "enabled": enabled,
-            "state": active_state or (load_state or "unknown"),
+            "state": state,
         }
     if plat == "darwin":
         label = str(launch_agent or service or "").strip()
         lc = which("launchctl")
         if not label or not lc:
             return {"supervisor": "launchd", "unit": label, "installed": False, "active": False, "enabled": None, "state": "unavailable"}
+        if not _POSIX_UNIT_RE.fullmatch(label):
+            return {"supervisor": "launchd", "unit": label, "installed": False, "active": False, "enabled": None, "state": "invalid-unit"}
         try:
-            proc = runner([lc, "list", label], timeout=timeout)
+            proc = runner([lc, "list", "--", label], timeout=timeout)
         except (OSError, subprocess.SubprocessError):
             return {"supervisor": "launchd", "unit": label, "installed": False, "active": False, "enabled": None, "state": "probe-error"}
         installed = proc.returncode == 0
@@ -178,19 +222,22 @@ def probe_os_unit(
         st = which("schtasks")
         if not task or not st:
             return {"supervisor": "task-scheduler", "unit": task, "installed": False, "active": False, "enabled": None, "state": "unavailable"}
+        if not _WIN_TASK_RE.fullmatch(task) or task.startswith(("/", "-")):
+            return {"supervisor": "task-scheduler", "unit": task, "installed": False, "active": False, "enabled": None, "state": "invalid-unit"}
         try:
             proc = runner([st, "/Query", "/TN", task, "/FO", "LIST"], timeout=timeout)
         except (OSError, subprocess.SubprocessError):
             return {"supervisor": "task-scheduler", "unit": task, "installed": False, "active": False, "enabled": None, "state": "probe-error"}
         installed = proc.returncode == 0
-        out = (proc.stdout or "").casefold()
-        active = installed and "running" in out
+        out = proc.stdout or ""
+        active = installed and bool(re.search(r"(?im)^status\s*:\s*running\b", out))
+        disabled = bool(re.search(r"(?im)^scheduled\s+task\s+state\s*:\s*disabled\b", out))
         return {
             "supervisor": "task-scheduler",
             "unit": task,
             "installed": installed,
             "active": active,
-            "enabled": (installed and "disabled" not in out) if installed else None,
+            "enabled": (installed and not disabled) if installed else None,
             "state": "running" if active else ("ready" if installed else "not-found"),
         }
     return {"supervisor": "unknown", "unit": str(service or ""), "installed": False, "active": False, "enabled": None, "state": "unsupported"}
@@ -201,12 +248,13 @@ def probe_local_health(
     *,
     timeout: int = 5,
     http_probe: HttpProbe = _default_http_probe,
+    resolver: Callable[[str], list[str]] | None = None,
 ) -> dict[str, object]:
     """Read-only loopback-only local health probe with redaction (enforces COPPA zero-egress)."""
     url = str(health_url or "").strip()
     if not url:
         return {"configured": False, "loopback": True, "ok": True, "httpStatus": 0, "calver": "", "state": "unconfigured"}
-    if not _is_loopback_http_url(url):
+    if not _is_loopback_http_url(url, resolver=resolver):
         return {
             "configured": True,
             "loopback": False,
@@ -236,6 +284,24 @@ def probe_local_health(
     }
 
 
+def _safe_repo_file(repo_root: Path, *rel_parts: str) -> Path | None:
+    """Resolve a regular file strictly inside ``repo_root`` with zero symlinks on any path component."""
+    cur = repo_root
+    for part in rel_parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return None
+    if not cur.is_file():
+        return None
+    try:
+        resolved = cur.resolve()
+        if not resolved.is_relative_to(repo_root):
+            return None
+    except OSError:
+        return None
+    return resolved
+
+
 def _probe_repo_metadata(
     repo: Path | None,
     *,
@@ -243,27 +309,28 @@ def _probe_repo_metadata(
     timeout: int = 15,
 ) -> dict[str, object]:
     """Read-only inspection of repo release_contract.py, RELEASE_META.json, and optional fleet_doctor.py."""
-    if repo is None:
+    if repo is None or repo.is_symlink():
         return {"present": False, "hasReleaseContract": False, "hasFleetDoctor": False, "releaseMetaCalver": "", "delegatedOk": None}
     resolved = Path(repo).resolve()
     if not resolved.is_dir():
         return {"present": False, "hasReleaseContract": False, "hasFleetDoctor": False, "releaseMetaCalver": "", "delegatedOk": None}
-    rc_script = resolved / "scripts" / "release" / "release_contract.py"
-    fd_script = resolved / "scripts" / "release" / "fleet_doctor.py"
-    has_rc = rc_script.is_file() and not rc_script.is_symlink()
-    has_fd = fd_script.is_file() and not fd_script.is_symlink()
+    rc_script = _safe_repo_file(resolved, "scripts", "release", "release_contract.py")
+    fd_script = _safe_repo_file(resolved, "scripts", "release", "fleet_doctor.py")
+    has_rc = rc_script is not None
+    has_fd = fd_script is not None
     meta_calver = ""
-    for cand in (resolved / "RELEASE_META.json", resolved / "dist" / "sealed" / "RELEASE_META.json"):
-        if cand.is_file() and not cand.is_symlink():
+    for rel_parts in (("RELEASE_META.json",), ("dist", "sealed", "RELEASE_META.json")):
+        cand = _safe_repo_file(resolved, *rel_parts)
+        if cand is not None:
             try:
                 doc = json.loads(cand.read_text(encoding="utf-8"))
                 if isinstance(doc, dict) and isinstance(doc.get("calver"), str):
                     meta_calver = _redact_sensitive_text(doc["calver"].strip())
                     break
-            except (OSError, json.JSONDecodeError):
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
                 pass
     delegated_ok: bool | None = None
-    if has_fd:
+    if fd_script is not None:
         try:
             proc = runner([sys.executable, "-B", str(fd_script), "--json"], cwd=resolved, timeout=timeout)
             if proc.returncode == 0 and proc.stdout.strip():
@@ -295,19 +362,26 @@ def _resolve_fleet_targets(
         app = str(spec.get("app") or (Path(str(spec["repo"])).name if spec.get("repo") else "")).strip()
         if not app:
             continue
+        if not _APP_SLUG_RE.fullmatch(app) or ".." in app:
+            raise ValueError(f"unsafe fleet app identifier: {app!r}")
         merged = dict(by_app.get(app, {"app": app, "visibility": "public-mit", "isolation": "standard"}))
         merged.update(spec)
         merged["app"] = app
         by_app[app] = merged
         if app not in ordered:
             ordered.append(app)
+    root_resolved = Path(repo_root).resolve() if repo_root is not None else None
     out: list[dict[str, object]] = []
     for app in ordered:
         item = dict(by_app[app])
-        if not item.get("repo") and repo_root is not None:
-            cand = Path(repo_root) / app
-            if cand.is_dir():
-                item["repo"] = str(cand)
+        if not item.get("repo") and root_resolved is not None:
+            cand = root_resolved / app
+            if not cand.is_symlink() and cand.is_dir():
+                try:
+                    if cand.resolve().is_relative_to(root_resolved):
+                        item["repo"] = str(cand)
+                except OSError:
+                    pass
         out.append(item)
     return out
 
@@ -402,23 +476,31 @@ def run_fleet_doctor(
         health = entry["health"]
         unit = entry["unit"]
         repo_info = entry["repo"]
+        app_err = False
         if app == "chaos-hub" and vis != "private-commercial":
             inv_ok = False
+            app_err = True
             findings.append({"app": app, "severity": "error", "code": "INV-01-VISIBILITY", "detail": "chaos-hub must remain private-commercial"})
         if app in {"chaos-control", "chaos-vr", "chaos-terminal"} and vis != "public-mit":
             inv_ok = False
+            app_err = True
             findings.append({"app": app, "severity": "error", "code": "INV-04-VISIBILITY", "detail": f"{app} must remain public-mit"})
         if app == "chaos-vr" and (iso != "coppa-zero-egress" or health.get("loopback") is not True):
             coppa_ok = False
+            app_err = True
             findings.append({"app": app, "severity": "error", "code": "COPPA-ZERO-EGRESS", "detail": "chaos-vr must stay loopback-only with coppa-zero-egress"})
         if health.get("configured") and not health.get("ok"):
+            app_err = True
             findings.append({"app": app, "severity": "error", "code": "HEALTH-UNHEALTHY", "detail": f"local health probe failed ({health.get('state')})"})
         if unit.get("installed") and not unit.get("active"):
             findings.append({"app": app, "severity": "warning", "code": "UNIT-INACTIVE", "detail": f"installed unit {unit.get('unit')} is {unit.get('state')}"})
         if repo_info.get("present") and not repo_info.get("hasReleaseContract"):
             findings.append({"app": app, "severity": "warning", "code": "MISSING-RELEASE-CONTRACT", "detail": "scripts/release/release_contract.py not found in repo"})
         if repo_info.get("delegatedOk") is False:
+            app_err = True
             findings.append({"app": app, "severity": "error", "code": "FLEET-DOCTOR-DELEGATE-FAIL", "detail": "repo scripts/release/fleet_doctor.py reported failure"})
+        if app_err:
+            entry["ok"] = False
 
     checks.append({"name": "stateless-zero-spof", "ok": True, "detail": "0 MiB idle RAM, 0 new SPOF"})
     checks.append({"name": "inv-01-inv-04-boundary", "ok": inv_ok, "detail": "private commercial chaos-hub vs public MIT repos"})

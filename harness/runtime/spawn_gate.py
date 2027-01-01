@@ -195,12 +195,14 @@ def _ptab():
    exe=_t(lambda:os.readlink(str(pd/"exe")),OSError)
    eb=P(exe.removesuffix(" (deleted)")).name if exe else ""
    cmd_b=_t(lambda:(pd/"cmdline").read_bytes(),OSError)
-   cb=cmd_b.split(b"\0")[0].rsplit(b"/",1)[-1].decode("utf-8",errors="replace").strip()if cmd_b else ""
+   parts=[x.rsplit(b"/",1)[-1].decode("utf-8",errors="replace").strip()for x in(cmd_b.split(b"\0")[:2]if cmd_b else[])if x]
+   cb=parts[0]if parts else""
    cm=_rd(str(pd/"comm"))or""
    nm=eb or cb or cm
    if not nm:continue
+   aliases=frozenset(x for x in(eb,*parts,cm)if x)
    rm=re.search(r"^VmRSS:\s+(\d+)\s+kB",_rd(str(pd/"status"))or"",re.M)
-   rs.append((nm,round(int(rm[1])/1024,1)if rm else 0.0,pid))
+   rs.append((nm,round(int(rm[1])/1024,1)if rm else 0.0,pid,aliases))
   except OSError:continue
  return rs
 def _vram_map():
@@ -235,11 +237,11 @@ def _probe_units(units):
  for u,is_usr in units:
   ua,ue,ex=_ust_detail(u,user=is_usr)
   if ua is True or ue is True:
-   found.append(u)
+   if u not in found:found.append(u)
    if prim is None or(ua is True and not any_act):prim,p_usr=u,is_usr
    if ua is True:any_act=True
    if ue is True:any_en=True
-  elif ex and ue is False and prim is None and not is_usr:seen_false=True;prim,p_usr=u,is_usr
+  elif ex and ue is False and prim is None:seen_false=True;prim,p_usr=u,is_usr
  be=True if any_en else(False if seen_false else None)
  return any_act,be,prim,p_usr,found
 def discover_local_coding_envs(fixture_rows=None,*,policy=None,sensors=None):
@@ -254,7 +256,7 @@ def discover_local_coding_envs(fixture_rows=None,*,policy=None,sensors=None):
  else:
   pt=_ptab();vm=None
   for nm,bn,uns in _GENVS:
-   rows=[(r[1],r[2]if len(r)>2 else None)for r in pt if r[0]==bn]
+   rows=[(r[1],r[2]if len(r)>2 else None)for r in pt if r[0]==bn or(len(r)>3 and bn in r[3])]
    mt=[m for m,_ in rows];pids=[pid for _,pid in rows if isinstance(pid,int)]
    ua,ue,un,is_usr,f_units=_probe_units(uns)
    rn=bool(mt)or bool(ua);inst=bool(shutil.which(bn))or bool(mt)or bool(f_units)

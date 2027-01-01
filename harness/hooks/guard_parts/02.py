@@ -1432,9 +1432,10 @@ def _failure_fingerprint(shown: dict, target: str, failure_class: str) -> str:
         raw = str(shown.get(key) or "").strip()
         if not raw:
             continue
-        first_line = next((line.strip() for line in raw.splitlines() if line.strip()), "")
-        if first_line:
-            return f"{failure_class}:{first_line[:120]}"
+        lines = [line.strip() for line in raw.splitlines() if line.strip()]
+        if lines:
+            head = lines[0] if len(lines) == 1 or lines[0].casefold() not in {"context canceled", "context cancelled"} else f"{lines[0]} | {lines[1]}"
+            return f"{failure_class}:{head[:120]}"
     return f"{failure_class}:{target}"
 def _record_architect_post_tool(
     event: dict, commands: tuple[str, ...], tool_name: str, session_id: str
