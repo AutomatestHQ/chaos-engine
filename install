@@ -98,7 +98,7 @@ ce_lu="https://raw.githubusercontent.com/${ce_repo}/${ce_ref}/install.sh"
 ce_legacy="$(mktemp "$ce_tmp/ce-legacy-XXXXXX")"
 _ce_phase "downloading ${ce_repo}@${ce_ref} installer"
 if command -v curl >/dev/null 2>&1;then _ce_curl_dl --retry 2 --max-time 60 --max-filesize 2097152 -o "$ce_legacy" "$ce_lu"
-elif command -v wget >/dev/null 2>&1;then ce_wh="$(wget --help 2>&1 || true)";case "$ce_wh" in *--https-only*) case "$ce_wh" in *--secure-protocol*) wget --https-only --secure-protocol=TLSv1_2 -qO "$ce_legacy" --timeout=30 "$ce_lu";; *) wget --https-only -qO "$ce_legacy" --timeout=30 "$ce_lu";; esac;; *) printf 'Chaos Engine: curl or GNU wget (--https-only) required to avoid HTTPS downgrade\n' >&2;exit 1;; esac
+elif command -v wget >/dev/null 2>&1;then ce_wh="$(wget --help 2>&1 || true)";case "$ce_wh" in *--https-only*) case "$ce_wh" in *--secure-protocol*) wget --https-only --secure-protocol=TLSv1_2 -qO "$ce_legacy" --timeout=30 --tries=3 "$ce_lu";; *) wget --https-only -qO "$ce_legacy" --timeout=30 --tries=3 "$ce_lu";; esac;; *) printf 'Chaos Engine: curl or GNU wget (--https-only) required to avoid HTTPS downgrade\n' >&2;exit 1;; esac
 else printf 'Chaos Engine: curl or wget required\n' >&2;exit 1;fi
 _ce_sha256(){
  if command -v sha256sum >/dev/null 2>&1;then sha256sum "$1" | awk '{print $1}'

@@ -457,7 +457,7 @@ function Install-ChaosEngineUv([string]$Work) {
     }
     $actual = Get-ChaosEngineFileSha256 $archive
     if ($actual -ne $digest) { throw "uv download checksum verification failed" }
-    Expand-ChaosEngineZip $archive $Work
+    if (Test-ChaosEngineStage0Tty) { [Console]::Error.WriteLine("ChaosEngine: extracting uv runtime...") }; Expand-ChaosEngineZip $archive $Work
     $uv = Join-Path $Work "uv.exe"
     if (-not (Test-Path -LiteralPath $uv -PathType Leaf)) { throw "uv archive is missing its executable" }
     if ($IsWindows -or $PSVersionTable.PSVersion.Major -lt 6) { Unblock-File -LiteralPath $uv -ErrorAction SilentlyContinue }

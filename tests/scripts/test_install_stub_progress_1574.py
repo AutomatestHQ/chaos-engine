@@ -5,8 +5,6 @@ import contextlib
 import hashlib
 import io
 import os
-import pty
-import select
 import shlex
 import shutil
 import subprocess
@@ -25,6 +23,8 @@ def _which(name: str) -> str | None:
  cand = Path.home() / ".local" / "bin" / name
  return str(cand) if cand.is_file() and os.access(cand, os.X_OK) else None
 def _run_pty_stderr(args: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str, str]:
+ import pty
+ import select
  master, slave = pty.openpty()
  try:
   proc = subprocess.Popen(args, cwd=str(cwd), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=slave, close_fds=True)
@@ -229,17 +229,38 @@ class InstallStubProgress1574Tests(unittest.TestCase):
     self.assertIn(phase, err, err)
    call_tty = _rt(log).splitlines()[0]
    self.assertIn("-fL --progress-bar", call_tty)
+   self.assertIn("--proto =https --tlsv1.2", call_tty)
    self.assertIn("--connect-timeout 15 --speed-time 20 --speed-limit 10240", call_tty)
    log.unlink(missing_ok=True)
-   res_pipe = subprocess.run(["sh", str(wrapper)], cwd=proj, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, check=False)
+   ca = root / "corp-ca.pem"
+   _wt(ca, "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n")
+   res_pipe = subprocess.run(
+    ["sh", str(wrapper)],
+    cwd=proj,
+    env={**env, "HTTPS_PROXY": "http://proxy.example:3128", "SSL_CERT_FILE": str(ca)},
+    stdin=subprocess.DEVNULL,
+    capture_output=True,
+    text=True,
+    timeout=30,
+    check=False,
+   )
    self.assertEqual(0, res_pipe.returncode, res_pipe.stderr + res_pipe.stdout)
    self.assertNotIn("Chaos Engine: resolving ", res_pipe.stderr)
    self.assertNotIn("Chaos Engine: launching installer...", res_pipe.stderr)
    call_pipe = _rt(log).splitlines()[0]
    self.assertIn("-fsSL", call_pipe)
    self.assertNotIn("--progress-bar", call_pipe)
+   self.assertIn("--proto =https --tlsv1.2", call_pipe)
    self.assertIn("--connect-timeout 15 --speed-time 20 --speed-limit 10240", call_pipe)
-   for extra_args, extra_env in ((["--quiet"], {}), (["--json"], {}), ([], {"CHAOS_ENGINE_QUIET": "1"}), ([], {"CHAOS_ENGINE_JSON": "1"})):
+   self.assertIn("--proxy http://proxy.example:3128", call_pipe)
+   self.assertIn(f"--cacert {ca}", call_pipe)
+   for extra_args, extra_env in (
+    (["--quiet"], {}),
+    (["-q"], {}),
+    (["--json"], {}),
+    ([], {"CHAOS_ENGINE_QUIET": "1"}),
+    ([], {"CHAOS_ENGINE_JSON": "1"}),
+   ):
     log.unlink(missing_ok=True)
     rc_q, _out_q, err_q = _run_pty_stderr(["sh", str(wrapper), *extra_args], proj, {**env, **extra_env})
     self.assertEqual(0, rc_q, err_q)
@@ -255,16 +276,18 @@ class InstallStubProgress1574Tests(unittest.TestCase):
   self.assertIn("_cePhase", install_txt)
   self.assertIn("-TimeoutSec 20", install_txt)
   self.assertIn("[Console]::IsErrorRedirected", install_txt)
+  self.assertIn("--tries=3", install_txt)
   ps1_raw = INSTALL_PS1.read_bytes()
   self.assertFalse(ps1_raw.startswith(b"\xef\xbb\xbf"))
   ps1_txt = ps1_raw.decode("utf-8")
-  for needle in ("Test-ChaosEngineStage0Tty", "--progress-bar", "--speed-time", "--speed-limit", "10240", "-TimeoutSec 20", "launching installer..."):
+  for needle in ("Test-ChaosEngineStage0Tty", "--progress-bar", "--speed-time", "--speed-limit", "10240", "-TimeoutSec 20", "extracting uv runtime...", "launching installer..."):
    self.assertIn(needle, ps1_txt, needle)
   if os.name != "nt":
    self.assertEqual(0, subprocess.run(["sh", "-n", str(INSTALL), str(INSTALL_SH)], capture_output=True, text=True, check=False).returncode)
   pwsh = _which("pwsh") or _which("powershell")
   if pwsh is None:
    self.skipTest("pwsh not available")
+  ps_base = [pwsh, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
   with _TD() as td:
    root = Path(td)
    d1 = root / "check.ps1"
@@ -278,16 +301,16 @@ class InstallStubProgress1574Tests(unittest.TestCase):
     "  if ($errs.Count -gt 0) { throw \"Parse error in $p\" }\n"
     "}\n"
     ". $args[1] -ParseOnly\n"
-    "if (Test-ChaosEngineStage0Tty) { throw 'expected false when stderr is redirected' }\n"
-    "$Quiet = $true\n"
-    "if (Test-ChaosEngineStage0Tty) { throw 'expected false under -Quiet' }\n"
-    "$Quiet = $false; $Json = $true\n"
-    "if (Test-ChaosEngineStage0Tty) { throw 'expected false under -Json' }\n"
-    "Write-Output 'PS_PARITY_OK'\n",
+    "$r0 = Test-ChaosEngineStage0Tty\n"
+    "$Quiet = $true; $rq = Test-ChaosEngineStage0Tty; $Quiet = $false\n"
+    "$Json = $true; $rj = Test-ChaosEngineStage0Tty; $Json = $false\n"
+    "$env:CHAOS_ENGINE_QUIET = '1'; $req = Test-ChaosEngineStage0Tty; $env:CHAOS_ENGINE_QUIET = $null\n"
+    "$env:CHAOS_ENGINE_JSON = '1'; $rej = Test-ChaosEngineStage0Tty; $env:CHAOS_ENGINE_JSON = $null\n"
+    "Write-Output \"STATES=$r0,$rq,$rj,$req,$rej\"\n",
    )
-   res = subprocess.run([pwsh, "-NoProfile", "-File", str(d1), str(INSTALL), str(INSTALL_PS1)], capture_output=True, text=True, timeout=30, check=False)
+   res = subprocess.run([*ps_base, str(d1), str(INSTALL), str(INSTALL_PS1)], capture_output=True, text=True, timeout=30, check=False)
    self.assertEqual(0, res.returncode, res.stderr + res.stdout)
-   self.assertIn("PS_PARITY_OK", res.stdout)
+   self.assertIn("STATES=False,False,False,False,False", res.stdout)
    d2 = root / "exec.ps1"
    _wt(
     d2,
@@ -301,13 +324,50 @@ class InstallStubProgress1574Tests(unittest.TestCase):
     "$pass = @(if ($args.Count -gt 1) { $args[1..($args.Count - 1)] })\n"
     "& ([scriptblock]::Create($script)) @pass\n",
    )
-   res2 = subprocess.run([pwsh, "-NoProfile", "-File", str(d2), str(INSTALL), "-Quiet"], capture_output=True, text=True, timeout=30, check=False)
+   res2 = subprocess.run([*ps_base, str(d2), str(INSTALL), "-Quiet"], capture_output=True, text=True, timeout=30, check=False)
    self.assertEqual(0, res2.returncode, res2.stderr + res2.stdout)
    self.assertIn("PS_STUB_LAUNCHED", res2.stdout)
    self.assertEqual("", res2.stderr, res2.stderr)
    if os.name != "nt":
     clean_ps_env = {k: v for k, v in os.environ.items() if k not in {"CHAOS_ENGINE_QUIET", "CHAOS_ENGINE_JSON"}}
-    rc_tty, out_tty, err_tty = _run_pty_stderr([pwsh, "-NoProfile", "-File", str(d2), str(INSTALL)], root, clean_ps_env)
+    rc_st, out_st, err_st = _run_pty_stderr([*ps_base, str(d1), str(INSTALL), str(INSTALL_PS1)], root, clean_ps_env)
+    self.assertEqual(0, rc_st, err_st + out_st)
+    self.assertIn("STATES=True,False,False,False,False", out_st)
+    curl_log = root / "ps-curl.log"
+    fake_curl = root / "fake-curl.sh"
+    _wt(fake_curl, f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> {shlex.quote(str(curl_log))}\nexit 0\n")
+    fake_curl.chmod(0o755)
+    d3 = root / "curl_dl.ps1"
+    _wt(
+     d3,
+     "Set-StrictMode -Version Latest\n"
+     "$ErrorActionPreference = 'Stop'\n"
+     ". $args[0] -ParseOnly\n"
+     "$fake = $args[1]\n"
+     "function Get-Command { param($Name, $CommandType, $ErrorAction)\n"
+     "  if ($Name -eq 'curl.exe') { return [pscustomobject]@{ Source = $fake } }\n"
+     "  return Microsoft.PowerShell.Core\\Get-Command @PSBoundParameters\n"
+     "}\n"
+     "$env:HTTPS_PROXY = 'http://corp.example:8080'\n"
+     "$env:CHAOS_ENGINE_CA_BUNDLE = '/tmp/ca.pem'\n"
+     "$env:CHAOS_ENGINE_FIXTURE_ORIGIN = ''\n"
+     "$ok1 = Invoke-ChaosEngineCurlDownload 'https://example.test/b.py' '/tmp/out1.py'\n"
+     "$Quiet = $true\n"
+     "$ok2 = Invoke-ChaosEngineCurlDownload 'https://example.test/b.py' '/tmp/out2.py'\n"
+     "Write-Output \"CURL_OK=$ok1,$ok2\"\n",
+    )
+    rc_dl, out_dl, err_dl = _run_pty_stderr([*ps_base, str(d3), str(INSTALL_PS1), str(fake_curl)], root, clean_ps_env)
+    self.assertEqual(0, rc_dl, err_dl + out_dl)
+    self.assertIn("CURL_OK=True,True", out_dl)
+    dl_calls = _rt(curl_log).splitlines()
+    self.assertEqual(2, len(dl_calls), dl_calls)
+    for flag in ("-fL --progress-bar", "--connect-timeout 15", "--speed-time 20", "--speed-limit 10240", "--max-time 120", "--proxy http://corp.example:8080", "--cacert /tmp/ca.pem", "--proto =https --tlsv1.2"):
+     self.assertIn(flag, dl_calls[0], dl_calls[0])
+    self.assertNotIn("-fsSL", dl_calls[0])
+    self.assertIn("-fsSL", dl_calls[1])
+    self.assertNotIn("--progress-bar", dl_calls[1])
+    self.assertIn("--speed-time 20 --speed-limit 10240", dl_calls[1])
+    rc_tty, out_tty, err_tty = _run_pty_stderr([*ps_base, str(d2), str(INSTALL)], root, clean_ps_env)
     self.assertEqual(0, rc_tty, err_tty + out_tty)
     self.assertIn("PS_STUB_LAUNCHED", out_tty)
     self.assertIn("Chaos Engine: resolving ", err_tty)
@@ -322,7 +382,7 @@ class InstallStubProgress1574Tests(unittest.TestCase):
      ([], {"CHAOS_ENGINE_QUIET": "1"}),
      ([], {"CHAOS_ENGINE_JSON": "1"}),
     ):
-     rc_q, out_q, err_q = _run_pty_stderr([pwsh, "-NoProfile", "-File", str(d2), str(INSTALL), *ps_flags], root, {**clean_ps_env, **ps_env})
+     rc_q, out_q, err_q = _run_pty_stderr([*ps_base, str(d2), str(INSTALL), *ps_flags], root, {**clean_ps_env, **ps_env})
      self.assertEqual(0, rc_q, f"{ps_flags}/{ps_env}: {err_q}{out_q}")
      self.assertIn("PS_STUB_LAUNCHED", out_q)
      self.assertEqual("", err_q, f"{ps_flags}/{ps_env}: {err_q!r}")
