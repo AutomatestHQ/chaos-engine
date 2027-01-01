@@ -767,7 +767,7 @@ def _segment_targets(
  if _hf: raise Unsure("unverifiable wrapper invocation")
  cwd, cwd_computed = _apply_wrapper_chdirs(_wc, cwd, cwd_computed)
  rest_masks = _suffix_masks(arguments, rest, quote_masks)
- if not _is_allowed_runner_ldconfig_head(head, arguments) and not _is_allowed_clean_script_tool_head(head, arguments, clean_tracked=clean_tracked):
+ if not _is_allowed_runner_ldconfig_head(head, arguments) and not _is_allowed_clean_script_tool_head(head, arguments, clean_tracked=clean_tracked, quote_masks=quote_masks):
   _refuse_computed_head(head, arguments)
  if head in {"rm", "unlink", "shred"}:
   targets = _rm_targets(rest, rest_masks)

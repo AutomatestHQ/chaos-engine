@@ -509,6 +509,41 @@ def install_secret_guard(project: Path, guard_source: Path, *, commit: str = "",
  "backstop": use_backstop,
  "manifestSha256": hashlib.sha256(manifest_bytes).hexdigest(),
  }
+def _strip_sh_comments(text: str) -> str:
+ """Remove shell `#` comments outside quotes for shim precedence inspection (#1537)."""
+ out: list[str] = []
+ for line in text.splitlines():
+  in_sq = in_dq = False
+  esc = False
+  cut = len(line)
+  for idx, ch in enumerate(line):
+   if esc:
+    esc = False
+    continue
+   if ch == "\\" and not in_sq:
+    esc = True
+    continue
+   if ch == "'" and not in_dq:
+    in_sq = not in_sq
+   elif ch == '"' and not in_sq:
+    in_dq = not in_dq
+   elif ch == "#" and not in_sq and not in_dq and (idx == 0 or line[idx - 1].isspace()):
+    cut = idx
+    break
+  out.append(line[:cut])
+ return "\n".join(out)
+def _python_has_flag_literal(source: str, flag: str) -> bool:
+ """True when ``flag`` appears as a Python string token (ignores comments, #1537)."""
+ import io, tokenize
+ try:
+  for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+   if tok.type == tokenize.STRING:
+    val = tok.string
+    if flag in val:
+     return True
+ except (tokenize.TokenError, IndentationError):
+  return False
+ return False
 def _shim_flag_compat_failure(target: Path, project: Path) -> str:
  """#1537: verify installed shims prefer sibling runners and match runner CLI flags."""
  checks = (
@@ -522,40 +557,44 @@ def _shim_flag_compat_failure(target: Path, project: Path) -> str:
    raw_shim = hp.read_text(encoding="utf-8")
   except OSError:
    continue
-  shim_code = "\n".join(ln for ln in raw_shim.splitlines() if not ln.lstrip().startswith("#"))
+  shim_code = _strip_sh_comments(raw_shim)
   if not re.search(rf"(?:^|\s){re.escape(flag)}(?:\s|$|[\"'])", shim_code):
    continue
   sib_tok = f'"$(dirname "$0")/{script_name}"'
-  ov_tok = f'"$ROOT/.chaos-engine/runtime/{script_name}"'
+  ov_toks = [
+   f'"$ROOT/.chaos-engine/runtime/{script_name}"',
+   f'"$ROOT/harness/runtime/{script_name}"',
+   f'"$ROOT/.chaos-engine/{script_name}"',
+  ]
+  if script_name == "commit_identity.py":
+   ov_toks.append(f'"$ROOT/chaos-engine/{script_name}"')
   sib_pos = shim_code.find(sib_tok)
-  ov_pos = shim_code.find(ov_tok)
-  if sib_pos == -1 or (ov_pos != -1 and ov_pos < sib_pos):
+  ov_positions = [pos for tok in ov_toks if (pos := shim_code.find(tok)) != -1]
+  if sib_pos == -1 or any(pos < sib_pos for pos in ov_positions):
    return (
     f"{hook_name} resolves repo overlay {script_name} before sibling; "
     "re-run `install.py repair --project .`"
    )
-  sib_script = target / script_name
-  if sib_script.is_symlink():
-   return f"{script_name} escapes hook directory"
   candidates = [
-   sib_script,
+   target / script_name,
    project / ".chaos-engine" / "runtime" / script_name,
    project / "harness" / "runtime" / script_name,
    project / ".chaos-engine" / script_name,
   ]
   if script_name == "commit_identity.py":
    candidates.append(project / "chaos-engine" / script_name)
-  runner = next((c for c in candidates if c.is_file() and not c.is_symlink()), None)
-  if runner is None:
+  first_hit = next((c for c in candidates if c.is_symlink() or c.exists()), None)
+  if first_hit is None or not first_hit.is_file():
    return f"{hook_name} invokes {script_name} {flag} but {script_name} is missing; re-run `install.py repair --project .`"
+  if first_hit.is_symlink():
+   return f"{script_name} escapes hook directory"
   try:
-   raw_runner = runner.read_text(encoding="utf-8")
+   raw_runner = first_hit.read_text(encoding="utf-8")
   except OSError as error:
    return f"{script_name} unreadable: {type(error).__name__}"
-  runner_code = "\n".join(ln for ln in raw_runner.splitlines() if not ln.lstrip().startswith("#"))
-  if not re.search(rf"""["']{re.escape(flag)}["']""", runner_code):
+  if not _python_has_flag_literal(raw_runner, flag):
    return (
-    f"{hook_name} invokes {flag} not supported by {runner.name}; "
+    f"{hook_name} invokes {flag} not supported by {first_hit.name}; "
     "re-run `install.py repair --project .`"
    )
  return ""

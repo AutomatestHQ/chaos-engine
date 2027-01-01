@@ -1399,7 +1399,7 @@ def _command_targets(
    raise Unsure("unverifiable wrapper invocation")
   seg_cwd, seg_cwd_computed = _apply_wrapper_chdirs(wrap_chdirs, cwd, cwd_computed)
   rest_masks = _suffix_masks(cmd.words, rest, cmd.word_masks)
-  if not _is_allowed_runner_ldconfig_head(head, cmd.words) and not _is_allowed_clean_script_tool_head(head, cmd.words, clean_tracked=clean_tracked):
+  if not _is_allowed_runner_ldconfig_head(head, cmd.words) and not _is_allowed_clean_script_tool_head(head, cmd.words, clean_tracked=clean_tracked, quote_masks=cmd.word_masks):
    _refuse_computed_head(head, cmd.words, cwd=seg_cwd, cwd_computed=seg_cwd_computed)
   if clean_tracked and _apply_clean_script_assignments(cmd.words, local_vars, local_mktemp, cwd, script_path):
    continue
@@ -1410,15 +1410,11 @@ def _command_targets(
    if trap_idx < len(rest) and rest[trap_idx] == "--":
     trap_idx += 1
    if trap_idx < len(rest) and rest[trap_idx]:
-    sub_found, _ = _command_targets(
-     rest[trap_idx],
-     seg_cwd,
-     cwd_computed=seg_cwd_computed,
-     clean_tracked=True,
-     script_path=script_path,
-     vars_map=local_vars,
-     mktemp_vars=local_mktemp,
-    )
+    _ct = _CLEAN_SCRIPT_TEXT.set("")
+    try:
+     sub_found, _ = _command_targets(rest[trap_idx], seg_cwd, cwd_computed=seg_cwd_computed, clean_tracked=True, script_path=script_path, vars_map=local_vars, mktemp_vars=local_mktemp)
+    finally:
+     _CLEAN_SCRIPT_TEXT.reset(_ct)
     found.extend(sub_found)
    continue
   if head == "eval":
@@ -2040,7 +2036,7 @@ def _is_ce_self_cleanup_entry(wt_path: Path, porcelain_line: str, *, adopted: di
   return True, rel_clean
  if code == "??" and allow_build_artifacts and _is_ephemeral_build_artifact_rel(rel_clean):
   return True, rel_clean
- if code in {"??", "!!"} and sealed_build_patterns and _matches_sealed_build_patterns(rel_clean, sealed_build_patterns):
+ if code in {"??", "!!"} and sealed_build_patterns and _matches_sealed_build_patterns(rel_clean, sealed_build_patterns) and not never_touch(target) and ".git" not in rel_clean.split("/"):
   return True, rel_clean
  norm_key = os.path.normcase(rel_clean)
  expected_sha = adopted.get(norm_key)

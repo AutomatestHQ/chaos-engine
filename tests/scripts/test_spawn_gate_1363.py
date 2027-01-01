@@ -193,6 +193,8 @@ def test_1548_ust_and_discover_envs_systemd(monkeypatch):
    return mock.Mock(returncode=re_,stdout=oe)
   monkeypatch.setattr(SG,"_sp",_fake_sp)
   assert SG._ust("ollama.service")==exp
+ monkeypatch.setattr(SG,"_sp",mock.Mock(side_effect=SG.S.TimeoutExpired(["systemctl"],5)))
+ assert SG._ust("ollama.service")==(None,None)
  monkeypatch.setattr(SG,"_sp",lambda cmd:mock.Mock(returncode=0,stdout="active\n"if cmd[1]=="is-active"else"enabled\n"))
  monkeypatch.setattr(SG,"_ptab",lambda:[("ollama",128.5)])
  res=SG.discover_local_coding_envs(sensors=OK)

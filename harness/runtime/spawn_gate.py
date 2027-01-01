@@ -195,8 +195,8 @@ def _ptab():
 def _ust(u):
  if not u or not(sc:=shutil.which("systemctl")):return None,None
  def q(s):
-  o=_sp([sc,s,u])
-  return o.stdout.strip()if o.returncode in(0,1,3,4)else None
+  o=_t(lambda:_sp([sc,s,u]),_E)
+  return o.stdout.strip()if o is not None and o.returncode in(0,1,3,4)else None
  a,e=q("is-active"),q("is-enabled")
  return(a=="active"if a else None),(e in("enabled","enabled-runtime","static")if e else None)
 def discover_local_coding_envs(fixture_rows=None,*,policy=None,sensors=None):

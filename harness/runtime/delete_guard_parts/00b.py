@@ -493,33 +493,95 @@ def _tool_path_matches_expected(val: str, expected_base: str, *, allow_prefix_va
  return "$" not in val
 
 
-def _safe_tool_fallback_atom(atom: str, expected_base: str) -> bool:
+def _safe_tool_cmd_sub_atom(atom: str, expected_base: str, script_text: str) -> bool:
  s = atom.strip()
  if not s:
   return False
  if re.fullmatch(rf"command\s+-v\s+(?:--\s+)?{re.escape(expected_base)}(?:\s+2>/dev/null)?", s):
   return True
  m = re.fullmatch(r"""resolve_sdk_bin\s+["']([^"']+)["']""", s)
- if m:
-  return _tool_path_matches_expected(m.group(1), expected_base, allow_prefix_vars=True)
- return _tool_path_matches_expected(s.strip("'\""), expected_base, allow_prefix_vars=True)
+ if m and _tool_path_matches_expected(m.group(1), expected_base, allow_prefix_vars=True):
+  fn_m = re.search(r"(?:^|\n)\s*(?:function\s+)?resolve_sdk_bin\s*(?:\(\s*\))?\s*\{([\s\S]*?)(?:\n\}|\s*\})", script_text)
+  if fn_m is None:
+   return False
+  body = fn_m.group(1)
+  return not (DELETE_WORD.search(body) or _EVAL_WORD.search(body))
+ return False
 
 
-def _safe_tool_rhs_in_script(rhs: str, ident: str, expected_base: str) -> bool:
+def _safe_tool_rhs_in_script(rhs: str, ident: str, expected_base: str, script_text: str) -> bool:
  s = rhs.strip()
  if not s or "\n" in s or "\r" in s or "`" in s:
   return False
  if _tool_path_matches_expected(s, expected_base, allow_prefix_vars=True):
   return True
  if s.startswith("$(") and s.endswith(")"):
+  try:
+   if _scan_balanced_paren(s, 1) != len(s):
+    return False
+  except ValueError:
+   return False
   inner = s[2:-1].strip()
-  return bool(inner) and all(_safe_tool_fallback_atom(part, expected_base) for part in inner.split("||"))
- m = re.fullmatch(rf"\$\{{({re.escape(ident)}(?:_BIN)?):-([^}}]+)\}}", s)
- if m:
-  fb = m.group(2).strip()
-  if fb.startswith("$(") and fb.endswith(")"):
-   fb = fb[2:-1].strip()
-  return bool(fb) and all(_safe_tool_fallback_atom(part, expected_base) for part in fb.split("||"))
+  return bool(inner) and all(_safe_tool_cmd_sub_atom(part, expected_base, script_text) for part in inner.split("||"))
+ for prefix in (f"${{{ident}:-", f"${{{ident}_BIN:-"):
+  if s.startswith(prefix) and s.endswith("}"):
+   try:
+    if _scan_balanced_brace(s, 0, None) != len(s):
+     return False
+   except ValueError:
+    return False
+   fb = s[len(prefix) : -1].strip()
+   if fb.startswith("$(") and fb.endswith(")"):
+    try:
+     if _scan_balanced_paren(fb, 1) != len(fb):
+      return False
+    except ValueError:
+     return False
+    inner = fb[2:-1].strip()
+    return bool(inner) and all(_safe_tool_cmd_sub_atom(part, expected_base, script_text) for part in inner.split("||"))
+   return _tool_path_matches_expected(fb.strip("'\""), expected_base, allow_prefix_vars=True)
+ return False
+
+
+def _has_unsafe_printf_v(rest: list[str], watch: set[str]) -> bool:
+ for idx, a in enumerate(rest):
+  if a == "--":
+   break
+  if a == "-v":
+   if idx + 1 >= len(rest):
+    return True
+   tgt = rest[idx + 1]
+   if tgt in watch or "$" in tgt or "`" in tgt:
+    return True
+  elif a.startswith("-v") and len(a) > 2:
+   tgt = a[2:]
+   if tgt in watch or "$" in tgt or "`" in tgt:
+    return True
+ return False
+
+
+def _has_unsafe_read(rest: list[str], watch: set[str]) -> bool:
+ targets = [a for a in rest if not a.startswith("-")]
+ if not targets:
+  return True
+ return any(re.split(r"[\[\s]", a)[0] in watch or "$" in a or "`" in a for a in targets)
+
+
+def _has_unsafe_env_builtin(head_tok: str, rest: list[str], watch: set[str]) -> bool:
+ if head_tok not in {"export", "readonly", "local", "declare", "typeset"}:
+  return False
+ if head_tok in {"declare", "typeset", "local"} and any("n" in a[1:] for a in rest if a.startswith("-") and not a.startswith("--")):
+  return True
+ for a in rest:
+  if a.startswith("-"):
+   continue
+  m = _ASSIGNMENT_WORD.fullmatch(a)
+  if m:
+   if m.group("name") in watch:
+    continue
+   continue
+  if a in watch or "$" in a or "`" in a:
+   return True
  return False
 
 
@@ -527,36 +589,45 @@ def _outer_env_tool_override_safe(outer: str, ident: str, expected_base: str) ->
  if not outer:
   return True
  watch = {ident, f"{ident}_BIN"}
- if not any(w in outer for w in watch):
-  return True
  try:
   events = _parse_shell(outer)
  except ValueError:
   return False
- for kind, payload in events:
-  if kind != "cmd" or not isinstance(payload, _SimpleCommand):
-   continue
-  head_tok, rest, _, _hf = _head_ex(payload.words)
-  if _hf:
-   return False
-  if head_tok in {"eval", "source", ".", "mapfile", "readarray"}:
-   return False
-  if head_tok == "printf" and any(a == "-v" or a.startswith("-v") for a in rest) and any(a in watch for a in rest):
-   return False
-  if head_tok == "read" and any(re.split(r"[\[\s]", a)[0] in watch for a in rest):
-   return False
-  if head_tok in {"declare", "typeset"} and any(any(w in a for w in watch) for a in rest):
-   return False
-  for idx, word in enumerate(payload.words):
-   m = _ASSIGNMENT_WORD.fullmatch(word)
-   if not m or m.group("name") not in watch:
+
+ def _walk(evs) -> bool:
+  for kind, payload in evs:
+   if kind != "cmd" or not isinstance(payload, _SimpleCommand):
     continue
-   if m.group("append") == "+=":
+   head_tok, _raw, rest, _chdirs, _hf, split_depth = _head_full(payload.words)
+   if _hf or split_depth > 0:
     return False
-   val = m.group("value")
-   if any(sub in val for sub in ("$(", "`")) or not _tool_path_matches_expected(val, expected_base, allow_prefix_vars=False):
+   if head_tok in {"eval", "source", ".", "mapfile", "readarray", "for", "select", "declare", "typeset"}:
     return False
- return True
+   if head_tok == "printf" and _has_unsafe_printf_v(rest, watch):
+    return False
+   if head_tok == "read" and _has_unsafe_read(rest, watch):
+    return False
+   if _has_unsafe_env_builtin(head_tok, rest, watch):
+    return False
+   for word in payload.words:
+    m = _ASSIGNMENT_WORD.fullmatch(word)
+    if not m or m.group("name") not in watch:
+     continue
+    if m.group("append") == "+=":
+     return False
+    val = m.group("value")
+    if any(sub in val for sub in ("$(", "`")) or not _tool_path_matches_expected(val, expected_base, allow_prefix_vars=False):
+     return False
+   for sub in payload.cmd_subs:
+    if any(w in sub for w in watch):
+     try:
+      if not _walk(_parse_shell(sub)):
+       return False
+     except ValueError:
+      return False
+  return True
+
+ return _walk(events)
 
 
 def _script_tool_assign_safe(script_text: str, ident: str, expected_base: str) -> bool:
@@ -564,38 +635,72 @@ def _script_tool_assign_safe(script_text: str, ident: str, expected_base: str) -
   return False
  if re.search(r"\$\{![^}]+\}", script_text) or re.search(rf"\b{re.escape(ident)}\s*\[", script_text):
   return False
+ if re.search(rf"(?:^|[;\n\s])(?:for|select)\s+{re.escape(ident)}\b", script_text):
+  return False
  try:
   events = _parse_shell(script_text)
  except ValueError:
   return False
+ watch = {ident}
  saw_assign = False
- for kind, payload in events:
-  if kind != "cmd" or not isinstance(payload, _SimpleCommand):
-   continue
-  head_tok, rest, _, _hf = _head_ex(payload.words)
-  if _hf:
-   return False
-  if head_tok in {"eval", "source", ".", "mapfile", "readarray"}:
-   return False
-  if head_tok == "printf" and any(a == "-v" or a.startswith("-v") for a in rest) and any(a == ident or a.startswith(f"-v{ident}") for a in rest):
-   return False
-  if head_tok == "read" and (ident == "REPLY" or any(re.split(r"[\[\s]", a)[0] == ident for a in rest) or not [a for a in rest if not a.startswith("-")]):
-   return False
-  if head_tok in {"declare", "typeset", "local"} and any("n" in a[1:] for a in rest if a.startswith("-") and not a.startswith("--")):
-   return False
-  for word in payload.words:
-   m = _ASSIGNMENT_WORD.fullmatch(word)
-   if not m or m.group("name") != ident:
+
+ def _walk(evs, *, credit: bool) -> bool:
+  nonlocal saw_assign
+  for kind, payload in evs:
+   if kind != "cmd" or not isinstance(payload, _SimpleCommand):
     continue
-   if m.group("append") == "+=":
+   head_tok, _raw, rest, _chdirs, _hf, split_depth = _head_full(payload.words)
+   if _hf or split_depth > 0:
     return False
-   if not _safe_tool_rhs_in_script(m.group("value"), ident, expected_base):
+   if head_tok in {"eval", "source", ".", "mapfile", "readarray"}:
     return False
-   saw_assign = True
- return saw_assign
+   if head_tok in {"for", "select"} and rest and rest[0] == ident:
+    return False
+   if head_tok == "printf" and _has_unsafe_printf_v(rest, watch):
+    return False
+   if head_tok == "read" and (ident == "REPLY" or _has_unsafe_read(rest, watch)):
+    return False
+   if _has_unsafe_env_builtin(head_tok, rest, watch):
+    return False
+   for word in payload.words:
+    m = _ASSIGNMENT_WORD.fullmatch(word)
+    if not m or m.group("name") != ident:
+     continue
+    if m.group("append") == "+=":
+     return False
+    if not _safe_tool_rhs_in_script(m.group("value"), ident, expected_base, script_text):
+     return False
+    if credit:
+     saw_assign = True
+   for sub in payload.cmd_subs:
+    try:
+     if not _walk(_parse_shell(sub), credit=False):
+      return False
+    except ValueError:
+     return False
+  return True
+
+ return _walk(events, credit=True) and saw_assign
 
 
-def _is_allowed_clean_script_tool_head(head: str, words: list[str], *, clean_tracked: bool = False) -> bool:
+def _head_token_is_quoted(head: str, words: list[str], quote_masks: list[str] | None) -> bool:
+ if quote_masks is None or len(quote_masks) != len(words):
+  return False
+ for word, mask in zip(words, quote_masks):
+  if ENV_ASSIGNMENT.match(word):
+   continue
+  if word == head or os.path.basename(word) == head:
+   return bool(mask) and len(mask) == len(word) and set(mask) == {"1"}
+ return False
+
+
+def _is_allowed_clean_script_tool_head(
+ head: str,
+ words: list[str],
+ *,
+ clean_tracked: bool = False,
+ quote_masks: list[str] | None = None,
+) -> bool:
  """Allow known non-delete Android/verification tool variables inside clean tracked repo scripts (#1540)."""
  script_text = _CLEAN_SCRIPT_TEXT.get() or ""
  if clean_tracked is not True or not script_text:
@@ -604,6 +709,9 @@ def _is_allowed_clean_script_tool_head(head: str, words: list[str], *, clean_tra
  expected_base = _CLEAN_SCRIPT_SAFE_TOOL_BASENAMES.get(ident or "")
  if not ident or not expected_base:
   return False
+ if not _head_token_is_quoted(head, words, quote_masks):
+  _note_span(words)
+  raise Unsure(f"computed command head ({head})")
  if any(_DELETE_STYLE_FLAG.fullmatch(w) for w in words[1:]):
   return False
  if not _outer_env_tool_override_safe(_COMMAND.get() or "", ident, expected_base):

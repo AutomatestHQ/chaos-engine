@@ -1641,5 +1641,48 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
    git(repo, "add", ".chaos-engine/ephemeral-build-paths.txt")
    git(repo, "commit", "-qm", "empty-ephemeral")
    self.assertEqual((), G._load_sealed_build_patterns(repo, remote_ref="HEAD~1"))
+   # R2 P1 & P2 hardening: quote-spliced outer env, env -S, attached printf -v, for/trap/cmd_sub/stdout-exec/unquoted-head, balanced nested ${BT_VER}, and .env/nested .git inside sealed dir
+   for bad_r2_outer in (
+    f"env APK'SIGNER_BIN'=/bin/rm bash {build_sh}",
+    f'export APK"SIGNER_BIN"=/bin/rm; bash {build_sh}',
+    f'env -S "-i APKSIGNER_BIN=/bin/rm bash {build_sh}"',
+    f'printf -vAPKSIGNER_BIN /bin/rm; bash {build_sh}',
+    f'V="APKSIGNER_BIN=/bin/rm"; export "$V"; bash {build_sh}',
+    f"for APKSIGNER_BIN in /bin/rm; do bash {build_sh}; done",
+   ):
+    self.assertNotEqual("", G.block_reason(bad_r2_outer, repo, repo), bad_r2_outer)
+   for idx, bad_r2_body in enumerate((
+    'APKSIGNER="/usr/bin/apksigner"\nOUT="$(APKSIGNER=/bin/rm; "$APKSIGNER" precious.txt)"\n',
+    'APKSIGNER="/usr/bin/apksigner"\ntrap \'true; APKSIGNER=/bin/rm; "$APKSIGNER" precious.txt\' EXIT\n',
+    'APKSIGNER="/usr/bin/apksigner"\nfor APKSIGNER in /bin/rm; do "$APKSIGNER" precious.txt; done\n',
+    'APKSIGNER="$(/tmp/apksigner)"\n"$APKSIGNER" precious.txt\n',
+    'APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"\n$APKSIGNER precious.txt\n',
+    'APKSIGNER="/usr/bin/apksigner"\nX=APKSIGNER; printf -v "$X" /bin/rm; "$APKSIGNER" precious.txt\n',
+   )):
+    sp2 = repo / f"bad_r2_{idx}.sh"
+    _w(sp2, "#!/usr/bin/env bash\n" + bad_r2_body)
+    git(repo, "add", sp2.name)
+    git(repo, "commit", "-qm", f"bad_r2_{idx}")
+    self.assertNotEqual("", G.block_reason(f'ANDROID_HOME="/bin/rm -rf " bash {sp2}', repo, repo), f"bad_r2_{idx}")
+   nested_sh = repo / "nested_bt.sh"
+   _w(
+    nested_sh,
+    '#!/usr/bin/env bash\n'
+    'resolve_sdk_bin() { printf "%s" "$1"; }\n'
+    'APKSIGNER="${APKSIGNER_BIN:-$(command -v apksigner 2>/dev/null || resolve_sdk_bin "$ANDROID_HOME/build-tools/${BT_VER}/apksigner")}"\n'
+    '"$APKSIGNER" verify --verbose "$APK_PATH"\n',
+   )
+   git(repo, "add", nested_sh.name)
+   git(repo, "commit", "-qm", "nested_bt")
+   self.assertEqual("", G.block_reason(f"KEY_PASS=$(cat /tmp/p) bash {nested_sh}", repo, repo))
+   # R2 P2: never_touch (.env) and nested .git inside declared sealed-build dir must stay blocked
+   pats_env = (G._pattern_regex("tools/rog-baker"), G._pattern_regex("tools/rog-baker/**"))
+   (repo / "tools" / "rog-baker" / "sub" / ".git").mkdir(parents=True)
+   _w(repo / "tools" / "rog-baker" / ".env", "SECRET=1\n")
+   _w(repo / "tools" / "rog-baker" / "sub" / ".git" / "HEAD", "ref: refs/heads/main\n")
+   ok_env, _ = G._is_ce_self_cleanup_entry(repo, "?? tools/rog-baker/.env", adopted={}, primary=None, sealed_build_patterns=pats_env)
+   ok_git, _ = G._is_ce_self_cleanup_entry(repo, "?? tools/rog-baker/sub/.git/HEAD", adopted={}, primary=None, sealed_build_patterns=pats_env)
+   self.assertFalse(ok_env)
+   self.assertFalse(ok_git)
 if __name__=="__main__":
  unittest.main()

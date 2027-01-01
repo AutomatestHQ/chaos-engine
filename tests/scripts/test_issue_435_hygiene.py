@@ -235,6 +235,8 @@ def test_tree_size_dead_modules_and_production_loader(tmp_path: Path) -> None:
  assert hygiene.size_scope_for_path("tests/scripts/test_a.py") == "tests"
  assert hygiene.size_scope_for_path("addons/secure-by-design/a.py") == "addons"
  assert hygiene.size_scope_for_path("docs/guide.md") == "other"
+ assert hygiene.size_scope_for_path(".tests/foo.py") == "other"
+ assert hygiene.size_scope_for_path("./tests/foo.py") == "tests"
  fake = tmp_path / "scoped"
  for sub in ("harness", "tests", "addons"):
   (fake / sub).mkdir(parents=True, exist_ok=True)
