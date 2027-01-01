@@ -928,7 +928,7 @@ def _is_safe_gh_body_file_opener(prefix: str) -> bool:
         break
     if idx + 1 >= len(toks):
         return False
-    if toks[idx] not in {"pr", "issue"} or toks[idx + 1] not in {"comment", "create", "edit", "merge"}:
+    if toks[idx] not in {"pr", "issue"} or toks[idx + 1] not in {"comment", "create", "edit", "merge", "close", "review"}:
         return False
     rest = toks[idx + 2 :]
     for k, tok in enumerate(rest):
@@ -1784,41 +1784,38 @@ def _strip_safe_output_redirections(command: str) -> str:
             out[idx] = " "
     return "".join(out)
 def _has_output_redirection(command: str) -> bool:
-    """True if an unquoted non-null ``>`` or ``>>`` appears in the command."""
+    """True if an unquoted non-null ``>`` or ``>>`` appears in the command (fails closed on unclosed quotes)."""
     cleaned = _strip_safe_output_redirections(command)
-    quote = ""
-    index = 0
-    while index < len(cleaned):
-        char = cleaned[index]
-        if quote:
-            index += 1
-            if char == quote and cleaned[index - 1] != "\\":
-                quote = ""
-            continue
-        if char in {"'", '"'}:
-            quote = char
-            index += 1
-            continue
-        if cleaned.startswith(">>", index):
-            return True
-        if cleaned[index] == ">" and (index + 1 >= len(cleaned) or cleaned[index + 1] != ">"):
-            return True
-        index += 1
-    return False
+    q, a = _advance_shell_quote_state(cleaned, "", False)
+    if q or a:
+        return True
+    flags = _unquoted_shell_spans(cleaned)
+    return any(flags[i] and cleaned[i] == ">" for i in range(len(cleaned)))
 def _has_sub_outside_single_quotes(command: str) -> bool:
-    """True if ``$(...)`` or backtick appears outside single-quoted spans.
-    Double-quoted command substitutions are NOT skipped because bash expands them,
-    so ``_is_gh_remote_post`` rejects ``gh ... --body "$(rm -rf ...)"``."""
-    index = 0
-    while index < len(command):
+    """True if ``$(...)`` or backtick appears outside single-quoted/ANSI-C spans (respecting double quotes and escapes)."""
+    index, n, in_double = 0, len(command), False
+    while index < n:
         char = command[index]
-        if char == "'":
-            end = command.find("'", index + 1)
-            index = end if end != -1 else len(command)
+        if char == "\\" and index + 1 < n:
+            index += 2; continue
+        if not in_double and command.startswith("$'", index):
+            index += 2
+            while index < n:
+                if command[index] == "\\" and index + 1 < n:
+                    index += 2; continue
+                if command[index] == "'":
+                    index += 1; break
+                index += 1
+            else:
+                return True
             continue
-        if command.startswith("$(", index):
-            return True
-        if char == "`":
+        if not in_double and char == "'":
+            end = command.find("'", index + 1)
+            index = end + 1 if end != -1 else n
+            continue
+        if char == '"':
+            in_double = not in_double; index += 1; continue
+        if command.startswith("$(", index) or char == "`":
             return True
         index += 1
     return False
@@ -1994,18 +1991,20 @@ def read_only_diagnostic_command(command: str) -> bool:
             return False
     return True
 _GH_REMOTE_POST_PAIRS = frozenset({
-    ("issue", "create"), ("issue", "comment"), ("issue", "edit"),
-    ("pr", "create"), ("pr", "comment"), ("pr", "edit"),
+    ("issue", "create"), ("issue", "comment"), ("issue", "edit"), ("issue", "close"),
+    ("pr", "create"), ("pr", "comment"), ("pr", "edit"), ("pr", "review"),
 })
-_GH_SKIP_FLAGS = frozenset({
-    "--repo", "-R", "--hostname", "-H",
-    "--title", "-t", "--body", "-b", "--body-file", "-F", "--label", "-l",
-})
+_GH_SKIP_FLAGS = frozenset({"--repo", "-R", "--hostname", "-H", "--title", "-t", "--body", "-b", "--body-file", "-F", "--label", "-l"})
 def _is_gh_remote_post(command: str) -> bool:
-    parsed = shell_tokens(command)
-    if not parsed or any(item in {";", "&&", "||", "|", "&"} for item in parsed):
+    scan_cmd = _strip_safe_gh_data_heredocs(command) if "<<" in command and ("\n" in command or "\r" in command) else command
+    segs = [(sep, part.strip()) for sep, part in _merge_command_segments(scan_cmd) if part.strip()]
+    if len(segs) != 1 or segs[0][0] or _has_output_redirection(scan_cmd) or _has_sub_outside_single_quotes(scan_cmd):
         return False
-    if _has_sub_outside_single_quotes(command):
+    uq = _unquoted_shell_spans(scan_cmd)
+    if any(uq[i] and scan_cmd.startswith(op, i) for i in range(len(scan_cmd)) for op in ("<<", "<(", ">(", "$'")):
+        return False
+    parsed = shell_tokens(segs[0][1])
+    if not parsed or any(item in {";", "&&", "||", "|", "&"} for item in parsed):
         return False
     head, arguments = command_head(parsed)
     if head != "gh":
@@ -2542,30 +2541,28 @@ def _unquoted_shell_spans(line: str) -> list[bool]:
     while i < n:
         ch = line[i]
         top = stack[-1] if stack else ""
+        if top == "ansic":
+            if ch == "\\" and i + 1 < n:
+                i += 2; continue
+            if ch == "'":
+                stack.pop()
+            i += 1; continue
         if top == "sq":
             if ch == "'":
                 stack.pop()
-            i += 1
-            continue
+            i += 1; continue
         if top == "dq":
             if ch == "\\" and i + 1 < n:
-                i += 2
-                continue
+                i += 2; continue
             if ch == "$" and i + 1 < n and line[i + 1] == "(":
-                flags[i] = True
-                flags[i + 1] = True
-                stack.append("subst")
-                i += 2
-                continue
+                flags[i] = flags[i + 1] = True; stack.append("subst"); i += 2; continue
             if ch == '"':
                 stack.pop()
-            i += 1
-            continue
+            i += 1; continue
         if ch == "\\" and i + 1 < n:
-            flags[i] = True
-            flags[i + 1] = True
-            i += 2
-            continue
+            flags[i] = flags[i + 1] = True; i += 2; continue
+        if ch == "$" and i + 1 < n and line[i + 1] == "'":
+            stack.append("ansic"); i += 2; continue
         if ch == "'":
             stack.append("sq")
             i += 1

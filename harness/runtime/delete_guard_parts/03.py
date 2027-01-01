@@ -929,7 +929,7 @@ def _is_gh_body_command(command: str) -> bool:
    continue
   if fp_idx + 1 >= len(tokens):
    continue
-  if tokens[fp_idx + 1] in ("create", "comment", "edit", "close"):
+  if tokens[fp_idx + 1] in ("create", "comment", "edit", "close", "review"):
    return True
  return False
 def _remote_default_branch_ref(repo: Path) -> str | None:

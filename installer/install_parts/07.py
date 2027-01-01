@@ -1708,12 +1708,13 @@ def _install_user_scope(args, *, defer_cleanup: bool = False, progress_cb=None, 
  if getattr(args, "command", None) == "upgrade":
   validate_upgrade_source_root(source)
  try:
+  user_hosts = getattr(args, "user_hosts", None) or getattr(args, "hosts", None)
   result = user_layer.install_user_layer(
    home=home,
    project=project,
    source=source,
    commit=commit,
-   hosts=getattr(args, "user_hosts", None),
+   hosts=user_hosts,
    hooks=not getattr(args, "no_user_hooks", False),
    user_hooks=user_hooks_arg,
    identity_policy=getattr(args, "identity_policy", None),

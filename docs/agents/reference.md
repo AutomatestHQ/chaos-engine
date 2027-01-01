@@ -109,11 +109,11 @@ Full text: [settings](../reference/settings.md).
 |`CE_ALLOW_BOX_LOCAL_AGENCY`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/skills/local-agency/scripts/require_host_freetoken.py#L15)|
 |`CE_DESKTOP_LOCK`|opt-in|`unset`|Optional fl…|[owner](../../scripts/agents/launch_headed_session.sh#L36)|
 |`CE_EVAL_SAFE_MODE`|opt-in|`unset`|Set to 1 to…|[owner](../../evals/eval_loader.py#L8)|
-|`CE_HOOKS_DISABLED`|opt-out|`unset`|Disable Cha…|[owner](../../harness/hooks/launch.py#L872)|
+|`CE_HOOKS_DISABLED`|opt-out|`unset`|Disable Cha…|[owner](../../harness/hooks/launch.py#L874)|
 |`CE_HOOK_DAEMON`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/hooks/hook_daemon.py#L1)|
 |`CE_HOOK_DAEMON_SOCK`|value|`unset`|Unix socket…|[owner](../../harness/hooks/hook_daemon.py#L560)|
 |`CE_HOOK_SESSION`|value|`unset`|Session id…|[owner](../../harness/hooks/hook_daemon.py#L559)|
-|`CE_HOOK_TRACE`|value|`unset`|Write hook…|[owner](../../harness/hooks/launch.py#L908)|
+|`CE_HOOK_TRACE`|value|`unset`|Write hook…|[owner](../../harness/hooks/launch.py#L910)|
 |`CE_MAX_HEADED_SESSIONS`|value|`3`|Maximum con…|[owner](../../scripts/agents/launch_headed_session.sh#L35)|
 |`CE_OPENCODE_GUARD_TIMEOUT_MS`|value|`unset`|Timeout in…|[owner](../../harness/runtime/hook_surfaces.py#L177)|
 |`CE_OPENCODE_PYTHON`|value|`unset`|Explicit Py…|[owner](../../harness/runtime/hook_surfaces.py#L182)|
@@ -144,9 +144,9 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_DEBUG`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/06.py#L22)|
 |`CHAOS_ENGINE_DRAFT_SKILL_PRS`|opt-in|`unset`|Set to 1, w…|[owner](../../harness/runtime/draft_skill_pr.py#L7)|
 |`CHAOS_ENGINE_ENFORCE_PLAN_APPROVAL`|opt-in|`0`|When 1, tru…|[owner](../../harness/runtime/plan_gate.py#L19)|
-|`CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT`|opt-in|`unset`|Set to a tr…|[owner](../../harness/hooks/guard_parts/02.py#L1819)|
+|`CHAOS_ENGINE_ENFORCE_RESEARCH_RECEIPT`|opt-in|`unset`|Set to a tr…|[owner](../../harness/hooks/guard_parts/02.py#L1823)|
 |`CHAOS_ENGINE_EXECUTION_MODE`|opt-in|`single`|Delivery mo…|[owner](../../harness/hooks/delegation_gate_parts/01.py#L427)|
-|`CHAOS_ENGINE_EXTERNAL_BRAIN`|value|``|External sh…|[owner](../../harness/runtime/chaosbrain_heal.py#L684)|
+|`CHAOS_ENGINE_EXTERNAL_BRAIN`|value|``|External sh…|[owner](../../harness/runtime/chaosbrain_heal.py#L688)|
 |`CHAOS_ENGINE_FILE_ISSUE`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/00.py#L1460)|
 |`CHAOS_ENGINE_FORCE_PATH_DIRS`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/hooks/launch.js#L246)|
 |`CHAOS_ENGINE_FORCE_REPROVISION`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/runtime/dependencies_parts/04.py#L1378)|
@@ -168,7 +168,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_MEMPALACE_BACKEND`|value|`unset`|Palace back…|[owner](../../harness/runtime/stores_parts/00.py#L255)|
 |`CHAOS_ENGINE_MEMPALACE_MINE_CODE`|opt-in|`unset`|Set to 0 to…|[owner](../../harness/runtime/corpus_split.py#L27)|
 |`CHAOS_ENGINE_MODEL_SLOTS`|value|`unset`|Defers stor…|[owner](../../harness/runtime/stores_parts/01.py#L1415)|
-|`CHAOS_ENGINE_NO_INPUT`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/02.py#L1860)|
+|`CHAOS_ENGINE_NO_INPUT`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/02.py#L1865)|
 |`CHAOS_ENGINE_NO_OPTIMIZE`|opt-in|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/05.py#L223)|
 |`CHAOS_ENGINE_OPENCODE_WINDOWS_MIRROR`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/runtime/user_layer.py#L1455)|
 |`CHAOS_ENGINE_ORG_HUB`|opt-out|`unset`|Set to off…|[owner](../../harness/runtime/org_lessons_parts/constants.py#L44)|
@@ -302,7 +302,7 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_OPENBOT_SKILL_MISSING`|OpenBot skill p…|[owner](../../installer/install_parts/04.py#L715)|
 |`CE_RETRIEVE_DEGRADED`|Retrieve store…|[owner](../../harness/runtime/overlay_match.py#L445)|
 |`CE_SCOPE_USER_UNSUPPORTED`|User scope unsu…|[owner](../../installer/bootstrap_parts/05.py#L535)|
-|`CE_SCOPE_USER_WROTE_PROJECT`|User scope touc…|[owner](../../installer/install_parts/07.py#L1729)|
+|`CE_SCOPE_USER_WROTE_PROJECT`|User scope touc…|[owner](../../installer/install_parts/07.py#L1730)|
 |`CE_SESSION_MISSING_STOP`|Stop missing se…|[owner](../../harness/hooks/kernel_parts/00.py#L1570)|
 |`CE_SESSION_REQUIRED`|Verified sessio…|[owner](../../harness/hooks/kernel_parts/00.py#L1560)|
 |`CE_SESSION_REQUIRED_FOR_GATE`|Operation requi…|[owner](../../harness/hooks/guard_parts/03.py#L1927)|

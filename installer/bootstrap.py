@@ -3315,6 +3315,8 @@ class InstallReporter:
    self.traces.append((now - self.started, f"PASS {operation} ({self._duration(duration)})"))
    self.trace_count += 1
    self.remaining_operations = remaining
+   if not remaining and not self._in_flight and self.current_operation is None and self.failed_operation is None and operation != "Roll back":
+    self._planned_total = len([op for op in self._operations() if op != "Roll back"])
    self.detail = None
    if self._env.get("CHAOS_ENGINE_QUIET") == "1":
     return
@@ -3482,7 +3484,10 @@ class InstallReporter:
   operations = [op for op in self._operations() if op != "Roll back"]
   if operation not in operations:
    return ""
-  denom = max(self._planned_total, len(operations))
+  if not self.remaining_operations and not self._in_flight and self.current_operation is None and self.failed_operation is None:
+   denom = len(operations)
+  else:
+   denom = max(self._planned_total, len(operations))
   return f"[{operations.index(operation) + 1}/{denom}] "
 
  def _transfer_stalled(self, now: float) -> bool:

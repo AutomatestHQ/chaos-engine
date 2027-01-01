@@ -1684,5 +1684,46 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
    ok_git, _ = G._is_ce_self_cleanup_entry(repo, "?? tools/rog-baker/sub/.git/HEAD", adopted={}, primary=None, sealed_build_patterns=pats_env)
    self.assertFalse(ok_env)
    self.assertFalse(ok_git)
+ def test_pdca1_rsi_single_quoted_gh_body_file_heredoc_backticks(self):
+  """PDCA-1 RSI (#7251): single-quoted gh --body-file - <<'EOF' with markdown backticks & apostrophes must not trip delete guard."""
+  gm = load("chaos_engine_guard_rsi_hd", hooks_root(ROOT) / "guard.py")
+  with _TD() as td:
+   outside = Path(td) / "outside_work"
+   outside.mkdir()
+   precious = outside / "precious.txt"
+   _w(precious, "keep\n")
+   for verb in ("pr create --title \"feat: test\"", "pr comment 123", "pr edit 123", "pr review 123 --comment", "issue comment 1554", "issue close 1523"):
+    cmd = (
+     f"gh {verb} --repo AutomatestHQ/chaos-engine --body-file - <<'EOF'\n"
+     f"## Summary\n"
+     f"Don't regress `rm -rf {precious}` or `git clean -fd`!\n"
+     f"```bash\n"
+     f"bash <<'INNER'\n"
+     f"rm -rf {precious}\n"
+     f"INNER\n"
+     f"```\n"
+     f"EOF\n"
+    )
+    self.assertTrue(gm._is_gh_remote_post(cmd), verb)
+    inspected, _ = gm._inspect_command_text((cmd,), outside)
+    self.assertEqual("", gm.delete_guard_reason(inspected, outside), verb)
+    self.assertEqual("", G.block_reason(cmd, outside, outside), verb)
+   # Security boundary preserved: inline command substitution, newline chaining, redirects, process-sub, & double-quote/escape tricks stay rejected
+   self.assertFalse(gm._is_gh_remote_post('gh issue create --title "$(rm -rf /tmp/x)" --body-file - <<\'EOF\'\nhi\nEOF\n'))
+   self.assertFalse(gm._is_gh_remote_post("gh issue comment 1 --body-file - <<'EOF'\nhi\nEOF\nrm -rf /\n"))
+   self.assertFalse(gm._is_gh_remote_post("gh pr review 1 --comment\nrm -rf /"))
+   self.assertFalse(gm._is_gh_remote_post("gh pr comment 1 --body hi > /tmp/out"))
+   self.assertFalse(gm._is_gh_remote_post("gh issue comment 1 --body-file <(rm -rf /)"))
+   self.assertFalse(gm._is_gh_remote_post('gh issue comment 1 --body "a\'$(rm -rf /)\'"'))
+   self.assertFalse(gm._is_gh_remote_post(r"gh issue comment 1 --body \'$(rm -rf /)\'"))
+   self.assertFalse(gm._is_gh_remote_post(r"gh issue comment 1 --body $'a\'' $(rm -rf /) \'"))
+   self.assertFalse(gm._is_gh_remote_post(r"gh issue comment 1 --body $'a\'' <(rm -rf /) \'"))
+   self.assertFalse(gm._is_gh_remote_post('gh issue comment 1 --body "a\\"" > /tmp/pwn'))
+   self.assertFalse(gm.read_only_diagnostic_command(r"ls $'a\'' $(rm -rf /) \'"))
+   self.assertFalse(gm.read_only_diagnostic_command('ls "a\\"" > /tmp/pwn'))
+   self.assertTrue(gm._has_sub_outside_single_quotes("echo 'safe' && echo `bad`"))
+   self.assertTrue(gm._has_sub_outside_single_quotes('echo "a\'$(bad)\'"'))
+   self.assertTrue(gm._has_sub_outside_single_quotes(r"echo \'$(bad)\'"))
+   self.assertFalse(gm._has_sub_outside_single_quotes("echo 'safe `inside`' && echo ok"))
 if __name__=="__main__":
  unittest.main()

@@ -110,7 +110,10 @@ def progress(plan: dict) -> tuple[int, int]:
 def actionable_progress(plan: dict) -> tuple[int, int, int]:
  steps = plan.get("steps") or []
  done = sum(1 for step in steps if step.get("status") == "done")
- skipped = sum(1 for step in steps if step.get("status") == "skipped")
+ skipped = sum(
+  1 for step in steps
+  if str(step.get("status") or "").lower() in {"skipped", "dropped", "cancelled", "canceled"}
+ )
  return done, len(steps) - skipped, skipped
 def host_status(status: str, family: str) -> str:
  table = HOST_STATUS.get(family)
