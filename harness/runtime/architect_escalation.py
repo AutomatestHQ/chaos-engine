@@ -428,6 +428,9 @@ def _active_escalated_sessions(project: Path) -> list[str]:
 def main(argv: list[str] | None = None, *, installed_root: Path | None = None) -> int:
  parser = argparse.ArgumentParser(prog="tool.py architect", description=__doc__)
  sub = parser.add_subparsers(dest="subcommand")
+ intake_p = sub.add_parser("intake", help="Step back, score, and frame an ambiguous ask before planning")
+ intake_p.add_argument("prompt", help="Raw user request or thoughts")
+ intake_p.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON ce-expert-reframe/v1 packet")
  replan = sub.add_parser("replan", help="Record RCA and clear an active two-strike escalation")
  replan.add_argument("--rca", required=True, help="Root-cause summary before resuming edits")
  replan.add_argument("--plan", default="", help="Optional plan task id to annotate")
@@ -435,6 +438,16 @@ def main(argv: list[str] | None = None, *, installed_root: Path | None = None) -
  replan.add_argument("--project", type=Path, default=None, help="Project root")
  replan.add_argument("--retrieved", nargs="*", default=[], help="Retrieved Graphify/MemPalace/Memory refs")
  args = parser.parse_args(argv)
+ if args.subcommand == "intake":
+  intake_mod = _architect_intake()
+  pkt = intake_mod.build_expert_reframe_packet(args.prompt)
+  if args.as_json:
+   print(json.dumps(pkt, indent=2, sort_keys=True))
+  else:
+   print(f"Tier: {pkt['tier']} (score={pkt['score']}, intakeRequired={pkt['intakeRequired']})")
+   for step in pkt["pipeline"]:
+    print(f"  {step}")
+  return 0
  if args.subcommand != "replan":
   parser.print_help(sys.stderr)
   return 2

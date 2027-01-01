@@ -1106,11 +1106,10 @@ def _detect_host_clients(
     user_found.append(cid)
  return user_found
 def _in_ci_or_no_input(env: Mapping[str, str]) -> bool:
- if str(env.get("CHAOS_ENGINE_SHAFT_AUTO_TOOLS", "")).strip() == "1":
-  return False
- if any(bool(env.get(name)) for name in ("CI", "GITHUB_ACTIONS", "TF_BUILD", "BUILDKITE", "JENKINS_URL")):
-  return True
- return False
+ for key in ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE", "JENKINS_URL", "TF_BUILD"):
+  if str(env.get(key) or "").strip().lower() in {"1", "true", "yes"}:
+   return True
+ return str(env.get("CHAOS_ENGINE_NO_INPUT") or "").strip() == "1" and str(env.get("CHAOS_ENGINE_HOOK_AUTO_TOOLS") or "") != "1"
 def _manual_tools_command(client: str | None, tag: str) -> str:
  launcher = (
   "scripts/mcp/install-shaft-agentic-tools.ps1"

@@ -1,4 +1,4 @@
-===== start
+=== start ===
 
    ▄██████ ███▄
  ▄████████ █████▄
@@ -14,14 +14,15 @@ Project    /tmp/ce-frame-project
 Source     AutomatestHQ/chaos-engine@main
 
   [⠋] Resolve source          running
-      └─ 0/6 · Elapsed 00:00
+      └─ [░░░░░░░░░░]   0% · 0/6 · Elapsed…
   [·] Download source
   [·] Install core
   [·] Provision dependencies
   [·] Verify installation
   [·] Activate clients
 
-===== note-commit
+
+=== note-commit ===
 
    ▄██████ ███▄
  ▄████████ █████▄
@@ -38,14 +39,15 @@ Source     AutomatestHQ/chaos-engine@main
 Commit     abababababab
 
   [⠋] Resolve source          running
-      └─ 0/6 · Elapsed 00:00
+      └─ [░░░░░░░░░░]   0% · 0/6 · Elapsed…
   [·] Download source
   [·] Install core
   [·] Provision dependencies
   [·] Verify installation
   [·] Activate clients
 
-===== complete-resolve
+
+=== complete-resolve ===
 
    ▄██████ ███▄
  ▄████████ █████▄
@@ -68,7 +70,8 @@ Commit     abababababab
   [·] Verify installation
   [·] Activate clients
 
-===== begin-download
+
+=== begin-download ===
 
    ▄██████ ███▄
  ▄████████ █████▄
@@ -87,13 +90,14 @@ Commit     abababababab
   [✓] Resolve source          00:00
   [⠏] Download source         running
       └─ https://example.invalid/chaos-engine/aaaaaaaaaaaa…
-      └─ 1/6 · Elapsed 00:00
+      └─ [░░░░░░░░░░]   0% · 1/6 · Elapsed…
   [·] Install core
   [·] Provision dependencies
   [·] Verify installation
   [·] Activate clients
 
-===== detail
+
+=== detail ===
 
    ▄██████ ███▄
  ▄████████ █████▄
@@ -112,13 +116,14 @@ Commit     abababababab
   [✓] Resolve source          00:00
   [⠏] Download source         running
       └─ https://example.invalid/chaos-engine/aaaaaaaaaaaa…
-      └─ 1/6 · Elapsed 00:00
+      └─ [░░░░░░░░░░]   0% · 1/6 · Elapsed…
   [·] Install core
   [·] Provision dependencies
   [·] Verify installation
   [·] Activate clients
 
-===== complete-download
+
+=== complete-download ===
 
    ▄██████ ███▄
  ▄████████ █████▄
@@ -141,7 +146,8 @@ Commit     abababababab
   [·] Verify installation
   [·] Activate clients
 
-===== complete-core
+
+=== complete-core ===
 
    ▄██████ ███▄
  ▄████████ █████▄
@@ -164,7 +170,8 @@ Commit     abababababab
   [·] Verify installation
   [·] Activate clients
 
-===== provision-detail
+
+=== provision-detail ===
 
    ▄██████ ███▄
  ▄████████ █████▄
@@ -185,11 +192,12 @@ Commit     abababababab
   [✓] Install core            00:00
   [⠏] Provision dependencies  running
       └─ provision detail
-      └─ 3/6 · Elapsed 00:00
+      └─ [█████░░░░░]  50% · 3/6 · Elapsed…
   [·] Verify installation
   [·] Activate clients
 
-===== stray-stderr
+
+=== stray-stderr ===
 injected-provision-note
 
    ▄██████ ███▄
@@ -211,11 +219,12 @@ Commit     abababababab
   [✓] Install core            00:00
   [⠏] Provision dependencies  running
       └─ provision detail
-      └─ 3/6 · Elapsed 00:00
+      └─ [█████░░░░░]  50% · 3/6 · Elapsed…
   [·] Verify installation
   [·] Activate clients
 
-===== shrink
+
+=== shrink ===
 injected-provision-note
 
    ▄██████ ███▄
@@ -239,7 +248,8 @@ Commit     abababababab
   [·] Verify installation
   [·] Activate clients
 
-===== grow
+
+=== grow ===
 injected-provision-note
 
    ▄██████ ███▄
@@ -261,10 +271,11 @@ Commit     abababababab
   [✓] Install core            00:00
   [✓] Provision dependencies  00:00
   [⠏] Verify installation     running
-      └─ 4/6 · Elapsed 00:00
+      └─ [███████░░░]  67% · 4/6 · Elapsed…
   [·] Activate clients
 
-===== fail
+
+=== fail ===
 injected-provision-note
 
    ▄██████ ███▄
@@ -288,3 +299,4 @@ Commit     abababababab
   [✗] Verify installation     failed
       └─ download timed out
   [·] Activate clients
+

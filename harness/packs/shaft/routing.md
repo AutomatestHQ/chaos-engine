@@ -40,3 +40,5 @@ The detector is read-only. It does not run Maven or Gradle.
 ## OpenAPI 3.1
 
 OpenAPI 3.1 conformance stays on Schemathesis even in SHAFT repos when Draft-7 JSON Schema validation is insufficient.
+
+- Gradle subproject scan walks `settings.gradle(.kts)` up to depth 3 (`<= 50` files) and registers `shaft-mcp` via `mcp-cli`.

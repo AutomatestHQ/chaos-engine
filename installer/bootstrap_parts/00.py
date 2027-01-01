@@ -1436,8 +1436,64 @@ def render_caliber_hidpi_emblem(*, tier: int = 4, environ=None, dark_bg: bool | 
   bg = "" if (_caliber_dark_bg(environ) if dark_bg is None else dark_bg) else "\x1b[48;2;255;255;255m"
   return ["".join(f"{bg}{_CALIBER_QUAD_FG[m]}{g}\x1b[0m" if m in _CALIBER_QUAD_FG else (f"{bg}{g}\x1b[0m" if bg else g) for g, m in zip(gs, ms)) for gs, ms in _CALIBER_QUAD_GRID]
  return paint_mark_lines(BRAND_MARK_WIDE, level="none")
-def caliber_osc94_progress(percent: int | None = None, *, enabled: bool = False) -> str:
- return "" if not enabled else ("\x1b]9;4;0\x07" if percent is None else f"\x1b]9;4;1;{max(0, min(100, int(percent)))}\x07")
+def elide_middle_path(path_text: str, max_width: int, *, unicode: bool = True) -> str:
+ """Preserve filename and leading segment on narrow (54-col) mobile terminals without mid-token splits."""
+ raw = strip_controls(str(path_text or ""))
+ cap = max(12, int(max_width))
+ if len(raw) <= cap:
+  return raw
+ ell = "…" if unicode else "..."
+ parts = [p for p in raw.replace("\\", "/").split("/") if p]
+ if len(parts) >= 2:
+  tail = "/".join(parts[-2:])
+  if len(tail) + len(ell) + 1 <= cap:
+   head_budget = cap - len(tail) - len(ell) - 2
+   if head_budget >= 2:
+    return f"{raw[:head_budget].rstrip('/')}/{ell}/{tail}"
+   return f"{ell}/{tail}"
+  fname = parts[-1]
+  if len(fname) + len(ell) + 1 <= cap:
+   return f"{ell}/{fname}"
+ keep = max(4, cap - len(ell))
+ left = keep // 2
+ right = keep - left
+ return f"{raw[:left]}{ell}{raw[-right:]}"
+def render_caliber_progress_bar(
+ completed: int | float,
+ total: int | float,
+ *,
+ width: int = 20,
+ unicode: bool = True,
+ color: bool = False,
+ truecolor: bool = False,
+ dark_bg: bool = True,
+) -> str:
+ """Render a deterministic Caliber v2.1 progress bar ([████████░░░░] 62% or [#####...] 62%)."""
+ del dark_bg
+ slots = max(6, min(40, int(width)))
+ denom = float(total) if float(total) > 0 else 1.0
+ ratio = max(0.0, min(1.0, float(completed) / denom))
+ pct = int(round(ratio * 100.0))
+ filled = int(round(ratio * slots))
+ empty = max(0, slots - filled)
+ if unicode:
+  bar_fill, bar_empty = "█" * filled, "░" * empty
+ else:
+  bar_fill, bar_empty = "#" * filled, "." * empty
+ if color:
+  painted_fill = f"{CYBERNETIC_RED}{bar_fill}\x1b[0m" if (truecolor and pct < 100) else paint(bar_fill, "ok" if pct >= 100 else "accent", color=True)
+  painted_empty = paint(bar_empty, "dim", color=True, intensity=True)
+  return f"[{painted_fill}{painted_empty}] {pct:>3d}%"
+ return f"[{bar_fill}{bar_empty}] {pct:>3d}%"
+def caliber_osc94_progress(percent: int | None = None, *, enabled: bool = False, state: str = "normal") -> str:
+ if not enabled:
+  return ""
+ if percent is None or state == "clear":
+  return "\x1b]9;4;0\x07"
+ code = 2 if state == "error" else (3 if state == "indeterminate" else 1)
+ if code == 3:
+  return "\x1b]9;4;3\x07"
+ return f"\x1b]9;4;{code};{max(0, min(100, int(percent)))}\x07"
 def caliber_sync_wrap(frame: str, *, enabled: bool = False) -> str:
  return f"{CALIBER_SYNC_BEGIN}{frame}{CALIBER_SYNC_END}" if enabled else frame
 

@@ -1,4 +1,4 @@
-===== start
+=== start ===
 
      ▄██████ ███▄
    ▄████████ █████▄
@@ -11,14 +11,15 @@
      ▀██████████▀
 
   [⠋] Resolve source          running
-      └─ 0/6 · Elapsed 00:00
+      └─ [░░░░░░░░░░░░░░░░]   0% · 0/6 · Elapsed 00:00
   [·] Download source
   [·] Install core
   [·] Provision dependencies
   [·] Verify installation
   [·] Activate clients
 
-===== note-commit
+
+=== note-commit ===
 
      ▄██████ ███▄
    ▄████████ █████▄
@@ -31,14 +32,15 @@
      ▀██████████▀
 
   [⠋] Resolve source          running
-      └─ 0/6 · Elapsed 00:00
+      └─ [░░░░░░░░░░░░░░░░]   0% · 0/6 · Elapsed 00:00
   [·] Download source
   [·] Install core
   [·] Provision dependencies
   [·] Verify installation
   [·] Activate clients
 
-===== complete-resolve
+
+=== complete-resolve ===
 
      ▄██████ ███▄
    ▄████████ █████▄
@@ -57,7 +59,8 @@
   [·] Verify installation
   [·] Activate clients
 
-===== begin-download
+
+=== begin-download ===
 
      ▄██████ ███▄
    ▄████████ █████▄
@@ -72,13 +75,14 @@
   [✓] Resolve source          00:00
   [⠏] Download source         running
       └─ https://example.invalid/chaos-engine/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…
-      └─ 1/6 · Elapsed 00:00
+      └─ [░░░░░░░░░░░░░░░░]   0% · 1/6 · Elapsed 00:00
   [·] Install core
   [·] Provision dependencies
   [·] Verify installation
   [·] Activate clients
 
-===== detail
+
+=== detail ===
 
      ▄██████ ███▄
    ▄████████ █████▄
@@ -93,13 +97,14 @@
   [✓] Resolve source          00:00
   [⠏] Download source         running
       └─ https://example.invalid/chaos-engine/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…
-      └─ 1/6 · Elapsed 00:00
+      └─ [░░░░░░░░░░░░░░░░]   0% · 1/6 · Elapsed 00:00
   [·] Install core
   [·] Provision dependencies
   [·] Verify installation
   [·] Activate clients
 
-===== complete-download
+
+=== complete-download ===
 
      ▄██████ ███▄
    ▄████████ █████▄
@@ -118,7 +123,8 @@
   [·] Verify installation
   [·] Activate clients
 
-===== complete-core
+
+=== complete-core ===
 
      ▄██████ ███▄
    ▄████████ █████▄
@@ -137,7 +143,8 @@
   [·] Verify installation
   [·] Activate clients
 
-===== provision-detail
+
+=== provision-detail ===
 
      ▄██████ ███▄
    ▄████████ █████▄
@@ -154,11 +161,12 @@
   [✓] Install core            00:00
   [⠏] Provision dependencies  running
       └─ provision detail
-      └─ 3/6 · Elapsed 00:00
+      └─ [████████░░░░░░░░]  50% · 3/6 · Elapsed 00:00
   [·] Verify installation
   [·] Activate clients
 
-===== stray-stderr
+
+=== stray-stderr ===
 injected-provision-note
 
      ▄██████ ███▄
@@ -176,11 +184,12 @@ injected-provision-note
   [✓] Install core            00:00
   [⠏] Provision dependencies  running
       └─ provision detail
-      └─ 3/6 · Elapsed 00:00
+      └─ [████████░░░░░░░░]  50% · 3/6 · Elapsed 00:00
   [·] Verify installation
   [·] Activate clients
 
-===== shrink
+
+=== shrink ===
 injected-provision-note
 
      ▄██████ ███▄
@@ -200,7 +209,8 @@ injected-provision-note
   [·] Verify installation
   [·] Activate clients
 
-===== grow
+
+=== grow ===
 injected-provision-note
 
      ▄██████ ███▄
@@ -218,10 +228,11 @@ injected-provision-note
   [✓] Install core            00:00
   [✓] Provision dependencies  00:00
   [⠏] Verify installation     running
-      └─ 4/6 · Elapsed 00:00
+      └─ [███████████░░░░░]  67% · 4/6 · Elapsed 00:00
   [·] Activate clients
 
-===== fail
+
+=== fail ===
 injected-provision-note
 
      ▄██████ ███▄
@@ -241,3 +252,4 @@ injected-provision-note
   [✗] Verify installation     failed
       └─ download timed out
   [·] Activate clients
+

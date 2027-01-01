@@ -611,7 +611,7 @@ def _probe_mempalace_extra_import(
   )
  except (OSError, subprocess.SubprocessError):
   return None
- return getattr(result, "returncode", 0) == 0
+ return getattr(result, "returncode", 0) == 0 and _probe_mempalace_native_dll_ok(python, runner, environment)
 def _probe_graphify_extra_import(
  executable_path: str, runner, environment: dict[str, str]
 ) -> bool:

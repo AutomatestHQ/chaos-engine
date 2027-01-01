@@ -6,6 +6,30 @@ from typing import Any, Mapping, Sequence
 GOOGLE_AGENT_USER_AGENT = "Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)"
 GITHUB_HARD_BODY_LIMIT = 65536
 GITHUB_EPIC_BODY_LIMIT = 59000
+GITHUB_OFFLINE_BROKER_LIMIT = 62000
+
+def plan_zero_truncation_subissues(slices: Sequence[Mapping[str, Any]], *, per_issue_cap: int = GITHUB_EPIC_BODY_LIMIT) -> list[dict[str, Any]]:
+ """Never truncate details to fit one ticket; validate or split slices into linked native GitHub sub-issues."""
+ planned: list[dict[str, Any]] = []
+ for idx, sl in enumerate(slices, start=1):
+  title = str(sl.get('title') or f'Sub-Issue {idx}')
+  body = str(sl.get('body') or '')
+  if len(body) <= per_issue_cap:
+   planned.append({'index': len(planned) + 1, 'title': title, 'body': body, 'chars': len(body)})
+   continue
+  sections = re.split(r'(?=^##\s+)', body, flags=re.MULTILINE)
+  chunk, part_no = '', 1
+  for sec in sections:
+   if len(sec) > per_issue_cap:
+    raise BodyLengthValidationError(f'{title} single section ({len(sec)} chars) > {per_issue_cap}; split diff slice cleanly without truncating.')
+   if chunk and len(chunk) + len(sec) > per_issue_cap:
+    planned.append({'index': len(planned) + 1, 'title': f'{title} (Part {part_no})', 'body': chunk, 'chars': len(chunk)})
+    chunk, part_no = sec, part_no + 1
+   else:
+    chunk += sec
+  if chunk:
+   planned.append({'index': len(planned) + 1, 'title': f'{title} (Part {part_no})' if part_no > 1 else title, 'body': chunk, 'chars': len(chunk)})
+ return planned
 _SECRET_RE = re.compile(r"(gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{16,})")
 _EVIDENCE_RE = re.compile(r"(^##\s+Evidence\s+Pack\b[\s\S]*?)(?=^##\s+|\Z)", re.IGNORECASE | re.MULTILINE)
 _COAUTHOR_RE = re.compile(r"^\s*Co-authored-by:\s*(?P<name>[^<\r\n]+?)\s*<(?P<email>[^>\s]+)>\s*$", re.IGNORECASE | re.MULTILINE)
@@ -138,6 +162,10 @@ class GitHubBatchClient:
   return self._req("PUT", f"/repos/{o}/{n}/issues/{num}/labels", {"labels": list(labels)})
  def set_issue_type_graphql(self, node_id: str, type_id: str) -> dict[str, Any]:
   return self.graphql("mutation($id:ID!,$tid:ID!){updateIssue(input:{id:$id,issueTypeId:$tid}){issue{id number}}}", {"id": node_id, "tid": type_id})
+ def add_sub_issue_graphql(self, parent_node_id: str, child_node_id: str) -> dict[str, Any]:
+  return self.graphql("mutation($pid:ID!,$cid:ID!){addSubIssue(input:{issueId:$pid,subIssueId:$cid}){issue{id number}subIssue{id number}}}", {"pid": parent_node_id, "cid": child_node_id})
+ def add_blocked_by_graphql(self, issue_node_id: str, blocking_node_id: str) -> dict[str, Any]:
+  return self.graphql("mutation($iid:ID!,$bid:ID!){addBlockedBy(input:{issueId:$iid,blockingIssueId:$bid}){issue{id number}blockingIssue{id number}}}", {"iid": issue_node_id, "bid": blocking_node_id})
  def close_consolidated(self, repo: str, num: int, ref: str, *, allow_protected: bool = False) -> dict[str, Any]:
   o, n = parse_repo(repo)
   check_issue_mutable(self.get_issue(repo, num), allow_protected=allow_protected)
@@ -167,6 +195,16 @@ class GitHubBatchClient:
      rf = rf.replace(f"{{{{{ak}}}}}", av)
     self.close_consolidated(rp, int(op["number"]), rf)
     out.append({"op": k, "repo": rp, "number": int(op["number"])})
+   elif k == "add_sub_issue":
+    parent_doc = self.get_issue(rp, int(op["parent_number"]))
+    child_doc = self.get_issue(str(op.get("child_repo") or rp), int(op["child_number"]))
+    self.add_sub_issue_graphql(str(parent_doc["node_id"]), str(child_doc["node_id"]))
+    out.append({"op": k, "repo": rp, "parent": int(op["parent_number"]), "child": int(op["child_number"])})
+   elif k == "add_blocked_by":
+    iss_doc = self.get_issue(rp, int(op["issue_number"]))
+    blk_doc = self.get_issue(str(op.get("blocking_repo") or rp), int(op["blocking_number"]))
+    self.add_blocked_by_graphql(str(iss_doc["node_id"]), str(blk_doc["node_id"]))
+    out.append({"op": k, "repo": rp, "issue": int(op["issue_number"]), "blocked_by": int(op["blocking_number"])})
    else:
     raise GitHubConfigError(f"Unknown op: {k}")
   return out

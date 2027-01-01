@@ -1437,8 +1437,64 @@ def render_caliber_hidpi_emblem(*, tier: int = 4, environ=None, dark_bg: bool | 
   bg = "" if (_caliber_dark_bg(environ) if dark_bg is None else dark_bg) else "\x1b[48;2;255;255;255m"
   return ["".join(f"{bg}{_CALIBER_QUAD_FG[m]}{g}\x1b[0m" if m in _CALIBER_QUAD_FG else (f"{bg}{g}\x1b[0m" if bg else g) for g, m in zip(gs, ms)) for gs, ms in _CALIBER_QUAD_GRID]
  return paint_mark_lines(BRAND_MARK_WIDE, level="none")
-def caliber_osc94_progress(percent: int | None = None, *, enabled: bool = False) -> str:
- return "" if not enabled else ("\x1b]9;4;0\x07" if percent is None else f"\x1b]9;4;1;{max(0, min(100, int(percent)))}\x07")
+def elide_middle_path(path_text: str, max_width: int, *, unicode: bool = True) -> str:
+ """Preserve filename and leading segment on narrow (54-col) mobile terminals without mid-token splits."""
+ raw = strip_controls(str(path_text or ""))
+ cap = max(12, int(max_width))
+ if len(raw) <= cap:
+  return raw
+ ell = "…" if unicode else "..."
+ parts = [p for p in raw.replace("\\", "/").split("/") if p]
+ if len(parts) >= 2:
+  tail = "/".join(parts[-2:])
+  if len(tail) + len(ell) + 1 <= cap:
+   head_budget = cap - len(tail) - len(ell) - 2
+   if head_budget >= 2:
+    return f"{raw[:head_budget].rstrip('/')}/{ell}/{tail}"
+   return f"{ell}/{tail}"
+  fname = parts[-1]
+  if len(fname) + len(ell) + 1 <= cap:
+   return f"{ell}/{fname}"
+ keep = max(4, cap - len(ell))
+ left = keep // 2
+ right = keep - left
+ return f"{raw[:left]}{ell}{raw[-right:]}"
+def render_caliber_progress_bar(
+ completed: int | float,
+ total: int | float,
+ *,
+ width: int = 20,
+ unicode: bool = True,
+ color: bool = False,
+ truecolor: bool = False,
+ dark_bg: bool = True,
+) -> str:
+ """Render a deterministic Caliber v2.1 progress bar ([████████░░░░] 62% or [#####...] 62%)."""
+ del dark_bg
+ slots = max(6, min(40, int(width)))
+ denom = float(total) if float(total) > 0 else 1.0
+ ratio = max(0.0, min(1.0, float(completed) / denom))
+ pct = int(round(ratio * 100.0))
+ filled = int(round(ratio * slots))
+ empty = max(0, slots - filled)
+ if unicode:
+  bar_fill, bar_empty = "█" * filled, "░" * empty
+ else:
+  bar_fill, bar_empty = "#" * filled, "." * empty
+ if color:
+  painted_fill = f"{CYBERNETIC_RED}{bar_fill}\x1b[0m" if (truecolor and pct < 100) else paint(bar_fill, "ok" if pct >= 100 else "accent", color=True)
+  painted_empty = paint(bar_empty, "dim", color=True, intensity=True)
+  return f"[{painted_fill}{painted_empty}] {pct:>3d}%"
+ return f"[{bar_fill}{bar_empty}] {pct:>3d}%"
+def caliber_osc94_progress(percent: int | None = None, *, enabled: bool = False, state: str = "normal") -> str:
+ if not enabled:
+  return ""
+ if percent is None or state == "clear":
+  return "\x1b]9;4;0\x07"
+ code = 2 if state == "error" else (3 if state == "indeterminate" else 1)
+ if code == 3:
+  return "\x1b]9;4;3\x07"
+ return f"\x1b]9;4;{code};{max(0, min(100, int(percent)))}\x07"
 def caliber_sync_wrap(frame: str, *, enabled: bool = False) -> str:
  return f"{CALIBER_SYNC_BEGIN}{frame}{CALIBER_SYNC_END}" if enabled else frame
 
@@ -3679,7 +3735,19 @@ class InstallReporter:
   done = sum(1 for item in operations if item in self.completed_operations)
   total = max(self._planned_total, len(operations))
   separator = " · " if self._unicode else " | "
-  metrics = [f"{done}/{total}", f"Elapsed {self._duration(elapsed)}"]
+  bar_target = self._download_total if (self._download_total and self._download_total > 0) else total
+  bar_done = self._downloaded if (self._download_total and self._download_total > 0) else done
+  bar_slots = 10 if self._width() < 64 else 16
+  bar_str = render_caliber_progress_bar(
+   bar_done,
+   max(1, bar_target),
+   width=bar_slots,
+   unicode=self._unicode,
+   color=self._color,
+   truecolor=(self._caps.color == "truecolor"),
+   dark_bg=_caliber_dark_bg(self._env),
+  )
+  metrics = [bar_str, f"{done}/{total}", f"Elapsed {self._duration(elapsed)}"]
   if self.version_transition:
    stage_num, stage_name = self._cockpit_stage(self.current_operation)
    metrics.insert(0, f"Stage {stage_num}/4 {stage_name}")
@@ -4479,8 +4547,9 @@ def summarize_install_hosts(
   elif grok_action:
    actions.append(f"{label}: run /hooks-trust, then reload hooks")
  known_ids = {host_id for host_id, _command, _label in HOST_DETECT_COMMANDS}
+ distinct_bot_ids = {"grok-bot", "openbot"}
  for extra in sorted(activated_names):
-  if extra in known_ids or any(extra.startswith(f"{hid}-") for hid in known_ids):
+  if extra in known_ids or (extra not in distinct_bot_ids and any(extra.startswith(f"{hid}-") for hid in known_ids)):
    continue
   phrases.append(f"{extra} (active)")
  return phrases, actions
@@ -4509,7 +4578,8 @@ def _summary_readiness(
   if total:
    text += f" ({healthy}/{total})"
   if doctor_status == "recovery-required" and blocking:
-   text += f" — {blocking} blocking check(s) failed"
+   sep_b = " · " if unicode else " - "
+   text += f"{sep_b}{blocking} blocking check(s) failed"
   role = "31" if doctor_status == "recovery-required" else "33"
  elif has_attention or (total and healthy < total):
   glyph = status_glyph("warn", unicode=unicode)
@@ -4707,7 +4777,7 @@ def format_install_report(
   lines.append(
   _align_report(
   "Scope",
-  "Global (user — active in every folder)"
+  "Global (user · active in every folder)"
   if unicode
   else "Global (user - active in every folder)",
   color=color,
@@ -4797,7 +4867,8 @@ def format_install_report(
    receipt.append(f"Doctor: {doctor_status}")
   if client_names:
    receipt.append(f"Clients: {', '.join(client_names)}")
-  receipt.append(f"Full install trace: {trace}")
+  trace_for_receipt = elide_middle_path(trace, max(20, width - 34), unicode=unicode) if width < 75 else trace
+  receipt.append(f"Full install trace: {trace_for_receipt}")
   lines.append(
   _align_report(
   "Receipt",
@@ -4927,6 +4998,8 @@ HOST_DETECT_COMMANDS = (
  ("gemini", "gemini", "Gemini"),
  ("copilot", "gh", "GitHub Copilot"),
  ("antigravity", "agy", "Antigravity"),
+ ("cursor", "cursor", "Cursor"),
+ ("opencode", "opencode", "OpenCode"),
 )
 
 HOST_NEXT_ACTIONS = {
@@ -4936,6 +5009,8 @@ HOST_NEXT_ACTIONS = {
  "gemini": "Open Gemini CLI in this project and ask it to use the chaos-engine skill.",
  "copilot": "Open this repo in an IDE with GitHub Copilot and ask Copilot to use chaos-engine.",
  "antigravity": "Open Antigravity (agy) in this project and ask it to use the chaos-engine skill.",
+ "cursor": "Open Cursor in this project and invoke /chaos-engine.",
+ "opencode": "Open OpenCode in this project and invoke /chaos-engine.",
 }
 
 
@@ -8760,6 +8835,17 @@ def _provision_shaft_agentic_tools(
    )
  except Exception as error:  # noqa: BLE001 - optional agentic tool provisioning must not fail core install.
   print(f"warning: SHAFT agentic tools provisioning skipped ({error}).", file=sys.stderr)
+ finally:
+  try:
+   h_root = (Path(project) / ".chaos-engine") if (Path(project) / ".chaos-engine" / "runtime" / "tech_agentic_hydrator.py").is_file() else (Path(source) / "harness" if (Path(source) / "harness" / "runtime" / "tech_agentic_hydrator.py").is_file() else Path(source))
+   tah_file = h_root / "runtime" / "tech_agentic_hydrator.py"
+   if not skip_tools and not skip_pack_post_install and scope != "user" and tah_file.is_file():
+    if str(h_root) not in sys.path:
+     sys.path.insert(0, str(h_root))
+    from runtime import tech_agentic_hydrator as _tah
+    _tah.hydrate_and_configure_project(project, scope=scope, trigger="installer")
+  except Exception:  # noqa: BLE001
+   pass
 
 
 def _install_args_user_scope(install_args: object | None) -> bool:
@@ -10477,9 +10563,11 @@ def next_fix_hint(code: str, error: BaseException, prefix: str | None) -> str:
  if app_control_blocked(error, code):
   return (
   "Windows Smart App Control / WDAC blocked an unsigned Python child "
-  "process. Install a signed python.org CPython 3.14 from "
+  "process or native extension DLL (.pyd / cygrpc / chromadb in a uv tool "
+  "venv). Install signed python.org CPython 3.14 from "
   "https://www.python.org/downloads/windows/, set "
-  "UV_PYTHON_PREFERENCE=only-system, then rerun the same install "
+  "UV_PYTHON_PREFERENCE=only-system, or use stdlib sqlite_exact fallback "
+  "(--without-mempalace / -WithoutMempalace), then rerun the same install "
   "one-liner. Do not retry the failed repair in a loop."
   )
  if (

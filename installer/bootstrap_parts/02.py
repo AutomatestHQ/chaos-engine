@@ -629,7 +629,19 @@ class InstallReporter:
   done = sum(1 for item in operations if item in self.completed_operations)
   total = max(self._planned_total, len(operations))
   separator = " · " if self._unicode else " | "
-  metrics = [f"{done}/{total}", f"Elapsed {self._duration(elapsed)}"]
+  bar_target = self._download_total if (self._download_total and self._download_total > 0) else total
+  bar_done = self._downloaded if (self._download_total and self._download_total > 0) else done
+  bar_slots = 10 if self._width() < 64 else 16
+  bar_str = render_caliber_progress_bar(
+   bar_done,
+   max(1, bar_target),
+   width=bar_slots,
+   unicode=self._unicode,
+   color=self._color,
+   truecolor=(self._caps.color == "truecolor"),
+   dark_bg=_caliber_dark_bg(self._env),
+  )
+  metrics = [bar_str, f"{done}/{total}", f"Elapsed {self._duration(elapsed)}"]
   if self.version_transition:
    stage_num, stage_name = self._cockpit_stage(self.current_operation)
    metrics.insert(0, f"Stage {stage_num}/4 {stage_name}")
@@ -1429,8 +1441,9 @@ def summarize_install_hosts(
   elif grok_action:
    actions.append(f"{label}: run /hooks-trust, then reload hooks")
  known_ids = {host_id for host_id, _command, _label in HOST_DETECT_COMMANDS}
+ distinct_bot_ids = {"grok-bot", "openbot"}
  for extra in sorted(activated_names):
-  if extra in known_ids or any(extra.startswith(f"{hid}-") for hid in known_ids):
+  if extra in known_ids or (extra not in distinct_bot_ids and any(extra.startswith(f"{hid}-") for hid in known_ids)):
    continue
   phrases.append(f"{extra} (active)")
  return phrases, actions
@@ -1459,7 +1472,8 @@ def _summary_readiness(
   if total:
    text += f" ({healthy}/{total})"
   if doctor_status == "recovery-required" and blocking:
-   text += f" — {blocking} blocking check(s) failed"
+   sep_b = " · " if unicode else " - "
+   text += f"{sep_b}{blocking} blocking check(s) failed"
   role = "31" if doctor_status == "recovery-required" else "33"
  elif has_attention or (total and healthy < total):
   glyph = status_glyph("warn", unicode=unicode)
@@ -1657,7 +1671,7 @@ def format_install_report(
   lines.append(
   _align_report(
   "Scope",
-  "Global (user — active in every folder)"
+  "Global (user · active in every folder)"
   if unicode
   else "Global (user - active in every folder)",
   color=color,
@@ -1747,7 +1761,8 @@ def format_install_report(
    receipt.append(f"Doctor: {doctor_status}")
   if client_names:
    receipt.append(f"Clients: {', '.join(client_names)}")
-  receipt.append(f"Full install trace: {trace}")
+  trace_for_receipt = elide_middle_path(trace, max(20, width - 34), unicode=unicode) if width < 75 else trace
+  receipt.append(f"Full install trace: {trace_for_receipt}")
   lines.append(
   _align_report(
   "Receipt",
@@ -1877,6 +1892,8 @@ HOST_DETECT_COMMANDS = (
  ("gemini", "gemini", "Gemini"),
  ("copilot", "gh", "GitHub Copilot"),
  ("antigravity", "agy", "Antigravity"),
+ ("cursor", "cursor", "Cursor"),
+ ("opencode", "opencode", "OpenCode"),
 )
 
 HOST_NEXT_ACTIONS = {
@@ -1886,6 +1903,8 @@ HOST_NEXT_ACTIONS = {
  "gemini": "Open Gemini CLI in this project and ask it to use the chaos-engine skill.",
  "copilot": "Open this repo in an IDE with GitHub Copilot and ask Copilot to use chaos-engine.",
  "antigravity": "Open Antigravity (agy) in this project and ask it to use the chaos-engine skill.",
+ "cursor": "Open Cursor in this project and invoke /chaos-engine.",
+ "opencode": "Open OpenCode in this project and invoke /chaos-engine.",
 }
 
 

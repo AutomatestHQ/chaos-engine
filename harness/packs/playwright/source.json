@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "pack": "playwright",
+  "spdxLicense": "Apache-2.0",
+  "repositories": {
+    "playwright": {
+      "repo": "microsoft/playwright",
+      "tag": "v1.66.1",
+      "commit": "caf60ae7e953a04aca123fe2a356d2b2d7a81c00"
+    },
+    "playwright-mcp": {
+      "repo": "microsoft/playwright-mcp",
+      "tag": "v0.0.88",
+      "commit": "75f4181ec2bb2517c8483f28540f4d7805a589e8"
+    },
+    "playwright-cli": {
+      "repo": "microsoft/playwright-cli",
+      "tag": "v0.1.27",
+      "commit": "030f1f2d2e9462631507ec8a4957d79d5f9ae5c5"
+    }
+  },
+  "npmPackages": [
+    "@playwright/test",
+    "playwright",
+    "playwright-core",
+    "@playwright/cli",
+    "@playwright/mcp"
+  ],
+  "pythonPackages": [
+    "playwright",
+    "pytest-playwright"
+  ],
+  "mavenCoordinates": [
+    "com.microsoft.playwright:playwright"
+  ],
+  "dotnetPackages": [
+    "Microsoft.Playwright"
+  ]
+}

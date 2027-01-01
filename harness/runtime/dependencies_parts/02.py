@@ -634,14 +634,10 @@ def _run_account_mempalace_setup(
    command, project, runner=runner, extra_environment=environment
    )
   else:
-   _run_project_setup_command(
-   command,
-   project,
-   runner=runner,
-   extra_environment=environment,
-   stdin=stdin,
-   host_probes=account_host_probes(local),
-   )
+   if _run_mempalace_setup_with_sac_fallback(
+    project, command, runner=runner, environment=environment, stdin=stdin, local=local
+   ):
+    continue
   if action in {"init", "mine"}:
    if apply_owned_mempalace_excludes(project) | _apply_user_data_dir_mempalace_excludes(project):
     _stderr_note(

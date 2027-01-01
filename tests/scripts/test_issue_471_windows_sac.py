@@ -619,5 +619,52 @@ class Issue612SacAndPsModulePathTest(unittest.TestCase):
   self.assertEqual(("degraded", "advisory"), (local["graphify"]["status"], local["graphify"]["taskImpact"]))
   self.assertIn("--without-graphify", local["graphify"]["fixNext"])
   self.assertIn("-WithoutGraphify", local["graphify"]["fixNext"])
+ def test_issue_1552_sac_cygrpc_native_dll_preflight_and_stdlib_fallback(self):
+  m = self.module
+  boot = load_bootstrap()
+  # 1. Preflight detects SAC + cygrpc native DLL block before provisioning
+  def cygrpc_blocked_runner(argv, **_kw):
+   return subprocess.CompletedProcess(
+    argv, 1, stdout="",
+    stderr="ImportError: DLL load failed while importing cygrpc: An Application Control policy has blocked this file.",
+   )
+  pre = m.preflight_windows_sac_native_extensions(sac_enforced=True, runner=cygrpc_blocked_runner, python_executable=r"C:\Python314\python.exe")
+  self.assertFalse(pre["ok"])
+  self.assertTrue(pre["sacEnforced"])
+  self.assertTrue(pre["nativeExtensionsBlocked"])
+  self.assertTrue(pre["useStdlibSqliteExact"])
+  self.assertEqual("CE-OS-APP-CONTROL-BLOCKED", pre["code"])
+  self.assertIn("cygrpc", pre["fixNext"])
+  # 2. _probe_mempalace_native_dll_ok returns False when cygrpc DLL is blocked
+  self.assertFalse(m._probe_mempalace_native_dll_ok(r"C:\Python314\python.exe", cygrpc_blocked_runner, {}))
+  # 3. _run_account_mempalace_setup catches cygrpc SAC block and falls back to stdlib sqlite_exact without rolling back
+  with _TD() as td:
+   proj = Path(td)
+   local = {"mempalace": {"healthy": True, "status": "healthy"}}
+   def failing_setup(cmd, **_kw):
+    return subprocess.CompletedProcess(
+     cmd, 1, stdout="",
+     stderr="ImportError: DLL load failed while importing cygrpc: An Application Control policy has blocked this file.",
+    )
+   m._run_account_mempalace_setup(
+    proj,
+    {"mempalace": r"C:\uv\tools\mempalace\Scripts\mempalace.exe"},
+    runner=failing_setup,
+    local=local,
+    background_mine=False,
+    mine_spawner=None,
+   )
+   self.assertEqual("degraded", local["mempalace"]["status"])
+   self.assertEqual("advisory", local["mempalace"]["taskImpact"])
+   self.assertEqual("CE-OS-APP-CONTROL-BLOCKED", local["mempalace"]["code"])
+   self.assertEqual("sqlite_exact-stdlib", local["mempalace"]["fallback"])
+   self.assertTrue((proj / ".chaos-engine-state" / "mempalace" / "sqlite_exact.sqlite3").is_file() or any(proj.rglob("sqlite_exact.sqlite3")))
+  # 4. APP_CONTROL_FIX_NEXT, next_fix_hint, and troubleshooting release checklist mention native DLLs + real Win11 SAC verification
+  self.assertIn("cygrpc", m.APP_CONTROL_FIX_NEXT)
+  hint = boot.next_fix_hint("CE-OS-APP-CONTROL-BLOCKED", RuntimeError("Application Control policy has blocked this file"), None)
+  self.assertIn("cygrpc", hint)
+  guide = (ROOT / "docs" / "guides" / "troubleshooting.md").read_text(encoding="utf-8")
+  self.assertIn("Release Checklist", guide)
+  self.assertIn("Smart App Control", guide)
 if __name__ == "__main__":
  unittest.main()

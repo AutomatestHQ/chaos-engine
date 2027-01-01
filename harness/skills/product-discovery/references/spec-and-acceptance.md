@@ -28,3 +28,8 @@ Decision-ready, testable spec.
 - [ ] Non-goals explicit
 - [ ] NFR stated
 - [ ] Rollback defined
+
+## Ambiguous-Ask Expert Reframing Protocol
+
+1. Step back from literal phrasing and audit across Lifecycle, Self-Healing, Cross-OS, Provider Parity, and Context Economics.
+2. Re-articulate raw thoughts into Principal-Architect bounded contexts, invariants, non-goals, and testable Given/When/Then criteria before planning.

@@ -66,11 +66,11 @@ UV_TOOL_INSTALL_RETRY_SLEEP_S = 0.5
 def python_cli() -> str:
  return "py -3" if os.name == "nt" else "python3"
 APP_CONTROL_FIX_NEXT = (
- "Windows Smart App Control / WDAC blocked an unsigned Python child process. "
- "Install a signed python.org CPython 3.14 from "
- "https://www.python.org/downloads/windows/, set "
- "UV_PYTHON_PREFERENCE=only-system, then rerun the ChaosEngine install "
- "one-liner. Do not retry the failed repair in a loop."
+ "Windows Smart App Control / WDAC blocked an unsigned Python child process or "
+ "native extension DLL (.pyd / cygrpc / chromadb in a uv tool venv). Install "
+ "signed python.org CPython 3.14 from https://www.python.org/downloads/windows/, "
+ "set UV_PYTHON_PREFERENCE=only-system, or allow stdlib sqlite_exact fallback "
+ "(--without-mempalace / -WithoutMempalace), then rerun the Chaos Engine install."
 )
 _PROBE_TIMEOUT_ENV = "CHAOS_ENGINE_PROBE_TIMEOUT_SECONDS"
 _DEFAULT_PROBE_TIMEOUT_SECONDS = 30.0

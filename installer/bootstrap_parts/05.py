@@ -498,6 +498,17 @@ def _provision_shaft_agentic_tools(
    )
  except Exception as error:  # noqa: BLE001 - optional agentic tool provisioning must not fail core install.
   print(f"warning: SHAFT agentic tools provisioning skipped ({error}).", file=sys.stderr)
+ finally:
+  try:
+   h_root = (Path(project) / ".chaos-engine") if (Path(project) / ".chaos-engine" / "runtime" / "tech_agentic_hydrator.py").is_file() else (Path(source) / "harness" if (Path(source) / "harness" / "runtime" / "tech_agentic_hydrator.py").is_file() else Path(source))
+   tah_file = h_root / "runtime" / "tech_agentic_hydrator.py"
+   if not skip_tools and not skip_pack_post_install and scope != "user" and tah_file.is_file():
+    if str(h_root) not in sys.path:
+     sys.path.insert(0, str(h_root))
+    from runtime import tech_agentic_hydrator as _tah
+    _tah.hydrate_and_configure_project(project, scope=scope, trigger="installer")
+  except Exception:  # noqa: BLE001
+   pass
 
 
 def _install_args_user_scope(install_args: object | None) -> bool:
@@ -2215,9 +2226,11 @@ def next_fix_hint(code: str, error: BaseException, prefix: str | None) -> str:
  if app_control_blocked(error, code):
   return (
   "Windows Smart App Control / WDAC blocked an unsigned Python child "
-  "process. Install a signed python.org CPython 3.14 from "
+  "process or native extension DLL (.pyd / cygrpc / chromadb in a uv tool "
+  "venv). Install signed python.org CPython 3.14 from "
   "https://www.python.org/downloads/windows/, set "
-  "UV_PYTHON_PREFERENCE=only-system, then rerun the same install "
+  "UV_PYTHON_PREFERENCE=only-system, or use stdlib sqlite_exact fallback "
+  "(--without-mempalace / -WithoutMempalace), then rerun the same install "
   "one-liner. Do not retry the failed repair in a loop."
   )
  if (

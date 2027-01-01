@@ -779,10 +779,22 @@ def session_start_context(
      if (target_proj / ".chaos-engine").is_dir() or os.environ.get("CHAOS_ENGINE_HOOK_LAYER") == "user":
       heal_mod.probe_and_heal_pillars(target_proj, auto_heal=True)
       healed_cb = True
+   os.environ.setdefault("CHAOS_ENGINE_HOOK_AUTO_TOOLS", "1")
    shaft_note = session_shaft_line(
     target_proj,
     trigger=("session-start" if effective_event == "SessionStart" else "prompt"),
    )
+   tah_cand = Path(__file__).resolve().parents[1] / "runtime" / "tech_agentic_hydrator.py"
+   if tah_cand.is_file() and not tah_cand.is_symlink():
+    tah_mod = _ce_load_module("ce_tech_agentic_hydrator_ss", tah_cand, cache=True)
+    tah_rep = tah_mod.hydrate_and_configure_project(
+     target_proj,
+     scope="auto",
+     trigger=("session-start" if effective_event == "SessionStart" else "prompt"),
+    )
+    tah_line = tah_mod.format_tech_hydration_session_line(tah_rep)
+    if tah_line:
+     shaft_note = f"{shaft_note}\n{tah_line}".strip() if shaft_note else tah_line
  with contextlib.suppress(Exception):
   stamp_cards_loaded(session_id, project=project)
  if session_id and effective_event in {"SessionStart", "SubagentStart"}:

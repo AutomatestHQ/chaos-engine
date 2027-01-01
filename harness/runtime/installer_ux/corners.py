@@ -18,7 +18,7 @@ def antivirus_exclusion_hint() -> str:
 def is_windows_store_python(executable: str | os.PathLike[str]) -> bool:
  """True when the interpreter is the Windows Store alias (WindowsApps\\python3.exe)."""
  name = os.fspath(executable).replace("\\", "/").casefold()
- return name.endswith("/windowsapps/python3.exe") or name.endswith("windowsapps/python3.exe")
+ return "/windowsapps/python" in name or name.startswith("windowsapps/python")
 def prefer_managed_python_over_store(executable: str | os.PathLike[str] | list | tuple) -> str:
  """Skip WindowsApps\\python3.exe in favor of py -3 or a managed interpreter."""
  candidates = list(executable) if isinstance(executable, (list, tuple)) else [executable]

@@ -336,7 +336,12 @@ def project_fingerprint(
   "kind": kind,
   "version": version,
   "override": override,
-  "components": ["maven-deps", "shaft-cli", "shaft-mcp", "shaft-skills"],
+  "manifestDigests": [
+  hashlib.sha256((p[0] if isinstance(p, tuple) else p).read_bytes()).hexdigest()[:16]
+  for p in (*iter_poms(canonical), *_iter_gradle_files(canonical))[:16]
+  if (p[0] if isinstance(p, tuple) else p).is_file() and not (p[0] if isinstance(p, tuple) else p).is_symlink()
+ ],
+ "components": ["maven-deps", "shaft-cli", "shaft-mcp", "shaft-skills"],
  }
  digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
  return {

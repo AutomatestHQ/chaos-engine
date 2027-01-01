@@ -39,12 +39,12 @@ def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime:
   from hooks import _part_loader
  return _part_loader.load_module(module_name, path, cache=cache, check_mtime=check_mtime)
 DIRECTIVE = (
- "Architect intake: Rephrase → Respec → Replan → Confirm. "
+ "Architect intake: Step Back → Analyze → Architect → Expert Rephrase → Respec → Replan → Confirm. "
  "Load codebase-onboarding, architect, and product-discovery before edits. "
  "This session is intake-required until an approved ce-plan/v1 plan."
 )
 DENY = (
- "Architect intake: Rephrase → Respec → Replan → Confirm. "
+ "Architect intake: Step Back → Analyze → Architect → Expert Rephrase → Respec → Replan → Confirm. "
  "Load codebase-onboarding, architect, and product-discovery before edits. "
  "Write is denied until a ce-plan/v1 plan for this session has approval.state approved "
  "(run `tool.py plan new <task>` + `tool.py plan approve <task> --ref <session_id>`, "
@@ -54,7 +54,14 @@ BIG_OR_VAGUE = 5
 _BYPASS = ("skip plan", "just patch", "--fast-track")
 _BROAD_VERB = _LazyPattern(
  r"\b(?:design|architect|build|rewrite|migrate|overhaul|integrate|"
- r"redesign|refactor|improve|optimize)(?:s|d|es|ed|ing)?\b",
+ r"redesign|refactor|improve|optimize|revamp|rethink|modernize|unify|"
+ r"automate|streamline)(?:s|d|es|ed|ing)?\b",
+ re.IGNORECASE,
+)
+_AMBIGUITY_CUE = _LazyPattern(
+ r"\b(?:just thoughts|ambiguous|unclear|take a step back|reanalyze|"
+ r"figure out|not sure how|brainstorm|rough idea|something like|"
+ r"make it look polished|handle any missing corner cases)\b",
  re.IGNORECASE,
 )
 _NARROW = _LazyPattern(
@@ -83,10 +90,9 @@ _MEASURABLE = _LazyPattern(
  re.IGNORECASE,
 )
 _SPEC_REF = _LazyPattern(
- r"\b(?:issue|spec|specification|adr|rfc)\s*#?\s*\d+"
+ r"\b(?:deliver|implement|fix|close|resolve)\s+(?:issue|ticket|epic|spec|adr|rfc)?\s*#?\s*\d+\b"
  r"|\b(?:issue|spec|specification|adr|rfc)\b[^.\n]{0,40}\b(?:approved|reference|ref)\b"
- r"|\bapproved\s+(?:spec|specification|issue|adr|rfc|plan)\b"
- r"|#\d+\b",
+ r"|\bapproved\s+(?:spec|specification|issue|adr|rfc|plan)\b",
  re.IGNORECASE,
 )
 _GOAL = _LazyPattern(
@@ -310,12 +316,9 @@ def score(prompt: str) -> int:
   total += 2
  if _DOMAIN.search(text):
   total += 2
- if (
-  len(re.findall(r"\S+", text)) < 25
-  and _has_broad_noun(text)
-  and not has_path
-  and _SYMBOL.search(text) is None
- ):
+ if _AMBIGUITY_CUE.search(text):
+  total += 4
+ if _has_broad_noun(text) and not has_path and (_SYMBOL.search(text) is None or len(re.findall(r"\S+", text)) >= 40):
   total += 2
  if _PATH_LINE.search(text) or _NARROW.search(text):
   total -= 3
@@ -842,3 +845,24 @@ def write_block(
  if approved_for_session(session_id, project=project):
   return ""
  return DENY + intake_mismatch_detail(session_id, project=project)
+
+
+def build_expert_reframe_packet(prompt: str) -> dict[str, object]:
+ """Synthesize a structured Step-Back -> Analyze -> Architect -> Expert-Rephrase intake brief."""
+ raw = " ".join(str(prompt or "").split())
+ tier = classify_tier(raw)
+ computed_score = score(raw)
+ return {
+  "schema": "ce-expert-reframe/v1",
+  "tier": tier,
+  "score": computed_score,
+  "intakeRequired": intake_required(raw),
+  "pipeline": [
+   "1. Step Back: Separate raw stream-of-consciousness wishes from underlying system outcomes.",
+   "2. Analyze (5-Layer Audit): Lifecycle/State, Self-Healing, Cross-OS/Non-Admin, Provider Parity, Context Economics.",
+   "3. Architect: Partition DDD Bounded Contexts, hard invariants, security/SPDX firewalls, and non-goals.",
+   "4. Expert Rephrase: Articulate formal problem statement, measurable Given/When/Then ACs, and corner-case matrix.",
+   "5. Plan & Track: Sequence disjoint vertical slices (decomposing into native GitHub Sub-Issues whenever >59,000 chars).",
+  ],
+  "rawPromptChars": len(raw),
+ }
