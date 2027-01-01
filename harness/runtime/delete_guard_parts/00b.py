@@ -448,45 +448,170 @@ def _is_safe_mktemp_dir(rhs: str) -> bool:
  """True only for `mktemp -d` staying inside an absolute temp root (#1362)."""
  return _mktemp_dir_status(rhs)[0]
 
-_CLEAN_SCRIPT_SAFE_TOOL_VARS = frozenset({
- "APKSIGNER",
- "AAPT",
- "AAPT2",
- "ZIPALIGN",
- "D8",
- "BUNDLETOOL",
- "JARSIGNER",
- "KEYTOOL",
- "ADB",
- "SDKMANAGER",
- "JAVAC",
- "JAVA",
-})
+_CLEAN_SCRIPT_SAFE_TOOL_BASENAMES: dict[str, str] = {
+ "APKSIGNER": "apksigner",
+ "AAPT": "aapt",
+ "AAPT2": "aapt2",
+ "ZIPALIGN": "zipalign",
+ "D8": "d8",
+ "BUNDLETOOL": "bundletool",
+ "JARSIGNER": "jarsigner",
+ "KEYTOOL": "keytool",
+ "ADB": "adb",
+ "SDKMANAGER": "sdkmanager",
+ "JAVAC": "javac",
+ "JAVA": "java",
+}
+_CLEAN_SCRIPT_SAFE_TOOL_VARS = frozenset(_CLEAN_SCRIPT_SAFE_TOOL_BASENAMES)
 _CLEAN_SCRIPT_TEXT: contextvars.ContextVar[str] = contextvars.ContextVar("ce_clean_script_text", default="")
+_SAFE_SDK_PREFIX_SEG_RE = re.compile(r"^(?:[A-Za-z0-9._+-]+|\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\}))$")
 
 
-def _is_allowed_clean_script_tool_head(head: str, words: list[str], *, clean_tracked: bool | None = None) -> bool:
+def _tool_base_matches(base: str, expected_base: str) -> bool:
+ if not base or any(ch in base for ch in ("$", "`", "\\", "'", '"', ";", "|", "&")) or any(ch.isspace() for ch in base):
+  return False
+ low = base.casefold()
+ for ext in (".exe", ".bat", ".cmd"):
+  if low.endswith(ext):
+   low = low[: -len(ext)]
+   break
+ return low == expected_base
+
+
+def _tool_path_matches_expected(val: str, expected_base: str, *, allow_prefix_vars: bool = False) -> bool:
+ if not val or any(ch in val for ch in ("`", "\\", "'", '"', ";", "|", "&", "\n", "\r", "\0")) or any(ch.isspace() for ch in val):
+  return False
+ parts = val.replace("\\", "/").split("/")
+ if ".." in parts:
+  return False
+ base = parts[-1]
+ if not _tool_base_matches(base, expected_base):
+  return False
+ prefix_parts = parts[:-1]
+ if allow_prefix_vars:
+  return all(p == "" or _SAFE_SDK_PREFIX_SEG_RE.fullmatch(p) is not None for p in prefix_parts)
+ return "$" not in val
+
+
+def _safe_tool_fallback_atom(atom: str, expected_base: str) -> bool:
+ s = atom.strip()
+ if not s:
+  return False
+ if re.fullmatch(rf"command\s+-v\s+(?:--\s+)?{re.escape(expected_base)}(?:\s+2>/dev/null)?", s):
+  return True
+ m = re.fullmatch(r"""resolve_sdk_bin\s+["']([^"']+)["']""", s)
+ if m:
+  return _tool_path_matches_expected(m.group(1), expected_base, allow_prefix_vars=True)
+ return _tool_path_matches_expected(s.strip("'\""), expected_base, allow_prefix_vars=True)
+
+
+def _safe_tool_rhs_in_script(rhs: str, ident: str, expected_base: str) -> bool:
+ s = rhs.strip()
+ if not s or "\n" in s or "\r" in s or "`" in s:
+  return False
+ if _tool_path_matches_expected(s, expected_base, allow_prefix_vars=True):
+  return True
+ if s.startswith("$(") and s.endswith(")"):
+  inner = s[2:-1].strip()
+  return bool(inner) and all(_safe_tool_fallback_atom(part, expected_base) for part in inner.split("||"))
+ m = re.fullmatch(rf"\$\{{({re.escape(ident)}(?:_BIN)?):-([^}}]+)\}}", s)
+ if m:
+  fb = m.group(2).strip()
+  if fb.startswith("$(") and fb.endswith(")"):
+   fb = fb[2:-1].strip()
+  return bool(fb) and all(_safe_tool_fallback_atom(part, expected_base) for part in fb.split("||"))
+ return False
+
+
+def _outer_env_tool_override_safe(outer: str, ident: str, expected_base: str) -> bool:
+ if not outer:
+  return True
+ watch = {ident, f"{ident}_BIN"}
+ if not any(w in outer for w in watch):
+  return True
+ try:
+  events = _parse_shell(outer)
+ except ValueError:
+  return False
+ for kind, payload in events:
+  if kind != "cmd" or not isinstance(payload, _SimpleCommand):
+   continue
+  head_tok, rest, _, _hf = _head_ex(payload.words)
+  if _hf:
+   return False
+  if head_tok in {"eval", "source", ".", "mapfile", "readarray"}:
+   return False
+  if head_tok == "printf" and any(a == "-v" or a.startswith("-v") for a in rest) and any(a in watch for a in rest):
+   return False
+  if head_tok == "read" and any(re.split(r"[\[\s]", a)[0] in watch for a in rest):
+   return False
+  if head_tok in {"declare", "typeset"} and any(any(w in a for w in watch) for a in rest):
+   return False
+  for idx, word in enumerate(payload.words):
+   m = _ASSIGNMENT_WORD.fullmatch(word)
+   if not m or m.group("name") not in watch:
+    continue
+   if m.group("append") == "+=":
+    return False
+   val = m.group("value")
+   if any(sub in val for sub in ("$(", "`")) or not _tool_path_matches_expected(val, expected_base, allow_prefix_vars=False):
+    return False
+ return True
+
+
+def _script_tool_assign_safe(script_text: str, ident: str, expected_base: str) -> bool:
+ if not script_text:
+  return False
+ if re.search(r"\$\{![^}]+\}", script_text) or re.search(rf"\b{re.escape(ident)}\s*\[", script_text):
+  return False
+ try:
+  events = _parse_shell(script_text)
+ except ValueError:
+  return False
+ saw_assign = False
+ for kind, payload in events:
+  if kind != "cmd" or not isinstance(payload, _SimpleCommand):
+   continue
+  head_tok, rest, _, _hf = _head_ex(payload.words)
+  if _hf:
+   return False
+  if head_tok in {"eval", "source", ".", "mapfile", "readarray"}:
+   return False
+  if head_tok == "printf" and any(a == "-v" or a.startswith("-v") for a in rest) and any(a == ident or a.startswith(f"-v{ident}") for a in rest):
+   return False
+  if head_tok == "read" and (ident == "REPLY" or any(re.split(r"[\[\s]", a)[0] == ident for a in rest) or not [a for a in rest if not a.startswith("-")]):
+   return False
+  if head_tok in {"declare", "typeset", "local"} and any("n" in a[1:] for a in rest if a.startswith("-") and not a.startswith("--")):
+   return False
+  for word in payload.words:
+   m = _ASSIGNMENT_WORD.fullmatch(word)
+   if not m or m.group("name") != ident:
+    continue
+   if m.group("append") == "+=":
+    return False
+   if not _safe_tool_rhs_in_script(m.group("value"), ident, expected_base):
+    return False
+   saw_assign = True
+ return saw_assign
+
+
+def _is_allowed_clean_script_tool_head(head: str, words: list[str], *, clean_tracked: bool = False) -> bool:
  """Allow known non-delete Android/verification tool variables inside clean tracked repo scripts (#1540)."""
  script_text = _CLEAN_SCRIPT_TEXT.get() or ""
- if clean_tracked is False or not script_text:
+ if clean_tracked is not True or not script_text:
   return False
  ident = _simple_head_name(head)
- if ident not in _CLEAN_SCRIPT_SAFE_TOOL_VARS:
+ expected_base = _CLEAN_SCRIPT_SAFE_TOOL_BASENAMES.get(ident or "")
+ if not ident or not expected_base:
   return False
  if any(_DELETE_STYLE_FLAG.fullmatch(w) for w in words[1:]):
   return False
- outer = _COMMAND.get() or ""
- for env_key in (ident, f"{ident}_BIN"):
-  for m in re.finditer(rf"(?:^|[\s;&|(]){re.escape(env_key)}=([^\s;&|)]+)", outer):
-   val = m.group(1).strip("'\"")
-   if not val or UNSURE.search(val) or not _literal_executable(val, "0" * len(val)):
-    return False
- if not re.search(rf"(?:^|[\n;])\s*(?:export\s+|local\s+|readonly\s+)?{re.escape(ident)}=", script_text):
-  return False
- for m in re.finditer(rf"(?:^|[\n;])\s*(?:export\s+|local\s+|readonly\s+)?{re.escape(ident)}=([^\n;#]+)", script_text):
-  rhs = m.group(1).strip().strip("'\"")
-  if DELETE_WORD.search(rhs) or _EVAL_WORD.search(rhs):
-   return False
+ if not _outer_env_tool_override_safe(_COMMAND.get() or "", ident, expected_base):
+  _note_span(words)
+  raise Unsure(f"computed command head ({head})")
+ if not _script_tool_assign_safe(script_text, ident, expected_base):
+  _note_span(words)
+  raise Unsure(f"computed command head ({head})")
  return True
 
 
@@ -522,7 +647,7 @@ _SEALED_BUILD_CONFIG_REL = ".chaos-engine/ephemeral-build-paths.txt"
 def _load_sealed_build_patterns(wt_path: Path, *, remote_ref: str | None = None) -> tuple[re.Pattern[str], ...]:
  """Load repo-declared ephemeral sealed-build patterns strictly from HEAD or remote default blob (#1520)."""
  blob = _blob_bytes(wt_path, "HEAD", _SEALED_BUILD_CONFIG_REL)
- if not blob and remote_ref:
+ if blob is None and remote_ref:
   blob = _blob_bytes(wt_path, remote_ref, _SEALED_BUILD_CONFIG_REL)
  if not blob:
   return ()
@@ -538,15 +663,16 @@ def _load_sealed_build_patterns(wt_path: Path, *, remote_ref: str | None = None)
   while pat.startswith("./"):
    pat = pat[2:]
   pat = pat.rstrip("/")
+  parts = pat.split("/") if pat else []
+  first_seg = parts[0] if parts else ""
   if (
    not pat
    or pat.startswith("/")
    or re.match(r"^[A-Za-z]:", pat)
-   or ".." in pat.split("/")
-   or pat in {"*", "**", "."}
-   or pat == ".git"
-   or pat.startswith(".git/")
-   or pat.startswith("**")
+   or ".." in parts
+   or not first_seg
+   or first_seg in {".", "..", ".git"}
+   or any(ch in first_seg for ch in ("*", "?", "[", "]"))
   ):
    continue
   compiled.append(_pattern_regex(pat))

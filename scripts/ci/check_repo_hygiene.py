@@ -140,7 +140,7 @@ BUNDLE_CAP = 9500
 # 2026-12-31 (#1488,#1489): Measured census 22165098, 2454 B slack; pruning: AST-identical indent (-63705 B), +0 B L1.
 # 2026-12-31 (#1511): Measured census 22167853, 723 B slack; pruning: none (+0 B L1, ratchet 6288->6289 KiB).
 # 2026-12-31 (#1510): Measured census 22167027, 1549 B slack; pruning: AST-identical indent/blank reclaim (-20355 B), +0 B L1.
-# 2027-01-01 (#1519, D4-A, Governance-Approved: #1519): Measured census 22192454, 5070522 B slack; pruning: zero dead_modules, scoped caps (runtime/tests/addons/other), +0 B L1.
+# 2027-01-01 (#1519, D4-A, Governance-Approved: #1519): Measured census 22202297, 5060679 B slack; pruning: zero dead_modules, scoped caps (runtime/tests/addons/other), +0 B L1.
 SIZE_CAP = 13 * 1024 * 1024 + 8 * 1024 * 1024 + 3 * 1024 * 1024 + 2 * 1024 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 SCOPED_SIZE_CAPS = {
@@ -532,13 +532,17 @@ def size_failures(
  byte_cap: int = SIZE_CAP,
  include_untracked: bool = False,
  scoped_caps: dict[str, int] | None = None,
+ check_scoped: bool | None = None,
 ) -> list[str]:
  """Tracked paths over an explicit file cap, SIZE_CAP, or D4-A scoped caps (#1519).
 
     Defaults to tracked files only (the commit). Pass ``include_untracked=True``
     to also union untracked product files. A directory that is not its own
     git toplevel is walked via filesystem walk. Omitting ``file_cap`` does not
-    fail on the tracked-file count.
+    fail on the tracked-file count. Scoped caps are enforced whenever
+    ``check_scoped=True``, ``scoped_caps`` is supplied, or ``byte_cap`` is
+    left at the default ``SIZE_CAP`` (set ``check_scoped=False`` to opt out
+    or ``check_scoped=True`` to enforce even with a custom total ``byte_cap``).
     """
  root = Path(root)
  relatives = _census_paths(root, include_untracked=include_untracked)
@@ -562,7 +566,8 @@ def size_failures(
   failures.append(f"files: {count} > {file_cap}")
  if total > byte_cap:
   failures.append(f"bytes: {total} > {byte_cap}")
- if scoped_caps is not None or byte_cap == SIZE_CAP:
+ enforce_scoped = check_scoped if check_scoped is not None else (scoped_caps is not None or byte_cap == SIZE_CAP)
+ if enforce_scoped:
   active_caps = SCOPED_SIZE_CAPS if scoped_caps is None else scoped_caps
   for bucket, cap in active_caps.items():
    used = scope_totals.get(bucket, 0)

@@ -38,6 +38,9 @@ def _load_size_cap_bytes() -> int:
     def _eval(node: ast.AST) -> int | None:
         if isinstance(node, ast.Constant) and isinstance(node.value, int) and not isinstance(node.value, bool):
             return node.value
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+            v = _eval(node.operand)
+            return None if v is None else (v if isinstance(node.op, ast.UAdd) else -v)
         if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.FloorDiv)):
             left, right = _eval(node.left), _eval(node.right)
             if left is None or right is None:
@@ -58,6 +61,10 @@ def _load_size_cap_bytes() -> int:
                     val = _eval(stmt.value)
                     if isinstance(val, int) and val > 0:
                         return val
+        elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name) and stmt.target.id == "SIZE_CAP" and stmt.value is not None:
+            val = _eval(stmt.value)
+            if isinstance(val, int) and val > 0:
+                return val
     return _DEFAULT_SIZE_CAP_BYTES
 
 

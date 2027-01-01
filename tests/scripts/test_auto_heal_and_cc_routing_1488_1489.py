@@ -128,8 +128,11 @@ class TestAutoHealAndChaosControlRouting(unittest.TestCase):
     _wt(inv_dir / "pre-commit", 'for _ce_gh in "$ROOT/.chaos-engine/runtime/git_hooks.py" "$(dirname "$0")/git_hooks.py"; do "$PY" "$_ce_gh" --check-hookless-receipt "$ROOT"; done\n')
     _wt(inv_dir / "git_hooks.py", "# old stub without flag\n")
     self.assertIn("before sibling", GH._shim_flag_compat_failure(inv_dir, repo))
-    # Direct _shim_flag_compat_failure detects sibling missing invoked flag
+    # Direct _shim_flag_compat_failure detects sibling missing invoked flag (even with comment spoofing)
+    _wt(inv_dir / "pre-commit", '# "$(dirname "$0")/git_hooks.py"\nfor _ce_gh in "$ROOT/.chaos-engine/runtime/git_hooks.py" "$(dirname "$0")/git_hooks.py"; do "$PY" "$_ce_gh" --check-hookless-receipt "$ROOT"; done\n')
+    self.assertIn("before sibling", GH._shim_flag_compat_failure(inv_dir, repo))
     _wt(inv_dir / "pre-commit", 'for _ce_gh in "$(dirname "$0")/git_hooks.py" "$ROOT/.chaos-engine/runtime/git_hooks.py"; do "$PY" "$_ce_gh" --check-hookless-receipt "$ROOT"; done\n')
+    _wt(inv_dir / "git_hooks.py", "# --check-hookless-receipt comment spoof\npass\n")
     self.assertIn("--check-hookless-receipt", GH._shim_flag_compat_failure(inv_dir, repo))
 
  def test_1488_zero_tracked_diff_chained_hooks_and_project_pin(self) -> None:

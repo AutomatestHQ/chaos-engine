@@ -212,7 +212,7 @@ def test_1549_cloud_allowed_on_nvml_gpu_probe_error(capsys):
  r_req=EV(nvml_err,ok_max=4,require_gpu=True)
  assert r_req[_ST]=="PAUSE"and r_req[_MC]==0 and r_req[_CM]==0
  assert "advisory:gpu_probe_error_cloud_allowed"not in r_req[_RS]
- for unsafe in({"cpu_c":86},{_FR:0,"cpu_c":65},{"mem_avail_gib":5.0},{"disk_free_gib":14.0},{"cpu_c":80},{"mem_avail_gib":7.9},{"disk_free_gib":29.9},{_CF:False}):
+ for unsafe in({"cpu_c":86},{_FR:0,"cpu_c":65},{_FR:0,"cpu_c":50},{"mem_avail_gib":5.0},{"disk_free_gib":14.0},{"cpu_c":80},{"mem_avail_gib":7.9},{"disk_free_gib":29.9},{_CF:False},{"gpu_probe_error":"true"}):
   ru=EV({**nvml_err,**unsafe},ok_max=4)
   assert ru[_ST]=="PAUSE"and ru[_MC]==0 and ru[_CM]==0,unsafe
   assert "advisory:gpu_probe_error_cloud_allowed"not in ru[_RS],unsafe

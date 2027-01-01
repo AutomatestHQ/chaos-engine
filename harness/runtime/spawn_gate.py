@@ -135,7 +135,7 @@ def evaluate_spawn_gate(sensors=None,*,ok_max=4,require_gpu=False,lock_path=None
  if sh:p.append(f"fans_stopped_hot:fan_rpm=0@{'cpu'if c is not None and c>=60 else'gpu'}_c={(c if c is not None and c>=60 else g):.1f}"if(c is not None and c>=60)or(g is not None and g>=60)else"fans_stopped_hot:fan_rpm=0")
  om=max(0,int(ok_max));st,mc,sg=("PAUSE",0,60)if p else("THROTTLE",1,60)if t else("OK",om,30);lp=str(lock_path or _dl())
  pnl=[x for x in p if not x.startswith("loadavg_1m=")];tnl=[x for x in t if not x.startswith("loadavg_1m=")]
- gpu_err_only=not require_gpu and bool(s.get("gpu_probe_error"))and g is None and pnl==["sensor_unreadable:gpu_c"]
+ gpu_err_only=not require_gpu and s.get("gpu_probe_error")is True and g is None and(rpm is None or rpm>0)and pnl==["sensor_unreadable:gpu_c"]
  pnl_cloud=[]if gpu_err_only else pnl
  cs=(not pnl_cloud and c is not None and c<80 and(g is None or g<76)and m is not None and m>=8 and dk is not None and dk>=30 and"platform_profile=performance"not in tnl and"custom_fan_curve=inactive"not in tnl)
  has_loadavg=any(x.startswith("loadavg_1m=")for x in p+t)

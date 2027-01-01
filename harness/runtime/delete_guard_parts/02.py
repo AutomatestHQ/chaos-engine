@@ -1388,7 +1388,11 @@ def _command_targets(
   for hd in cmd.heredocs:
    if not hd.quoted:
     for _kind, sub_cmd in _scan_heredoc_cmd_subs_tagged(hd.body):
-     sub_found, _ = _command_targets(sub_cmd, cwd, cwd_computed=cwd_computed)
+     _ct = _CLEAN_SCRIPT_TEXT.set("")
+     try:
+      sub_found, _ = _command_targets(sub_cmd, cwd, cwd_computed=cwd_computed)
+     finally:
+      _CLEAN_SCRIPT_TEXT.reset(_ct)
      found.extend(sub_found)
   head, raw_head, rest, wrap_chdirs, head_failed, split_depth = _head_full(cmd.words)
   if head_failed:
@@ -1427,7 +1431,11 @@ def _command_targets(
    for item in scripts:
     if not item:
      continue
-    sub_found, _ = _command_targets(item, seg_cwd, cwd_computed=seg_cwd_computed)
+    _ct = _CLEAN_SCRIPT_TEXT.set("")
+    try:
+     sub_found, _ = _command_targets(item, seg_cwd, cwd_computed=seg_cwd_computed)
+    finally:
+     _CLEAN_SCRIPT_TEXT.reset(_ct)
     found.extend(sub_found)
    continue
   if head in {"cd", "pushd"}:
@@ -1589,21 +1597,14 @@ def _command_targets(
     filtered_masks = cmd.word_masks[: prefix_len + 1] + filtered_rmasks
    else:
     filtered_words, filtered_masks = cmd.words, cmd.word_masks
-   seg_found = _segment_targets(
-    filtered_words,
-    cwd,
-    cwd_computed=cwd_computed,
-    quote_masks=filtered_masks,
-   )
+   seg_found = _segment_targets(filtered_words, cwd, cwd_computed=cwd_computed, quote_masks=filtered_masks, clean_tracked=clean_tracked)
    found.extend(
     (p, follow)
     for p, follow in seg_found
     if not _is_safe_build_output_target(p, cwd)
    )
    continue
-  found.extend(
-   _segment_targets(cmd.words, cwd, cwd_computed=cwd_computed, quote_masks=cmd.word_masks)
-  )
+  found.extend(_segment_targets(cmd.words, cwd, cwd_computed=cwd_computed, quote_masks=cmd.word_masks, clean_tracked=clean_tracked))
  return found, cwd
 def _brace_expansion_is_active(raw: str, quote_mask: str | None) -> bool:
  """True when an unquoted ``{a,b}`` or ``{1..3}`` would expand in ``raw``.

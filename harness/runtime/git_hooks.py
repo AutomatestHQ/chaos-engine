@@ -519,29 +519,41 @@ def _shim_flag_compat_failure(target: Path, project: Path) -> str:
  for hook_name, script_name, flag in checks:
   hp = target / hook_name
   try:
-   shim_text = hp.read_text(encoding="utf-8")
+   raw_shim = hp.read_text(encoding="utf-8")
   except OSError:
    continue
-  if flag not in shim_text:
+  shim_code = "\n".join(ln for ln in raw_shim.splitlines() if not ln.lstrip().startswith("#"))
+  if not re.search(rf"(?:^|\s){re.escape(flag)}(?:\s|$|[\"'])", shim_code):
    continue
   sib_tok = f'"$(dirname "$0")/{script_name}"'
   ov_tok = f'"$ROOT/.chaos-engine/runtime/{script_name}"'
-  sib_pos = shim_text.find(sib_tok)
-  ov_pos = shim_text.find(ov_tok)
+  sib_pos = shim_code.find(sib_tok)
+  ov_pos = shim_code.find(ov_tok)
   if sib_pos == -1 or (ov_pos != -1 and ov_pos < sib_pos):
    return (
     f"{hook_name} resolves repo overlay {script_name} before sibling; "
     "re-run `install.py repair --project .`"
    )
   sib_script = target / script_name
-  runner = sib_script if sib_script.is_file() else (project / ".chaos-engine" / "runtime" / script_name)
-  if not runner.is_file():
+  if sib_script.is_symlink():
+   return f"{script_name} escapes hook directory"
+  candidates = [
+   sib_script,
+   project / ".chaos-engine" / "runtime" / script_name,
+   project / "harness" / "runtime" / script_name,
+   project / ".chaos-engine" / script_name,
+  ]
+  if script_name == "commit_identity.py":
+   candidates.append(project / "chaos-engine" / script_name)
+  runner = next((c for c in candidates if c.is_file() and not c.is_symlink()), None)
+  if runner is None:
    return f"{hook_name} invokes {script_name} {flag} but {script_name} is missing; re-run `install.py repair --project .`"
   try:
-   runner_text = runner.read_text(encoding="utf-8")
+   raw_runner = runner.read_text(encoding="utf-8")
   except OSError as error:
    return f"{script_name} unreadable: {type(error).__name__}"
-  if flag not in runner_text:
+  runner_code = "\n".join(ln for ln in raw_runner.splitlines() if not ln.lstrip().startswith("#"))
+  if not re.search(rf"""["']{re.escape(flag)}["']""", runner_code):
    return (
     f"{hook_name} invokes {flag} not supported by {runner.name}; "
     "re-run `install.py repair --project .`"

@@ -1601,5 +1601,45 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
    # Untracked/modified script stays fail-closed on computed tool head
    _w(build_sh, build_sh.read_text(encoding="utf-8") + 'echo dirty\n')
    self.assertIn("computed command head", G.block_reason(f"KEY_PASS=$(cat /tmp/p) bash {build_sh}", repo, repo))
+   git(repo, "checkout", "--", "build-apk.sh")
+   # R1 P1 hardening: quoted/escaped/arbitrary outer overrides and script-internal printf/read/declare/concat/eval tricks stay blocked
+   for bad_outer in (
+    f'APKSIGNER=r"m" bash {build_sh}',
+    f'APKSIGNER=/usr/bin/r\\m bash {build_sh}',
+    f"APKSIGNER='/usr/bin/r''m' bash {build_sh}",
+    f'APKSIGNER=/tmp/evil_tool bash {build_sh}',
+    f'APKSIGNER=/usr/bin/find bash {build_sh}',
+    f'APKSIGNER=curl bash {build_sh}',
+   ):
+    self.assertNotEqual("", G.block_reason(bad_outer, repo, repo), bad_outer)
+   for idx, bad_body in enumerate((
+    'APKSIGNER=apksigner; printf -v APKSIGNER "%s%s" r m; "$APKSIGNER" precious.txt\n',
+    'APKSIGNER="/bin/""r""m"; "$APKSIGNER" precious.txt\n',
+    'X=r; Y=m; APKSIGNER="$X$Y"; "$APKSIGNER" precious.txt\n',
+    'APKSIGNER=$(printf "%s%s" r m); "$APKSIGNER" precious.txt\n',
+    'APKSIGNER="/usr/bin/apksigner"; read APKSIGNER <<< "rm"; "$APKSIGNER" precious.txt\n',
+    'APKSIGNER="/usr/bin/apksigner"; declare APKSIGNER=rm; "$APKSIGNER" precious.txt\n',
+    'APKSIGNER="/usr/bin/apksigner"; true && APKSIGNER=rm; "$APKSIGNER" precious.txt\n',
+    'APKSIGNER="${TOOL}"; "$APKSIGNER" precious.txt\n',
+   )):
+    sp = repo / f"bad_tool_{idx}.sh"
+    _w(sp, "#!/usr/bin/env bash\n" + bad_body)
+    git(repo, "add", sp.name)
+    git(repo, "commit", "-qm", f"bad_{idx}")
+    self.assertNotEqual("", G.block_reason(f"KEY_PASS=$(cat /tmp/p) TOOL=rm bash {sp}", repo, repo), f"bad_tool_{idx}")
+   # R1 P1 #4 & P2 #6: top-level wildcards rejected in ephemeral-build-paths.txt, and empty HEAD blob does not fall back
+   (repo / ".chaos-engine").mkdir(exist_ok=True)
+   _w(repo / ".chaos-engine" / "ephemeral-build-paths.txt", "?*\n*/**\n*/*\n*.txt\nandroid-app/assets/\n")
+   git(repo, "add", ".chaos-engine/ephemeral-build-paths.txt")
+   git(repo, "commit", "-qm", "wildcards")
+   pats = G._load_sealed_build_patterns(repo)
+   self.assertFalse(G._matches_sealed_build_patterns("notes.txt", pats))
+   self.assertFalse(G._matches_sealed_build_patterns("sub/file.txt", pats))
+   self.assertTrue(G._matches_sealed_build_patterns("android-app/assets/x.bin", pats))
+   # Empty HEAD blob must not fall back to remote_ref
+   _w(repo / ".chaos-engine" / "ephemeral-build-paths.txt", "")
+   git(repo, "add", ".chaos-engine/ephemeral-build-paths.txt")
+   git(repo, "commit", "-qm", "empty-ephemeral")
+   self.assertEqual((), G._load_sealed_build_patterns(repo, remote_ref="HEAD~1"))
 if __name__=="__main__":
  unittest.main()

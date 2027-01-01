@@ -23,6 +23,12 @@ class TestCveTriageAndSsvcGovernor(unittest.TestCase):
   self.assertEqual(gov.MAX_SKILL_LISTING_CHARS, 2200)
   self.assertEqual(gov.SIZE_CAP_BYTES, hygiene.SIZE_CAP)
   self.assertEqual(gov.SCORING_VERSION, "chaos-cve-risk-v1.0")
+  orig_file = gov.__file__
+  try:
+   gov.__file__ = str(Path(tempfile.gettempdir()) / "nonexistent" / "a" / "b" / "c" / "gov.py")
+   self.assertEqual(gov._load_size_cap_bytes(), gov._DEFAULT_SIZE_CAP_BYTES)
+  finally:
+   gov.__file__ = orig_file
  def test_composite_risk_kev_hard_override(self) -> None:
   res = gov.calculate_composite_cve_risk(4.0, 0.05, in_kev=True, has_poc=False)
   self.assertEqual(res["label"], "CRITICAL")
