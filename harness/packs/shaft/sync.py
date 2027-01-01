@@ -1113,7 +1113,7 @@ def _in_ci_or_no_input(env: Mapping[str, str]) -> bool:
  for key in ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE", "TF_BUILD"):
   if str(env.get(key) or "").strip().lower() in {"1", "true", "yes"}:
    return True
- return str(env.get("CHAOS_ENGINE_NO_INPUT") or "").strip() == "1" and str(env.get("CHAOS_ENGINE_HOOK_AUTO_TOOLS") or "") != "1"
+ return False
 def _manual_tools_command(client: str | None, tag: str) -> str:
  launcher = (
   "scripts/mcp/install-shaft-agentic-tools.ps1"
