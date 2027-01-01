@@ -502,3 +502,23 @@ def test_context_canceled_manage_task_kill_does_not_trip_two_strike(tmp_path: Pa
   tool_name="Bash",
  )
  assert cls_stdout == "tool-failure"
+ # #1564: exact fingerprint "tool-failure:context canceled" and manage_task output do not trip Two-Strike
+ cls_mt, _ = post.classify_result_failure({"output": "context canceled", "exit_code": 1}, (), tool_name="manage_task")
+ assert cls_mt == "context canceled"
+ for idx in range(2):
+  r_fp = esc.note_verification_failure(
+   project, sid, tool="manage_task", command="", target=f"kill-{idx}",
+   fingerprint="tool-failure:context canceled", failure_class="tool-failure",
+  )
+  assert r_fp["tripped"] is False and r_fp["streak"] == 0
+ # Real failures ("exit code 1" and "deadline exceeded") MUST still trip Two-Strike
+ for real_sid, fp in (("exit1-sid", "tool-failure:exit code 1"), ("deadline-sid", "tool-failure:deadline exceeded")):
+  esc.note_edit(project, real_sid, "harness/runtime/foo.py")
+  r1 = esc.note_verification_failure(project, real_sid, tool="Bash", command="pytest tests/test_x.py", target="t1", fingerprint=fp, failure_class="tool-failure")
+  r2 = esc.note_verification_failure(project, real_sid, tool="Bash", command="pytest tests/test_x.py", target="t1", fingerprint=fp, failure_class="tool-failure")
+  assert r1["tripped"] is False and r1["streak"] == 1
+  assert r2["tripped"] is True and r2["streak"] == 2
+  assert esc.load_streak(project, real_sid)["escalated"] is True
+ # Multiline stdout starting with "context canceled" + "FAIL" must NOT collide with ignored cancellation fingerprint
+ fp_multi = post._failure_fingerprint({"stdout": "context canceled\nFAIL TestReal"}, "t1", "tool-failure")
+ assert fp_multi != "tool-failure:context canceled" and "FAIL TestReal" in fp_multi

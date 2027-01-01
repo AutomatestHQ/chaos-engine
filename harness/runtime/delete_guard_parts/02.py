@@ -362,13 +362,17 @@ def _strip_top_level_gh_heredocs(command: str) -> tuple[str, list[str]]:
   idx += 1
   for delim, strip_tabs, hd_quoted in pending:
    body_lines: list[str] = []
+   closed = False
    while idx < n:
     body_line = lines[idx]
     idx += 1
     cand = body_line.lstrip("\t") if strip_tabs else body_line
     if cand == delim:
+     closed = True
      break
     body_lines.append(cand if strip_tabs else body_line)
+   if not closed:
+    return command, []
    if not hd_quoted and body_lines:
     body = "\n".join(body_lines)
     for _kind, sub in _scan_heredoc_cmd_subs_tagged(body):
@@ -1386,6 +1390,15 @@ def _command_targets(
    sub_found, _ = _command_targets(sub_cmd, cwd, cwd_computed=cwd_computed, clean_tracked=clean_tracked, script_path=script_path, vars_map=local_vars, mktemp_vars=local_mktemp)
    found.extend(sub_found)
   for hd in cmd.heredocs:
+   if not hd.closed and (
+    DELETE_WORD.search(hd.body)
+    or RMTREE.search(hd.body)
+    or PATHLIB_DELETE.search(hd.body)
+    or PY_DELETE_HINT.search(hd.body)
+    or "`" in hd.body
+    or "$(" in hd.body
+   ):
+    raise Unsure("unclosed heredoc")
    if not hd.quoted:
     for _kind, sub_cmd in _scan_heredoc_cmd_subs_tagged(hd.body):
      _ct = _CLEAN_SCRIPT_TEXT.set("")
