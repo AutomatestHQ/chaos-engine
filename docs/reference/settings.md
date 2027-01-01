@@ -391,7 +391,7 @@ The harness sets these itself. They are not owner switches.
 | `CHAOS_ENGINE_EFFECTIVE_IDENTITY_POLICY` | Internal resolved identity policy propagated from launch.py to kernel/guard. | Set by the harness, not an owner switch. | [owner](../../harness/hooks/launch.py#L907) |
 | `CHAOS_ENGINE_FIXTURE_ORIGIN` | see read site | Set by the harness, not an owner switch. | [owner](../../installer/bootstrap_parts/04.py#L204) |
 | `CHAOS_ENGINE_HEADER_SHOWN` | Deduplicates the Scope header row in bootstrap when set by a wrapper; CHAOS_ENGINE_BRAND_SHOWN=1 suppresses the visual logo mark. | Set by the harness, not an owner switch. | [owner](../../installer/bootstrap_parts/02.py#L546) |
-| `CHAOS_ENGINE_HOOK_AUTO_TOOLS` | Allows non-interactive hook-triggered SHAFT/Playwright auto-tool provisioning when CHAOS_ENGINE_NO_INPUT=1. | Set by the harness, not an owner switch. | [owner](../../harness/packs/shaft/sync.py#L1116) |
+| `CHAOS_ENGINE_HOOK_AUTO_TOOLS` | Allows non-interactive hook-triggered SHAFT/Playwright auto-tool provisioning when CHAOS_ENGINE_NO_INPUT=1. | Set by the harness, not an owner switch. | [owner](../../harness/packs/shaft/sync.py#L1114) |
 | `CHAOS_ENGINE_HOOK_EVENT` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/hooks/launch.js#L57) |
 | `CHAOS_ENGINE_HOOK_LAYER` | Select project vs user hook layer for launch and lifecycle. | Set by the harness, not an owner switch. | [owner](../../harness/hooks/launch.js#L307) |
 | `CHAOS_ENGINE_HOOK_PAYLOAD` | see read site | Set by the harness, not an owner switch. | [owner](../../harness/hooks/launch.py#L56) |
