@@ -72,19 +72,15 @@ def test_actionable_progress_excludes_dropped() -> None:
 def test_tdv_ce_07_grok_user_hosts_and_doctor_and_step_counter(tmp_path: Path) -> None:
     # Bug A: --scope user --hosts grok forwards args.hosts to user_layer.install_user_layer
     install_mod = _load("ce_install_tdv07", ROOT / "installer" / "install.py")
+    if str(ROOT / "harness") not in sys.path:
+        sys.path.insert(0, str(ROOT / "harness"))
+    import runtime.user_layer as real_ul
     captured: dict[str, object] = {}
 
     def _fake_install_user_layer(**kwargs):
         captured.update(kwargs)
         return {"files": [], "hosts": kwargs.get("hosts")}
 
-    fake_ul = types.SimpleNamespace(
-        user_home=lambda: tmp_path / "home",
-        _UNSET=object(),
-        HookProbeError=RuntimeError,
-        check_payload_source_commit=lambda *_a, **_k: None,
-        install_user_layer=_fake_install_user_layer,
-    )
     (tmp_path / "home").mkdir()
     proj = tmp_path / "proj"
     proj.mkdir()
@@ -101,7 +97,9 @@ def test_tdv_ce_07_grok_user_hosts_and_doctor_and_step_counter(tmp_path: Path) -
         commit="a" * 40,
         source=ROOT,
     )
-    with mock.patch.dict(sys.modules, {"runtime.user_layer": fake_ul}):
+    with mock.patch.object(real_ul, "user_home", return_value=tmp_path / "home"), mock.patch.object(
+        real_ul, "check_payload_source_commit", lambda *_a, **_k: None
+    ), mock.patch.object(real_ul, "install_user_layer", side_effect=_fake_install_user_layer):
         install_mod._install_user_scope(args, _pinned=(ROOT, "a" * 40))
     assert captured["hosts"] == ["grok"]
 
