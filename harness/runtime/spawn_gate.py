@@ -200,7 +200,8 @@ def _ptab():
    cm=_rd(str(pd/"comm"))or""
    nm=eb or cb or cm
    if not nm:continue
-   aliases=frozenset(x for x in(eb,*parts,cm)if x)
+   arg1=parts[1]if len(parts)>1 and re.match(r"^(?:python(?:\d+(?:\.\d+)*)?|node|bun|deno|sh|bash|zsh|dash|env|uv)$",(eb or cb).casefold())else""
+   aliases=frozenset(x for x in(eb,cb,arg1,cm)if x)
    rm=re.search(r"^VmRSS:\s+(\d+)\s+kB",_rd(str(pd/"status"))or"",re.M)
    rs.append((nm,round(int(rm[1])/1024,1)if rm else 0.0,pid,aliases))
   except OSError:continue
@@ -233,7 +234,7 @@ def _ust(u,*,user=False):
  a,e,_=_ust_detail(u,user=user);return a,e
 def _probe_units(units):
  if not units or not shutil.which("systemctl"):return False,None,None,False,[]
- prim=None;p_usr=False;any_act=False;any_en=False;seen_false=False;found=[]
+ prim=None;p_usr=False;fb_prim=None;fb_usr=False;any_act=False;any_en=False;found=[]
  for u,is_usr in units:
   ua,ue,ex=_ust_detail(u,user=is_usr)
   if ua is True or ue is True:
@@ -241,8 +242,9 @@ def _probe_units(units):
    if prim is None or(ua is True and not any_act):prim,p_usr=u,is_usr
    if ua is True:any_act=True
    if ue is True:any_en=True
-  elif ex and ue is False and prim is None:seen_false=True;prim,p_usr=u,is_usr
- be=True if any_en else(False if seen_false else None)
+  elif ex and ue is False and fb_prim is None:fb_prim,fb_usr=u,is_usr
+ if prim is None and fb_prim is not None:prim,p_usr=fb_prim,fb_usr
+ be=True if any_en else(False if fb_prim is not None else None)
  return any_act,be,prim,p_usr,found
 def discover_local_coding_envs(fixture_rows=None,*,policy=None,sensors=None):
  """Read-only local coding env discovery & alignment policy (#1450, #1562)."""

@@ -294,3 +294,18 @@ def test_1562_discover_llama_user_units_non_path_and_vram(monkeypatch):
   assert ol["units"]==["ollama.service"]
   vl=next(e for e in res_r1["environments"]if e["name"]=="vllm")
   assert vl["running"]is True and vl["boot_enabled"]is False and vl["rollback_hint"]=="systemctl --user start vllm.service"
+  # R2 P2: non-interpreter arg1 (e.g. rg /path/to/opencode) must NOT match as running; enabled --user unit beats disabled system unit
+  rg_dir=td/"2003";rg_dir.mkdir()
+  (rg_dir/"cmdline").write_bytes(b"/usr/bin/rg\0/var/log/opencode\0")
+  (rg_dir/"comm").write_text("rg\n",encoding="utf-8")
+  (rg_dir/"status").write_text("VmRSS:\t10240 kB\n",encoding="utf-8")
+  monkeypatch.setattr(SG.glob,"glob",lambda p:[str(rg_dir)]if p=="/proc/[0-9]*"else[])
+  def _fake_sp_r2(cmd):
+   if"ollama.service"in cmd and"--user"not in cmd:return mock.Mock(returncode=3 if"is-active"in cmd else 1,stdout="inactive\n"if"is-active"in cmd else"disabled\n")
+   if"ollama.service"in cmd and"--user"in cmd:return mock.Mock(returncode=3 if"is-active"in cmd else 0,stdout="inactive\n"if"is-active"in cmd else"enabled\n")
+   return mock.Mock(returncode=4,stdout="inactive\n"if"is-active"in cmd else"not-found\n")
+  monkeypatch.setattr(SG,"_sp",_fake_sp_r2)
+  res_r2=SG.discover_local_coding_envs(sensors=OK)
+  assert not any(e["name"]=="opencode"for e in res_r2["environments"])
+  ol2=next(e for e in res_r2["environments"]if e["name"]=="ollama")
+  assert ol2["boot_enabled"]is True and ol2["rollback_hint"]=="systemctl --user enable ollama.service"

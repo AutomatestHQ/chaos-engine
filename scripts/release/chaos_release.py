@@ -80,6 +80,8 @@ def _default_runner(cmd: list[str], *, cwd: Path | None = None, timeout: int = 6
         cwd=str(cwd) if cwd is not None else None,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
         timeout=timeout,
     )
@@ -203,8 +205,8 @@ def probe_os_unit(
         if not _POSIX_UNIT_RE.fullmatch(label):
             return {"supervisor": "launchd", "unit": label, "installed": False, "active": False, "enabled": None, "state": "invalid-unit"}
         try:
-            proc = runner([lc, "list", "--", label], timeout=timeout)
-        except (OSError, subprocess.SubprocessError):
+            proc = runner([lc, "list", label], timeout=timeout)
+        except (OSError, UnicodeDecodeError, subprocess.SubprocessError):
             return {"supervisor": "launchd", "unit": label, "installed": False, "active": False, "enabled": None, "state": "probe-error"}
         installed = proc.returncode == 0
         out = proc.stdout or ""
@@ -225,20 +227,22 @@ def probe_os_unit(
         if not _WIN_TASK_RE.fullmatch(task) or task.startswith(("/", "-")):
             return {"supervisor": "task-scheduler", "unit": task, "installed": False, "active": False, "enabled": None, "state": "invalid-unit"}
         try:
-            proc = runner([st, "/Query", "/TN", task, "/FO", "LIST"], timeout=timeout)
-        except (OSError, subprocess.SubprocessError):
+            proc = runner([st, "/Query", "/TN", task, "/FO", "LIST", "/V"], timeout=timeout)
+        except (OSError, UnicodeDecodeError, subprocess.SubprocessError):
             return {"supervisor": "task-scheduler", "unit": task, "installed": False, "active": False, "enabled": None, "state": "probe-error"}
         installed = proc.returncode == 0
         out = proc.stdout or ""
         active = installed and bool(re.search(r"(?im)^status\s*:\s*running\b", out))
-        disabled = bool(re.search(r"(?im)^scheduled\s+task\s+state\s*:\s*disabled\b", out))
+        disabled = installed and bool(
+            re.search(r"(?im)^(?:status|scheduled\s+task\s+state)\s*:\s*disabled\b", out)
+        )
         return {
             "supervisor": "task-scheduler",
             "unit": task,
             "installed": installed,
             "active": active,
             "enabled": (installed and not disabled) if installed else None,
-            "state": "running" if active else ("ready" if installed else "not-found"),
+            "state": "running" if active else ("disabled" if disabled else ("ready" if installed else "not-found")),
         }
     return {"supervisor": "unknown", "unit": str(service or ""), "installed": False, "active": False, "enabled": None, "state": "unsupported"}
 
@@ -338,7 +342,7 @@ def _probe_repo_metadata(
                 delegated_ok = isinstance(payload, dict) and payload.get("ok") is True
             else:
                 delegated_ok = False
-        except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+        except (OSError, UnicodeDecodeError, subprocess.SubprocessError, json.JSONDecodeError):
             delegated_ok = False
     return {
         "present": True,

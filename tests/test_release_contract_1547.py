@@ -438,7 +438,14 @@ def test_d26a_chaos_release_status_and_fleet_doctor(tmp_path: Path, capsys) -> N
     nf = cr.probe_os_unit(service="missing.service", platform_name="linux", which=lambda _: "/usr/bin/systemctl", runner=lambda _c, **_k: _cp(0, "LoadState=not-found\nActiveState=inactive\n"))
     assert nf["installed"] is False and nf["state"] == "not-found"
     win_ready = cr.probe_os_unit(scheduled_task="RunningTask", platform_name="win32", which=lambda _: "schtasks", runner=lambda _c, **_k: _cp(0, "TaskName: \\RunningTask\nNext Run Time: Disabled\nStatus: Ready\nScheduled Task State: Enabled\n"))
-    assert win_ready["active"] is False and win_ready["enabled"] is True
+    assert win_ready["active"] is False and win_ready["enabled"] is True and win_ready["state"] == "ready"
+    # R2 P1: macOS launchctl omits "--"; Windows disabled task reports enabled=False & state="disabled"
+    seen_mac: list[list[str]] = []
+    cr.probe_os_unit(launch_agent="org.automatest.chaos-vr", platform_name="darwin", which=lambda _: "/bin/launchctl", runner=lambda cmd, **_k: (seen_mac.append(cmd), _cp(0, ""))[1])
+    assert seen_mac == [["/bin/launchctl", "list", "org.automatest.chaos-vr"]]
+    seen_win: list[list[str]] = []
+    win_dis = cr.probe_os_unit(scheduled_task="DisabledTask", platform_name="win32", which=lambda _: "schtasks", runner=lambda cmd, **_k: (seen_win.append(cmd), _cp(0, "TaskName: \\DisabledTask\nStatus: Disabled\n"))[1])
+    assert "/V" in seen_win[0] and win_dis["enabled"] is False and win_dis["state"] == "disabled"
 
     # Redaction strips accidental bearer/PAT tokens
     redacted = cr._redact_sensitive_text("Bearer supersecrettoken123 ghp_1234567890abcdef")
