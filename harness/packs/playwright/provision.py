@@ -110,23 +110,29 @@ def ensure_playwright_provisioned(
  atomic_io.atomic_write_json(mcp_path, existing_doc)
 
  # 3. Probe/install official Playwright CLI & agent skills when online and tools enabled
- cli_status = "deferred-offline" if (offline or str(env.get("CHAOS_ENGINE_OFFLINE") or "") == "1") else "ready"
+ is_offline = bool(offline or str(env.get("CHAOS_ENGINE_OFFLINE") or "").strip() == "1")
  pw_cli_bin = shutil.which("playwright-cli", path=env.get("PATH"))
  npx_bin = shutil.which("npx", path=env.get("PATH"))
  active_runner = subprocess.run if runner is None else runner
- if not skip_tools and cli_status != "deferred-offline" and runner is not None:
+ if is_offline:
+  cli_status = "deferred-offline"
+ elif skip_tools:
+  cli_status = "skipped-tools"
+ elif runner is not None:
   if pw_cli_bin:
    proc = active_runner([pw_cli_bin, "install", "--skills"], cwd=str(root), env=env, capture_output=True, text=True, check=False)
    cli_status = "playwright-cli-skills-installed" if getattr(proc, "returncode", 0) == 0 else "playwright-cli-install-failed"
   elif npx_bin and "node" in (info.get("ecosystems") or []):
    proc = active_runner([npx_bin, "playwright", "--version"], cwd=str(root), env=env, capture_output=True, text=True, check=False)
    cli_status = "npx-playwright-verified" if getattr(proc, "returncode", 0) == 0 else "npx-playwright-verify-failed"
+  else:
+   cli_status = "ready"
  elif pw_cli_bin:
   cli_status = "playwright-cli-on-path"
  elif npx_bin:
   cli_status = "npx-on-path"
- elif skip_tools:
-  cli_status = "skipped-tools"
+ else:
+  cli_status = "ready"
 
  final_status = "provisioned-offline" if cli_status == "deferred-offline" else "provisioned"
  receipt = {

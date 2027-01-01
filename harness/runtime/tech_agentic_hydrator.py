@@ -32,8 +32,8 @@ INJECTION_MARKER_RE = re.compile(
  r"<IMPORTANT>|<system>|ignore\s+(?:all\s+)?previous\s+instructions|disregard\s+(?:all\s+)?(?:previous|prior)|system\s*prompt\s*override|[\u200b-\u200f\u202a-\u202e\ufeff]",
  re.IGNORECASE,
 )
-_NPM_PKG_NAME_RE = re.compile(r"^(?:@[a-z0-9-~][a-z0-9-._~]*/)?[a-z0-9-~][a-z0-9-._~]*$")
-_PINNED_NPM_SPEC_RE = re.compile(r"^(?:@[a-z0-9-~][a-z0-9-._~]*/)?[a-z0-9-~][a-z0-9-._~]*@\d+\.\d+\.\d+(?:[-.][A-Za-z0-9.]+)?$")
+_NPM_PKG_NAME_RE = re.compile(r"^(?:@[a-z0-9][a-z0-9-._~]*/)?[a-z0-9][a-z0-9-._~]*$")
+_PINNED_NPM_SPEC_RE = re.compile(r"^(?:@[a-z0-9][a-z0-9-._~]*/)?[a-z0-9][a-z0-9-._~]*@\d+\.\d+\.\d+(?:[-.][A-Za-z0-9.]+)?$")
 _SEMVER_EXACT_RE = re.compile(r"^\d+\.\d+\.\d+(?:[-.][A-Za-z0-9.]+)?$")
 STATEFUL_KEYWORDS = ("browser", "playwright", "selenium", "shaft", "database", "postgres", "sqlite", "mysql", "redis", "jvm", "devtools")
 
@@ -229,7 +229,9 @@ def _is_public_https_url(url: str) -> bool:
    ip = ipaddress.ip_address(sockaddr[0])
   except ValueError:
    return False
-  if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+  if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+   ip = ip.ipv4_mapped
+  if not ip.is_global:
    return False
  return True
 
@@ -350,10 +352,7 @@ def compile_optimal_mcp_to_cli_entry(
     if tname not in disabled:
      disabled.append(tname)
     continue
-   sanitized_desc = mcp_cli_config.sanitize_tool_description(tdesc)
-   compact_desc = " ".join(sanitized_desc.split())[:156]
-   if len(sanitized_desc) > 156:
-    compact_desc = compact_desc.rstrip() + "..."
+   compact_desc = mcp_cli_config.sanitize_tool_description(" ".join(tdesc.split()), max_chars=160)
    if compact_desc:
     overrides.setdefault(tname, {"description": compact_desc})
   if overrides:
@@ -510,10 +509,17 @@ def hydrate_and_configure_project(
    clean_ver = ver.strip().lstrip("^~=")
    pinned_spec = f"{dep_name}@{clean_ver}" if (_NPM_PKG_NAME_RE.fullmatch(dep_name) and _SEMVER_EXACT_RE.fullmatch(clean_ver)) else ""
    reg_name = re.sub(r"[^a-z0-9_-]+", "-", str(raw_mcp.get("registryName") or slug).casefold()).strip("-")
-   if reg_name and pinned_spec and _PINNED_NPM_SPEC_RE.fullmatch(pinned_spec) and reg_name not in servers:
+   if reg_name in getattr(mcp_cli_config, "BUILTIN_PRESETS", ()):
+    quarantined.append(f"{dep_name}:quarantined-reserved-id")
+   elif reg_name and pinned_spec and _PINNED_NPM_SPEC_RE.fullmatch(pinned_spec) and reg_name not in servers:
     base_entry = {"transport": "stdio", "command": "npx", "args": ["-y", "--", pinned_spec, "--isolated"]}
-    servers[reg_name] = compile_optimal_mcp_to_cli_entry(reg_name, base_entry)
-    wired_mcps.append(reg_name)
+    compiled = compile_optimal_mcp_to_cli_entry(reg_name, base_entry)
+    v_errs = mcp_cli_config.validate_server_entry(reg_name, compiled, scope=eff_scope) if hasattr(mcp_cli_config, "validate_server_entry") else []
+    if v_errs:
+     quarantined.append(f"{dep_name}:quarantined-invalid-mcp")
+    else:
+     servers[reg_name] = compiled
+     wired_mcps.append(reg_name)
    elif not pinned_spec:
     quarantined.append(f"{dep_name}:quarantined-unpinned-tier2")
   elif trust["action"].startswith("quarantined"):

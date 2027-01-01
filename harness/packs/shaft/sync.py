@@ -1108,7 +1108,9 @@ def _detect_host_clients(
 def _in_ci_or_no_input(env: Mapping[str, str]) -> bool:
  if str(env.get("CHAOS_ENGINE_SHAFT_AUTO_TOOLS") or "").strip() == "1":
   return False
- for key in ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE", "JENKINS_URL", "TF_BUILD"):
+ if str(env.get("JENKINS_URL") or "").strip():
+  return True
+ for key in ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE", "TF_BUILD"):
   if str(env.get(key) or "").strip().lower() in {"1", "true", "yes"}:
    return True
  return str(env.get("CHAOS_ENGINE_NO_INPUT") or "").strip() == "1" and str(env.get("CHAOS_ENGINE_HOOK_AUTO_TOOLS") or "") != "1"

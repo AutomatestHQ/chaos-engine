@@ -186,7 +186,7 @@ def _call(project: Path, name: str, tool: str, arguments: dict, timeout: float |
  entry = _entry(project, name)
  role = str(entry.get("authRole") or "consumption").strip().casefold()
  enable_configured = "enableTools" in entry and entry["enableTools"] is not None
- if role != "admin" or enable_configured or any(entry.get(k) is not None for k in ("disableTools", "requireApprovalForTools")):
+ if role != "admin" or enable_configured or any(entry.get(k) is not None for k in ("disableTools", "requireApprovalForTools", "toolsListSha256")):
   tools = _list_tools(project, name, entry)
   sel = validate_tool_selectors(entry, tools)
   if tool_disabled_by_policy(entry, tool, sel): raise ValueError(f"{MCP_TOOL_DISABLED}: tool {tool!r} disabled or not enabled")

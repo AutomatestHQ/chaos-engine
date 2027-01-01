@@ -614,6 +614,8 @@ def _run_account_mempalace_setup(
   if command[0] == commands.get("memory") and command[1:2] == ["init"]:
    environment.update(memory_init_environment(project))
   action = mempalace_project_setup_action(command)
+  if action in {"init", "mine"} and local.get("mempalace", {}).get("sacFallbackExhausted"):
+   continue
   stdin = subprocess.DEVNULL if action == "init" else None
   if action == "mine" and background_mine:
    if apply_owned_mempalace_excludes(project) | _apply_user_data_dir_mempalace_excludes(project):

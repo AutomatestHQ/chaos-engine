@@ -122,7 +122,7 @@ def detect(project: Path) -> dict[str, object]:
       ecosystems.append("python")
   elif path.name.startswith("requirements") and path.name.endswith(".txt"):
    for ln in text.splitlines():
-    stem = re.split(r"[=<>!~\[@\s]", ln.strip(), maxsplit=1)[0].casefold()
+    stem = re.split(r"[=<>!~\[@\s;]", ln.strip(), maxsplit=1)[0].casefold()
     if stem in _PY_PACKAGES:
      hit = True
      if "python" not in ecosystems:

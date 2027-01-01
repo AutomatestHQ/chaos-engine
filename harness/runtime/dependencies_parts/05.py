@@ -113,8 +113,11 @@ def _run_mempalace_setup_with_sac_fallback(
 ) -> bool:
  """Run project setup command; on Windows SAC native DLL block for mempalace (e.g. cygrpc), fall back to stdlib sqlite_exact (#1552)."""
  is_mp = _is_mempalace_command(command, commands)
+ if is_mp and local.get("mempalace", {}).get("sacFallbackExhausted"):
+  return True
  if is_mp and windows_app_control_enforced():
-  pre = preflight_windows_sac_native_extensions(sac_enforced=True)
+  mp_py = _mempalace_tool_python(command[0]) if command else None
+  pre = preflight_windows_sac_native_extensions(sac_enforced=True, runner=runner, python_executable=mp_py)
   if pre.get("nativeExtensionsBlocked"):
    _mark_mempalace_sac_degraded(project, local)
    return True

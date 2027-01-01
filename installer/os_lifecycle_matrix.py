@@ -206,12 +206,19 @@ def _pid_is_alive(owner_pid: int) -> bool:
   return False
  if os.name == "nt":
   import ctypes
+  from ctypes import wintypes
   SYNCHRONIZE = 0x00100000
-  handle = ctypes.windll.kernel32.OpenProcess(SYNCHRONIZE, False, owner_pid)
+  ERROR_ACCESS_DENIED = 5
+  k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+  k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+  k32.OpenProcess.restype = wintypes.HANDLE
+  k32.CloseHandle.argtypes = [wintypes.HANDLE]
+  k32.CloseHandle.restype = wintypes.BOOL
+  handle = k32.OpenProcess(SYNCHRONIZE, False, owner_pid)
   if handle:
-   ctypes.windll.kernel32.CloseHandle(handle)
+   k32.CloseHandle(handle)
    return True
-  return False
+  return ctypes.get_last_error() == ERROR_ACCESS_DENIED
  try:
   os.kill(owner_pid, 0)
   return True
@@ -241,6 +248,8 @@ def recover_or_acquire_pid_lock(lock_path: Path, *, current_pid: int | None = No
     os.close(fd)
    return {"acquired": True, "pid": pid}
   except FileExistsError:
+   if lock_path.is_symlink():
+    return {"acquired": False, "reason": "symlink-lock"}
    try:
     existing = json.loads(lock_path.read_text(encoding="utf-8"))
     owner_pid = int(existing.get("pid") or -1)
