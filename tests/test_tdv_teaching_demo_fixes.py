@@ -84,18 +84,20 @@ def test_svg_xmlns(tmp_path: Path) -> None:
         'width="24" height="24" viewBox="0 0 24 24"><rect width="24" height="24"/></svg>',
         encoding="utf-8",
     )
-    auditor = qc._HTMLAuditor(html_ok)
+    findings_ok: list[tuple[object, ...]] = []
+    auditor = qc._HTMLAuditor("ok.html", lambda *a: findings_ok.append(a))
     auditor.feed(html_ok.read_text(encoding="utf-8"))
-    assert not any("external" in f.message.lower() or "xmlns" in f.message.lower() for f in auditor.findings)
+    assert findings_ok == []
 
     html_bad = tmp_path / "bad.html"
     html_bad.write_text(
         '<svg xmlns:evil="https://evil.example/ns" width="24" height="24" viewBox="0 0 24 24"></svg>',
         encoding="utf-8",
     )
-    auditor_bad = qc._HTMLAuditor(html_bad)
+    findings_bad: list[tuple[object, ...]] = []
+    auditor_bad = qc._HTMLAuditor("bad.html", lambda *a: findings_bad.append(a))
     auditor_bad.feed(html_bad.read_text(encoding="utf-8"))
-    assert auditor_bad.findings
+    assert any("namespace" in str(f).lower() or "xmlns" in str(f).lower() for f in findings_bad)
 
 
 def test_note_hook_time_skips_unset_event(tmp_path: Path) -> None:

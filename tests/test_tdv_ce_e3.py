@@ -48,28 +48,24 @@ def test_arm_states_decisions_and_legacy_ops(tmp_path: Path) -> None:
 
 
 def test_actionable_progress_excludes_dropped() -> None:
-    plan = plan_model.fresh_plan(
-        "ap-e3",
-        [
-            plan_model.blank_step("s1", "A", "done"),
-            plan_model.blank_step("s2", "B", "skipped"),
+    plan = {
+        "steps": [
+            {"id": "s1", "title": "A", "status": "done"},
+            {"id": "s2", "title": "B", "status": "skipped"},
             {"id": "s3", "title": "C", "status": "dropped"},
-            plan_model.blank_step("s4", "D", "pending"),
-        ],
-        now=100.0,
-    )
+            {"id": "s4", "title": "D", "status": "pending"},
+        ]
+    }
     assert plan_model.actionable_progress(plan) == (1, 2, 2)
 
-    plan_cancel = plan_model.fresh_plan(
-        "ap-cancel",
-        [
+    plan_cancel = {
+        "steps": [
             {"id": "s1", "title": "A", "status": "done"},
             {"id": "s2", "title": "B", "status": "CANCELLED"},
             {"id": "s3", "title": "C", "status": "canceled"},
             {"id": "s4", "title": "D", "status": "in_progress"},
-        ],
-        now=100.0,
-    )
+        ]
+    }
     assert plan_model.actionable_progress(plan_cancel) == (1, 2, 2)
 
 
@@ -125,7 +121,7 @@ def test_tdv_ce_07_grok_user_hosts_and_doctor_and_step_counter(tmp_path: Path) -
     # Bug C: InstallReporter finishes cleanly on [N/N] even when planned steps were skipped
     boot = _load("ce_boot_tdv07", ROOT / "installer" / "bootstrap.py")
     buf = io.StringIO()
-    rep = boot.InstallReporter(stream=buf, mode="log", env={"CHAOS_ENGINE_NO_COLOR": "1"})
+    rep = boot.InstallReporter(stream=buf, environ={"CHAOS_ENGINE_NO_COLOR": "1"})
     rep._planned_total = 15
     steps = [f"Step {i}" for i in range(1, 15)]
     for idx, name in enumerate(steps):
