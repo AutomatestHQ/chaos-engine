@@ -141,7 +141,7 @@ BUNDLE_CAP = 9500
 # 2026-12-31 (#1511): Measured census 22167853, 723 B slack; pruning: none (+0 B L1, ratchet 6288->6289 KiB).
 # 2026-12-31 (#1510): Measured census 22167027, 1549 B slack; pruning: AST-identical indent/blank reclaim (-20355 B), +0 B L1.
 # 2027-01-01 (#1519, D4-A, Governance-Approved: #1519): Measured census 22259266, 5003710 B slack; pruning: zero dead_modules, scoped caps (runtime/tests/addons/other), +0 B L1.
-# 2027-01-01 (#1547,#1522,#1523,#1526,PDCA-1 RSI): Measured census 22331830, 4931146 B slack; pruning: none (+0 B L1).
+# 2027-01-01 (#1547,#1522,#1523,#1526,PDCA-1 RSI): Measured census 22334928, 4928048 B slack; pruning: none (+0 B L1).
 SIZE_CAP = 13 * 1024 * 1024 + 8 * 1024 * 1024 + 3 * 1024 * 1024 + 2 * 1024 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 SCOPED_SIZE_CAPS = {

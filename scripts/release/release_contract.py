@@ -354,6 +354,8 @@ def run_verify(
 
     expected_pin = _normalize_fingerprint(expected_cert_sha256)
     verified_certs: dict[str, str] = {}
+    if expected_pin and not apks:
+        errors.append("expected_cert_sha256 pin provided but no .apk artifacts found")
     for apk in apks:
         proc = runner(
             ["apksigner", "verify", "--verbose", "--print-certs", "--min-sdk-version", str(MIN_SDK_SIGNING), str(apk)]
@@ -395,14 +397,28 @@ def run_publish_drive(
 
     if not out_dir.is_dir():
         return {"ok": False, "stage": "publish-drive", "errors": ["release_dir does not exist"], "archived": []}
-    if not remote or ":" not in remote or remote.startswith("-"):
+    backend, sep, remote_tail = remote.partition(":")
+    if (
+        not remote
+        or not sep
+        or not backend
+        or remote.startswith("-")
+        or any(ch.isspace() for ch in remote)
+        or ".." in re.split(r"[/\\]", remote_tail)
+    ):
         return {"ok": False, "stage": "publish-drive", "errors": [f"invalid rclone remote_root: {remote_root!r}"], "archived": []}
     if previous_calver:
-        clean_prev = previous_calver.lstrip("v")
+        clean_prev = previous_calver.removeprefix("v")
         if not CALVER_RE.fullmatch(clean_prev):
             return {"ok": False, "stage": "publish-drive", "errors": [f"invalid previous_calver: {previous_calver!r}"], "archived": []}
     else:
         clean_prev = ""
+    validated_prior: list[str] = []
+    for raw_name in prior_files or []:
+        name = str(raw_name or "")
+        if not name or name in {".", ".."} or name != Path(name).name or "/" in name or "\\" in name or name.startswith("-"):
+            return {"ok": False, "stage": "publish-drive", "errors": [f"unsafe prior_file name: {raw_name!r}"], "archived": []}
+        validated_prior.append(name)
 
     copy_proc = runner(["rclone", "copy", str(out_dir), remote], timeout=300)
     if copy_proc.returncode != 0:
@@ -415,12 +431,9 @@ def run_publish_drive(
         errors.append("rclone check --one-way did not confirm 0 differences found; aborting archive")
         return {"ok": False, "stage": "publish-drive", "remote": remote, "archived": archived, "errors": errors}
 
-    if clean_prev and prior_files:
+    if clean_prev and validated_prior:
         archive_dest = f"{remote}/archived-superseded/v{clean_prev}"
-        for name in prior_files:
-            clean_name = Path(name).name
-            if not clean_name:
-                continue
+        for clean_name in validated_prior:
             move_proc = runner(["rclone", "moveto", f"{remote}/{clean_name}", f"{archive_dest}/{clean_name}"], timeout=120)
             if move_proc.returncode != 0:
                 errors.append(f"failed to archive {clean_name} to {archive_dest}")
@@ -465,17 +478,22 @@ def run_upgrade_local(
     health_status = 0
     if health_url:
         parsed_url = urllib.parse.urlparse(health_url)
-        if parsed_url.scheme not in {"http", "https"} or (parsed_url.hostname or "").casefold() not in LOOPBACK_HOSTS:
+        loopback_ok = parsed_url.scheme in {"http", "https"} and (parsed_url.hostname or "").casefold() in LOOPBACK_HOSTS
+        if not loopback_ok:
             errors.append(f"health_url must target loopback http/https host: {health_url}")
         elif http_get is not None:
             health_status = http_get(health_url)
         else:
+            class _NoRedirect(urllib.request.HTTPRedirectHandler):
+                def redirect_request(self, req, fp, code, msg, headers, newurl):
+                    return None
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
             try:
-                with urllib.request.urlopen(health_url, timeout=15) as resp:  # nosec B310 - validated loopback http/https
+                with opener.open(health_url, timeout=15) as resp:  # nosec B310 - validated loopback, no redirects/proxies
                     health_status = int(resp.status)
             except (urllib.error.URLError, OSError, ValueError):
                 health_status = 0
-        if not any("loopback" in e for e in errors) and health_status != 200:
+        if loopback_ok and health_status != 200:
             errors.append(f"health check {health_url} returned {health_status}")
 
     return {
