@@ -107,7 +107,7 @@ Every bullet in that block starts with `shipped:`, `tracked:`, `rejected:`, or `
 
 ## User-Aided RSI Closing Brief
 
-Every RSI / Learning Session closeout must end with a scannable **User-Aided RSI Closing Brief** (`Confirmed-by: Mohab (2027-01-01)`, `#1539`) so user-aided RSI occurs automatically without the owner having to ask:
+Every RSI / Learning Session closeout must end with a scannable **User-Aided RSI Closing Brief** (`#1539`) so user-aided RSI occurs automatically without the owner having to ask:
 
 1. **Tracked Findings:** Clickable GitHub URLs for every net-new learning, bug, optimization, or follow-up filed or updated (or explicit `nothing actionable` when verified empty).
 2. **`## User-Gated Decisions`:** When product, architecture, or operational trade-offs are non-trivial, delegate a read-only `owner-consult` subagent to prepare concise options and a clear recommendation. Render every undecided owner-gated choice as a Markdown table:

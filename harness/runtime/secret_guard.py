@@ -673,8 +673,8 @@ def exec_with_secrets(
  base = Path(root)
  guarded = _guarded_file_names(files)
  resolved: list[tuple[str, str]] = []
- for key, env_var in mappings:
-  lookup_name = (key or "").strip()
+ for prop_name, env_var in mappings:
+  lookup_name = (prop_name or "").strip()
   clean_env = (env_var or "").strip()
   if not lookup_name or not ENV_VAR_NAME.match(clean_env):
    print("secret_guard: invalid KEY=ENV_VAR mapping", file=sys.stderr)

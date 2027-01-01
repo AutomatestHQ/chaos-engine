@@ -197,7 +197,7 @@ harness. Detail is in the architecture guide.
 
 ## Status and roadmap
 
-Tree version: `2.20261231.4` ([VERSION](../../VERSION)). Notes for that version
+Tree version: `2.20270101.0` ([VERSION](../../VERSION)). Notes for that version
 are in [CHANGELOG.md](../../CHANGELOG.md).
 
 This repository is AutomatestHQ/chaos-engine. The tree sits at the

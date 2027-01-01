@@ -326,11 +326,11 @@ def _install_store_schedule(project: Path) -> None:
  hook_status = str(hook_res.get("status") or "") if isinstance(hook_res, dict) else ""
  hook_detail = str(hook_res.get("reason") or hook_status) if isinstance(hook_res, dict) else ""
  if hook_res is not None and hook_status not in {"", "installed", "skipped"}:
-  print(f"ChaosEngine secret guard: {hook_status} ({hook_detail})", file=sys.stderr)
+  print("ChaosEngine pre-commit hook guard: installation failed", file=sys.stderr)
   raise RuntimeError(f"ChaosEngine secret guard {hook_status}: {hook_detail}")
  if hook_res is not None and hook_status == "skipped":
   if os.environ.get("CHAOS_ENGINE_QUIET") != "1" and os.environ.get("CHAOS_ENGINE_JSON") != "1":
-   print(f"ChaosEngine secret guard: skipped ({hook_detail})", file=sys.stderr)
+   print("ChaosEngine pre-commit hook guard: skipped", file=sys.stderr)
  if os.environ.get("CHAOS_ENGINE_STORE_SCHEDULE", "1").strip().casefold() in {
   "0", "false", "no", "off",
  }:
