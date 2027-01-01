@@ -96,6 +96,42 @@ class TestAutoHealAndChaosControlRouting(unittest.TestCase):
     shim.unlink()
     self.assertEqual(GH.guard_health(repo)[0], "fail")
 
+ def test_1537_shim_prefers_sibling_over_older_repo_overlay_and_guard_health_detects_skew(self) -> None:
+  """#1537: pre-commit/pre-push shims execute sibling scripts before older .chaos-engine/ overlays; guard_health catches skew."""
+  with _TD() as td:
+   base = Path(td)
+   repo = base / "adopter"
+   _init_git(repo)
+   with mock.patch.dict(os.environ, {"CHAOS_ENGINE_STATE_DIR": str(base / "state"), "CHAOS_ENGINE_SECRET_GUARD": "1"}, clear=False):
+    res = GH.install_secret_guard(repo, GUARD_SRC, commit="newhead")
+    self.assertEqual(res["status"], "installed")
+    target = Path(str(res["hooksPath"]))
+    # Verify shim text resolves sibling before repo overlay
+    pc_text = (target / "pre-commit").read_text(encoding="utf-8")
+    pp_text = (target / "pre-push").read_text(encoding="utf-8")
+    self.assertLess(pc_text.index('"$(dirname "$0")/git_hooks.py"'), pc_text.index('"$ROOT/.chaos-engine/runtime/git_hooks.py"'))
+    self.assertLess(pc_text.index('"$(dirname "$0")/commit_identity.py"'), pc_text.index('"$ROOT/.chaos-engine/runtime/commit_identity.py"'))
+    self.assertLess(pp_text.index('"$(dirname "$0")/git_hooks.py"'), pp_text.index('"$ROOT/.chaos-engine/runtime/git_hooks.py"'))
+    # Simulate older pinned repo overlay that crashes if passed newer --check-hookless-receipt / --adopter-pre-push / --pre-commit
+    old_rt = repo / ".chaos-engine" / "runtime"
+    old_rt.mkdir(parents=True, exist_ok=True)
+    _wt(old_rt / "git_hooks.py", "import sys\nraise SystemExit('unrecognized older overlay flag')\n")
+    _wt(old_rt / "commit_identity.py", "import sys\nraise SystemExit('unrecognized older overlay flag')\n")
+    _wt(repo / "ok.txt", "hello\n")
+    subprocess.run(["git", "-C", str(repo), "add", "ok.txt"], check=True, capture_output=True)
+    c_proc = subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "sibling wins"], capture_output=True, text=True, check=False)
+    self.assertEqual(c_proc.returncode, 0, c_proc.stderr)
+    self.assertEqual(GH.guard_health(repo), ("pass", ""))
+    # Direct _shim_flag_compat_failure detects inverted overlay-before-sibling shim
+    inv_dir = base / "skew-hooks"
+    inv_dir.mkdir()
+    _wt(inv_dir / "pre-commit", 'for _ce_gh in "$ROOT/.chaos-engine/runtime/git_hooks.py" "$(dirname "$0")/git_hooks.py"; do "$PY" "$_ce_gh" --check-hookless-receipt "$ROOT"; done\n')
+    _wt(inv_dir / "git_hooks.py", "# old stub without flag\n")
+    self.assertIn("before sibling", GH._shim_flag_compat_failure(inv_dir, repo))
+    # Direct _shim_flag_compat_failure detects sibling missing invoked flag
+    _wt(inv_dir / "pre-commit", 'for _ce_gh in "$(dirname "$0")/git_hooks.py" "$ROOT/.chaos-engine/runtime/git_hooks.py"; do "$PY" "$_ce_gh" --check-hookless-receipt "$ROOT"; done\n')
+    self.assertIn("--check-hookless-receipt", GH._shim_flag_compat_failure(inv_dir, repo))
+
  def test_1488_zero_tracked_diff_chained_hooks_and_project_pin(self) -> None:
   with _TD() as td:
    base = Path(td)

@@ -116,6 +116,8 @@ def _consume_wrapper_options(
  chdir_long = "--chdir" if head in {"env", "sudo"} else ""
  chdir_short = "C" if head == "env" else ("D" if head == "sudo" else "")
  saw_pid = False
+ saw_command_query = False
+ start_index = index
  index += 1
  while index < len(arguments):
   tok = arguments[index]
@@ -205,6 +207,8 @@ def _consume_wrapper_options(
      return arguments, index, True, split_depth
     if head in {"chrt", "taskset"} and ch == "p":
      saw_pid = True
+    if head == "command" and ch in {"v", "V"}:
+     saw_command_query = True
    if not consumed:
     index += 1
    continue
@@ -217,6 +221,8 @@ def _consume_wrapper_options(
    index += 1
    continue
   break
+ if head == "command" and saw_command_query:
+  return arguments, start_index, False, split_depth
  if head == "timeout" and index < len(arguments):
   dur = arguments[index]
   if (
@@ -441,3 +447,130 @@ def _mktemp_dir_status(rhs: str) -> tuple[bool, bool]:
 def _is_safe_mktemp_dir(rhs: str) -> bool:
  """True only for `mktemp -d` staying inside an absolute temp root (#1362)."""
  return _mktemp_dir_status(rhs)[0]
+
+_CLEAN_SCRIPT_SAFE_TOOL_VARS = frozenset({
+ "APKSIGNER",
+ "AAPT",
+ "AAPT2",
+ "ZIPALIGN",
+ "D8",
+ "BUNDLETOOL",
+ "JARSIGNER",
+ "KEYTOOL",
+ "ADB",
+ "SDKMANAGER",
+ "JAVAC",
+ "JAVA",
+})
+_CLEAN_SCRIPT_TEXT: contextvars.ContextVar[str] = contextvars.ContextVar("ce_clean_script_text", default="")
+
+
+def _is_allowed_clean_script_tool_head(head: str, words: list[str], *, clean_tracked: bool | None = None) -> bool:
+ """Allow known non-delete Android/verification tool variables inside clean tracked repo scripts (#1540)."""
+ script_text = _CLEAN_SCRIPT_TEXT.get() or ""
+ if clean_tracked is False or not script_text:
+  return False
+ ident = _simple_head_name(head)
+ if ident not in _CLEAN_SCRIPT_SAFE_TOOL_VARS:
+  return False
+ if any(_DELETE_STYLE_FLAG.fullmatch(w) for w in words[1:]):
+  return False
+ outer = _COMMAND.get() or ""
+ for env_key in (ident, f"{ident}_BIN"):
+  for m in re.finditer(rf"(?:^|[\s;&|(]){re.escape(env_key)}=([^\s;&|)]+)", outer):
+   val = m.group(1).strip("'\"")
+   if not val or UNSURE.search(val) or not _literal_executable(val, "0" * len(val)):
+    return False
+ if not re.search(rf"(?:^|[\n;])\s*(?:export\s+|local\s+|readonly\s+)?{re.escape(ident)}=", script_text):
+  return False
+ for m in re.finditer(rf"(?:^|[\n;])\s*(?:export\s+|local\s+|readonly\s+)?{re.escape(ident)}=([^\n;#]+)", script_text):
+  rhs = m.group(1).strip().strip("'\"")
+  if DELETE_WORD.search(rhs) or _EVAL_WORD.search(rhs):
+   return False
+ return True
+
+
+_CE_TRACKED_TELEMETRY = frozenset({
+ f"{STATE_DIR}/addon-denials.json",
+ f"{STATE_DIR}/delegation-outcomes.jsonl",
+ f"{STATE_DIR}/delegation-plan-step.json",
+ f"{STATE_DIR}/delegation-receipt.json",
+ f"{STATE_DIR}/diff-snapshot.json",
+ f"{STATE_DIR}/direct-edits.jsonl",
+ f"{STATE_DIR}/doctor-failure.json",
+ f"{STATE_DIR}/env-blockers.jsonl",
+ f"{STATE_DIR}/host-completion.json",
+ f"{STATE_DIR}/host-telemetry.json",
+ f"{STATE_DIR}/install-console.log",
+ f"{STATE_DIR}/install-trace.json",
+ f"{STATE_DIR}/model-switches.jsonl",
+ f"{STATE_DIR}/open-pull-request.json",
+ f"{STATE_DIR}/owner-finish-goal.json",
+ f"{STATE_DIR}/phase-ledger.json",
+ f"{STATE_DIR}/recommended-tier.json",
+ f"{STATE_DIR}/retrieve-justification.json",
+ f"{STATE_DIR}/retrieve-usage.json",
+ f"{STATE_DIR}/review-rounds.json",
+ f"{STATE_DIR}/review-rounds.jsonl",
+ f"{STATE_DIR}/scope-freeze.json",
+ f"{STATE_DIR}/session-mode.json",
+ f"{STATE_DIR}/writer-attributions.jsonl",
+})
+_SEALED_BUILD_CONFIG_REL = ".chaos-engine/ephemeral-build-paths.txt"
+
+
+def _load_sealed_build_patterns(wt_path: Path, *, remote_ref: str | None = None) -> tuple[re.Pattern[str], ...]:
+ """Load repo-declared ephemeral sealed-build patterns strictly from HEAD or remote default blob (#1520)."""
+ blob = _blob_bytes(wt_path, "HEAD", _SEALED_BUILD_CONFIG_REL)
+ if not blob and remote_ref:
+  blob = _blob_bytes(wt_path, remote_ref, _SEALED_BUILD_CONFIG_REL)
+ if not blob:
+  return ()
+ try:
+  text = blob.decode("utf-8")
+ except UnicodeDecodeError:
+  return ()
+ compiled: list[re.Pattern[str]] = []
+ for raw in text.splitlines():
+  pat = raw.strip().replace("\\", "/")
+  if not pat or pat.startswith("#"):
+   continue
+  while pat.startswith("./"):
+   pat = pat[2:]
+  pat = pat.rstrip("/")
+  if (
+   not pat
+   or pat.startswith("/")
+   or re.match(r"^[A-Za-z]:", pat)
+   or ".." in pat.split("/")
+   or pat in {"*", "**", "."}
+   or pat == ".git"
+   or pat.startswith(".git/")
+   or pat.startswith("**")
+  ):
+   continue
+  compiled.append(_pattern_regex(pat))
+  if not pat.endswith("/**"):
+   compiled.append(_pattern_regex(f"{pat}/**"))
+ return tuple(compiled)
+
+
+def _matches_sealed_build_patterns(rel_clean: str, patterns: tuple[re.Pattern[str], ...]) -> bool:
+ norm = rel_clean.strip("/")
+ if not norm or not patterns:
+  return False
+ return any(rx.match(norm) is not None for rx in patterns)
+
+
+def _worktree_head_merged_status(wt_path: Path) -> tuple[str | None, bool]:
+ """Return (remote_default_ref, head_is_merged) for linked worktree cleanup (#1520)."""
+ remote_ref = _remote_default_branch_ref(wt_path)
+ if remote_ref is None:
+  return None, False
+ if _git(wt_path, "merge-base", "--is-ancestor", "HEAD", remote_ref).returncode == 0:
+  return remote_ref, True
+ head_branch = _git(wt_path, "symbolic-ref", "--short", "--quiet", "HEAD")
+ branch_name = head_branch.stdout.strip() if head_branch.returncode == 0 else ""
+ if branch_name and _branch_squash_merged_ok(wt_path, branch_name, remote_ref):
+  return remote_ref, True
+ return remote_ref, False

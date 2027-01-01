@@ -135,9 +135,14 @@ def evaluate_spawn_gate(sensors=None,*,ok_max=4,require_gpu=False,lock_path=None
  if sh:p.append(f"fans_stopped_hot:fan_rpm=0@{'cpu'if c is not None and c>=60 else'gpu'}_c={(c if c is not None and c>=60 else g):.1f}"if(c is not None and c>=60)or(g is not None and g>=60)else"fans_stopped_hot:fan_rpm=0")
  om=max(0,int(ok_max));st,mc,sg=("PAUSE",0,60)if p else("THROTTLE",1,60)if t else("OK",om,30);lp=str(lock_path or _dl())
  pnl=[x for x in p if not x.startswith("loadavg_1m=")];tnl=[x for x in t if not x.startswith("loadavg_1m=")]
- cs=(not pnl and c is not None and c<80 and(g is None or g<76)and m is not None and m>=8 and dk is not None and dk>=30 and"platform_profile=performance"not in tnl and"custom_fan_curve=inactive"not in tnl)
- cmc=mc if st=="OK"else(max(mc,om if not tnl else min(om,2))if any(x.startswith("loadavg_1m=")for x in p+t)and cs else mc)
- if st!="OK"and cmc>mc:a.append(f"advisory:cloud_agents_allowed({'loadavg_only'if not tnl else'loadavg_warm'},cloud_max_concurrent={cmc})")
+ gpu_err_only=not require_gpu and bool(s.get("gpu_probe_error"))and g is None and pnl==["sensor_unreadable:gpu_c"]
+ pnl_cloud=[]if gpu_err_only else pnl
+ cs=(not pnl_cloud and c is not None and c<80 and(g is None or g<76)and m is not None and m>=8 and dk is not None and dk>=30 and"platform_profile=performance"not in tnl and"custom_fan_curve=inactive"not in tnl)
+ has_loadavg=any(x.startswith("loadavg_1m=")for x in p+t)
+ cmc=mc if st=="OK"else(max(mc,om if not tnl else min(om,2))if(has_loadavg or gpu_err_only)and cs else mc)
+ if st!="OK"and cmc>mc:
+  if gpu_err_only:a.append("advisory:gpu_probe_error_cloud_allowed")
+  if has_loadavg:a.append(f"advisory:cloud_agents_allowed({'loadavg_only'if not tnl else'loadavg_warm'},cloud_max_concurrent={cmc})")
  if s.get("legacy_tmp_lock")is True and lp!="/tmp/ce-heavy-build.lock":a.append("advisory:legacy_lock_present=/tmp/ce-heavy-build.lock")
  if(rwc:=_n(s.get("runner_worker_count")))is not None and rwc>=1:a.append(f"advisory:runner_worker_count={int(rwc)}(ci_contention)")
  if(dc:=_n(s.get("docker_cache_reclaimable_gib")))is not None and dc>=20.0:a.append(f"advisory:docker_buildkit_cache_reclaimable_gib={dc:.1f}>=20")
@@ -189,7 +194,9 @@ def _ptab():
  return rs
 def _ust(u):
  if not u or not(sc:=shutil.which("systemctl")):return None,None
- q=lambda s:(o:=_sp([sc,s,u])).stdout.strip()if o.returncode in(0,1,3,4)else None
+ def q(s):
+  o=_sp([sc,s,u])
+  return o.stdout.strip()if o.returncode in(0,1,3,4)else None
  a,e=q("is-active"),q("is-enabled")
  return(a=="active"if a else None),(e in("enabled","enabled-runtime","static")if e else None)
 def discover_local_coding_envs(fixture_rows=None,*,policy=None,sensors=None):
@@ -266,7 +273,8 @@ def main(argv=None):
  print(json.dumps(r,sort_keys=True))
  if ca:
   if r["cloud_max_concurrent"]==0:return 2
-  return 0 if(az or not any(not x.startswith(("loadavg_1m=","advisory:"))for x in r["reasons"]))else 1
+  gpu_ok="advisory:gpu_probe_error_cloud_allowed"in r["reasons"]
+  return 0 if(az or not any(not x.startswith(("loadavg_1m=","advisory:"))and not(gpu_ok and x=="sensor_unreadable:gpu_c")for x in r["reasons"]))else 1
  if az and r["status"]!="PAUSE":return 0
  if az and r["cloud_max_concurrent"]>0:return 0
  return{"OK":0,"THROTTLE":1,"PAUSE":2}[r["status"]]

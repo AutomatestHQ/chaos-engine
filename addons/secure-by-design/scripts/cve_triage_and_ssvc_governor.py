@@ -7,6 +7,7 @@ CE-EPOCH compaction canary guidance, and untrusted threat-intel sanitization.
 """
 from __future__ import annotations
 import argparse
+import ast
 import datetime as dt
 import hashlib
 import json
@@ -14,13 +15,53 @@ import math
 import re
 import sys
 import xml.parsers.expat as expat
+from pathlib import Path
 from typing import Any
 MINIMUM_PYTHON: tuple[int, int] = (3, 14)
 HOOK_PYTHON_FLOOR: tuple[int, int] = (3, 14)
 SCORING_VERSION: str = "chaos-cve-risk-v1.0"
 ALWAYS_LOADED_BUDGET_BYTES: int = 7083
 MAX_SKILL_LISTING_CHARS: int = 2200
-SIZE_CAP_BYTES: int = 22085632
+_DEFAULT_SIZE_CAP_BYTES: int = 26 * 1024 * 1024
+
+
+def _load_size_cap_bytes() -> int:
+    """Read live SIZE_CAP from scripts/ci/check_repo_hygiene.py (single source of truth, #1519)."""
+    hygiene_path = Path(__file__).resolve().parents[3] / "scripts" / "ci" / "check_repo_hygiene.py"
+    if not hygiene_path.is_file():
+        return _DEFAULT_SIZE_CAP_BYTES
+    try:
+        tree = ast.parse(hygiene_path.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError):
+        return _DEFAULT_SIZE_CAP_BYTES
+
+    def _eval(node: ast.AST) -> int | None:
+        if isinstance(node, ast.Constant) and isinstance(node.value, int) and not isinstance(node.value, bool):
+            return node.value
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult, ast.FloorDiv)):
+            left, right = _eval(node.left), _eval(node.right)
+            if left is None or right is None:
+                return None
+            if isinstance(node.op, ast.Add):
+                return left + right
+            if isinstance(node.op, ast.Sub):
+                return left - right
+            if isinstance(node.op, ast.Mult):
+                return left * right
+            return None if right == 0 else left // right
+        return None
+
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Assign):
+            for tgt in stmt.targets:
+                if isinstance(tgt, ast.Name) and tgt.id == "SIZE_CAP":
+                    val = _eval(stmt.value)
+                    if isinstance(val, int) and val > 0:
+                        return val
+    return _DEFAULT_SIZE_CAP_BYTES
+
+
+SIZE_CAP_BYTES: int = _load_size_cap_bytes()
 MAX_EAGER_TOOLS: int = 4
 MAX_EAGER_SCHEMA_TOKENS: int = 1800
 MAX_XML_BYTES: int = 4 * 1024 * 1024

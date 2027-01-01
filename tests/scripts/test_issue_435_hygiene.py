@@ -221,11 +221,35 @@ def test_skill_only_diff_skips_installer_and_keeps_offline_job() -> None:
  assert "needs: offline-checks" in ci
  assert "needs.offline-checks.outputs.core == 'true'" in ci
  assert "run_test_shard.py" in ci
-def test_tree_size_dead_modules_and_production_loader() -> None:
- assert hygiene.SIZE_CAP == 15 * 1024 * 1024 + 6289 * 1024
- assert hygiene.SIZE_CAP == 22168576
+def test_tree_size_dead_modules_and_production_loader(tmp_path: Path) -> None:
+ assert hygiene.BUNDLE_CAP == 9500
+ assert hygiene.SIZE_CAP == sum(hygiene.SCOPED_SIZE_CAPS.values())
+ assert hygiene.SIZE_CAP == 26 * 1024 * 1024
+ assert set(hygiene.SCOPED_SIZE_CAPS) == {"runtime", "tests", "addons", "other"}
  assert hygiene.size_failures(ROOT) == []
+ assert hygiene.scoped_size_failures(ROOT) == []
  assert hygiene.dead_modules(ROOT) == []
+ assert hygiene.size_scope_for_path("harness/tool.py") == "runtime"
+ assert hygiene.size_scope_for_path("installer/install.py") == "runtime"
+ assert hygiene.size_scope_for_path("scripts/ci/check_repo_hygiene.py") == "runtime"
+ assert hygiene.size_scope_for_path("tests/scripts/test_a.py") == "tests"
+ assert hygiene.size_scope_for_path("addons/secure-by-design/a.py") == "addons"
+ assert hygiene.size_scope_for_path("docs/guide.md") == "other"
+ fake = tmp_path / "scoped"
+ for sub in ("harness", "tests", "addons"):
+  (fake / sub).mkdir(parents=True, exist_ok=True)
+ _wt(fake / "harness" / "a.py", "x" * 60)
+ _wt(fake / "tests" / "t.py", "y" * 30)
+ _wt(fake / "addons" / "ad.py", "z" * 20)
+ _wt(fake / "README.md", "r" * 10)
+ counts = hygiene.scoped_size_counts(fake)
+ assert counts == {"runtime": 60, "tests": 30, "addons": 20, "other": 10}
+ fails = hygiene.scoped_size_failures(fake, caps={"runtime": 50, "tests": 40, "addons": 10, "other": 20})
+ assert any("scope[runtime]" in f for f in fails)
+ assert any("scope[addons]" in f for f in fails)
+ assert not any("scope[tests]" in f for f in fails)
+ contrib = _rt(ROOT / "CONTRIBUTING.md")
+ assert "4->1" in contrib and "SCOPED_SIZE_CAPS" in contrib
  module = load_path_nr(tool_entry(ROOT), "ce_tool_production")
  loaded = module.load_production_runtime(ROOT)
  assert loaded == module.PRODUCTION_RUNTIME

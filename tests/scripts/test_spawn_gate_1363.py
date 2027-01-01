@@ -147,8 +147,9 @@ def test_1455_cloud_e2e(capsys):
  rt=EV({**OK,"cpu_c":77},ok_max=4)
  assert rt[_ST]=="THROTTLE"and rt[_MC]==1==rt[_CM]
  assert not any("cloud_agents_allowed"in x for x in rt[_RS])
- for h in({"cpu_c":84},{"gpu_c":80},{"mem_avail_gib":5.9},{"disk_free_gib":14.9},{_LD:None},{"cpu_c":None},{_FR:0,"cpu_c":65},{**ext,"gpu_c":None,"gpu_probe_error":True},{**ext,"cpu_c":80},{**ext,"gpu_c":76},{**ext,"mem_avail_gib":7.9},{**ext,"disk_free_gib":29.9},{**ext,_CF:False},{**ext,_PP:"performance",_CB:True}):
+ for h in({"cpu_c":84},{"gpu_c":80},{"mem_avail_gib":5.9},{"disk_free_gib":14.9},{_LD:None},{"cpu_c":None},{_FR:0,"cpu_c":65},{**ext,"cpu_c":80},{**ext,"gpu_c":76},{**ext,"mem_avail_gib":7.9},{**ext,"disk_free_gib":29.9},{**ext,_CF:False},{**ext,_PP:"performance",_CB:True}):
   assert EV({**OK,**h},ok_max=4)[_CM]==0,h
+ assert EV({**OK,**ext,"gpu_c":None,"gpu_probe_error":True},ok_max=4,require_gpu=True)[_CM]==0
  ca=["--ok-max","4","--cloud-agents"]
  for s,ag,ec,cm in((ext,["--ok-max","4"],2,4),(ext,ca,0,4),({**OK,_LD:5},ca,0,4),({**ext,"cpu_c":77},ca,1,2),({**OK,"cpu_c":84},ca,2,0),({**OK,"mem_avail_gib":5.5},ca,2,0),({**OK,_FR:0,"cpu_c":65},ca,2,0)):
   with mock.patch.object(SG,"probe_sensors",return_value=s):assert MN(ag)==ec
@@ -177,3 +178,57 @@ def test_1455_cloud_e2e(capsys):
     p.wait(timeout=5)
    if t:t.join(1)
    if p1 and p1.stdout and not p1.stdout.closed:p1.stdout.close()
+def test_1548_ust_and_discover_envs_systemd(monkeypatch):
+ """#1548: _ust() handles systemctl exit codes without UnboundLocalError and discover_local_coding_envs works."""
+ monkeypatch.setattr(SG.shutil,"which",lambda b:"/usr/bin/systemctl"if b=="systemctl"else("/usr/bin/ollama"if b=="ollama"else None))
+ for rc_a,out_a,rc_e,out_e,exp in(
+  (0,"active\n",0,"enabled\n",(True,True)),
+  (3,"inactive\n",1,"disabled\n",(False,False)),
+  (4,"unknown\n",4,"static\n",(False,True)),
+  (0,"active\n",0,"enabled-runtime\n",(True,True)),
+  (2,"err\n",127,"missing\n",(None,None)),
+ ):
+  def _fake_sp(cmd,ra=rc_a,oa=out_a,re_=rc_e,oe=out_e):
+   if cmd[1]=="is-active":return mock.Mock(returncode=ra,stdout=oa)
+   return mock.Mock(returncode=re_,stdout=oe)
+  monkeypatch.setattr(SG,"_sp",_fake_sp)
+  assert SG._ust("ollama.service")==exp
+ monkeypatch.setattr(SG,"_sp",lambda cmd:mock.Mock(returncode=0,stdout="active\n"if cmd[1]=="is-active"else"enabled\n"))
+ monkeypatch.setattr(SG,"_ptab",lambda:[("ollama",128.5)])
+ res=SG.discover_local_coding_envs(sensors=OK)
+ assert res["environments"]and res["environments"][0]["name"]=="ollama"
+ assert res["environments"][0]["running"]is True and res["environments"][0]["boot_enabled"]is True
+ assert "local_coding_env_policy"in res and "safety_gates"in res
+def test_1549_cloud_allowed_on_nvml_gpu_probe_error(capsys):
+ """#1549: NVML gpu_probe_error unblocks --cloud-agents/--for cloud when host is healthy; local & --require-gpu stay PAUSE."""
+ nvml_err={**OK,"gpu_c":None,"gpu_probe_error":True}
+ r_local=EV(nvml_err,ok_max=4)
+ assert r_local[_ST]=="PAUSE"and r_local[_MC]==0 and r_local[_CM]==4
+ assert "sensor_unreadable:gpu_c"in r_local[_RS]
+ assert "advisory:gpu_probe_error_cloud_allowed"in r_local[_RS]
+ r_warm=EV({**nvml_err,"cpu_c":77},ok_max=4)
+ assert r_warm[_ST]=="PAUSE"and r_warm[_MC]==0 and r_warm[_CM]==2
+ assert "advisory:gpu_probe_error_cloud_allowed"in r_warm[_RS]
+ r_req=EV(nvml_err,ok_max=4,require_gpu=True)
+ assert r_req[_ST]=="PAUSE"and r_req[_MC]==0 and r_req[_CM]==0
+ assert "advisory:gpu_probe_error_cloud_allowed"not in r_req[_RS]
+ for unsafe in({"cpu_c":86},{_FR:0,"cpu_c":65},{"mem_avail_gib":5.0},{"disk_free_gib":14.0},{"cpu_c":80},{"mem_avail_gib":7.9},{"disk_free_gib":29.9},{_CF:False}):
+  ru=EV({**nvml_err,**unsafe},ok_max=4)
+  assert ru[_ST]=="PAUSE"and ru[_MC]==0 and ru[_CM]==0,unsafe
+  assert "advisory:gpu_probe_error_cloud_allowed"not in ru[_RS],unsafe
+ for args,sensor,exp_ec,exp_cm in(
+  (["--ok-max","4"],nvml_err,2,4),
+  (["--ok-max","4","--for","local"],nvml_err,2,4),
+  (["--ok-max","4","--cloud-agents"],nvml_err,0,4),
+  (["--ok-max","4","--for","cloud"],nvml_err,0,4),
+  (["--ok-max","4","--cloud-agents"],{**nvml_err,"cpu_c":77},1,2),
+  (["--ok-max","4","--cloud-agents","--require-gpu"],nvml_err,2,0),
+  (["--ok-max","4","--for","cloud","--require-gpu"],nvml_err,2,0),
+  (["--ok-max","4","--cloud-agents"],{**nvml_err,"cpu_c":86},2,0),
+  (["--ok-max","4","--cloud-agents"],{**nvml_err,_FR:0,"cpu_c":65},2,0),
+  (["--ok-max","4","--cloud-agents"],{**nvml_err,"mem_avail_gib":5.0},2,0),
+ ):
+  with mock.patch.object(SG,"probe_sensors",return_value=sensor):
+   assert MN(args)==exp_ec,args
+  out=json.loads(capsys.readouterr().out)
+  assert out[_CM]==exp_cm,args

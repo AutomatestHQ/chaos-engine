@@ -1174,16 +1174,11 @@ def _positional_shell_targets(
   pos_text = _strip_unreachable_flag_branches(pos_text, cli_args)
  is_clean = _is_clean_tracked_repo_script(pos_script, cwd)
  tok = _RUNNER_CONFIG_LDCONFIG_OK.set(_is_official_runner_config_sh(pos_script, raw_text))
+ script_tok = _CLEAN_SCRIPT_TEXT.set(raw_text if is_clean else "")
  try:
-  sub_found, _ = _command_targets(
-   pos_text,
-   cwd,
-   cwd_computed=cwd_computed,
-   clean_tracked=is_clean,
-   script_path=pos_script,
-  )
+  sub_found, _ = _command_targets(pos_text, cwd, cwd_computed=cwd_computed, clean_tracked=is_clean, script_path=pos_script)
  finally:
-  _RUNNER_CONFIG_LDCONFIG_OK.reset(tok)
+  _CLEAN_SCRIPT_TEXT.reset(script_tok); _RUNNER_CONFIG_LDCONFIG_OK.reset(tok)
  return sub_found
 def _is_clean_tracked_repo_script(script_path: Path, cwd: Path) -> bool:
  try:
@@ -1388,7 +1383,7 @@ def _command_targets(
   incoming_pipe = incoming in {"|", "|&"} and bool(pipeline)
   pipeline.append(cmd)
   for sub_cmd in cmd.cmd_subs:
-   sub_found, _ = _command_targets(sub_cmd, cwd, cwd_computed=cwd_computed)
+   sub_found, _ = _command_targets(sub_cmd, cwd, cwd_computed=cwd_computed, clean_tracked=clean_tracked, script_path=script_path, vars_map=local_vars, mktemp_vars=local_mktemp)
    found.extend(sub_found)
   for hd in cmd.heredocs:
    if not hd.quoted:
@@ -1400,7 +1395,7 @@ def _command_targets(
    raise Unsure("unverifiable wrapper invocation")
   seg_cwd, seg_cwd_computed = _apply_wrapper_chdirs(wrap_chdirs, cwd, cwd_computed)
   rest_masks = _suffix_masks(cmd.words, rest, cmd.word_masks)
-  if not _is_allowed_runner_ldconfig_head(head, cmd.words):
+  if not _is_allowed_runner_ldconfig_head(head, cmd.words) and not _is_allowed_clean_script_tool_head(head, cmd.words, clean_tracked=clean_tracked):
    _refuse_computed_head(head, cmd.words, cwd=seg_cwd, cwd_computed=seg_cwd_computed)
   if clean_tracked and _apply_clean_script_assignments(cmd.words, local_vars, local_mktemp, cwd, script_path):
    continue
@@ -1854,7 +1849,6 @@ _EPHEMERAL_BUILD_EXACT = frozenset({
  "dependency-reduced-pom.xml",
  ".DS_Store", "Thumbs.db",})
 _ALLOWLISTED_TRACKED_EPHEMERAL_EXACT = frozenset({"custom.properties"})
-_CE_TRACKED_TELEMETRY = frozenset({f"{STATE_DIR}/direct-edits.jsonl", f"{STATE_DIR}/retrieve-justification.json", f"{STATE_DIR}/retrieve-usage.json"})
 _EPHEMERAL_BUILD_DIRS = frozenset({
  "target",
  "build",
@@ -1952,16 +1946,7 @@ def _bounded_tree_scan(
   except OSError:
    return "scan error"
  return ""
-def _is_ce_self_cleanup_entry(
- wt_path: Path,
- porcelain_line: str,
- *,
- adopted: dict[str, str],
- primary: Path | None,
- allow_gitignored: bool = False,
- allow_build_artifacts: bool = False,
- allow_tracked_ephemeral: bool = False,
-) -> tuple[bool, str]:
+def _is_ce_self_cleanup_entry(wt_path: Path, porcelain_line: str, *, adopted: dict[str, str], primary: Path | None, allow_gitignored: bool = False, allow_build_artifacts: bool = False, allow_tracked_ephemeral: bool = False, sealed_build_patterns: tuple[re.Pattern[str], ...] = ()) -> tuple[bool, str]:
  """Return (allowed, display_rel) for a git status porcelain line inside a linked worktree."""
  code = porcelain_line[:2] if len(porcelain_line) >= 2 else ""
  raw = porcelain_line[3:] if len(porcelain_line) > 3 else porcelain_line
@@ -2040,14 +2025,7 @@ def _is_ce_self_cleanup_entry(
     return True
    if is_dir:
     return False
-   ok, bad = _is_ce_self_cleanup_entry(
-    wt_path,
-    f"{code} {child_rel}",
-    adopted=adopted,
-    primary=primary,
-    allow_gitignored=allow_gitignored,
-    allow_build_artifacts=allow_build_artifacts,
-   )
+   ok, bad = _is_ce_self_cleanup_entry(wt_path, f"{code} {child_rel}", adopted=adopted, primary=primary, allow_gitignored=allow_gitignored, allow_build_artifacts=allow_build_artifacts, sealed_build_patterns=sealed_build_patterns)
    if not ok:
     bad_child.append(bad)
     return True
@@ -2060,6 +2038,8 @@ def _is_ce_self_cleanup_entry(
    return False, rel_clean
   return True, rel_clean
  if code == "??" and allow_build_artifacts and _is_ephemeral_build_artifact_rel(rel_clean):
+  return True, rel_clean
+ if code in {"??", "!!"} and sealed_build_patterns and _matches_sealed_build_patterns(rel_clean, sealed_build_patterns):
   return True, rel_clean
  norm_key = os.path.normcase(rel_clean)
  expected_sha = adopted.get(norm_key)
@@ -2081,16 +2061,7 @@ def _is_ce_self_cleanup_entry(
    return True, rel_clean
   return False, rel_clean
  return False, rel_clean
-def _remaining_non_ce_dirty(
- wt_path: Path,
- *,
- lines: list[str] | None = None,
- scope_path: Path | None = None,
- primary: Path | None = None,
- allow_gitignored: bool = False,
- allow_build_artifacts: bool = False,
- allow_tracked_ephemeral: bool = False,
-) -> list[str]:
+def _remaining_non_ce_dirty(wt_path: Path, *, lines: list[str] | None = None, scope_path: Path | None = None, primary: Path | None = None, allow_gitignored: bool = False, allow_build_artifacts: bool = False, allow_tracked_ephemeral: bool = False, allow_sealed_build_artifacts: bool = False, sealed_remote_ref: str | None = None) -> list[str]:
  if lines is None:
   args = ["status", "--porcelain", "--ignored", "--untracked-files=all"]
   if scope_path is not None:
@@ -2103,17 +2074,10 @@ def _remaining_non_ce_dirty(
   return []
  adopted = _load_adopted_sha_map(wt_path)
  primary_root = primary if primary is not None else _primary_checkout_of(wt_path)
+ sealed_patterns = _load_sealed_build_patterns(wt_path, remote_ref=sealed_remote_ref) if (allow_sealed_build_artifacts and _is_linked_worktree(wt_path)) else ()
  remaining: list[str] = []
  for line in lines:
-  ok, display_rel = _is_ce_self_cleanup_entry(
-   wt_path,
-   line,
-   adopted=adopted,
-   primary=primary_root,
-   allow_gitignored=allow_gitignored,
-   allow_build_artifacts=allow_build_artifacts,
-   allow_tracked_ephemeral=allow_tracked_ephemeral,
-  )
+  ok, display_rel = _is_ce_self_cleanup_entry(wt_path, line, adopted=adopted, primary=primary_root, allow_gitignored=allow_gitignored, allow_build_artifacts=allow_build_artifacts, allow_tracked_ephemeral=allow_tracked_ephemeral, sealed_build_patterns=sealed_patterns)
   if not ok:
    remaining.append(display_rel)
  return remaining

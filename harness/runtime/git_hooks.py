@@ -121,14 +121,14 @@ _PRE_COMMIT = _PREAMBLE + _PY + """"$PY" "$(dirname "$0")/secret_guard.py" --sta
 # H-IDENTITY: block ChaosEngine authorship outside the allowed-repo map.
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || ROOT=
 if [ -n "$ROOT" ]; then
-  for cand in "$ROOT/.chaos-engine/runtime/commit_identity.py" "$ROOT/harness/runtime/commit_identity.py" "$ROOT/.chaos-engine/commit_identity.py" "$ROOT/chaos-engine/commit_identity.py" "$(dirname "$0")/commit_identity.py"; do
+  for cand in "$(dirname "$0")/commit_identity.py" "$ROOT/.chaos-engine/runtime/commit_identity.py" "$ROOT/harness/runtime/commit_identity.py" "$ROOT/.chaos-engine/commit_identity.py" "$ROOT/chaos-engine/commit_identity.py"; do
     if [ -f "$cand" ]; then
       "$PY" "$cand" --pre-commit || exit 1
       break
     fi
   done
   _ce_gh_found=
-  for _ce_gh in "$ROOT/.chaos-engine/runtime/git_hooks.py" "$ROOT/harness/runtime/git_hooks.py" "$ROOT/.chaos-engine/git_hooks.py" "$(dirname "$0")/git_hooks.py"; do
+  for _ce_gh in "$(dirname "$0")/git_hooks.py" "$ROOT/.chaos-engine/runtime/git_hooks.py" "$ROOT/harness/runtime/git_hooks.py" "$ROOT/.chaos-engine/git_hooks.py"; do
     if [ -f "$_ce_gh" ]; then
       "$PY" "$_ce_gh" --check-hookless-receipt "$ROOT" || exit 1
       _ce_gh_found=1
@@ -158,7 +158,7 @@ _PRE_PUSH = _PREAMBLE + _PY + """refs=$(cat)
 printf '%s\\n' "$refs" | "$PY" "$(dirname "$0")/secret_guard.py" --push || exit 1
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || ROOT=
 if [ -n "$ROOT" ] && [ -f "$ROOT/.chaos-engine/pre-push.json" ]; then
-  for _ce_gh in "$ROOT/.chaos-engine/runtime/git_hooks.py" "$ROOT/harness/runtime/git_hooks.py" "$ROOT/.chaos-engine/git_hooks.py" "$(dirname "$0")/git_hooks.py"; do
+  for _ce_gh in "$(dirname "$0")/git_hooks.py" "$ROOT/.chaos-engine/runtime/git_hooks.py" "$ROOT/harness/runtime/git_hooks.py" "$ROOT/.chaos-engine/git_hooks.py"; do
     if [ -f "$_ce_gh" ]; then
       "$PY" "$_ce_gh" --adopter-pre-push "$ROOT" || exit 1
       break
@@ -509,6 +509,44 @@ def install_secret_guard(project: Path, guard_source: Path, *, commit: str = "",
  "backstop": use_backstop,
  "manifestSha256": hashlib.sha256(manifest_bytes).hexdigest(),
  }
+def _shim_flag_compat_failure(target: Path, project: Path) -> str:
+ """#1537: verify installed shims prefer sibling runners and match runner CLI flags."""
+ checks = (
+  ("pre-commit", "commit_identity.py", "--pre-commit"),
+  ("pre-commit", "git_hooks.py", "--check-hookless-receipt"),
+  ("pre-push", "git_hooks.py", "--adopter-pre-push"),
+ )
+ for hook_name, script_name, flag in checks:
+  hp = target / hook_name
+  try:
+   shim_text = hp.read_text(encoding="utf-8")
+  except OSError:
+   continue
+  if flag not in shim_text:
+   continue
+  sib_tok = f'"$(dirname "$0")/{script_name}"'
+  ov_tok = f'"$ROOT/.chaos-engine/runtime/{script_name}"'
+  sib_pos = shim_text.find(sib_tok)
+  ov_pos = shim_text.find(ov_tok)
+  if sib_pos == -1 or (ov_pos != -1 and ov_pos < sib_pos):
+   return (
+    f"{hook_name} resolves repo overlay {script_name} before sibling; "
+    "re-run `install.py repair --project .`"
+   )
+  sib_script = target / script_name
+  runner = sib_script if sib_script.is_file() else (project / ".chaos-engine" / "runtime" / script_name)
+  if not runner.is_file():
+   return f"{hook_name} invokes {script_name} {flag} but {script_name} is missing; re-run `install.py repair --project .`"
+  try:
+   runner_text = runner.read_text(encoding="utf-8")
+  except OSError as error:
+   return f"{script_name} unreadable: {type(error).__name__}"
+  if flag not in runner_text:
+   return (
+    f"{hook_name} invokes {flag} not supported by {runner.name}; "
+    "re-run `install.py repair --project .`"
+   )
+ return ""
 def guard_health(project: Path, *, canonical_dir: Path | None = None) -> tuple[str, str]:
  """#7323/#1488: verify full 6-file hook bundle, exec bits, manifest, and chained shims."""
  current = _git(project, "config", "--get", "core.hooksPath", missing_ok=True)
@@ -574,6 +612,9 @@ def guard_health(project: Path, *, canonical_dir: Path | None = None) -> tuple[s
    return "fail", f"{fname} missing from hook bundle"
   if actual_sha != str(expected_sha):
    return "fail", f"{fname} hash mismatch with {HOOKS_MANIFEST}"
+ compat_err = _shim_flag_compat_failure(target, Path(project))
+ if compat_err:
+  return "fail", compat_err
  chained = _git(project, "config", "--get", CHAIN_KEY, missing_ok=True)
  if chained:
   for name in _real_hooks(_absolute(project, chained)):

@@ -86,6 +86,7 @@ A local full suite (`python3 scripts/ci/run_test_shard.py --local-all`, repo-onl
 - Confirm `/dev/shm` has well above 2 GiB free. The harness uses shm for temp and pycache only when at least 2 GiB is free. A leftover `ce-pyc-*` tree from an earlier run can fill shm during the next suite and fail installer snapshot checks that need a 512 MiB margin.
 - Run on a checkout with no leftover `.chaos-engine-state` hook session files. Hook tests inherit the repo cwd, and a tripped stop circuit breaker from an earlier run can make later stop checks allow.
 - After a `SIZE_CAP` comment edit, remeasure the tracked census. The stated slack must equal the live slack. During an unfinished merge, `git ls-files` lists each unmerged path three times, so measure unique paths or `git add` the resolved files first.
+- **No `4->1` indent-stacking hacks (#1519):** Never compress Python indentation (e.g., rewriting 4-space indentation down to 1-space) or strip readability solely to squeeze under repository byte caps. Tracked size is enforced via scoped tree caps (`SCOPED_SIZE_CAPS` for `runtime`, `tests`, `addons`, and `other`) while keeping the always-loaded L1 prompt budget (`BUNDLE_CAP = 9500 B`) strictly immutable. Reclaim space by deleting dead code, deduplicating helpers, or splitting optional packs — never by obfuscating indentation.
 
 ## Roadmap
 

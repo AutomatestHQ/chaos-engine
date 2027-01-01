@@ -1036,7 +1036,8 @@ def _worktree_remove_reason(wt_path: Path, *, forced: bool, allow_unmerged: bool
  if status.returncode != 0:
   return f"refused `git worktree remove`: git status failed for `{wt_path}`"
  dirty = [line for line in status.stdout.splitlines() if line.strip()]
- remaining = _remaining_non_ce_dirty(wt_path, lines=dirty, allow_gitignored=True, allow_build_artifacts=True, allow_tracked_ephemeral=True) if dirty else []
+ remote_ref, head_merged = (None, False) if allow_unmerged else _worktree_head_merged_status(wt_path)
+ remaining = _remaining_non_ce_dirty(wt_path, lines=dirty, allow_gitignored=True, allow_build_artifacts=True, allow_tracked_ephemeral=True, allow_sealed_build_artifacts=head_merged, sealed_remote_ref=remote_ref) if dirty else []
  if remaining:
   ce_hint = "; for tracked .chaos-engine-state/ files run `git restore --source=HEAD --staged --worktree -- <path>` first (never `rm -rf .chaos-engine-state/`)" if any(".chaos-engine-state/" in r for r in remaining) else ""
   return f"refused `git worktree remove`: `{wt_path}` has {len(remaining)} dirty/untracked file(s), e.g. {remaining[0]}{ce_hint}"
@@ -1050,14 +1051,10 @@ def _worktree_remove_reason(wt_path: Path, *, forced: bool, allow_unmerged: bool
   if _git(wt_path, "symbolic-ref", "--quiet", "HEAD").returncode != 0:
    return f"refused `git worktree remove`: `{wt_path}` HEAD is detached"
  else:
-  remote_ref = _remote_default_branch_ref(wt_path)
   if remote_ref is None:
    return f"refused `git worktree remove`: cannot verify `{wt_path}` is merged (no origin default branch)"
-  if _git(wt_path, "merge-base", "--is-ancestor", "HEAD", remote_ref).returncode != 0:
-   head_branch = _git(wt_path, "symbolic-ref", "--short", "--quiet", "HEAD")
-   branch_name = head_branch.stdout.strip() if head_branch.returncode == 0 else ""
-   if not (branch_name and _branch_squash_merged_ok(wt_path, branch_name, remote_ref)):
-    return f"refused `git worktree remove`: `{wt_path}` HEAD is not merged into `{remote_ref}` (run `git fetch origin` + FF primary checkout in a separate command first, then rerun `git worktree remove`)"
+  if not head_merged:
+   return f"refused `git worktree remove`: `{wt_path}` HEAD is not merged into `{remote_ref}` (run `git fetch origin` + FF primary checkout in a separate command first, then rerun `git worktree remove`)"
  if forced and not dirty:
   return f"refused `git worktree remove --force` on `{wt_path}`; check `git status -s` / merge status and omit `--force` for clean merged worktrees (`tool.py delete-check --request-code` is only for individual files/non-git deletions)"
  return ""

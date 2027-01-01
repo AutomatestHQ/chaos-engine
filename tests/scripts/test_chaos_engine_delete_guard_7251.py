@@ -1505,5 +1505,101 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
    for mod, fn in ((G, lambda: G._live_git_for_dir(lock.parent, repo)), (stores, lambda: stores._live_git_holds_snapshot(repo, lock))):
     with _PO(Path,"is_dir",lambda self:False if str(self)=="/proc" else real_is_dir(self)),_PO(mod.os,"name","posix"),_PO(mod.shutil,"which",lambda c:f"/usr/bin/{c}" if c in {"ps","lsof"} else None),_PO(mod.subprocess,"run",side_effect=lambda cmd,**_k:subprocess.CompletedProcess(cmd,0,stdout=ps_sp if cmd[0]=="ps" else f"p999\nn{repo}\n",stderr="")):
      self.assertTrue(fn())
+ def test_1520_sealed_build_worktree_cleanup_and_telemetry_surface(self)->None:
+  """#1520: merged detached worktrees with repo-declared ephemeral sealed-build inputs clean cleanly; dirty/primary/unmerged fail closed."""
+  for expected in (
+   ".chaos-engine-state/delegation-receipt.json",
+   ".chaos-engine-state/delegation-outcomes.jsonl",
+   ".chaos-engine-state/review-rounds.json",
+   ".chaos-engine-state/review-rounds.jsonl",
+   ".chaos-engine-state/writer-attributions.jsonl",
+   ".chaos-engine-state/diff-snapshot.json",
+   ".chaos-engine-state/open-pull-request.json",
+   ".chaos-engine-state/direct-edits.jsonl",
+   ".chaos-engine-state/retrieve-justification.json",
+   ".chaos-engine-state/retrieve-usage.json",
+  ):
+   self.assertIn(expected, G._CE_TRACKED_TELEMETRY)
+  with _TD() as td:
+   base = Path(td).resolve()
+   primary = _origin_repo(
+    base,
+    "primary",
+    {
+     ".chaos-engine/ephemeral-build-paths.txt": "# Sealed build inputs\nandroid-app/src/main/assets/\ntools/rog-baker/RELEASE_META.json\n",
+     "README.md": "ok\n",
+     "src/Main.java": "class Main {}\n",
+    },
+    sym_head=True,
+   )
+   wt = base / "rel-detached"
+   git(primary, "worktree", "add", "--detach", str(wt), "origin/main")
+   (wt / "android-app" / "src" / "main" / "assets").mkdir(parents=True)
+   _w(wt / "android-app" / "src" / "main" / "assets" / "sealed.bin", "payload")
+   (wt / "tools" / "rog-baker").mkdir(parents=True)
+   _w(wt / "tools" / "rog-baker" / "RELEASE_META.json", '{"v":"1"}\n')
+   self.assertEqual("", G._worktree_remove_reason(wt, forced=True))
+   self.assertEqual("", G._worktree_remove_reason(wt, forced=False))
+   # Primary checkout stays strictly fail-closed even with matching ephemeral files
+   (primary / "tools" / "rog-baker").mkdir(parents=True)
+   _w(primary / "tools" / "rog-baker" / "RELEASE_META.json", '{"v":"1"}\n')
+   self.assertIn("primary checkout", G._worktree_remove_reason(primary, forced=True))
+   # Dirty tracked source file inside merged detached worktree stays fail-closed
+   _w(wt / "src" / "Main.java", "class Main { int x; }\n")
+   self.assertIn("dirty/untracked", G._worktree_remove_reason(wt, forced=True))
+   git(wt, "checkout", "--", "src/Main.java")
+   # Untracked file outside declared sealed-build paths stays fail-closed
+   _w(wt / "notes.txt", "unsaved\n")
+   self.assertIn("dirty/untracked", G._worktree_remove_reason(wt, forced=True))
+   (wt / "notes.txt").unlink()
+   # Tampering with .chaos-engine/ephemeral-build-paths.txt locally in worktree cannot smuggle dirty files
+   _w(wt / ".chaos-engine" / "ephemeral-build-paths.txt", "notes.txt\n")
+   _w(wt / "notes.txt", "smuggled\n")
+   self.assertIn("dirty/untracked", G._worktree_remove_reason(wt, forced=True))
+   git(wt, "checkout", "--", ".chaos-engine/ephemeral-build-paths.txt")
+   (wt / "notes.txt").unlink()
+   # Unmerged commit inside detached worktree stays fail-closed (even with declared sealed-build files)
+   _w(wt / "README.md", "unmerged\n")
+   git(wt, "add", "README.md")
+   git(wt, "commit", "-qm", "unmerged")
+   self.assertIn("dirty/untracked", G._worktree_remove_reason(wt, forced=True))
+   (wt / "android-app" / "src" / "main" / "assets" / "sealed.bin").unlink()
+   (wt / "tools" / "rog-baker" / "RELEASE_META.json").unlink()
+   self.assertIn("not merged", G._worktree_remove_reason(wt, forced=True))
+ def test_1540_command_v_and_clean_build_apk_script_tool_heads(self)->None:
+  """#1540: command -v/$APKSIGNER/$AAPT2 in clean tracked build scripts do not false-positive; unsafe cases stay blocked."""
+  with _PO(G, "DEFAULT_ALLOW", ()), _TD() as td:
+   repo = Path(td).resolve()
+   git(repo, "init", "-q", "-b", "main")
+   _w(repo / "precious.txt", "keep\n")
+   build_sh = repo / "build-apk.sh"
+   _w(
+    build_sh,
+    '#!/usr/bin/env bash\n'
+    'set -euo pipefail\n'
+    'for cand in python3 python; do\n'
+    '  if command -v "$cand" >/dev/null 2>&1; then break; fi\n'
+    'done\n'
+    'APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"\n'
+    'AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"\n'
+    '"$APKSIGNER" verify --verbose "$APK_PATH"\n'
+    'BADGING="$("$AAPT2" dump badging "$APK_PATH")"\n'
+    'echo "$BADGING"\n',
+   )
+   git(repo, "add", "precious.txt", "build-apk.sh")
+   git(repo, "commit", "-qm", "init")
+   # Clean tracked script passes even when outer command has command substitutions
+   self.assertEqual("", G.block_reason(f"KEY_PASS=$(cat /tmp/p) bash {build_sh} release --distribution personal", repo, repo))
+   # Standalone command -v / -V with computed variable does not raise computed command head
+   self.assertEqual("", G.block_reason('for cand in a b; do command -v "$cand"; command -V "$cand"; done', repo, repo))
+   # Command substitution inside command -v still catches real deletes
+   self.assertIn("precious.txt", G.block_reason('command -v "$(rm -rf precious.txt)"', repo, repo))
+   # Raw inline APKSIGNER without clean tracked script stays fail-closed
+   self.assertIn("computed command head", G.block_reason('APKSIGNER=$(printf "%s%s" r m); "$APKSIGNER" precious.txt', repo, repo))
+   # Overriding APKSIGNER to rm in outer command stays fail-closed
+   self.assertNotEqual("", G.block_reason(f"APKSIGNER=rm bash {build_sh}", repo, repo))
+   # Untracked/modified script stays fail-closed on computed tool head
+   _w(build_sh, build_sh.read_text(encoding="utf-8") + 'echo dirty\n')
+   self.assertIn("computed command head", G.block_reason(f"KEY_PASS=$(cat /tmp/p) bash {build_sh}", repo, repo))
 if __name__=="__main__":
  unittest.main()
