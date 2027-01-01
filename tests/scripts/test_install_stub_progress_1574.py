@@ -90,6 +90,7 @@ def _write_fake_curl(bindir: Path, log: Path, *, tgz: Path | None = None, legacy
   "done\n"
   "case \"$url\" in\n"
   f"  *api.github.com/repos/*/commits/*) printf '{{\"sha\":\"{COMMIT_SHA}\"}}' ;;\n"
+  "  *github.com/*/releases/latest/download/chaos-engine-slim-*.tar.gz.sha256) exit 22 ;;\n"
   f"  *codeload.github.com/*/tar.gz/*) cp {tgz_q} \"$out\" ;;\n"
   f"  */install.sh) printf '%s' {body_q} > \"$out\" ;;\n"
   "  */bootstrap.py) printf 'raise SystemExit(0)\\n' > \"$out\" ;;\n"
@@ -138,14 +139,15 @@ class InstallStubProgress1574Tests(unittest.TestCase):
    self.assertLess(err.index("Chaos Engine: downloading "), err.index("Chaos Engine: extracting installer payload"))
    self.assertLess(err.index("Chaos Engine: extracting installer payload"), err.index("Chaos Engine: launching installer"))
    calls = _rt(log).splitlines()
-   self.assertEqual(2, len(calls), calls)
+   self.assertEqual(3, len(calls), calls)
    self.assertIn("/commits/main", calls[0])
    for flag in ("--proto =https", "--tlsv1.2", "-fsSL", "--connect-timeout 10", "--max-time 15", "--speed-time 10", "--speed-limit 1024"):
     self.assertIn(flag, calls[0], calls[0])
-   self.assertIn(f"codeload.github.com/AutomatestHQ/chaos-engine/tar.gz/{COMMIT_SHA}", calls[1])
+   self.assertIn(f"chaos-engine-slim-{COMMIT_SHA}.tar.gz.sha256", calls[1])
+   self.assertIn(f"codeload.github.com/AutomatestHQ/chaos-engine/tar.gz/{COMMIT_SHA}", calls[2])
    for flag in ("--proto =https", "--tlsv1.2", "-fL --progress-bar", "--connect-timeout 15", "--speed-time 20", "--speed-limit 10240", "--retry 2", "--max-time 120", "--max-filesize 67108864"):
-    self.assertIn(flag, calls[1], calls[1])
-   self.assertNotIn("-fsSL", calls[1], calls[1])
+    self.assertIn(flag, calls[2], calls[2])
+   self.assertNotIn("-fsSL", calls[2], calls[2])
  @unittest.skipIf(os.name == "nt", "POSIX shell & PTY test")
  def test_install_preserves_derived_version_override_and_silences_quiet_json_non_tty(self) -> None:
   with _TD() as td:
@@ -162,10 +164,10 @@ class InstallStubProgress1574Tests(unittest.TestCase):
    self.assertEqual("", res.stderr, res.stderr)
    self.assertIn("BOOTSTRAP_OK:2.20270101.7:True", res.stdout)
    calls = _rt(log).splitlines()
-   self.assertEqual(2, len(calls), calls)
-   self.assertIn("-fsSL", calls[1])
-   self.assertNotIn("--progress-bar", calls[1])
-   self.assertIn("--connect-timeout 15 --speed-time 20 --speed-limit 10240", calls[1])
+   self.assertEqual(3, len(calls), calls)
+   self.assertIn("-fsSL", calls[2])
+   self.assertNotIn("--progress-bar", calls[2])
+   self.assertIn("--connect-timeout 15 --speed-time 20 --speed-limit 10240", calls[2])
    for label, extra_args, extra_env in (
     ("quiet-flag", ["--quiet"], {}),
     ("short-q", ["-q"], {}),
@@ -179,9 +181,9 @@ class InstallStubProgress1574Tests(unittest.TestCase):
     self.assertEqual(0, rc, f"{label}: {err}{out}")
     self.assertEqual("", err, f"{label}: unexpected stderr: {err!r}")
     case_calls = _rt(log).splitlines()
-    self.assertEqual(2, len(case_calls), f"{label}: {case_calls}")
-    self.assertIn("-fsSL", case_calls[1], label)
-    self.assertNotIn("--progress-bar", case_calls[1], label)
+    self.assertEqual(3, len(case_calls), f"{label}: {case_calls}")
+    self.assertIn("-fsSL", case_calls[2], label)
+    self.assertNotIn("--progress-bar", case_calls[2], label)
  @unittest.skipIf(os.name == "nt", "POSIX shell & PTY test")
  def test_install_legacy_fallback_progress_stall_flags_and_sha256_gate(self) -> None:
   with _TD() as td:

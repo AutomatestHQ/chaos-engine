@@ -44,6 +44,11 @@ class TestOrchestratorParity1490(unittest.TestCase):
     self.assertEqual(p2.returncode, 0, f"{host}: {p2.stderr}")
     self.assertNotIn("orchestrator-mode:", p2.stdout, host)
     self.assertEqual(DG.execution_mode(proj, session_id=sid_neg), "single", host)
+    sid_plain = f"s-1490-plain-{host}"
+    p3 = subprocess.run([sys.executable, str(hooks_root(ROOT) / "guard.py")], input=json.dumps({"hook_event_name": ev_name, "session_id": sid_plain, "cwd": str(proj), "prompt": "fix unit test"}), capture_output=True, text=True, cwd=proj, env={**base_env, "CHAOS_ENGINE_HOST": host}, check=False)
+    self.assertEqual(p3.returncode, 0, f"{host}: {p3.stderr}")
+    self.assertNotIn("orchestrator-mode:", p3.stdout, host)
+    self.assertEqual(DG.execution_mode(proj, session_id=sid_plain), "single", host)
    # Grok Bot & OpenBot CLI entrypoint parity + message/input event fallback
    for key in ("message", "input"):
     sid_k = f"s-1490-{key}"
@@ -53,6 +58,43 @@ class TestOrchestratorParity1490(unittest.TestCase):
    cli = subprocess.run([sys.executable, str(ROOT / "harness/tool.py"), "entry", "--full", "--orchestrated"], capture_output=True, text=True, cwd=ROOT, env=base_env, check=False)
    self.assertEqual(cli.returncode, 0, cli.stderr)
    self.assertIn("orchestrated", cli.stdout.casefold())
+
+ def test_instruction_only_bots_and_normative_refs_single_default_parity_1583(self) -> None:
+  bot_entry = (references_root(ROOT) / "bot-entry.md").read_text(encoding="utf-8")
+  for needle in (
+   "default=single",
+   '"work github"',
+   '"orchestrator mode"',
+   "act/ask/work as orchestrator",
+   "parallel implementation mode",
+   "orchestrator in parallel",
+   "tool.py entry --full --orchestrated",
+   "work-github-playbook.md#orchestrator-parallel-implementation-protocol",
+  ):
+   self.assertIn(needle, bot_entry, needle)
+  bot_router = (ROOT / "harness/runtime/ce-bot-router/SKILL.md").read_text(encoding="utf-8")
+  self.assertLessEqual(len(bot_router.encode("utf-8")), 3584)
+  for needle in (
+   "default=single",
+   "references/bot-entry.md",
+   "work-github-playbook.md#orchestrator-parallel-implementation-protocol",
+   "act/ask/work as orchestrator",
+   "parallel implementation mode",
+   "orchestrator in parallel",
+   "tool.py entry --full --orchestrated",
+  ):
+   self.assertIn(needle, bot_router, needle)
+  roles = (references_root(ROOT) / "roles.md").read_text(encoding="utf-8")
+  self.assertNotIn("\nSequential orchestrated mode is the default.\n", roles)
+  self.assertIn("default remains `single`", roles)
+  wf01 = (references_root(ROOT) / "workflows/01-part-1.md").read_text(encoding="utf-8")
+  self.assertIn("Across all 10 supported hosts, `single` is the strict overall", wf01)
+  self.assertIn("When orchestrated mode is opted into", wf01)
+  skill = (ROOT / "harness/skills/chaos-engine/SKILL.md").read_text(encoding="utf-8")
+  self.assertIn("work-github-playbook.md#default-work-github-protocol-max-parallel-3-pdca", skill)
+  self.assertIn("#orchestrator-parallel-implementation-protocol", skill)
+  budget = json.loads((ROOT / "harness/manifests/always-loaded-budget.json").read_text(encoding="utf-8"))
+  self.assertEqual(budget["bytes"], 7083)
 
  def test_heredoc_issue_create_prose_no_merge_false_positive(self) -> None:
   import time

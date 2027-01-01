@@ -84,6 +84,9 @@ jobs:
           subprocess.check_call([sys.executable, "install.py", "bundle", "--source", ".", "--commit", sha, "--output", str(b)], env={**os.environ, "CHAOS_ENGINE_DERIVED_VERSION": ver})
           dig = hashlib.sha256(b.read_bytes()).hexdigest()
           sf = d / f"chaos-engine-{ver}.zip.sha256"; sf.write_text(f"{dig}  {b.name}\n", encoding="utf-8")
+          slim_tar = d / f"chaos-engine-slim-{sha}.tar.gz"
+          subprocess.check_call([sys.executable, "scripts/ci/build_slim_payload.py", "--source", ".", "--commit", sha, "--output", str(slim_tar)])
+          slim_sha = d / f"{slim_tar.name}.sha256"
           subj = subprocess.check_output(["git", "log", "--format=%s (%an)", f"{lt}..HEAD" if lt else "HEAD"], text=True).splitlines()
           nums = sorted({int(m.group(1)) for s in subj for m in re.finditer(r"#(\d+)", s)})
           notes = [f"## Chaos Engine {ver}", "", f"SHA-256: `{dig}`", f"Tree VERSION: `{Path('VERSION').read_text(encoding='utf-8').strip()}`", "", "### Changes", *([f"- {s}" for s in subj] or ["- Initial 2.x release."])]
@@ -93,7 +96,7 @@ jobs:
           tree_ver = Path("VERSION").read_text(encoding="utf-8").strip()
           lags = ce_version.version_key(tree_ver) < ce_version.version_key(ver)
           with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as fh:
-              fh.write(f"tag={ver}\nbundle={b.as_posix()}\nsha_file={sf.as_posix()}\nnotes_file={nf.as_posix()}\nversion_lags_tag={'true' if lags else 'false'}\n")
+              fh.write(f"tag={ver}\nbundle={b.as_posix()}\nsha_file={sf.as_posix()}\nslim_tar={slim_tar.as_posix()}\nslim_sha={slim_sha.as_posix()}\nnotes_file={nf.as_posix()}\nversion_lags_tag={'true' if lags else 'false'}\n")
           PY
       - if: steps.gate.outputs.should_release == 'true' && steps.build.outputs.skip != 'true'
         env:
@@ -101,9 +104,11 @@ jobs:
           TAG: ${{ steps.build.outputs.tag }}
           BUNDLE: ${{ steps.build.outputs.bundle }}
           SHA_FILE: ${{ steps.build.outputs.sha_file }}
+          SLIM_TAR: ${{ steps.build.outputs.slim_tar }}
+          SLIM_SHA: ${{ steps.build.outputs.slim_sha }}
           NOTES_FILE: ${{ steps.build.outputs.notes_file }}
           TARGET_SHA: ${{ github.sha }}
-        run: gh release create "$TAG" "$BUNDLE" "$SHA_FILE" --target "$TARGET_SHA" --title "ChaosEngine $TAG" --notes-file "$NOTES_FILE" --latest
+        run: gh release create "$TAG" "$BUNDLE" "$SHA_FILE" "$SLIM_TAR" "$SLIM_SHA" --target "$TARGET_SHA" --title "ChaosEngine $TAG" --notes-file "$NOTES_FILE" --latest
       - name: Sync VERSION and mirrors when lagging published CalVer tag (#1458)
         if: steps.gate.outputs.should_release == 'true' && steps.build.outputs.version_lags_tag == 'true'
         env:

@@ -48,10 +48,32 @@ if [ -n "$ce_py" ] && [ -z "${CHAOS_ENGINE_INSTALL_SHA256:-}" ] && command -v cu
  if [ "$ce_hr$ce_hb$ce_hv" = "000" ] && [ -z "${CHAOS_ENGINE_REPOSITORY:-}${CHAOS_ENGINE_BRANCH:-}${CHAOS_ENGINE_VERSION:-}" ];then
   ce_sha="$(curl --proto =https --tlsv1.2 -fsSL --connect-timeout 10 --max-time 15 --speed-time 10 --speed-limit 1024 "https://api.github.com/repos/${ce_repo}/commits/${ce_ref}" 2>/dev/null | "$ce_py" -I -c 'import json,re,sys;d=json.load(sys.stdin);s=str(d.get("sha") or "");print(s) if re.fullmatch(r"[0-9a-f]{40}",s) else None' 2>/dev/null || true)"
  fi
- ce_tar_ref="${ce_sha:-$ce_ref}"
- ce_url="https://codeload.github.com/${ce_repo}/tar.gz/${ce_tar_ref}"
- _ce_phase "downloading ${ce_repo}@${ce_ref} (${ce_os}/${ce_arch})"
- if _ce_curl_dl --retry 2 --max-time 120 --max-filesize 67108864 -o "$ce_stage/src.tgz" "$ce_url";then
+ ce_tar_ok=0
+ if [ -n "$ce_sha" ];then
+  ce_sb="https://github.com/${ce_repo}/releases/latest/download/chaos-engine-slim-${ce_sha}.tar.gz"
+  ce_sw="$(curl --proto =https --tlsv1.2 -fsSL --connect-timeout 5 --max-time 10 --speed-time 5 --speed-limit 256 --max-filesize 4096 "${ce_sb}.sha256" 2>/dev/null | "$ce_py" -I -c 'import re,sys;c=sys.argv[1];s=sys.stdin.read(4096).strip();m=re.fullmatch(r"([0-9a-fA-F]{64})(?:\s+\*?"+re.escape(f"chaos-engine-slim-{c}.tar.gz")+r")?",s);print(m.group(1).lower()) if m else None' "$ce_sha" 2>/dev/null || true)"
+  if [ -n "$ce_sw" ];then
+   _ce_phase "downloading slim payload ${ce_repo}@${ce_ref} (${ce_os}/${ce_arch})"
+   if _ce_curl_dl --retry 2 --max-time 120 --max-filesize 67108864 -o "$ce_stage/src.tgz" "$ce_sb";then
+    ce_sg="$("$ce_py" -I -c 'import hashlib,sys;from pathlib import Path;print(hashlib.sha256(Path(sys.argv[1]).read_bytes()).hexdigest())' "$ce_stage/src.tgz" 2>/dev/null || true)"
+    if [ "$ce_sg" != "$ce_sw" ];then
+     rm -f "$ce_stage/src.tgz" 2>/dev/null || true
+     printf 'Chaos Engine: slim payload SHA-256 mismatch (%s)\n' "$ce_sg" >&2
+     exit 1
+    fi
+    ce_tar_ok=1
+   else
+    rm -f "$ce_stage/src.tgz" 2>/dev/null || true
+   fi
+  fi
+ fi
+ if [ "$ce_tar_ok" != "1" ];then
+  ce_tar_ref="${ce_sha:-$ce_ref}"
+  ce_url="https://codeload.github.com/${ce_repo}/tar.gz/${ce_tar_ref}"
+  _ce_phase "downloading ${ce_repo}@${ce_ref} (${ce_os}/${ce_arch})"
+  if _ce_curl_dl --retry 2 --max-time 120 --max-filesize 67108864 -o "$ce_stage/src.tgz" "$ce_url";then ce_tar_ok=1;fi
+ fi
+ if [ "$ce_tar_ok" = "1" ];then
   _ce_phase "extracting installer payload"
   if "$ce_py" -I -c '
 import sys,tarfile

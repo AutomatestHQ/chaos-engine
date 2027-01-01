@@ -27,7 +27,7 @@ orchestration plan in a GitHub tracking issue. When the owner selects
 parallelized implementation, it assigns strictly file-disjoint ownership
 scopes. [Execution workflows](execution-workflows.md)
 decides whether it also implements; this file never duplicates that selection.
-Sequential orchestrated mode is the default.
+Within opted-in orchestrated mode (overall cross-host default remains `single`), sequential orchestrated mode is the default.
 Drives tracking and
 external lifecycle only within granted authority. In orchestrated mode it
 stays available to the owner, keeps the live status checklist + ETA current, groups
