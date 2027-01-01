@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 import unittest
 from pathlib import Path
 COMMIT_SHA = "a" * 40
@@ -22,7 +23,7 @@ def _which(name: str) -> str | None:
   return found
  cand = Path.home() / ".local" / "bin" / name
  return str(cand) if cand.is_file() and os.access(cand, os.X_OK) else None
-def _run_pty_stderr(args: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str, str]:
+def _run_pty_stderr(args: list[str], cwd: Path, env: dict[str, str], *, timeout: float = 30.0) -> tuple[int, str, str]:
  import pty
  import select
  master, slave = pty.openpty()
@@ -30,8 +31,13 @@ def _run_pty_stderr(args: list[str], cwd: Path, env: dict[str, str]) -> tuple[in
   proc = subprocess.Popen(args, cwd=str(cwd), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=slave, close_fds=True)
   os.close(slave)
   chunks: list[bytes] = []
+  deadline = time.monotonic() + timeout
   while True:
-   ready, _, _ = select.select([master], [], [], 0.2)
+   remaining = deadline - time.monotonic()
+   if remaining <= 0:
+    proc.kill()
+    break
+   ready, _, _ = select.select([master], [], [], min(0.2, remaining))
    if ready:
     try:
      data = os.read(master, 65536)
@@ -45,7 +51,7 @@ def _run_pty_stderr(args: list[str], cwd: Path, env: dict[str, str]) -> tuple[in
   out = proc.stdout.read().decode("utf-8", errors="replace") if proc.stdout is not None else ""
   if proc.stdout is not None:
    proc.stdout.close()
-  rc = proc.wait(timeout=30)
+  rc = proc.wait(timeout=max(1.0, deadline - time.monotonic()))
   return rc, out, b"".join(chunks).decode("utf-8", errors="replace")
  finally:
   with contextlib.suppress(OSError):
@@ -283,11 +289,21 @@ class InstallStubProgress1574Tests(unittest.TestCase):
   for needle in ("Test-ChaosEngineStage0Tty", "--progress-bar", "--speed-time", "--speed-limit", "10240", "-TimeoutSec 20", "extracting uv runtime...", "launching installer..."):
    self.assertIn(needle, ps1_txt, needle)
   if os.name != "nt":
-   self.assertEqual(0, subprocess.run(["sh", "-n", str(INSTALL), str(INSTALL_SH)], capture_output=True, text=True, check=False).returncode)
+   for script_path in (INSTALL, INSTALL_SH):
+    chk = subprocess.run(["sh", "-n", str(script_path)], capture_output=True, text=True, check=False)
+    self.assertEqual(0, chk.returncode, f"{script_path.name}: {chk.stderr}")
   pwsh = _which("pwsh") or _which("powershell")
   if pwsh is None:
    self.skipTest("pwsh not available")
   ps_base = [pwsh, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
+  ps_drop = {
+   "CHAOS_ENGINE_QUIET", "CHAOS_ENGINE_JSON", "CHAOS_ENGINE_OFFLINE",
+   "CHAOS_ENGINE_INSTALL_SHA256", "CHAOS_ENGINE_REPO", "CHAOS_ENGINE_REPOSITORY",
+   "CHAOS_ENGINE_REF", "CHAOS_ENGINE_BRANCH", "CHAOS_ENGINE_VERSION",
+  }
+  clean_ps_env = {k: v for k, v in os.environ.items() if k not in ps_drop}
+  clean_ps_env["POWERSHELL_UPDATECHECK"] = "Off"
+  clean_ps_env["POWERSHELL_TELEMETRY_OPTOUT"] = "1"
   with _TD() as td:
    root = Path(td)
    d1 = root / "check.ps1"
@@ -308,7 +324,7 @@ class InstallStubProgress1574Tests(unittest.TestCase):
     "$env:CHAOS_ENGINE_JSON = '1'; $rej = Test-ChaosEngineStage0Tty; $env:CHAOS_ENGINE_JSON = $null\n"
     "Write-Output \"STATES=$r0,$rq,$rj,$req,$rej\"\n",
    )
-   res = subprocess.run([*ps_base, str(d1), str(INSTALL), str(INSTALL_PS1)], capture_output=True, text=True, timeout=30, check=False)
+   res = subprocess.run([*ps_base, str(d1), str(INSTALL), str(INSTALL_PS1)], env=clean_ps_env, capture_output=True, text=True, timeout=30, check=False)
    self.assertEqual(0, res.returncode, res.stderr + res.stdout)
    self.assertIn("STATES=False,False,False,False,False", res.stdout)
    d2 = root / "exec.ps1"
@@ -324,12 +340,11 @@ class InstallStubProgress1574Tests(unittest.TestCase):
     "$pass = @(if ($args.Count -gt 1) { $args[1..($args.Count - 1)] })\n"
     "& ([scriptblock]::Create($script)) @pass\n",
    )
-   res2 = subprocess.run([*ps_base, str(d2), str(INSTALL), "-Quiet"], capture_output=True, text=True, timeout=30, check=False)
+   res2 = subprocess.run([*ps_base, str(d2), str(INSTALL), "-Quiet"], env=clean_ps_env, capture_output=True, text=True, timeout=30, check=False)
    self.assertEqual(0, res2.returncode, res2.stderr + res2.stdout)
    self.assertIn("PS_STUB_LAUNCHED", res2.stdout)
    self.assertEqual("", res2.stderr, res2.stderr)
    if os.name != "nt":
-    clean_ps_env = {k: v for k, v in os.environ.items() if k not in {"CHAOS_ENGINE_QUIET", "CHAOS_ENGINE_JSON"}}
     rc_st, out_st, err_st = _run_pty_stderr([*ps_base, str(d1), str(INSTALL), str(INSTALL_PS1)], root, clean_ps_env)
     self.assertEqual(0, rc_st, err_st + out_st)
     self.assertIn("STATES=True,False,False,False,False", out_st)
