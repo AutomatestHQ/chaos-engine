@@ -54,7 +54,7 @@ _NATIVE = {"claude": "plugin", "codex": "plugin"}
 _ADAPTER = {"gemini": "adapter", "grok": "adapter", "copilot": "adapter", "antigravity": "adapter"}
 SKILLS = (
  ("chaos-engine", "portable", "skills/chaos-engine/SKILL.md",
- "Use at task start: ChaosEngine router for main threads & delegates.",
+ "Use at task start: ChaosEngine router.",
  "core"),
  ("work-item", "portable", "skills/work-item/SKILL.md",
  "Manage work items & intake across GitHub, GitLab, ADO, Jira.", "delivery"),

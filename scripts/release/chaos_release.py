@@ -37,7 +37,7 @@ FLEET_APP_DEFAULTS: tuple[dict[str, str], ...] = (
         "app": "chaos-control",
         "visibility": "public-mit",
         "isolation": "standard",
-        "service": "chaos-control.service",
+        "service": "chaos-control-desktop.service",
         "launchAgent": "org.automatest.chaos-control",
         "scheduledTask": "ChaosControl",
         "healthUrl": "",
@@ -46,7 +46,7 @@ FLEET_APP_DEFAULTS: tuple[dict[str, str], ...] = (
         "app": "chaos-vr",
         "visibility": "public-mit",
         "isolation": "coppa-zero-egress",
-        "service": "chaos-vr.service",
+        "service": "chaos-vr-companion.service",
         "launchAgent": "org.automatest.chaos-vr",
         "scheduledTask": "ChaosVR",
         "healthUrl": "",
@@ -64,7 +64,7 @@ FLEET_APP_DEFAULTS: tuple[dict[str, str], ...] = (
         "app": "chaos-hub",
         "visibility": "private-commercial",
         "isolation": "inv-01-inv-04-private",
-        "service": "chaos-hub.service",
+        "service": "chaos-hub-tunnel.service",
         "launchAgent": "org.automatest.chaos-hub",
         "scheduledTask": "ChaosHub",
         "healthUrl": "",
@@ -224,7 +224,7 @@ def probe_os_unit(
         st = which("schtasks")
         if not task or not st:
             return {"supervisor": "task-scheduler", "unit": task, "installed": False, "active": False, "enabled": None, "state": "unavailable"}
-        if not _WIN_TASK_RE.fullmatch(task) or task.startswith(("/", "-")):
+        if not _WIN_TASK_RE.fullmatch(task) or task.startswith(("/", "-")) or ".." in task or not task.strip("\\"):
             return {"supervisor": "task-scheduler", "unit": task, "installed": False, "active": False, "enabled": None, "state": "invalid-unit"}
         try:
             proc = runner([st, "/Query", "/TN", task, "/FO", "LIST", "/V"], timeout=timeout)
@@ -353,10 +353,43 @@ def _probe_repo_metadata(
     }
 
 
+def _validate_unit_name(unit: str, *, is_win: bool) -> None:
+    if is_win:
+        if not unit or not _WIN_TASK_RE.fullmatch(unit) or unit.startswith(("/", "-")) or ".." in unit or not unit.strip("\\"):
+            raise ValueError(f"unsafe Windows task name in --unit-override: {unit!r}")
+    elif not unit or not _POSIX_UNIT_RE.fullmatch(unit):
+        raise ValueError(f"unsafe unit name in --unit-override: {unit!r}")
+
+
+def _parse_unit_overrides(
+    raw_overrides: list[str] | None,
+    *,
+    platform_name: str | None = None,
+) -> dict[str, str]:
+    """Parse validated ``APP=UNIT`` overrides without hardcoding host-specific names."""
+    plat = (platform_name or sys.platform).lower()
+    is_win = plat in {"win32", "cygwin", "msys"}
+    parsed: dict[str, str] = {}
+    for raw in raw_overrides or []:
+        text = str(raw or "")
+        if "=" not in text:
+            raise ValueError(f"invalid --unit-override {raw!r}: expected APP=UNIT")
+        app, unit = text.split("=", 1)
+        app = app.strip()
+        unit = unit.strip()
+        if not app or not _APP_SLUG_RE.fullmatch(app) or ".." in app:
+            raise ValueError(f"unsafe fleet app identifier in --unit-override: {app!r}")
+        _validate_unit_name(unit, is_win=is_win)
+        parsed[app] = unit
+    return parsed
+
+
 def _resolve_fleet_targets(
     targets: list[dict[str, object]] | None,
     *,
     repo_root: Path | None = None,
+    unit_overrides: dict[str, str] | None = None,
+    platform_name: str | None = None,
 ) -> list[dict[str, object]]:
     by_app: dict[str, dict[str, object]] = {entry["app"]: dict(entry) for entry in FLEET_APP_DEFAULTS}
     ordered: list[str] = [entry["app"] for entry in FLEET_APP_DEFAULTS]
@@ -371,6 +404,22 @@ def _resolve_fleet_targets(
         merged = dict(by_app.get(app, {"app": app, "visibility": "public-mit", "isolation": "standard"}))
         merged.update(spec)
         merged["app"] = app
+        by_app[app] = merged
+        if app not in ordered:
+            ordered.append(app)
+    plat = (platform_name or sys.platform).lower()
+    is_win = plat in {"win32", "cygwin", "msys"}
+    override_key = (
+        "scheduledTask"
+        if is_win
+        else ("launchAgent" if plat == "darwin" else "service")
+    )
+    for app, unit in (unit_overrides or {}).items():
+        if not _APP_SLUG_RE.fullmatch(app) or ".." in app:
+            raise ValueError(f"unsafe fleet app identifier: {app!r}")
+        _validate_unit_name(str(unit or "").strip(), is_win=is_win)
+        merged = dict(by_app.get(app, {"app": app, "visibility": "public-mit", "isolation": "standard"}))
+        merged[override_key] = str(unit).strip()
         by_app[app] = merged
         if app not in ordered:
             ordered.append(app)
@@ -395,13 +444,19 @@ def collect_fleet_status(
     *,
     repo_root: Path | None = None,
     platform_name: str | None = None,
+    unit_overrides: dict[str, str] | None = None,
     runner: Runner = _default_runner,
     which: Callable[[str], str | None] = shutil.which,
     http_probe: HttpProbe = _default_http_probe,
     timeout: int = 10,
 ) -> dict[str, object]:
     """Read-only stateless fleet status aggregator across all 4 Chaos apps (D26-A)."""
-    resolved_targets = _resolve_fleet_targets(targets, repo_root=repo_root)
+    resolved_targets = _resolve_fleet_targets(
+        targets,
+        repo_root=repo_root,
+        unit_overrides=unit_overrides,
+        platform_name=platform_name,
+    )
     apps: list[dict[str, object]] = []
     overall_ok = True
     for spec in resolved_targets:
@@ -451,6 +506,7 @@ def run_fleet_doctor(
     *,
     repo_root: Path | None = None,
     platform_name: str | None = None,
+    unit_overrides: dict[str, str] | None = None,
     runner: Runner = _default_runner,
     which: Callable[[str], str | None] = shutil.which,
     http_probe: HttpProbe = _default_http_probe,
@@ -461,6 +517,7 @@ def run_fleet_doctor(
         targets,
         repo_root=repo_root,
         platform_name=platform_name,
+        unit_overrides=unit_overrides,
         runner=runner,
         which=which,
         http_probe=http_probe,
@@ -722,12 +779,28 @@ def main(argv: list[str] | None = None) -> int:
         parser = argparse.ArgumentParser(prog=f"chaos_release.py {mode}", description=__doc__)
         parser.add_argument("--manifest", type=Path, default=None, help="Optional JSON list of fleet app specs")
         parser.add_argument("--repo-root", type=Path, default=None, help="Optional parent dir containing sibling repos")
+        parser.add_argument(
+            "--unit-override",
+            action="append",
+            default=[],
+            metavar="APP=UNIT",
+            help="Repeatable OS supervisor unit override for an app (e.g. chaos-hub=chaos-hub-runner.service)",
+        )
         parser.add_argument("--markdown-out", type=Path, default=None)
         parser.add_argument("--timeout", type=int, default=10)
         args = parser.parse_args(raw[1:])
         targets = _load_optional_manifest(args.manifest)
+        try:
+            overrides = _parse_unit_overrides(args.unit_override)
+        except ValueError as exc:
+            parser.error(str(exc))
         fn = collect_fleet_status if mode == "status" else run_fleet_doctor
-        report = fn(targets, repo_root=args.repo_root, timeout=max(1, min(args.timeout, 30)))
+        report = fn(
+            targets,
+            repo_root=args.repo_root,
+            unit_overrides=overrides,
+            timeout=max(1, min(args.timeout, 30)),
+        )
         if args.markdown_out is not None:
             args.markdown_out.write_text(render_fleet_markdown(report), encoding="utf-8")
         print(json.dumps(report, sort_keys=True))

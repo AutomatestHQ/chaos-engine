@@ -59,7 +59,9 @@ delegation, transports, and host adapters link here rather than redefining it.
 | `ORCHESTRATOR + PARALLEL IMPLEMENTERS` | Two to four independent, file-disjoint implementation units have qualified implementers. | Retain the single-implementer duties; assign isolated worktrees and integrate only after independent verification. |
 
 Select from work shape and qualified capacity, never from a provider, model, or
-marketing label. `ORCHESTRATOR + SINGLE IMPLEMENTER` stays valid when there is only one unit.
+marketing label. Across all 10 supported hosts, `single` is the strict overall
+default execution mode. When orchestrated mode is opted into,
+`ORCHESTRATOR + SINGLE IMPLEMENTER` stays valid when there is only one unit.
 Sequential orchestrated mode (`ORCHESTRATOR + SINGLE IMPLEMENTER`) is the default
 unless the owner selects parallelized implementation
 (`ORCHESTRATOR + PARALLEL IMPLEMENTERS`).

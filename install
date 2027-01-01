@@ -48,10 +48,39 @@ if [ -n "$ce_py" ] && [ -z "${CHAOS_ENGINE_INSTALL_SHA256:-}" ] && command -v cu
  if [ "$ce_hr$ce_hb$ce_hv" = "000" ] && [ -z "${CHAOS_ENGINE_REPOSITORY:-}${CHAOS_ENGINE_BRANCH:-}${CHAOS_ENGINE_VERSION:-}" ];then
   ce_sha="$(curl --proto =https --tlsv1.2 -fsSL --connect-timeout 10 --max-time 15 --speed-time 10 --speed-limit 1024 "https://api.github.com/repos/${ce_repo}/commits/${ce_ref}" 2>/dev/null | "$ce_py" -I -c 'import json,re,sys;d=json.load(sys.stdin);s=str(d.get("sha") or "");print(s) if re.fullmatch(r"[0-9a-f]{40}",s) else None' 2>/dev/null || true)"
  fi
- ce_tar_ref="${ce_sha:-$ce_ref}"
- ce_url="https://codeload.github.com/${ce_repo}/tar.gz/${ce_tar_ref}"
- _ce_phase "downloading ${ce_repo}@${ce_ref} (${ce_os}/${ce_arch})"
- if _ce_curl_dl --retry 2 --max-time 120 --max-filesize 67108864 -o "$ce_stage/src.tgz" "$ce_url";then
+ ce_tar_ok=0
+ if [ -n "$ce_sha" ];then
+  ce_sb="https://github.com/${ce_repo}/releases/latest/download/chaos-engine-slim-${ce_sha}.tar.gz"
+  ce_sw="$(curl --proto =https --tlsv1.2 -fsSL --connect-timeout 5 --max-time 10 --speed-time 5 --speed-limit 256 --max-filesize 4096 "${ce_sb}.sha256" 2>/dev/null | "$ce_py" -I -c 'import re,sys;c=sys.argv[1];s=sys.stdin.read(4096).strip();m=re.fullmatch(r"([0-9a-fA-F]{64})[ \t]+\*?"+re.escape(f"chaos-engine-slim-{c}.tar.gz"),s);print(m.group(1).lower()) if m else None' "$ce_sha" 2>/dev/null || true)"
+  if [ -n "$ce_sw" ];then
+   _ce_phase "downloading slim payload ${ce_repo}@${ce_ref} (${ce_os}/${ce_arch})"
+   ce_sc=0
+   _ce_curl_dl --retry 2 --max-time 120 --max-filesize 67108864 -o "$ce_stage/src.tgz" "$ce_sb" || ce_sc=$?
+   if [ "$ce_sc" = "0" ];then
+    ce_sg="$("$ce_py" -I -c 'import hashlib,sys;from pathlib import Path
+with Path(sys.argv[1]).open("rb") as fh:print(hashlib.file_digest(fh,"sha256").hexdigest())' "$ce_stage/src.tgz" 2>/dev/null || true)"
+    if [ "$ce_sg" != "$ce_sw" ];then
+     rm -f "$ce_stage/src.tgz" 2>/dev/null || true
+     printf 'Chaos Engine: slim payload SHA-256 mismatch (%s)\n' "$ce_sg" >&2
+     exit 1
+    fi
+    ce_tar_ok=1
+   else
+    rm -f "$ce_stage/src.tgz" 2>/dev/null || true
+    if [ "$ce_sc" = "63" ];then
+     printf 'Chaos Engine: slim payload exceeds size cap\n' >&2
+     exit 1
+    fi
+   fi
+  fi
+ fi
+ if [ "$ce_tar_ok" != "1" ];then
+  ce_tar_ref="${ce_sha:-$ce_ref}"
+  ce_url="https://codeload.github.com/${ce_repo}/tar.gz/${ce_tar_ref}"
+  _ce_phase "downloading ${ce_repo}@${ce_ref} (${ce_os}/${ce_arch})"
+  if _ce_curl_dl --retry 2 --max-time 120 --max-filesize 67108864 -o "$ce_stage/src.tgz" "$ce_url";then ce_tar_ok=1;fi
+ fi
+ if [ "$ce_tar_ok" = "1" ];then
   _ce_phase "extracting installer payload"
   if "$ce_py" -I -c '
 import sys,tarfile
@@ -85,7 +114,10 @@ with tarfile.open(src,"r:gz")as tf:
     unset CHAOS_ENGINE_STAGE_DIR
     if [ "$ce_q" != "1" ] && { [ -t 1 ] || [ -t 2 ]; };then CHAOS_ENGINE_FORCE_TTY=1;export CHAOS_ENGINE_FORCE_TTY;else unset CHAOS_ENGINE_FORCE_TTY;fi
     if [ -n "$ce_sha" ] && [ "$ce_hr$ce_hb$ce_hv" = "000" ] && [ -z "${CHAOS_ENGINE_REPOSITORY:-}${CHAOS_ENGINE_BRANCH:-}${CHAOS_ENGINE_VERSION:-}" ];then
-     "$ce_py" -I -c 'import hashlib,json,os,sys;from pathlib import Path;d,r,f,c=Path(sys.argv[1]),sys.argv[2],sys.argv[3],sys.argv[4];h=hashlib.sha256((d/"src.tgz").read_bytes()).hexdigest();(d/".ce-stage-meta.json").write_text(json.dumps({"repo":r,"ref":f,"commit":c,"sha256":h}),encoding="utf-8")' "$ce_stage" "$ce_repo" "$ce_ref" "$ce_sha" && { CHAOS_ENGINE_STAGE_DIR="$ce_stage";export CHAOS_ENGINE_STAGE_DIR; }
+     "$ce_py" -I -c 'import hashlib,json,sys;from pathlib import Path
+d,r,f,c=Path(sys.argv[1]),sys.argv[2],sys.argv[3],sys.argv[4]
+with (d/"src.tgz").open("rb") as fh:h=hashlib.file_digest(fh,"sha256").hexdigest()
+(d/".ce-stage-meta.json").write_text(json.dumps({"repo":r,"ref":f,"commit":c,"sha256":h}),encoding="utf-8")' "$ce_stage" "$ce_repo" "$ce_ref" "$ce_sha" && { CHAOS_ENGINE_STAGE_DIR="$ce_stage";export CHAOS_ENGINE_STAGE_DIR; }
     fi
     _ce_phase "launching installer"
     if [ ! -t 0 ] && [ "${CHAOS_ENGINE_NO_INPUT:-0}" != "1" ] && (: </dev/tty) 2>/dev/null;then "$ce_py" -I "$ce_stage/installer/bootstrap.py" ${1+"$@"} </dev/tty;else "$ce_py" -I "$ce_stage/installer/bootstrap.py" ${1+"$@"};fi

@@ -322,7 +322,7 @@ def test_d26a_chaos_release_status_and_fleet_doctor(tmp_path: Path, capsys) -> N
 
     # Cross-OS read-only unit probes
     lin_unit = cr.probe_os_unit(
-        service="chaos-control.service",
+        service="chaos-control-desktop.service",
         platform_name="linux",
         which=lambda b: "/usr/bin/systemctl" if b == "systemctl" else None,
         runner=lambda cmd, **_k: _cp(0, "LoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\n"),
