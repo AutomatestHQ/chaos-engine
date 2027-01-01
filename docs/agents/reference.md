@@ -5,7 +5,7 @@ description: ChaosEngine generated agent reference.
 
 # ChaosEngine agent reference
 
-Version 2.20261231.4.
+Version 2.20270101.9.
 
 ## Settings
 
@@ -279,7 +279,7 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_DUAL_GROK_HOOKS`|Duplicate Grok…|[owner](../../installer/install_parts/05.py#L149)|
 |`CE_GROK_INSPECT_FAILED`|grok inspect fa…|[owner](../../harness/runtime/hosts_parts/06.py#L1074)|
 |`CE_GROK_PROJECT_UNBOUND`|Grok project ho…|[owner](../../harness/runtime/hosts_parts/06.py#L1122)|
-|`CE_HOOKS_PROBE_FAILED`|Hook runtime pr…|[owner](../../installer/install_parts/04.py#L1477)|
+|`CE_HOOKS_PROBE_FAILED`|Hook runtime pr…|[owner](../../installer/install_parts/04.py#L1478)|
 |`CE_HOSTS_RECEIPT_MISSING`|Hosts receipt m…|[owner](../../installer/install_parts/01.py#L377)|
 |`CE_HOST_ADAPTER_DRIFT`|Host adapter re…|[owner](../../installer/install_parts/01.py#L631)|
 |`CE_IDENTITY_DEGRADED`|Weak/missing ho…|[owner](../../harness/hooks/kernel_parts/01.py#L424)|
@@ -287,7 +287,7 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_INVALID_TRANSITION`|Invalid lifecyc…|[owner](../../harness/hooks/kernel_parts/01.py#L465)|
 |`CE_LIFECYCLE_STATE`|Lifecycle state…|[owner](../../harness/hooks/kernel_parts/01.py#L700)|
 |`CE_LIVESEO_WRITEOUT`|LiveSEO writeou…|[owner](../../addons/design-qc/scripts/liveseo_gates.py#L46)|
-|`CE_MANAGED_PYTHON_MISSING`|Managed Python…|[owner](../../installer/install_parts/04.py#L1475)|
+|`CE_MANAGED_PYTHON_MISSING`|Managed Python…|[owner](../../installer/install_parts/04.py#L1476)|
 |`CE_MEMORY_ORIGIN_MAIN_DESYNC`|Primary HEAD !=…|[owner](../../harness/runtime/hosts_parts/01.py#L392)|
 |`CE_MEMPALACE_UNINITIALIZED`|MemPalace unini…|[owner](../../harness/runtime/hosts_parts/01.py#L292)|
 |`CE_MODE_CONSUMER_CONFLICT`|--consumer conf…|[owner](../../harness/runtime/instruction_mode.py#L302)|
@@ -299,7 +299,7 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_MODE_RESTORE_STAMP`|Bad restore bac…|[owner](../../installer/install_parts/08.py#L745)|
 |`CE_MODE_SCOPE_CONFLICT`|--scope user co…|[owner](../../harness/runtime/instruction_mode.py#L300)|
 |`CE_OK`|Event passed gu…|[owner](../../harness/hooks/kernel_parts/01.py#L412)|
-|`CE_OPENBOT_SKILL_MISSING`|OpenBot skill p…|[owner](../../installer/install_parts/04.py#L714)|
+|`CE_OPENBOT_SKILL_MISSING`|OpenBot skill p…|[owner](../../installer/install_parts/04.py#L715)|
 |`CE_RETRIEVE_DEGRADED`|Retrieve store…|[owner](../../harness/runtime/overlay_match.py#L445)|
 |`CE_SCOPE_USER_UNSUPPORTED`|User scope unsu…|[owner](../../installer/bootstrap_parts/05.py#L535)|
 |`CE_SCOPE_USER_WROTE_PROJECT`|User scope touc…|[owner](../../installer/install_parts/07.py#L1729)|

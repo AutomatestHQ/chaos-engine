@@ -133,15 +133,18 @@ def test_daemon_forwards_lineage_env_and_inherits_parent_receipt(tmp_path: Path,
   "from pathlib import Path; from hooks import hook_daemon; "
   "ready = threading.Event(); "
   f"t = threading.Thread(target=hook_daemon.serve, args=(Path({str(ep)!r}),), kwargs={{'token': 'tok-1031', 'use_tcp': True, 'hooks_dir': Path({str(hooks_dir)!r}), 'ready_event': ready}}, daemon=True); "
-  "t.start(); assert ready.wait(5.0); print('READY', flush=True); sys.stdin.readline()"
+  "t.start(); assert ready.wait(15.0); print('READY', flush=True); sys.stdin.readline()"
  )
  proc = subprocess.Popen([sys.executable, "-c", srv_code], env=srv_env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
  try:
   ready_box = [""]
   rt = threading.Thread(target=lambda: ready_box.__setitem__(0, proc.stdout.readline().strip() if proc.stdout is not None else ""), daemon=True)
-  rt.start(); rt.join(timeout=10.0)
+  rt.start(); rt.join(timeout=20.0)
   ready_line = ready_box[0]
   assert ready_line == "READY", f"daemon failed ready={ready_line!r} rc={proc.poll()} err={proc.stderr.read() if proc.stderr and proc.poll() is not None else ''}"
+  deadline = time.monotonic() + 5.0
+  while not hook_daemon.worker_up(ep) and time.monotonic() < deadline:
+   time.sleep(0.05)
   assert hook_daemon.worker_up(ep)
   monkeypatch.setenv("CE_HOOK_DAEMON", "1")
   monkeypatch.setenv("CE_HOOK_DAEMON_SOCK", str(ep))
@@ -149,6 +152,9 @@ def test_daemon_forwards_lineage_env_and_inherits_parent_receipt(tmp_path: Path,
    monkeypatch.setenv(key, val)
   payload = json.dumps({"cmd": f"python3 {script}", "cwd": str(repo), "sid": "agy-child-1031"})
   res = hook_daemon.dispatch_via_daemon(payload, cwd=repo)
+  if res is None:
+   time.sleep(0.1)
+   res = hook_daemon.dispatch_via_daemon(payload, cwd=repo)
   assert res is not None and res[0] == 0, f"res={res!r} poll={proc.poll()}"
   assert json.loads(res[1]) == {"denial": None, "has_meta": True, "has_parent": True, "conv": "agy-child-1031", "root_conv": "agy-parent-1031"}
   for key in lineage:

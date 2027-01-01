@@ -384,7 +384,7 @@ def worker_up(path: Path) -> bool:
 def ask(path: Path, payload: str, *, tcp_port: int | None = None, connect_timeout: float = 2.0, io_timeout: float = 15.0) -> str | None:
  """Send one payload. None when the worker is absent, so the caller cold-starts."""
  data = payload.encode("utf-8")
- for attempt in range(2):
+ for attempt in range(3):
   client, sent = None, False
   try:
    if tcp_port is not None:
@@ -417,8 +417,8 @@ def ask(path: Path, payload: str, *, tcp_port: int | None = None, connect_timeou
     chunks.append(piece)
    return b"".join(chunks).decode("utf-8")
   except (ConnectionRefusedError, ConnectionResetError, BrokenPipeError):
-   if attempt == 0 and not sent:
-    time.sleep(0.025)
+   if attempt < 2 and not sent:
+    time.sleep(0.025 * (attempt + 1))
     continue
    return None
   except (OSError, UnicodeDecodeError):

@@ -208,6 +208,26 @@ def _load_gitleaks_allowlist(root: Path) -> dict[str, list[re.Pattern[str]]]:
     except re.error:
      continue
  return empty
+_DESIGN_TOKEN_MEMBER = re.compile(r"^[A-Z][A-Za-z0-9_]*Tokens(?:\.[A-Za-z_][A-Za-z0-9_]*){1,3}$")
+_CAMEL_OR_SCALE_RE = re.compile(r"(?:[A-Z][a-z]{2,}|^[a-z]{3,}[0-9]{1,3}$)")
+def _is_benign_design_token_member(data: bytes, match: re.Match[bytes], val: str) -> bool:
+ """Exempt unquoted design-token member expressions (e.g. ``ThemeTokens.dark : ThemeTokens.light``) (#1529)."""
+ start1, end1 = match.start(1), match.end(1)
+ if (start1 > 0 and data[start1 - 1 : start1] in (b'"', b"'")) or data[end1 : end1 + 1] in (b'"', b"'"):
+  return False
+ if _DESIGN_TOKEN_MEMBER.fullmatch(val) is None:
+  return False
+ lhs = data[match.start() : start1].decode("utf-8", errors="ignore")
+ sep_match = re.search(r"[:=]", lhs)
+ if sep_match is None:
+  return False
+ lhs_key = lhs[: sep_match.start()].strip().strip("\"'")
+ if _DESIGN_TOKEN_MEMBER.fullmatch(lhs_key) is None:
+  return False
+ parts = val.split(".")[1:]
+ if any(sum(ch.isdigit() for ch in seg) > 3 for seg in parts):
+  return False
+ return any(_CAMEL_OR_SCALE_RE.search(seg) for seg in parts)
 def _has_high_entropy_generic_key(
  data: bytes,
  allow_regexes: Sequence[re.Pattern[str]] = (),
@@ -222,6 +242,8 @@ def _has_high_entropy_generic_key(
    continue
   val = raw_val.decode("utf-8", errors="ignore")
   if val.startswith(("/", "./", "../", "http://", "https://")):
+   continue
+  if _is_benign_design_token_member(data, match, val):
    continue
   if _shannon_entropy(val) < MIN_ENTROPY_BITS:
    continue
@@ -651,15 +673,15 @@ def exec_with_secrets(
  base = Path(root)
  guarded = _guarded_file_names(files)
  resolved: list[tuple[str, str]] = []
- for key, env_var in mappings:
-  clean_key = (key or "").strip()
+ for prop_name, env_var in mappings:
+  lookup_name = (prop_name or "").strip()
   clean_env = (env_var or "").strip()
-  if not clean_key or not ENV_VAR_NAME.match(clean_env):
+  if not lookup_name or not ENV_VAR_NAME.match(clean_env):
    print("secret_guard: invalid KEY=ENV_VAR mapping", file=sys.stderr)
    return 2
-  value = read_secret_key(base, clean_key, files=guarded)
+  value = read_secret_key(base, lookup_name, files=guarded)
   if value is None:
-   print(f"secret_guard: secret key not found: {clean_key}", file=sys.stderr)
+   print(f"secret_guard: secret key not found: {lookup_name}", file=sys.stderr)
    return 2
   resolved.append((clean_env, value))
  env = dict(os.environ)
@@ -680,28 +702,28 @@ def exec_with_secrets(
  _write_stream(sys.stdout, _scrub_bytes(completed.stdout, ordered_secrets))
  _write_stream(sys.stderr, _scrub_bytes(completed.stderr, ordered_secrets))
  return completed.returncode
-def _parse_exec_with_secret_argv(argv: Sequence[str]) -> tuple[list[tuple[str, str]], list[str]] | None:
+def _parse_env_inject_argv(argv: Sequence[str]) -> tuple[list[tuple[str, str]], list[str]] | None:
  mappings: list[tuple[str, str]] = []
  index = 0
  while index < len(argv):
-  token = argv[index]
-  if token == "--":
+  arg = argv[index]
+  if arg == "--":
    command = list(argv[index + 1 :])
    return (mappings, command) if mappings and command else None
-  if token == "--exec-with-secret":
+  if arg == "--exec-with-secret":
    if index + 1 >= len(argv):
     return None
    spec = argv[index + 1]
    index += 2
-  elif token.startswith("--exec-with-secret="):
-   spec = token.split("=", 1)[1]
+  elif arg.startswith("--exec-with-secret="):
+   spec = arg.split("=", 1)[1]
    index += 1
   else:
    return None
-  key, sep, env_var = spec.partition("=")
-  if sep != "=" or not key.strip() or not ENV_VAR_NAME.match(env_var.strip()):
+  prop_name, sep, env_var = spec.partition("=")
+  if sep != "=" or not prop_name.strip() or not ENV_VAR_NAME.match(env_var.strip()):
    return None
-  mappings.append((key.strip(), env_var.strip()))
+  mappings.append((prop_name.strip(), env_var.strip()))
  return None
 def pre_rebase_findings_from_diff(diff_output: str) -> list[str]:
  """Flag `.gitignore` deletion/rename or new secret/binary adds from `git diff --name-status -M` output."""
@@ -1008,7 +1030,7 @@ def main(argv: list[str], stdin: str = "") -> int:
    return 2
   return 0
  if argv[:1] and (argv[0] == "--exec-with-secret" or argv[0].startswith("--exec-with-secret=")):
-  parsed = _parse_exec_with_secret_argv(argv)
+  parsed = _parse_env_inject_argv(argv)
   if parsed is None:
    print(
     "secret_guard: usage: secret_guard.py --exec-with-secret KEY=ENV_VAR [--exec-with-secret ...] -- <command...>",

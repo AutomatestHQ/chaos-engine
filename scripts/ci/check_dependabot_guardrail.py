@@ -1,10 +1,23 @@
 #!/usr/bin/env python3
 """Lint .github/dependabot.yml grouping/PR-limit & workflow concurrency for single-runner repos (#1479)."""
 from __future__ import annotations
-import argparse, json, re, sys
+import argparse, json, re, shutil, subprocess, sys  # nosec B404 - optional gh CLI probe for --check-alerts
 from pathlib import Path
+from typing import Callable
 
 DEFAULT_MAX_OPEN_PRS = 3
+DEFAULT_ACTIVE_REPOS: tuple[str, ...] = (
+ "AutomatestHQ/chaos-engine",
+ "AutomatestHQ/chaos-terminal",
+ "AutomatestHQ/chaos-control",
+ "AutomatestHQ/chaos-vr",
+ "AutomatestHQ/chaos-cut",
+ "AutomatestHQ/automatest-brain",
+ "AutomatestHQ/omg-brain",
+ "ShaftHQ/SHAFT_ENGINE",
+)
+_REPO_SLUG_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?/[A-Za-z0-9_.-]+$")
+_HTTP_204_RE = re.compile(r"^HTTP/\S+\s+204(?:\s|$)")
 _EMPTY_GROUP_VALS = frozenset({"{}", "[]", "null", "~", "false"})
 _DISABLED_CIP_VALS = frozenset({"", "false", "0", "null", "~"})
 _YAML_KEY_RE = re.compile(r"^[A-Za-z0-9_-]+\s*:")
@@ -121,18 +134,71 @@ def lint_workflow_concurrency(text: str, *, name: str = "workflow.yml") -> list[
   return [f"{name}: missing top-level `concurrency:` block (superseded Dependabot runs can starve single runner)"]
  return [f"{name}: top-level concurrency block missing `cancel-in-progress`"]
 
+def _gh_check_vulnerability_alerts(repo: str) -> tuple[bool, str]:
+ """Query GitHub passive Dependabot vulnerability-alerts status (HTTP 204 enabled, 404/403 disabled, #1521)."""
+ parts = repo.split("/")
+ if not _REPO_SLUG_RE.fullmatch(repo) or len(parts) != 2 or any(p in {".", ".."} for p in parts):
+  return False, f"invalid repo slug: {repo!r}"
+ gh = shutil.which("gh")
+ if not gh:
+  return False, "gh CLI not found on PATH"
+ try:
+  proc = subprocess.run(  # nosec B603 - fixed gh api argv, no shell
+   [gh, "api", "-i", f"repos/{repo}/vulnerability-alerts"],
+   capture_output=True,
+   text=True,
+   check=False,
+   timeout=15,
+  )
+ except (OSError, subprocess.SubprocessError) as exc:
+  return False, f"gh api error: {exc}"
+ first_line = (proc.stdout or proc.stderr or "").splitlines()[:1]
+ header = first_line[0].strip() if first_line else f"rc={proc.returncode}"
+ if proc.returncode == 0 and _HTTP_204_RE.match(header):
+  return True, header
+ return False, header
+
+
+def audit_vulnerability_alerts(
+ repos: list[str] | tuple[str, ...] = DEFAULT_ACTIVE_REPOS,
+ *,
+ checker: Callable[[str], tuple[bool, str]] | None = None,
+) -> list[str]:
+ """Return findings for any active repo with passive Dependabot vulnerability alerts disabled (#1521)."""
+ fn = checker or _gh_check_vulnerability_alerts
+ findings: list[str] = []
+ for repo in repos:
+  slug = str(repo or "").strip()
+  if not slug:
+   continue
+  enabled, detail = fn(slug)
+  if not enabled:
+   findings.append(
+    f"vulnerability-alerts[{slug}]: passive Dependabot vulnerability alerts disabled or unreachable ({detail}); "
+    f"enable via `gh api -X PUT repos/{slug}/vulnerability-alerts` (0 runner minutes, 0 auto-PRs)"
+   )
+ return findings
+
+
 def main(argv: list[str] | None = None) -> int:
  ap = argparse.ArgumentParser(description=__doc__)
  ap.add_argument("dependabot", nargs="?", default=".github/dependabot.yml")
  ap.add_argument("--max-open-prs", type=int, default=DEFAULT_MAX_OPEN_PRS)
  ap.add_argument("--workflow", action="append", default=[])
+ ap.add_argument("--check-alerts", action="store_true", help="Audit passive Dependabot vulnerability alerts across active repos (#1521)")
+ ap.add_argument("--repo", action="append", default=[], help="Target repo OWNER/NAME for --check-alerts (repeatable; defaults to ecosystem active repos)")
  ap.add_argument("--json", action="store_true")
  args = ap.parse_args(argv)
- dp = Path(args.dependabot)
- findings = lint_dependabot_config(dp.read_text(encoding="utf-8"), max_open_prs=args.max_open_prs) if dp.is_file() else [f"missing {dp}"]
- for wf in args.workflow:
-  wp = Path(wf)
-  findings.extend(lint_workflow_concurrency(wp.read_text(encoding="utf-8"), name=wp.name) if wp.is_file() else [f"missing {wp}"])
+ findings: list[str] = []
+ if args.check_alerts:
+  target_repos = args.repo or list(DEFAULT_ACTIVE_REPOS)
+  findings.extend(audit_vulnerability_alerts(target_repos))
+ else:
+  dp = Path(args.dependabot)
+  findings = lint_dependabot_config(dp.read_text(encoding="utf-8"), max_open_prs=args.max_open_prs) if dp.is_file() else [f"missing {dp}"]
+  for wf in args.workflow:
+   wp = Path(wf)
+   findings.extend(lint_workflow_concurrency(wp.read_text(encoding="utf-8"), name=wp.name) if wp.is_file() else [f"missing {wp}"])
  if args.json:
   print(json.dumps({"ok": not findings, "findings": findings}))
  else:

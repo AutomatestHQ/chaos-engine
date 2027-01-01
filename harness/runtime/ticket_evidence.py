@@ -2,6 +2,7 @@
 from __future__ import annotations
 import re
 import sys
+import urllib.parse
 from pathlib import Path
 def _ce_load_module(module_name: str, path, *, cache: bool = False, check_mtime: bool = False):
  try:
@@ -105,6 +106,16 @@ def _section_lines(note: str, title: str) -> list[str]:
   if text:
    picked.append(text)
  return picked
+def _has_github_issue_url(text: str) -> bool:
+ for raw_url in re.findall(r"https?://[^\s)\]>]+", text or ""):
+  try:
+   parsed = urllib.parse.urlsplit(raw_url)
+  except ValueError:
+   continue
+  host = (parsed.hostname or "").lower()
+  if host in {"github.com", "www.github.com"} and re.search(r"/issues/\d+", parsed.path or ""):
+   return True
+ return False
 def stop_start_drafts(note: str, fields: dict[str, str]) -> list[dict[str, str]]:
  """Novel stop/start lines become awaiting-approval enhancement drafts.
     Empty, nothing-actionable, already-shipped, and already-tracked lines are skipped.
@@ -114,7 +125,7 @@ def stop_start_drafts(note: str, fields: dict[str, str]) -> list[dict[str, str]]
   for text in _section_lines(note, label):
    if _SKIP.search(text):
     continue
-   if "github.com/" in text and re.search(r"/issues/\d+", text):
+   if _has_github_issue_url(text):
     continue
    summary = (
    f"{label.title()} doing: {text}\n\n"

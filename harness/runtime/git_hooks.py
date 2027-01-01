@@ -889,12 +889,12 @@ def evaluate_adopter_pre_push(project: Path) -> dict[str, object]:
     if not isinstance(check, dict):
      reasons.append("invalid-pre-push-config:token_checks-entry")
      continue
-    forbidden_tokens = _validate_str_list(
+    forbidden_markers = _validate_str_list(
     check.get("forbidden_tokens"),
     "invalid-pre-push-config:forbidden_tokens",
     reasons,
     )
-    required_tokens = _validate_str_list(
+    required_markers = _validate_str_list(
     check.get("required_tokens"),
     "invalid-pre-push-config:required_tokens",
     reasons,
@@ -908,12 +908,12 @@ def evaluate_adopter_pre_push(project: Path) -> dict[str, object]:
      reasons.append(f"token-check-missing:{raw_path}")
      continue
     content = target.read_text(encoding="utf-8", errors="replace")
-    for tok in forbidden_tokens:
-     if tok in content:
-      reasons.append(f"forbidden-token:{raw_path}:{tok}")
-    for tok in required_tokens:
-     if tok not in content:
-      reasons.append(f"missing-token:{raw_path}:{tok}")
+    for marker in forbidden_markers:
+     if marker in content:
+      reasons.append(f"forbidden-token:{raw_path}:{marker}")
+    for marker in required_markers:
+     if marker not in content:
+      reasons.append(f"missing-token:{raw_path}:{marker}")
  return {"configured": True, "ok": not reasons, "reasons": reasons, "details": details}
 def self_heal_cli(project: Path, arguments: list[str], guard_source: Path) -> int:
  """Wire ChaosEngine project parity (including git hooks) into the current workspace."""

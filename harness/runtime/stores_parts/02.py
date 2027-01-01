@@ -137,12 +137,15 @@ def _loopback_bind(host: str) -> str:
 class FactBank:
  """One in-process fact bank bound to a loopback address."""
  def __init__(self, host: str, port: int) -> None:
-  family = socket.AF_INET6 if host == "::1" else socket.AF_INET
+  norm_host = _loopback_bind(host)
+  family = socket.AF_INET6 if norm_host == "::1" else socket.AF_INET
   self._server = socket.socket(family, socket.SOCK_STREAM)
   self._server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-  if host == "::1":
+  if norm_host == "::1":
    self._server.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
-  self._server.bind((host, port))
+   self._server.bind(("::1", port))
+  else:
+   self._server.bind(("127.0.0.1", port))
   bound = self._server.getsockname()
   self.host = bound[0]
   self.port = int(bound[1])

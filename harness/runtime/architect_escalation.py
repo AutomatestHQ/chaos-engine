@@ -235,21 +235,55 @@ def note_verification_failure(
   "streak": int(state["consecutiveFailures"]),
   "directive": _escalation_directive(project) if tripped else "",
  }
-def _lineage_parent_id(project: Path, session_id: str) -> str:
- """Resolve verified parent session ID from scoped session, env, or liveness registry (#1477)."""
+def _lineage_parent_ids(project: Path, session_id: str) -> list[str]:
+ """Resolve all verified parent/root session IDs from scoped id, env, metadata, and liveness (#1477, #1529)."""
  if ":agent:" in session_id:
-  return session_id.split(":agent:", 1)[0]
- penv = str(os.environ.get("CHAOS_ENGINE_PARENT_SESSION_ID") or os.environ.get("ANTIGRAVITY_PARENT_CONVERSATION_ID") or "").strip()
- if penv:
-  return penv
+  parent = session_id.split(":agent:", 1)[0].strip()
+  return [parent] if parent else []
+ found: list[str] = []
+ def _clean(val: object) -> str:
+  if not isinstance(val, str):
+   return ""
+  s = val.strip()
+  return "" if (not s or any(ord(ch) < 32 or ord(ch) == 127 for ch in s)) else s
+ def _add(val: object) -> None:
+  s = _clean(val)
+  if s and s != session_id and s not in found:
+   found.append(s)
+ def _add_verified(conv: object, parent: object) -> None:
+  c, p = _clean(conv), _clean(parent)
+  if not c or not p or c == p:
+   return
+  if session_id == c:
+   _add(p)
+ for env_key in (
+  "CHAOS_ENGINE_PARENT_SESSION_ID",
+  "ANTIGRAVITY_PARENT_CONVERSATION_ID",
+ ):
+  _add(os.environ.get(env_key))
+ raw_meta_env = os.environ.get("ANTIGRAVITY_SOURCE_METADATA")
+ if raw_meta_env is not None and raw_meta_env != "":
+  raw_meta = raw_meta_env.strip()
+  if raw_meta:
+   try:
+    meta = json.loads(raw_meta)
+   except (ValueError, TypeError):
+    meta = None
+   if isinstance(meta, dict):
+    conv = meta.get("conversationId") or meta.get("conversation_id")
+    for mkey in ("parent_conversation_id", "parentConversationId", "root_conversation_id", "rootConversationId"):
+     _add_verified(conv, meta.get(mkey))
+ else:
+  _add_verified(
+   os.environ.get("ANTIGRAVITY_CONVERSATION_ID"),
+   os.environ.get("ANTIGRAVITY_ROOT_CONVERSATION_ID"),
+  )
  lv = _sibling_module("liveness.py", "_ce_arch_esc_liveness")
  if lv is not None and hasattr(lv, "list_sessions"):
   try:
    for row in lv.list_sessions(project):
     if str(row.get("session_id") or "") == session_id:
-     par = str(row.get("parent_session_id") or "").strip()
-     if par:
-      return par
+     _add(row.get("parent_session_id"))
   except Exception:
    pass
  sdir = _state_dir(project) / "sessions"
@@ -260,18 +294,21 @@ def _lineage_parent_id(project: Path, session_id: str) -> str:
    except (OSError, UnicodeError, json.JSONDecodeError):
     continue
    if isinstance(row, dict) and str(row.get("session_id") or "") == session_id:
-    par = str(row.get("parent_session_id") or "").strip()
-    if par:
-     return par
- return ""
+    _add(row.get("parent_session_id"))
+ return found
+def _lineage_parent_id(project: Path, session_id: str) -> str:
+ """Resolve primary verified parent session ID (#1477, #1529)."""
+ parents = _lineage_parent_ids(project, session_id)
+ return parents[0] if parents else ""
 def _matches_lineage(active_sid: str, session_id: str, parent_sid: str) -> bool:
  if not session_id:
   return False
  if active_sid == session_id or active_sid.startswith(f"{session_id}:agent:"):
   return True
  if parent_sid:
-  digest = hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:24]
-  return active_sid in {parent_sid, f"{parent_sid}:agent:{session_id}", f"{parent_sid}:agent:{digest}"}
+  raw_child = session_id.split(":agent:", 1)[1] if ":agent:" in session_id else session_id
+  digest = hashlib.sha256(raw_child.encode("utf-8")).hexdigest()[:24]
+  return active_sid in {parent_sid, f"{parent_sid}:agent:{raw_child}", f"{parent_sid}:agent:{digest}"}
  return False
 def _escalation_directive(project: Path | None = None) -> str:
  up = _sibling_module("user_paths.py", "_ce_arch_esc_user_paths")
@@ -326,14 +363,27 @@ def record_replan(
   state["lastRetrieved"] = [str(item).strip() for item in retrieved if str(item).strip()]
  _save_streak(project, session_id, state)
  intake = _architect_intake()
- parent_sid = _lineage_parent_id(project, session_id)
+ parent_sids = _lineage_parent_ids(project, session_id)
+ scoped_targets = [session_id]
+ if ":agent:" not in session_id:
+  digest = hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:24]
+  for pid in parent_sids:
+   for cand in (f"{pid}:agent:{digest}", f"{pid}:agent:{session_id}"):
+    if cand not in scoped_targets:
+     scoped_targets.append(cand)
  if intake is not None and hasattr(intake, "clear_escalation"):
-  intake.clear_escalation(project, session_id)
+  for tgt_sid in scoped_targets:
+   intake.clear_escalation(project, tgt_sid)
+   if tgt_sid != session_id:
+    child = load_streak(project, tgt_sid)
+    if child.get("escalated") or child.get("consecutiveFailures"):
+     child.update({"escalated": False, "consecutiveFailures": 0, "editedSinceLastPass": False, "failures": [], "clearedByReplanAt": now, "lastRca": cleaned_rca})
+     _save_streak(project, tgt_sid, child)
   if cascade:
    for active_sid in _active_escalated_sessions(project):
-    if _matches_lineage(active_sid, session_id, parent_sid):
+    if _matches_lineage(active_sid, session_id, "") or any(_matches_lineage(active_sid, session_id, pid) for pid in parent_sids):
      intake.clear_escalation(project, active_sid)
-     if active_sid != session_id:
+     if active_sid not in scoped_targets:
       child = load_streak(project, active_sid)
       child.update({"escalated": False, "consecutiveFailures": 0, "editedSinceLastPass": False, "failures": [], "clearedByReplanAt": now, "lastRca": cleaned_rca})
       _save_streak(project, active_sid, child)
@@ -427,8 +477,8 @@ def main(argv: list[str] | None = None, *, installed_root: Path | None = None) -
  for proj in projects:
   active = _active_escalated_sessions(proj)
   if explicit_sid:
-   parent_sid = _lineage_parent_id(proj, explicit_sid)
-   matched = [s for s in active if _matches_lineage(s, explicit_sid, parent_sid)]
+   parent_sids = _lineage_parent_ids(proj, explicit_sid)
+   matched = [s for s in active if _matches_lineage(s, explicit_sid, "") or any(_matches_lineage(s, explicit_sid, pid) for pid in parent_sids)]
    if not explicit_arg and not matched and active:
     unmatched_active.extend(s for s in active if s not in unmatched_active)
     continue

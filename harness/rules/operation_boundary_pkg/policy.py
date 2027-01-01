@@ -917,7 +917,7 @@ def _normalize_secret_scan_line(line: str) -> str:
  text = _NULLISH_COALESCE_RE.sub("||", text)
  text = _BENIGN_DOM_CALL_RE.sub(_strip_benign_dom_call, text)
  return text
-def _redact_secret_line(line: str) -> str:
+def _format_redacted_snippet(line: str) -> str:
  cleaned = " ".join((line or "").strip().split())
  cleaned = _RAW_TOKEN_REDACT_RE.sub("<redacted-token>", cleaned)
  m = _SECRET_ASSIGN_REDACT_RE.search(cleaned)
@@ -930,6 +930,7 @@ def _redact_secret_line(line: str) -> str:
  if len(cleaned) > 64:
   return cleaned[:61] + "..."
  return cleaned
+_redact_secret_line = _format_redacted_snippet
 def secret_failures(text: str, *, kind: str = "output") -> list[str]:
  lines = [_normalize_secret_scan_line(line) for line in (text or "").splitlines()]
  normalized = "\n".join(line for line in lines if line)
@@ -1173,7 +1174,7 @@ def _iter_diff_added_lines(patch: str) -> list[tuple[str, int, str]]:
   if not raw_line.startswith("-"):
    line_no += 1
  return rows
-def committed_secret_diagnostics(root: Path) -> tuple[list[dict[str, object]], str]:
+def _scan_outgoing_blob_findings(root: Path) -> tuple[list[dict[str, object]], str]:
  """Scan outgoing tip + staged additions and return ``(diagnostics, error_code)``."""
  if not (Path(root) / ".git").exists():
   return [], ""
@@ -1190,16 +1191,24 @@ def committed_secret_diagnostics(root: Path) -> tuple[list[dict[str, object]], s
  diagnostics: list[dict[str, object]] = []
  for scope, patch in (("HEAD", head.stdout or ""), ("staged", staged.stdout or "")):
   for file_path, line_no, line_text in _iter_diff_added_lines(patch):
-   hits = secret_failures(line_text, kind="commit")
-   for hit in hits:
+   for hit in secret_failures(line_text, kind="commit"):
+    if hit == "secret-in-commit":
+     rule_label = "secret-in-commit"
+    elif hit == "password-in-commit":
+     rule_label = "password-in-commit"
+    else:
+     rule_label = "policy-violation"
     diagnostics.append({
-     "rule": hit,
+     "rule": rule_label,
      "file": file_path,
      "line": line_no,
      "scope": scope,
-     "hint": _redact_secret_line(line_text),
+     "hint": _format_redacted_snippet(line_text),
     })
  return diagnostics, ""
+def committed_secret_diagnostics(root: Path) -> tuple[list[dict[str, object]], str]:
+ """Scan outgoing tip + staged additions and return ``(diagnostics, error_code)``."""
+ return _scan_outgoing_blob_findings(root)
 def committed_secret_failures(root: Path) -> list[str]:
  """Scan the surviving tip and the index. History that the tip dropped is not a secret."""
  diagnostics, error_code = committed_secret_diagnostics(root)
@@ -1350,37 +1359,54 @@ def disk_blocks(root: Path, changed: list[str] | None = None) -> list[str]:
  hits.extend(format_committed_secret_blocks(root))
  hits.extend(_watcher_loop_failures(root, list(changed or [])))
  return hits
-def explain_pre_push(root: Path, changed: list[str] | None = None) -> dict[str, object]:
- """Structured diagnostic for ``tool.py pre-push --explain`` / ``operation-boundary --explain``."""
+def _collect_pre_push_audit(root: Path, changed: list[str] | None = None) -> tuple[bool, str, list[str], list[dict[str, object]], str, list[str], list[str]]:
  resolved = Path(root).resolve()
  pdca = list(pdca_push_failures(resolved))
- secret_diags, secret_err = committed_secret_diagnostics(resolved)
- secret_blocks = [secret_err] if secret_err else format_committed_secret_blocks(resolved)
+ blob_diags, raw_err = _scan_outgoing_blob_findings(resolved)
+ diff_err = "outgoing-diff-unavailable" if raw_err == "outgoing-diff-unavailable" else ("diff-error" if raw_err else "")
+ blob_blocks = [diff_err] if diff_err else [
+  f"{item['rule']} at {item['file']}:{item['line']} ({item['hint']}); "
+  "run `tool.py pre-push --explain` for details"
+  for item in blob_diags
+ ]
  watchers = _watcher_loop_failures(resolved, list(changed or []))
- blocks = [*pdca, *secret_blocks, *watchers]
+ blocks = [*pdca, *blob_blocks, *watchers]
+ return (not blocks, str(resolved), pdca, blob_diags, diff_err, watchers, blocks)
+def explain_pre_push(root: Path, changed: list[str] | None = None) -> dict[str, object]:
+ """Structured diagnostic for ``tool.py pre-push --explain`` / ``operation-boundary --explain``."""
+ ok, root_str, pdca, blob_diags, diff_err, watchers, blocks = _collect_pre_push_audit(root, changed=changed)
  return {
-  "ok": not blocks,
-  "root": str(resolved),
+  "ok": ok,
+  "root": root_str,
   "blocks": blocks,
   "pdca": pdca,
-  "secrets": secret_diags,
-  "secret_error": secret_err,
+  "secrets": blob_diags,
+  "secret_error": diff_err,
   "watchers": watchers,
  }
 def explain_pre_push_cli(root: Path, tool: str, args: list[str]) -> int:
  """Format ``tool.py pre-push|operation-boundary --explain`` output."""
- report = explain_pre_push(root)
+ ok, root_str, pdca, blob_diags, diff_err, watchers, blocks = _collect_pre_push_audit(root)
  if "--json" in args:
-  print(json.dumps(report, sort_keys=True))
+  payload = {
+   "ok": ok,
+   "root": root_str,
+   "blocks": blocks,
+   "pdca": pdca,
+   "secrets": blob_diags,
+   "secret_error": diff_err or None,
+   "watchers": watchers,
+  }
+  print(json.dumps(payload, sort_keys=True))
  else:
-  status = "pass" if report.get("ok") else "fail"
-  print(f"{tool}: {status} (root={report.get('root')})")
-  for item in report.get("secrets") or ():
-   print(f"  {item.get('rule')} {item.get('file')}:{item.get('line')} [{item.get('scope')}] {item.get('hint')}")
-  for item in report.get("pdca") or ():
+  status = "pass" if ok else "fail"
+  print(f"{tool}: {status} (root={root_str})")
+  for item in blob_diags:
+   print(f"  {item['rule']} {item['file']}:{item['line']} [{item['scope']}] {item['hint']}")
+  for item in pdca:
    print(f"  pdca: {item}")
-  for item in report.get("watchers") or ():
+  for item in watchers:
    print(f"  watcher: {item}")
-  if report.get("secret_error"):
-   print(f"  error: {report.get('secret_error')}")
- return 0 if report.get("ok") else 1
+  if diff_err:
+   print(f"  error: {diff_err}")
+ return 0 if ok else 1

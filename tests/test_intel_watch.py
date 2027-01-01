@@ -169,5 +169,62 @@ class TestIntelWatch(unittest.TestCase):
   mk_h = lambda n, b: _el("html", _el("title", "Doc") + _el("script", f"var n='{n}';") + _el("p", b)).encode()
   self.assertEqual(iw.fingerprint_payload(mk_h("deadbeef12345678", "Spec 2026-12-25T04:00:00Z deadbeefcafebabe"), "html")[0], iw.fingerprint_payload(mk_h("0000111122223333", "Spec 2026-12-25T05:00:00Z 1111222233334444"), "html")[0])
   self.assertNotEqual(iw.fingerprint_payload(mk_h("0000111122223333", "Spec v1"), "html")[0], iw.fingerprint_payload(mk_h("0000111122223333", "Spec v2"), "html")[0])
+ def test_1497_d13a_noise_dampening_and_monthly_cadence(self) -> None:
+  """#1497 D13-A: ietf-oauth-wg uses monthly cadence + noise dampening for churning index pages."""
+  sources = {s["id"]: s for s in iw.load_registry(ROOT / "scripts" / "intel-sources.json")}
+  self.assertEqual(sources["ietf-oauth-wg"]["cadence"], "monthly")
+  self.assertTrue(sources["ietf-oauth-wg"]["noise_dampen"])
+  p1 = _el("html", _el("title", "OAuth WG") + _el("p", "Updated 2026-12-30 (3 days ago) — 42 drafts — Page 1 of 2")).encode()
+  p2 = _el("html", _el("title", "OAuth WG") + _el("p", "Updated 2027-01-01 (5 hours ago) — 43 drafts — Page 1 of 2")).encode()
+  self.assertEqual(
+   iw.fingerprint_payload(p1, "html", noise_dampen=True)[0],
+   iw.fingerprint_payload(p2, "html", noise_dampen=True)[0],
+  )
+  p3 = _el("html", _el("title", "OAuth WG") + _el("p", "New RFC 9999 OAuth 2.1 published")).encode()
+  self.assertNotEqual(
+   iw.fingerprint_payload(p1, "html", noise_dampen=True)[0],
+   iw.fingerprint_payload(p3, "html", noise_dampen=True)[0],
+  )
+  with _TD() as td:
+   d = Path(td)
+   reg = self._reg(d, [{"id": "ietf-oauth-wg", "url": "https://example.org/wg", "format": "html", "category": "auth-spec", "cadence": "monthly", "noise_dampen": True}])
+   st, rep = d / "state.json", d / "report.md"
+   with mock.patch.object(iw, "fetch_url", return_value=(p1, "text/html", "https://example.org/wg")):
+    self.assertEqual(iw.run_init(reg, st, rep), 0)
+   # Within monthly window, check defers without fetching (even if upstream changed)
+   with mock.patch.object(iw, "fetch_url", side_effect=AssertionError("should be cadence-deferred")):
+    self.assertEqual(iw.run_check(reg, st, rep, confirm_delay=0), 0)
+   self.assertIn("cadence:monthly-deferred", _rt(rep))
+   # --force bypasses cadence deferral
+   with mock.patch.object(iw, "fetch_url", return_value=(p3, "text/html", "https://example.org/wg")):
+    self.assertEqual(iw.run_check(reg, st, rep, confirm_delay=0, force=True), 2)
+ def test_1497_non_bool_noise_dampen_rejected(self) -> None:
+  with tempfile.TemporaryDirectory() as td:
+   reg = Path(td) / "sources.json"
+   reg.write_text(json.dumps({"sources": [{"id": "s1", "name": "S1", "url": "https://example.com/", "format": "html", "category": "spec", "noise_dampen": "false"}]}), encoding="utf-8")
+   with self.assertRaises(iw.IntelWatchError):
+    iw.load_registry(reg)
+ def test_1497_monthly_clean_probe_persists_checked_at_and_defers_next_run(self) -> None:
+  with tempfile.TemporaryDirectory() as td:
+   p = Path(td)
+   reg, st, rep = p / "sources.json", p / "state.json", p / "report.md"
+   reg.write_text(json.dumps({"sources": [{"id": "ietf-oauth-wg", "name": "OAuth WG", "url": "https://datatracker.ietf.org/wg/oauth/documents/", "format": "html", "category": "spec", "cadence": "monthly", "noise_dampen": True}]}), encoding="utf-8")
+   doc_bytes = b"<h1>OAuth</h1>\n<p>RFC 9700</p>"
+   calls = {"n": 0}
+   def fake_fetch(_url, timeout=20.0):
+    calls["n"] += 1
+    return (doc_bytes, "text/html", _url)
+   with mock.patch.object(iw, "fetch_url", side_effect=fake_fetch):
+    self.assertEqual(iw.run_init(reg, st, rep), 0)
+    self.assertEqual(calls["n"], 1)
+    # Backdate state 31d -> first clean check probes once & persists checked_at -> second check defers!
+    doc = json.loads(st.read_text(encoding="utf-8"))
+    doc["sources"]["ietf-oauth-wg"]["updated_at"] = "2020-01-01T00:00:00Z"
+    doc["sources"]["ietf-oauth-wg"]["checked_at"] = "2020-01-01T00:00:00Z"
+    st.write_text(json.dumps(doc), encoding="utf-8")
+    self.assertEqual(iw.run_check(reg, st, rep, confirm_delay=0), 0)
+    self.assertEqual(calls["n"], 2)
+    self.assertEqual(iw.run_check(reg, st, rep, confirm_delay=0), 0)
+    self.assertEqual(calls["n"], 2)
 if __name__ == "__main__":
  unittest.main()

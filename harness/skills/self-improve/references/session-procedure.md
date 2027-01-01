@@ -105,6 +105,24 @@ Every bullet in that block starts with `shipped:`, `tracked:`, `rejected:`, or `
 `rejected:` names a concrete reason; `out of scope`, `later`, and `separate decision` are not reasons.
 `nothing actionable` belongs here only when the block has no `tracked` bullet, no unmarked bullet, and no awaiting-approval bullet.
 
+## User-Aided RSI Closing Brief
+
+Every RSI / Learning Session closeout must end with a scannable **User-Aided RSI Closing Brief** (`#1539`) so user-aided RSI occurs automatically without the owner having to ask:
+
+1. **Tracked Findings:** Clickable GitHub URLs for every net-new learning, bug, optimization, or follow-up filed or updated (or explicit `nothing actionable` when verified empty).
+2. **`## User-Gated Decisions`:** When product, architecture, or operational trade-offs are non-trivial, delegate a read-only `owner-consult` subagent to prepare concise options and a clear recommendation. Render every undecided owner-gated choice as a Markdown table:
+   ```markdown
+   ## User-Gated Decisions
+
+   | Decision | Options | Recommendation |
+   | --- | --- | --- |
+   | `<topic>` | `A: ...` / `B: ...` | `<recommended option & 1-line rationale>` |
+   ```
+   When no undecided owner-gated choices remain, write explicitly: `None — zero undecided user-gated decisions`.
+3. **Approval Prompt:** Ask the owner to approve or modify the listed decisions so approved ADRs are immediately persisted on their corresponding GitHub issues and ChaosBrain.
+
+Validation (`runtime/enhancement_disposition.py:user_gated_decisions_errors`) fails closed on any RSI closeout note missing `## User-Gated Decisions` or containing neither a populated `Decision | Options | Recommendation` table nor `None — zero undecided user-gated decisions`.
+
 ## Yield Prefilter & Claim Revalidation
 
 When promoting heuristics from a Learning Session, mutate rules via `heuristics.apply_delta` (which archives prior epochs on `claimHash` change and resets `freshConfirmations = 0`). Confirm updated claims on an unexposed `task_key` before promotion via `draft_skill_pr.py`. Rank candidate audits with `yield_stats.evaluate_yield` (treating empty arms as `unavailable`, never `0.0`).
