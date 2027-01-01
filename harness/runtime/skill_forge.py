@@ -436,6 +436,19 @@ def cmd_export_bot(args: argparse.Namespace) -> int:
  except ValueError as exc:
   return _emit({"ok": False, "error": str(exc)}, EXIT_FAIL)
  return _emit({"ok": True, "provenance": prov})
+def cmd_eval_cleanroom(args: argparse.Namespace) -> int:
+ from runtime import skill_evaluator_cleanroom
+ from runtime import skill_frontmatter_rsi_codemod
+ target = Path(args.file)
+ if target.is_symlink() or not target.is_file():
+  return _emit({"ok": False, "error": f"skill file missing or symlinked: {target}"}, EXIT_FAIL)
+ md = target.read_text(encoding="utf-8", errors="replace")
+ parsed = skill_evaluator_cleanroom.parse_frontmatter_strict(md)
+ tier1 = skill_evaluator_cleanroom.score_tier1(parsed)
+ h15 = skill_evaluator_cleanroom.harness_check_15(parsed, strict_harness=args.strict)
+ desc_issues = skill_frontmatter_rsi_codemod.audit_description_portability(parsed.frontmatter.get("description", ""))
+ ok = bool(tier1["pass"]) and h15["exit_code"] == 0 and not desc_issues
+ return _emit({"ok": ok, "tier1": tier1, "harness15": h15, "description_issues": desc_issues}, EXIT_OK if ok else EXIT_FAIL)
 def main(argv: list[str] | None = None) -> int:
  ap = argparse.ArgumentParser(prog="chaos-engine tool skill")
  ap.add_argument("--root", type=Path, default=None)
@@ -452,6 +465,7 @@ def main(argv: list[str] | None = None) -> int:
  p = sub.add_parser("lock"); p.add_argument("--verify", action="store_true"); p.add_argument("--lock-file", default="skills-lock.json"); p.add_argument("--source", default="local"); p.add_argument("--source-type", default="local"); p.add_argument("--commit", default=""); p.set_defaults(func=cmd_lock)
  p = sub.add_parser("well-known"); p.add_argument("--output", default=""); p.set_defaults(func=cmd_wellknown)
  p = sub.add_parser("export-bot"); p.add_argument("slug"); p.add_argument("--dest", required=True); p.add_argument("--alias", default=None); p.add_argument("--source-repo", default="AutomatestHQ/chaos-engine"); p.add_argument("--commit", default="HEAD"); p.add_argument("--reserved", nargs="*", default=[]); p.add_argument("--no-lint", action="store_true"); p.set_defaults(func=cmd_export_bot)
+ p = sub.add_parser("eval-cleanroom"); p.add_argument("file"); p.add_argument("--strict", action="store_true"); p.set_defaults(func=cmd_eval_cleanroom)
  ns = ap.parse_args(argv)
  return int(ns.func(ns))
 if __name__ == "__main__": raise SystemExit(main())

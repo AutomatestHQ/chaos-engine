@@ -40,3 +40,11 @@ def test_secure_by_design_skills_reachable_and_sanitized() -> None:
   text = path.read_text(encoding="utf-8")
   for pattern in PII_PATTERNS:
    assert not pattern.search(text), f"PII/local pattern {pattern.pattern} in {path}"
+def test_ccb_cloud_queue_compat_gates() -> None:
+ apk = (ADDON_ROOT / "skills" / "apk-delivery" / "SKILL.md").read_text(encoding="utf-8")
+ sealed = (ADDON_ROOT / "skills" / "sealed-release-cicd" / "SKILL.md").read_text(encoding="utf-8")
+ doc = (REPO_ROOT / "addons" / "chaos-control-playbooks" / "skills" / "desktop-bench-doctor" / "SKILL.md").read_text(encoding="utf-8")
+ for tok in ("# X-ChaosControl-Managed: v4", "drive_worker_configured: true", "CHAOS_OWNER_PBKDF2_SALT_B64", "12-key", "export-vault-bundle"):
+  assert tok in apk
+ assert "12-key" in sealed and "Dual-Transport Parity" in sealed
+ assert "drive_owner_hash_salt_missing: false" in doc and "AT-SPI2" in doc
