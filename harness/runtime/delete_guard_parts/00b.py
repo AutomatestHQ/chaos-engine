@@ -116,6 +116,8 @@ def _consume_wrapper_options(
  chdir_long = "--chdir" if head in {"env", "sudo"} else ""
  chdir_short = "C" if head == "env" else ("D" if head == "sudo" else "")
  saw_pid = False
+ saw_command_query = False
+ start_index = index
  index += 1
  while index < len(arguments):
   tok = arguments[index]
@@ -205,6 +207,8 @@ def _consume_wrapper_options(
      return arguments, index, True, split_depth
     if head in {"chrt", "taskset"} and ch == "p":
      saw_pid = True
+    if head == "command" and ch in {"v", "V"}:
+     saw_command_query = True
    if not consumed:
     index += 1
    continue
@@ -217,6 +221,8 @@ def _consume_wrapper_options(
    index += 1
    continue
   break
+ if head == "command" and saw_command_query:
+  return arguments, start_index, False, split_depth
  if head == "timeout" and index < len(arguments):
   dur = arguments[index]
   if (
@@ -441,3 +447,364 @@ def _mktemp_dir_status(rhs: str) -> tuple[bool, bool]:
 def _is_safe_mktemp_dir(rhs: str) -> bool:
  """True only for `mktemp -d` staying inside an absolute temp root (#1362)."""
  return _mktemp_dir_status(rhs)[0]
+
+_CLEAN_SCRIPT_SAFE_TOOL_BASENAMES: dict[str, str] = {
+ "APKSIGNER": "apksigner",
+ "AAPT": "aapt",
+ "AAPT2": "aapt2",
+ "ZIPALIGN": "zipalign",
+ "D8": "d8",
+ "BUNDLETOOL": "bundletool",
+ "JARSIGNER": "jarsigner",
+ "KEYTOOL": "keytool",
+ "ADB": "adb",
+ "SDKMANAGER": "sdkmanager",
+ "JAVAC": "javac",
+ "JAVA": "java",
+}
+_CLEAN_SCRIPT_SAFE_TOOL_VARS = frozenset(_CLEAN_SCRIPT_SAFE_TOOL_BASENAMES)
+_CLEAN_SCRIPT_TEXT: contextvars.ContextVar[str] = contextvars.ContextVar("ce_clean_script_text", default="")
+_SAFE_SDK_PREFIX_SEG_RE = re.compile(r"^(?:[A-Za-z0-9._+-]+|\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\}))$")
+
+
+def _tool_base_matches(base: str, expected_base: str) -> bool:
+ if not base or any(ch in base for ch in ("$", "`", "\\", "'", '"', ";", "|", "&")) or any(ch.isspace() for ch in base):
+  return False
+ low = base.casefold()
+ for ext in (".exe", ".bat", ".cmd"):
+  if low.endswith(ext):
+   low = low[: -len(ext)]
+   break
+ return low == expected_base
+
+
+def _tool_path_matches_expected(val: str, expected_base: str, *, allow_prefix_vars: bool = False) -> bool:
+ if not val or any(ch in val for ch in ("`", "\\", "'", '"', ";", "|", "&", "\n", "\r", "\0")) or any(ch.isspace() for ch in val):
+  return False
+ parts = val.replace("\\", "/").split("/")
+ if ".." in parts:
+  return False
+ base = parts[-1]
+ if not _tool_base_matches(base, expected_base):
+  return False
+ prefix_parts = parts[:-1]
+ if allow_prefix_vars:
+  return all(p == "" or _SAFE_SDK_PREFIX_SEG_RE.fullmatch(p) is not None for p in prefix_parts)
+ return "$" not in val
+
+
+def _safe_tool_cmd_sub_atom(atom: str, expected_base: str, script_text: str) -> bool:
+ s = atom.strip()
+ if not s:
+  return False
+ if re.fullmatch(rf"command\s+-v\s+(?:--\s+)?{re.escape(expected_base)}(?:\s+2>/dev/null)?", s):
+  return True
+ m = re.fullmatch(r"""resolve_sdk_bin\s+["']([^"']+)["']""", s)
+ if m and _tool_path_matches_expected(m.group(1), expected_base, allow_prefix_vars=True):
+  fn_m = re.search(r"(?:^|\n)\s*(?:function\s+)?resolve_sdk_bin\s*(?:\(\s*\))?\s*\{([\s\S]*?)(?:\n\}|\s*\})", script_text)
+  if fn_m is None:
+   return False
+  body = fn_m.group(1)
+  return not (DELETE_WORD.search(body) or _EVAL_WORD.search(body))
+ return False
+
+
+def _safe_tool_rhs_in_script(rhs: str, ident: str, expected_base: str, script_text: str) -> bool:
+ s = rhs.strip()
+ if not s or "\n" in s or "\r" in s or "`" in s:
+  return False
+ if _tool_path_matches_expected(s, expected_base, allow_prefix_vars=True):
+  return True
+ if s.startswith("$(") and s.endswith(")"):
+  try:
+   if _scan_balanced_paren(s, 1) != len(s):
+    return False
+  except ValueError:
+   return False
+  inner = s[2:-1].strip()
+  return bool(inner) and all(_safe_tool_cmd_sub_atom(part, expected_base, script_text) for part in inner.split("||"))
+ for prefix in (f"${{{ident}:-", f"${{{ident}_BIN:-"):
+  if s.startswith(prefix) and s.endswith("}"):
+   try:
+    if _scan_balanced_brace(s, 0, None) != len(s):
+     return False
+   except ValueError:
+    return False
+   fb = s[len(prefix) : -1].strip()
+   if fb.startswith("$(") and fb.endswith(")"):
+    try:
+     if _scan_balanced_paren(fb, 1) != len(fb):
+      return False
+    except ValueError:
+     return False
+    inner = fb[2:-1].strip()
+    return bool(inner) and all(_safe_tool_cmd_sub_atom(part, expected_base, script_text) for part in inner.split("||"))
+   return _tool_path_matches_expected(fb.strip("'\""), expected_base, allow_prefix_vars=True)
+ return False
+
+
+def _has_unsafe_printf_v(rest: list[str], watch: set[str]) -> bool:
+ for idx, a in enumerate(rest):
+  if a == "--":
+   break
+  if a == "-v":
+   if idx + 1 >= len(rest):
+    return True
+   tgt = rest[idx + 1]
+   if tgt in watch or "$" in tgt or "`" in tgt:
+    return True
+  elif a.startswith("-v") and len(a) > 2:
+   tgt = a[2:]
+   if tgt in watch or "$" in tgt or "`" in tgt:
+    return True
+ return False
+
+
+def _has_unsafe_read(rest: list[str], watch: set[str]) -> bool:
+ targets = [a for a in rest if not a.startswith("-")]
+ if not targets:
+  return True
+ return any(re.split(r"[\[\s]", a)[0] in watch or "$" in a or "`" in a for a in targets)
+
+
+def _has_unsafe_env_builtin(head_tok: str, rest: list[str], watch: set[str]) -> bool:
+ if head_tok not in {"export", "readonly", "local", "declare", "typeset"}:
+  return False
+ if head_tok in {"declare", "typeset", "local"} and any("n" in a[1:] for a in rest if a.startswith("-") and not a.startswith("--")):
+  return True
+ for a in rest:
+  if a.startswith("-"):
+   continue
+  m = _ASSIGNMENT_WORD.fullmatch(a)
+  if m:
+   if m.group("name") in watch:
+    continue
+   continue
+  if a in watch or "$" in a or "`" in a:
+   return True
+ return False
+
+
+def _outer_env_tool_override_safe(outer: str, ident: str, expected_base: str) -> bool:
+ if not outer:
+  return True
+ watch = {ident, f"{ident}_BIN"}
+ try:
+  events = _parse_shell(outer)
+ except ValueError:
+  return False
+
+ def _walk(evs) -> bool:
+  for kind, payload in evs:
+   if kind != "cmd" or not isinstance(payload, _SimpleCommand):
+    continue
+   head_tok, _raw, rest, _chdirs, _hf, split_depth = _head_full(payload.words)
+   if _hf or split_depth > 0:
+    return False
+   if head_tok in {"eval", "source", ".", "mapfile", "readarray", "for", "select", "declare", "typeset"}:
+    return False
+   if head_tok == "printf" and _has_unsafe_printf_v(rest, watch):
+    return False
+   if head_tok == "read" and _has_unsafe_read(rest, watch):
+    return False
+   if _has_unsafe_env_builtin(head_tok, rest, watch):
+    return False
+   for word in payload.words:
+    m = _ASSIGNMENT_WORD.fullmatch(word)
+    if not m or m.group("name") not in watch:
+     continue
+    if m.group("append") == "+=":
+     return False
+    val = m.group("value")
+    if any(sub in val for sub in ("$(", "`")) or not _tool_path_matches_expected(val, expected_base, allow_prefix_vars=False):
+     return False
+   for sub in payload.cmd_subs:
+    if any(w in sub for w in watch):
+     try:
+      if not _walk(_parse_shell(sub)):
+       return False
+     except ValueError:
+      return False
+  return True
+
+ return _walk(events)
+
+
+def _script_tool_assign_safe(script_text: str, ident: str, expected_base: str) -> bool:
+ if not script_text:
+  return False
+ if re.search(r"\$\{![^}]+\}", script_text) or re.search(rf"\b{re.escape(ident)}\s*\[", script_text):
+  return False
+ if re.search(rf"(?:^|[;\n\s])(?:for|select)\s+{re.escape(ident)}\b", script_text):
+  return False
+ try:
+  events = _parse_shell(script_text)
+ except ValueError:
+  return False
+ watch = {ident}
+ saw_assign = False
+
+ def _walk(evs, *, credit: bool) -> bool:
+  nonlocal saw_assign
+  for kind, payload in evs:
+   if kind != "cmd" or not isinstance(payload, _SimpleCommand):
+    continue
+   head_tok, _raw, rest, _chdirs, _hf, split_depth = _head_full(payload.words)
+   if _hf or split_depth > 0:
+    return False
+   if head_tok in {"eval", "source", ".", "mapfile", "readarray"}:
+    return False
+   if head_tok in {"for", "select"} and rest and rest[0] == ident:
+    return False
+   if head_tok == "printf" and _has_unsafe_printf_v(rest, watch):
+    return False
+   if head_tok == "read" and (ident == "REPLY" or _has_unsafe_read(rest, watch)):
+    return False
+   if _has_unsafe_env_builtin(head_tok, rest, watch):
+    return False
+   for word in payload.words:
+    m = _ASSIGNMENT_WORD.fullmatch(word)
+    if not m or m.group("name") != ident:
+     continue
+    if m.group("append") == "+=":
+     return False
+    if not _safe_tool_rhs_in_script(m.group("value"), ident, expected_base, script_text):
+     return False
+    if credit:
+     saw_assign = True
+   for sub in payload.cmd_subs:
+    try:
+     if not _walk(_parse_shell(sub), credit=False):
+      return False
+    except ValueError:
+     return False
+  return True
+
+ return _walk(events, credit=True) and saw_assign
+
+
+def _head_token_is_quoted(head: str, words: list[str], quote_masks: list[str] | None) -> bool:
+ if quote_masks is None or len(quote_masks) != len(words):
+  return False
+ for word, mask in zip(words, quote_masks):
+  if ENV_ASSIGNMENT.match(word):
+   continue
+  if word == head or os.path.basename(word) == head:
+   return bool(mask) and len(mask) == len(word) and set(mask) == {"1"}
+ return False
+
+
+def _is_allowed_clean_script_tool_head(
+ head: str,
+ words: list[str],
+ *,
+ clean_tracked: bool = False,
+ quote_masks: list[str] | None = None,
+) -> bool:
+ """Allow known non-delete Android/verification tool variables inside clean tracked repo scripts (#1540)."""
+ script_text = _CLEAN_SCRIPT_TEXT.get() or ""
+ if clean_tracked is not True or not script_text:
+  return False
+ ident = _simple_head_name(head)
+ expected_base = _CLEAN_SCRIPT_SAFE_TOOL_BASENAMES.get(ident or "")
+ if not ident or not expected_base:
+  return False
+ if not _head_token_is_quoted(head, words, quote_masks):
+  _note_span(words)
+  raise Unsure(f"computed command head ({head})")
+ if any(_DELETE_STYLE_FLAG.fullmatch(w) for w in words[1:]):
+  return False
+ if not _outer_env_tool_override_safe(_COMMAND.get() or "", ident, expected_base):
+  _note_span(words)
+  raise Unsure(f"computed command head ({head})")
+ if not _script_tool_assign_safe(script_text, ident, expected_base):
+  _note_span(words)
+  raise Unsure(f"computed command head ({head})")
+ return True
+
+
+_CE_TRACKED_TELEMETRY = frozenset({
+ f"{STATE_DIR}/addon-denials.json",
+ f"{STATE_DIR}/delegation-outcomes.jsonl",
+ f"{STATE_DIR}/delegation-plan-step.json",
+ f"{STATE_DIR}/delegation-receipt.json",
+ f"{STATE_DIR}/diff-snapshot.json",
+ f"{STATE_DIR}/direct-edits.jsonl",
+ f"{STATE_DIR}/doctor-failure.json",
+ f"{STATE_DIR}/env-blockers.jsonl",
+ f"{STATE_DIR}/host-completion.json",
+ f"{STATE_DIR}/host-telemetry.json",
+ f"{STATE_DIR}/install-console.log",
+ f"{STATE_DIR}/install-trace.json",
+ f"{STATE_DIR}/model-switches.jsonl",
+ f"{STATE_DIR}/open-pull-request.json",
+ f"{STATE_DIR}/owner-finish-goal.json",
+ f"{STATE_DIR}/phase-ledger.json",
+ f"{STATE_DIR}/recommended-tier.json",
+ f"{STATE_DIR}/retrieve-justification.json",
+ f"{STATE_DIR}/retrieve-usage.json",
+ f"{STATE_DIR}/review-rounds.json",
+ f"{STATE_DIR}/review-rounds.jsonl",
+ f"{STATE_DIR}/scope-freeze.json",
+ f"{STATE_DIR}/session-mode.json",
+ f"{STATE_DIR}/writer-attributions.jsonl",
+})
+_SEALED_BUILD_CONFIG_REL = ".chaos-engine/ephemeral-build-paths.txt"
+
+
+def _load_sealed_build_patterns(wt_path: Path, *, remote_ref: str | None = None) -> tuple[re.Pattern[str], ...]:
+ """Load repo-declared ephemeral sealed-build patterns strictly from HEAD or remote default blob (#1520)."""
+ blob = _blob_bytes(wt_path, "HEAD", _SEALED_BUILD_CONFIG_REL)
+ if blob is None and remote_ref:
+  blob = _blob_bytes(wt_path, remote_ref, _SEALED_BUILD_CONFIG_REL)
+ if not blob:
+  return ()
+ try:
+  text = blob.decode("utf-8")
+ except UnicodeDecodeError:
+  return ()
+ compiled: list[re.Pattern[str]] = []
+ for raw in text.splitlines():
+  pat = raw.strip().replace("\\", "/")
+  if not pat or pat.startswith("#"):
+   continue
+  while pat.startswith("./"):
+   pat = pat[2:]
+  pat = pat.rstrip("/")
+  parts = pat.split("/") if pat else []
+  first_seg = parts[0] if parts else ""
+  if (
+   not pat
+   or pat.startswith("/")
+   or re.match(r"^[A-Za-z]:", pat)
+   or ".." in parts
+   or not first_seg
+   or first_seg in {".", "..", ".git"}
+   or any(ch in first_seg for ch in ("*", "?", "[", "]"))
+  ):
+   continue
+  compiled.append(_pattern_regex(pat))
+  if not pat.endswith("/**"):
+   compiled.append(_pattern_regex(f"{pat}/**"))
+ return tuple(compiled)
+
+
+def _matches_sealed_build_patterns(rel_clean: str, patterns: tuple[re.Pattern[str], ...]) -> bool:
+ norm = rel_clean.strip("/")
+ if not norm or not patterns:
+  return False
+ return any(rx.match(norm) is not None for rx in patterns)
+
+
+def _worktree_head_merged_status(wt_path: Path) -> tuple[str | None, bool]:
+ """Return (remote_default_ref, head_is_merged) for linked worktree cleanup (#1520)."""
+ remote_ref = _remote_default_branch_ref(wt_path)
+ if remote_ref is None:
+  return None, False
+ if _git(wt_path, "merge-base", "--is-ancestor", "HEAD", remote_ref).returncode == 0:
+  return remote_ref, True
+ head_branch = _git(wt_path, "symbolic-ref", "--short", "--quiet", "HEAD")
+ branch_name = head_branch.stdout.strip() if head_branch.returncode == 0 else ""
+ if branch_name and _branch_squash_merged_ok(wt_path, branch_name, remote_ref):
+  return remote_ref, True
+ return remote_ref, False

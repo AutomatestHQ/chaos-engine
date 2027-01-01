@@ -1505,5 +1505,184 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
    for mod, fn in ((G, lambda: G._live_git_for_dir(lock.parent, repo)), (stores, lambda: stores._live_git_holds_snapshot(repo, lock))):
     with _PO(Path,"is_dir",lambda self:False if str(self)=="/proc" else real_is_dir(self)),_PO(mod.os,"name","posix"),_PO(mod.shutil,"which",lambda c:f"/usr/bin/{c}" if c in {"ps","lsof"} else None),_PO(mod.subprocess,"run",side_effect=lambda cmd,**_k:subprocess.CompletedProcess(cmd,0,stdout=ps_sp if cmd[0]=="ps" else f"p999\nn{repo}\n",stderr="")):
      self.assertTrue(fn())
+ def test_1520_sealed_build_worktree_cleanup_and_telemetry_surface(self)->None:
+  """#1520: merged detached worktrees with repo-declared ephemeral sealed-build inputs clean cleanly; dirty/primary/unmerged fail closed."""
+  for expected in (
+   ".chaos-engine-state/delegation-receipt.json",
+   ".chaos-engine-state/delegation-outcomes.jsonl",
+   ".chaos-engine-state/review-rounds.json",
+   ".chaos-engine-state/review-rounds.jsonl",
+   ".chaos-engine-state/writer-attributions.jsonl",
+   ".chaos-engine-state/diff-snapshot.json",
+   ".chaos-engine-state/open-pull-request.json",
+   ".chaos-engine-state/direct-edits.jsonl",
+   ".chaos-engine-state/retrieve-justification.json",
+   ".chaos-engine-state/retrieve-usage.json",
+  ):
+   self.assertIn(expected, G._CE_TRACKED_TELEMETRY)
+  with _TD() as td:
+   base = Path(td).resolve()
+   primary = _origin_repo(
+    base,
+    "primary",
+    {
+     ".chaos-engine/ephemeral-build-paths.txt": "# Sealed build inputs\nandroid-app/src/main/assets/\ntools/rog-baker/RELEASE_META.json\n",
+     "README.md": "ok\n",
+     "src/Main.java": "class Main {}\n",
+    },
+    sym_head=True,
+   )
+   wt = base / "rel-detached"
+   git(primary, "worktree", "add", "--detach", str(wt), "origin/main")
+   (wt / "android-app" / "src" / "main" / "assets").mkdir(parents=True)
+   _w(wt / "android-app" / "src" / "main" / "assets" / "sealed.bin", "payload")
+   (wt / "tools" / "rog-baker").mkdir(parents=True)
+   _w(wt / "tools" / "rog-baker" / "RELEASE_META.json", '{"v":"1"}\n')
+   self.assertEqual("", G._worktree_remove_reason(wt, forced=True))
+   self.assertEqual("", G._worktree_remove_reason(wt, forced=False))
+   # Primary checkout stays strictly fail-closed even with matching ephemeral files
+   (primary / "tools" / "rog-baker").mkdir(parents=True)
+   _w(primary / "tools" / "rog-baker" / "RELEASE_META.json", '{"v":"1"}\n')
+   self.assertIn("primary checkout", G._worktree_remove_reason(primary, forced=True))
+   # Dirty tracked source file inside merged detached worktree stays fail-closed
+   _w(wt / "src" / "Main.java", "class Main { int x; }\n")
+   self.assertIn("dirty/untracked", G._worktree_remove_reason(wt, forced=True))
+   git(wt, "checkout", "--", "src/Main.java")
+   # Untracked file outside declared sealed-build paths stays fail-closed
+   _w(wt / "notes.txt", "unsaved\n")
+   self.assertIn("dirty/untracked", G._worktree_remove_reason(wt, forced=True))
+   (wt / "notes.txt").unlink()
+   # Tampering with .chaos-engine/ephemeral-build-paths.txt locally in worktree cannot smuggle dirty files
+   _w(wt / ".chaos-engine" / "ephemeral-build-paths.txt", "notes.txt\n")
+   _w(wt / "notes.txt", "smuggled\n")
+   self.assertIn("dirty/untracked", G._worktree_remove_reason(wt, forced=True))
+   git(wt, "checkout", "--", ".chaos-engine/ephemeral-build-paths.txt")
+   (wt / "notes.txt").unlink()
+   # Unmerged commit inside detached worktree stays fail-closed (even with declared sealed-build files)
+   _w(wt / "README.md", "unmerged\n")
+   git(wt, "add", "README.md")
+   git(wt, "commit", "-qm", "unmerged")
+   self.assertIn("dirty/untracked", G._worktree_remove_reason(wt, forced=True))
+   (wt / "android-app" / "src" / "main" / "assets" / "sealed.bin").unlink()
+   (wt / "tools" / "rog-baker" / "RELEASE_META.json").unlink()
+   self.assertIn("not merged", G._worktree_remove_reason(wt, forced=True))
+ def test_1540_command_v_and_clean_build_apk_script_tool_heads(self)->None:
+  """#1540: command -v/$APKSIGNER/$AAPT2 in clean tracked build scripts do not false-positive; unsafe cases stay blocked."""
+  with _PO(G, "DEFAULT_ALLOW", ()), _TD() as td:
+   repo = Path(td).resolve()
+   git(repo, "init", "-q", "-b", "main")
+   _w(repo / "precious.txt", "keep\n")
+   build_sh = repo / "build-apk.sh"
+   _w(
+    build_sh,
+    '#!/usr/bin/env bash\n'
+    'set -euo pipefail\n'
+    'for cand in python3 python; do\n'
+    '  if command -v "$cand" >/dev/null 2>&1; then break; fi\n'
+    'done\n'
+    'APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"\n'
+    'AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"\n'
+    '"$APKSIGNER" verify --verbose "$APK_PATH"\n'
+    'BADGING="$("$AAPT2" dump badging "$APK_PATH")"\n'
+    'echo "$BADGING"\n',
+   )
+   git(repo, "add", "precious.txt", "build-apk.sh")
+   git(repo, "commit", "-qm", "init")
+   # Clean tracked script passes even when outer command has command substitutions
+   self.assertEqual("", G.block_reason(f"KEY_PASS=$(cat /tmp/p) bash {build_sh} release --distribution personal", repo, repo))
+   # Standalone command -v / -V with computed variable does not raise computed command head
+   self.assertEqual("", G.block_reason('for cand in a b; do command -v "$cand"; command -V "$cand"; done', repo, repo))
+   # Command substitution inside command -v still catches real deletes
+   self.assertIn("precious.txt", G.block_reason('command -v "$(rm -rf precious.txt)"', repo, repo))
+   # Raw inline APKSIGNER without clean tracked script stays fail-closed
+   self.assertIn("computed command head", G.block_reason('APKSIGNER=$(printf "%s%s" r m); "$APKSIGNER" precious.txt', repo, repo))
+   # Overriding APKSIGNER to rm in outer command stays fail-closed
+   self.assertNotEqual("", G.block_reason(f"APKSIGNER=rm bash {build_sh}", repo, repo))
+   # Untracked/modified script stays fail-closed on computed tool head
+   _w(build_sh, build_sh.read_text(encoding="utf-8") + 'echo dirty\n')
+   self.assertIn("computed command head", G.block_reason(f"KEY_PASS=$(cat /tmp/p) bash {build_sh}", repo, repo))
+   git(repo, "checkout", "--", "build-apk.sh")
+   # R1 P1 hardening: quoted/escaped/arbitrary outer overrides and script-internal printf/read/declare/concat/eval tricks stay blocked
+   for bad_outer in (
+    f'APKSIGNER=r"m" bash {build_sh}',
+    f'APKSIGNER=/usr/bin/r\\m bash {build_sh}',
+    f"APKSIGNER='/usr/bin/r''m' bash {build_sh}",
+    f'APKSIGNER=/tmp/evil_tool bash {build_sh}',
+    f'APKSIGNER=/usr/bin/find bash {build_sh}',
+    f'APKSIGNER=curl bash {build_sh}',
+   ):
+    self.assertNotEqual("", G.block_reason(bad_outer, repo, repo), bad_outer)
+   for idx, bad_body in enumerate((
+    'APKSIGNER=apksigner; printf -v APKSIGNER "%s%s" r m; "$APKSIGNER" precious.txt\n',
+    'APKSIGNER="/bin/""r""m"; "$APKSIGNER" precious.txt\n',
+    'X=r; Y=m; APKSIGNER="$X$Y"; "$APKSIGNER" precious.txt\n',
+    'APKSIGNER=$(printf "%s%s" r m); "$APKSIGNER" precious.txt\n',
+    'APKSIGNER="/usr/bin/apksigner"; read APKSIGNER <<< "rm"; "$APKSIGNER" precious.txt\n',
+    'APKSIGNER="/usr/bin/apksigner"; declare APKSIGNER=rm; "$APKSIGNER" precious.txt\n',
+    'APKSIGNER="/usr/bin/apksigner"; true && APKSIGNER=rm; "$APKSIGNER" precious.txt\n',
+    'APKSIGNER="${TOOL}"; "$APKSIGNER" precious.txt\n',
+   )):
+    sp = repo / f"bad_tool_{idx}.sh"
+    _w(sp, "#!/usr/bin/env bash\n" + bad_body)
+    git(repo, "add", sp.name)
+    git(repo, "commit", "-qm", f"bad_{idx}")
+    self.assertNotEqual("", G.block_reason(f"KEY_PASS=$(cat /tmp/p) TOOL=rm bash {sp}", repo, repo), f"bad_tool_{idx}")
+   # R1 P1 #4 & P2 #6: top-level wildcards rejected in ephemeral-build-paths.txt, and empty HEAD blob does not fall back
+   (repo / ".chaos-engine").mkdir(exist_ok=True)
+   _w(repo / ".chaos-engine" / "ephemeral-build-paths.txt", "?*\n*/**\n*/*\n*.txt\nandroid-app/assets/\n")
+   git(repo, "add", ".chaos-engine/ephemeral-build-paths.txt")
+   git(repo, "commit", "-qm", "wildcards")
+   pats = G._load_sealed_build_patterns(repo)
+   self.assertFalse(G._matches_sealed_build_patterns("notes.txt", pats))
+   self.assertFalse(G._matches_sealed_build_patterns("sub/file.txt", pats))
+   self.assertTrue(G._matches_sealed_build_patterns("android-app/assets/x.bin", pats))
+   # Empty HEAD blob must not fall back to remote_ref
+   _w(repo / ".chaos-engine" / "ephemeral-build-paths.txt", "")
+   git(repo, "add", ".chaos-engine/ephemeral-build-paths.txt")
+   git(repo, "commit", "-qm", "empty-ephemeral")
+   self.assertEqual((), G._load_sealed_build_patterns(repo, remote_ref="HEAD~1"))
+   # R2 P1 & P2 hardening: quote-spliced outer env, env -S, attached printf -v, for/trap/cmd_sub/stdout-exec/unquoted-head, balanced nested ${BT_VER}, and .env/nested .git inside sealed dir
+   for bad_r2_outer in (
+    f"env APK'SIGNER_BIN'=/bin/rm bash {build_sh}",
+    f'export APK"SIGNER_BIN"=/bin/rm; bash {build_sh}',
+    f'env -S "-i APKSIGNER_BIN=/bin/rm bash {build_sh}"',
+    f'printf -vAPKSIGNER_BIN /bin/rm; bash {build_sh}',
+    f'V="APKSIGNER_BIN=/bin/rm"; export "$V"; bash {build_sh}',
+    f"for APKSIGNER_BIN in /bin/rm; do bash {build_sh}; done",
+   ):
+    self.assertNotEqual("", G.block_reason(bad_r2_outer, repo, repo), bad_r2_outer)
+   for idx, bad_r2_body in enumerate((
+    'APKSIGNER="/usr/bin/apksigner"\nOUT="$(APKSIGNER=/bin/rm; "$APKSIGNER" precious.txt)"\n',
+    'APKSIGNER="/usr/bin/apksigner"\ntrap \'true; APKSIGNER=/bin/rm; "$APKSIGNER" precious.txt\' EXIT\n',
+    'APKSIGNER="/usr/bin/apksigner"\nfor APKSIGNER in /bin/rm; do "$APKSIGNER" precious.txt; done\n',
+    'APKSIGNER="$(/tmp/apksigner)"\n"$APKSIGNER" precious.txt\n',
+    'APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"\n$APKSIGNER precious.txt\n',
+    'APKSIGNER="/usr/bin/apksigner"\nX=APKSIGNER; printf -v "$X" /bin/rm; "$APKSIGNER" precious.txt\n',
+   )):
+    sp2 = repo / f"bad_r2_{idx}.sh"
+    _w(sp2, "#!/usr/bin/env bash\n" + bad_r2_body)
+    git(repo, "add", sp2.name)
+    git(repo, "commit", "-qm", f"bad_r2_{idx}")
+    self.assertNotEqual("", G.block_reason(f'ANDROID_HOME="/bin/rm -rf " bash {sp2}', repo, repo), f"bad_r2_{idx}")
+   nested_sh = repo / "nested_bt.sh"
+   _w(
+    nested_sh,
+    '#!/usr/bin/env bash\n'
+    'resolve_sdk_bin() { printf "%s" "$1"; }\n'
+    'APKSIGNER="${APKSIGNER_BIN:-$(command -v apksigner 2>/dev/null || resolve_sdk_bin "$ANDROID_HOME/build-tools/${BT_VER}/apksigner")}"\n'
+    '"$APKSIGNER" verify --verbose "$APK_PATH"\n',
+   )
+   git(repo, "add", nested_sh.name)
+   git(repo, "commit", "-qm", "nested_bt")
+   self.assertEqual("", G.block_reason(f"KEY_PASS=$(cat /tmp/p) bash {nested_sh}", repo, repo))
+   # R2 P2: never_touch (.env) and nested .git inside declared sealed-build dir must stay blocked
+   pats_env = (G._pattern_regex("tools/rog-baker"), G._pattern_regex("tools/rog-baker/**"))
+   (repo / "tools" / "rog-baker" / "sub" / ".git").mkdir(parents=True)
+   _w(repo / "tools" / "rog-baker" / ".env", "SECRET=1\n")
+   _w(repo / "tools" / "rog-baker" / "sub" / ".git" / "HEAD", "ref: refs/heads/main\n")
+   ok_env, _ = G._is_ce_self_cleanup_entry(repo, "?? tools/rog-baker/.env", adopted={}, primary=None, sealed_build_patterns=pats_env)
+   ok_git, _ = G._is_ce_self_cleanup_entry(repo, "?? tools/rog-baker/sub/.git/HEAD", adopted={}, primary=None, sealed_build_patterns=pats_env)
+   self.assertFalse(ok_env)
+   self.assertFalse(ok_git)
 if __name__=="__main__":
  unittest.main()

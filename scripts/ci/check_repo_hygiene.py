@@ -140,8 +140,16 @@ BUNDLE_CAP = 9500
 # 2026-12-31 (#1488,#1489): Measured census 22165098, 2454 B slack; pruning: AST-identical indent (-63705 B), +0 B L1.
 # 2026-12-31 (#1511): Measured census 22167853, 723 B slack; pruning: none (+0 B L1, ratchet 6288->6289 KiB).
 # 2026-12-31 (#1510): Measured census 22167027, 1549 B slack; pruning: AST-identical indent/blank reclaim (-20355 B), +0 B L1.
-SIZE_CAP = 15 * 1024 * 1024 + 6289 * 1024
+# 2027-01-01 (#1519, D4-A, Governance-Approved: #1519): Measured census 22209731, 5053245 B slack; pruning: zero dead_modules, scoped caps (runtime/tests/addons/other), +0 B L1.
+SIZE_CAP = 13 * 1024 * 1024 + 8 * 1024 * 1024 + 3 * 1024 * 1024 + 2 * 1024 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
+SCOPED_SIZE_CAPS = {
+ "runtime": 13 * 1024 * 1024,
+ "tests": 8 * 1024 * 1024,
+ "addons": 3 * 1024 * 1024,
+ "other": 2 * 1024 * 1024,
+}
+_RUNTIME_SCOPE_PREFIXES = ("harness/", "installer/", "scripts/")
 _CONSOLIDATED_TEST_FILES = frozenset(
  {
   "test_delete_guard.py",
@@ -470,38 +478,104 @@ def purity_failures(root: Path) -> list[str]:
      failing.append(rel)
  return failing
 
+def size_scope_for_path(relative: str) -> str:
+ """Classify a tracked relative path into a D4-A scoped size bucket (#1519)."""
+ norm = relative.replace("\\", "/")
+ while norm.startswith("./"):
+  norm = norm[2:]
+ norm = norm.lstrip("/")
+ if norm.startswith(_RUNTIME_SCOPE_PREFIXES):
+  return "runtime"
+ if norm.startswith("tests/"):
+  return "tests"
+ if norm.startswith("addons/"):
+  return "addons"
+ return "other"
+
+def scoped_size_counts(
+ root: Path,
+ *,
+ include_untracked: bool = False,
+) -> dict[str, int]:
+ """Return tracked byte totals per D4-A scope bucket (#1519)."""
+ root = Path(root)
+ counts = {bucket: 0 for bucket in SCOPED_SIZE_CAPS}
+ for relative in _census_paths(root, include_untracked=include_untracked):
+  path = root / relative
+  if not path.is_file():
+   continue
+  try:
+   size = path.stat().st_size
+  except OSError:
+   continue
+  bucket = size_scope_for_path(relative)
+  counts[bucket] = counts.get(bucket, 0) + size
+ return counts
+
+def scoped_size_failures(
+ root: Path,
+ *,
+ caps: dict[str, int] | None = None,
+ include_untracked: bool = False,
+) -> list[str]:
+ """Fail when any D4-A scoped tree exceeds its dedicated byte cap (#1519)."""
+ active_caps = SCOPED_SIZE_CAPS if caps is None else caps
+ counts = scoped_size_counts(root, include_untracked=include_untracked)
+ failures: list[str] = []
+ for bucket, cap in active_caps.items():
+  used = counts.get(bucket, 0)
+  if used > cap:
+   failures.append(f"scope[{bucket}]: {used} > {cap}")
+ return failures
+
 def size_failures(
  root: Path,
  *,
  file_cap: int | None = None,
  byte_cap: int = SIZE_CAP,
  include_untracked: bool = False,
+ scoped_caps: dict[str, int] | None = None,
+ check_scoped: bool | None = None,
 ) -> list[str]:
- """Tracked paths over an explicit file cap or the SIZE_CAP byte cap.
+ """Tracked paths over an explicit file cap, SIZE_CAP, or D4-A scoped caps (#1519).
 
     Defaults to tracked files only (the commit). Pass ``include_untracked=True``
     to also union untracked product files. A directory that is not its own
     git toplevel is walked via filesystem walk. Omitting ``file_cap`` does not
-    fail on the tracked-file count.
+    fail on the tracked-file count. Scoped caps are enforced whenever
+    ``check_scoped=True``, ``scoped_caps`` is supplied, or ``byte_cap`` is
+    left at the default ``SIZE_CAP`` (set ``check_scoped=False`` to opt out
+    or ``check_scoped=True`` to enforce even with a custom total ``byte_cap``).
     """
  root = Path(root)
  relatives = _census_paths(root, include_untracked=include_untracked)
  count = 0
  total = 0
+ scope_totals = {bucket: 0 for bucket in (SCOPED_SIZE_CAPS if scoped_caps is None else scoped_caps)}
  for relative in relatives:
   path = root / relative
   if not path.is_file():
    continue
   count += 1
   try:
-   total += path.stat().st_size
+   sz = path.stat().st_size
   except OSError:
    continue
+  total += sz
+  bucket = size_scope_for_path(relative)
+  scope_totals[bucket] = scope_totals.get(bucket, 0) + sz
  failures: list[str] = []
  if file_cap is not None and count > file_cap:
   failures.append(f"files: {count} > {file_cap}")
  if total > byte_cap:
   failures.append(f"bytes: {total} > {byte_cap}")
+ enforce_scoped = check_scoped if check_scoped is not None else (scoped_caps is not None or byte_cap == SIZE_CAP)
+ if enforce_scoped:
+  active_caps = SCOPED_SIZE_CAPS if scoped_caps is None else scoped_caps
+  for bucket, cap in active_caps.items():
+   used = scope_totals.get(bucket, 0)
+   if used > cap:
+    failures.append(f"scope[{bucket}]: {used} > {cap}")
  return failures
 
 # Skill, docs, catalog, and harness-index diffs do not need the installer matrix or Core.
@@ -800,17 +874,27 @@ def main(argv: list[str] | None = None) -> int:
    exit_code = 1
    print(f"{name}: {failure}")
  total_bytes = 0
+ scope_bytes = {bucket: 0 for bucket in SCOPED_SIZE_CAPS}
  for relative in _census_paths(root, include_untracked=arguments.include_untracked):
   path = root / relative
   if not path.is_file():
    continue
   try:
-   total_bytes += path.stat().st_size
+   sz = path.stat().st_size
   except OSError:
    continue
+  total_bytes += sz
+  bkt = size_scope_for_path(relative)
+  scope_bytes[bkt] = scope_bytes.get(bkt, 0) + sz
  if total_bytes > SIZE_CAP:
   exit_code = 1
   print(f"size_failures: bytes: {total_bytes} > {SIZE_CAP}")
+ for bkt, cap in SCOPED_SIZE_CAPS.items():
+  used = scope_bytes.get(bkt, 0)
+  print(f"scope_size[{bkt}]: {used}/{cap} (slack: {cap - used})")
+  if used > cap:
+   exit_code = 1
+   print(f"size_failures: scope[{bkt}]: {used} > {cap}")
  size_slack = SIZE_CAP - total_bytes
  print(f"size_slack: {size_slack}")
  if size_slack < 32768:

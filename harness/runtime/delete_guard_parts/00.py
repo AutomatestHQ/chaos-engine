@@ -331,9 +331,12 @@ def _head_full(arguments: list[str]) -> tuple[str, str, list[str], list[str], bo
     index += 1
    continue
   if head in WRAPPERS:
-   arguments, index, failed, split_depth = _consume_wrapper_options(head, arguments, index, chdirs, split_depth)
+   next_args, next_idx, failed, split_depth = _consume_wrapper_options(head, arguments, index, chdirs, split_depth)
    if failed:
-    return "", "", arguments[index + 1 :], chdirs, True, split_depth
+    return "", "", next_args[next_idx + 1 :], chdirs, True, split_depth
+   if head == "command" and next_idx == index:
+    return head, item, arguments[index + 1 :], chdirs, False, split_depth
+   arguments, index = next_args, next_idx
    continue
   return head, item, arguments[index + 1 :], chdirs, False, split_depth
  return "", "", [], chdirs, False, split_depth

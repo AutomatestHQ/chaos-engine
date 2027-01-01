@@ -9,8 +9,11 @@ from contextlib import redirect_stdout
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_DIR = ROOT / "addons" / "secure-by-design" / "scripts"
-if str(SCRIPT_DIR) not in sys.path:
- sys.path.insert(0, str(SCRIPT_DIR))
+CI_DIR = ROOT / "scripts" / "ci"
+for _d in (str(SCRIPT_DIR), str(CI_DIR)):
+ if _d not in sys.path:
+  sys.path.insert(0, _d)
+import check_repo_hygiene as hygiene  # noqa: E402
 import cve_triage_and_ssvc_governor as gov  # noqa: E402
 class TestCveTriageAndSsvcGovernor(unittest.TestCase):
  def test_invariants_pinned(self) -> None:
@@ -18,8 +21,14 @@ class TestCveTriageAndSsvcGovernor(unittest.TestCase):
   self.assertEqual(gov.HOOK_PYTHON_FLOOR, (3, 14))
   self.assertEqual(gov.ALWAYS_LOADED_BUDGET_BYTES, 7083)
   self.assertEqual(gov.MAX_SKILL_LISTING_CHARS, 2200)
-  self.assertEqual(gov.SIZE_CAP_BYTES, 22085632)
+  self.assertEqual(gov.SIZE_CAP_BYTES, hygiene.SIZE_CAP)
   self.assertEqual(gov.SCORING_VERSION, "chaos-cve-risk-v1.0")
+  orig_file = gov.__file__
+  try:
+   gov.__file__ = str(Path(tempfile.gettempdir()) / "nonexistent" / "a" / "b" / "c" / "gov.py")
+   self.assertEqual(gov._load_size_cap_bytes(), gov._DEFAULT_SIZE_CAP_BYTES)
+  finally:
+   gov.__file__ = orig_file
  def test_composite_risk_kev_hard_override(self) -> None:
   res = gov.calculate_composite_cve_risk(4.0, 0.05, in_kev=True, has_poc=False)
   self.assertEqual(res["label"], "CRITICAL")
