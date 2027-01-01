@@ -62,16 +62,16 @@ class ParsedSkill:
 def _is_allowed_loopback_url(url: str) -> bool:
     if not isinstance(url, str) or not url or "\\" in url or any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in url):
         return False
-    parsed = urllib.parse.urlsplit(url)
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        host = (parsed.hostname or "").casefold()
+        port = parsed.port
+    except ValueError:
+        return False
     if parsed.scheme.casefold() not in {"http", "https"}:
         return False
     if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
         return False
-    try:
-        port = parsed.port
-    except ValueError:
-        return False
-    host = (parsed.hostname or "").casefold()
     return host in ALLOWED_LOOPBACK_HOSTS and port in ALLOWED_LOOPBACK_PORTS
 
 
@@ -79,9 +79,9 @@ def check_spdx_and_egress(sources: list[dict[str, str]], urls: list[str] | None 
     """Enforce 9-source SPDX allowlist (fail-closed on missing SPDX) and local loopback-only egress."""
     violations: list[str] = []
     for src in sources:
-        name = src.get("name", "").strip().lower()
+        name = str(src.get("name") or "").strip().lower()
         norm_name = re.sub(r"[\s_]+", "-", name)
-        spdx = src.get("spdx", "").strip()
+        spdx = str(src.get("spdx") or "").strip()
         if any(bt in norm_name for bt in BLOCKED_TOOLS):
             violations.append(f"BLOCKED_SOURCE:{name}")
         if not spdx:
@@ -110,10 +110,25 @@ def parse_frontmatter_strict(markdown: str) -> ParsedSkill:
     fm: dict[str, str] = {}
     errors: list[str] = list(pre_errors)
     warnings: list[str] = []
+    active_block_key: str | None = None
+    block_lines: list[str] = []
+
+    def _flush_block() -> None:
+        nonlocal active_block_key, block_lines
+        if active_block_key is not None and block_lines:
+            fm[active_block_key] = " ".join(block_lines).strip()
+        active_block_key = None
+        block_lines = []
+
     for line in raw_yaml.splitlines():
-        if not line.strip() or line.lstrip().startswith("#"):
+        if not line.strip():
             continue
         if line[0] in (" ", "\t"):
+            if active_block_key is not None:
+                block_lines.append(line.strip())
+            continue
+        _flush_block()
+        if line.lstrip().startswith("#"):
             continue
         if ":" not in line:
             warnings.append(f"UNPARSED_LINE:{line[:40]}")
@@ -129,7 +144,10 @@ def parse_frontmatter_strict(markdown: str) -> ParsedSkill:
             val = val[1:-1]
         if val in ("|", "|-", ">", ">-"):
             warnings.append(f"BLOCK_SCALAR_VALUE:{key}")
+            active_block_key = key
+            block_lines = []
         fm[key] = val
+    _flush_block()
     if _UNBOUNDED_RETRY.search(body):
         warnings.append("UNBOUNDED_RETRY_PATTERN")
     return ParsedSkill(fm, body, errors=errors, warnings=warnings)

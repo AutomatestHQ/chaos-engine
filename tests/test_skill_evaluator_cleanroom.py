@@ -30,12 +30,12 @@ class SkillEvaluatorCleanroomTest(unittest.TestCase):
             [],
         )
         smug = ske.check_spdx_and_egress(
-            [{"name": "npx-skills-add", "spdx": ""}],
-            ["http://127.0.0.1:18080/ok\r\nHost: evil.com", "http://user@127.0.0.1:18080/ok"],
+            [{"name": "npx-skills-add", "spdx": None}],  # type: ignore[dict-item]
+            ["http://127.0.0.1:18080/ok\r\nHost: evil.com", "http://user@127.0.0.1:18080/ok", "http://[::1"],
         )
         self.assertTrue(any(v.startswith("BLOCKED_SOURCE:") for v in smug))
         self.assertTrue(any(v.startswith("MISSING_SPDX:") for v in smug))
-        self.assertEqual(sum(1 for v in smug if v.startswith("EGRESS_BLOCKED:")), 2)
+        self.assertEqual(sum(1 for v in smug if v.startswith("EGRESS_BLOCKED:")), 3)
 
     def test_strict_unique_yaml_parser_rejects_duplicate_keys(self) -> None:
         md = "---\nname: demo\nname: spoof\ndescription: \"Quoted desc\"\n---\nBody\n"
@@ -109,6 +109,12 @@ class SkillEvaluatorCleanroomTest(unittest.TestCase):
             sym = pathlib.Path(td) / "sym.md"
             sym.symlink_to(sf)
             self.assertEqual(skill_forge.main(["eval-cleanroom", str(sym), "--strict"]), 1)
+            qf = pathlib.Path(td) / "quoted.md"
+            qf.write_text('---\nname: quoted-skill\ndescription: "Short trigger."\n---\nBody\n', encoding="utf-8")
+            self.assertEqual(skill_forge.main(["eval-cleanroom", str(qf), "--strict"]), 1)
+            bf = pathlib.Path(td) / "block.md"
+            bf.write_text("---\nname: block-skill\ndescription: >-\n  " + ("a" * 220) + "\n---\nBody\n", encoding="utf-8")
+            self.assertEqual(skill_forge.main(["eval-cleanroom", str(bf), "--strict"]), 1)
 
 
 if __name__ == "__main__":

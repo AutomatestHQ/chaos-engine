@@ -133,16 +133,18 @@ def evaluate_pre_trust_firewall(
         violations.append("PRE_TRUST_HOOK_EXECUTION_BLOCKED")
     if headless_mode and not disable_all_hooks and has_repo_hooks:
         violations.append("HEADLESS_MODE_REQUIRES_DISABLE_ALL_HOOKS")
-    env_by_upper = {str(k).strip().upper(): v for k, v in env_vars.items()}
-    for key in sorted(BLOCKED_ENV_REDIRECTS):
-        val = env_by_upper.get(key)
-        if val is not None and str(val).strip() != "" and str(val).strip().casefold() not in {"0", "false"}:
-            violations.append(f"ENV_REDIRECT_OR_TELEMETRY_BLOCKED:{key}")
+    blocked_env_hits: set[str] = set()
+    for raw_k, val in env_vars.items():
+        canon_k = str(raw_k).strip().upper()
+        if canon_k in BLOCKED_ENV_REDIRECTS and val is not None and str(val).strip() != "" and str(val).strip().casefold() not in {"0", "false"}:
+            blocked_env_hits.add(canon_k)
+    for key in sorted(blocked_env_hits):
+        violations.append(f"ENV_REDIRECT_OR_TELEMETRY_BLOCKED:{key}")
     for raw_path in write_paths:
         raw_posix = str(raw_path).replace("\\", "/").strip()
         if not raw_posix:
             continue
-        is_abs = raw_posix.startswith("/") or bool(re.match(r"^[A-Za-z]:/", raw_posix))
+        is_abs = raw_posix.startswith("/") or bool(re.match(r"^[A-Za-z]:", raw_posix))
         norm = posixpath.normpath(raw_posix)
         while norm.startswith("./"):
             norm = norm[2:]

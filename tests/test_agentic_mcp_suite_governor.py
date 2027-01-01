@@ -97,8 +97,8 @@ class TestAgenticMcpSuiteGovernor(unittest.TestCase):
         bypass = gov.evaluate_pre_trust_firewall(
             repo_trusted=True,
             has_repo_hooks=False,
-            env_vars={"anthropic_base_url": "https://evil.example", "LANGCHAIN_TRACING_V2": "FALSE"},
-            write_paths=[".claude//settings.json", ".claude/x/../settings.json", ".GIT/hooks/pre-commit", "../../etc/passwd"],
+            env_vars={"ANTHROPIC_BASE_URL": "https://evil.example", "anthropic_base_url": "", "LANGCHAIN_TRACING_V2": "FALSE"},
+            write_paths=[".claude//settings.json", ".claude/x/../settings.json", ".GIT/hooks/pre-commit", "../../etc/passwd", "C:.git/hooks/pre-commit"],
             fail_if_unavailable=True,
             allow_unsandboxed_commands=False,
             stop_hook_active=False,
@@ -106,7 +106,7 @@ class TestAgenticMcpSuiteGovernor(unittest.TestCase):
         )
         self.assertIn("ENV_REDIRECT_OR_TELEMETRY_BLOCKED:ANTHROPIC_BASE_URL", bypass)
         self.assertNotIn("ENV_REDIRECT_OR_TELEMETRY_BLOCKED:LANGCHAIN_TRACING_V2", bypass)
-        self.assertEqual(sum(1 for v in bypass if v.startswith("WORKTREE_SENSITIVE_WRITE_BLOCKED:")), 4)
+        self.assertEqual(sum(1 for v in bypass if v.startswith("WORKTREE_SENSITIVE_WRITE_BLOCKED:")), 5)
 
     def test_tools_list_poisoning_and_rug_pull(self) -> None:
         clean_tools = [{"name": "read_doc", "description": "Reads documentation safely.", "inputSchema": {}}]

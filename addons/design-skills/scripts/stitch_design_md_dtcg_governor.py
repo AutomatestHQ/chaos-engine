@@ -31,7 +31,7 @@ def _check_kv(line: str, seen: set[str], lineno: int) -> tuple[str, str]:
         raise ValueError(f"Duplicate key line {lineno}: {k!r}")
     seen.add(k)
     kl = k.lower()
-    if kl not in _UNITLESS_EXEMPT and any(d in kl for d in _DIM_KEYS) and re.fullmatch(r"-?\d+(?:\.\d+)?", v) and float(v) != 0.0:
+    if kl.split(".")[-1] not in _UNITLESS_EXEMPT and any(d in kl for d in _DIM_KEYS) and re.fullmatch(r"-?\d+(?:\.\d+)?", v) and float(v) != 0.0:
         raise ValueError(f"Unitless dim {k!r}: {v!r}")
     return k, v
 
@@ -41,16 +41,16 @@ def parse_design_md(markdown_text: str) -> dict[str, Any]:
     fm: dict[str, str] = {}
     body = text
     if text.startswith("---\n"):
-        end = text.find("\n---\n", 4)
-        if end == -1:
+        m_end = re.search(r"(?:^|\n)---(?:\n|$)", text[4:])
+        if m_end is None:
             raise ValueError("Unterminated frontmatter")
         seen: set[str] = set()
-        for i, raw in enumerate(text[4:end].splitlines(), 1):
+        for i, raw in enumerate(text[4 : 4 + m_end.start()].splitlines(), 1):
             s = raw.strip()
             if s and not s.startswith("#") and ":" in s:
                 k, v = _check_kv(s, seen, i)
                 fm[k] = v
-        body = text[end + 5:]
+        body = text[4 + m_end.end() :]
     secs: dict[str, str] = {}
     ftok: dict[str, str] = {}
     cur: str | None = None
@@ -74,7 +74,7 @@ def parse_design_md(markdown_text: str) -> dict[str, Any]:
                 k, v = _check_kv(s, seen_t, i)
                 ftok[k] = v
             continue
-        m = re.match(r"^#{1,3}\s+(?:\d+[\.\)]\s*)?(.+?)\s*$", line)
+        m = re.match(r"^#{1,3}\s+(?:\d+[\.\)]\s*)?(.+)$", line)
         if m:
             if cur is not None:
                 secs[cur] = "\n".join(buf).strip()

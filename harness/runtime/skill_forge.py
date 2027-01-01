@@ -441,7 +441,10 @@ def cmd_eval_cleanroom(args: argparse.Namespace) -> int:
  from runtime import skill_evaluator_cleanroom
  from runtime import skill_frontmatter_rsi_codemod
  target = Path(args.file)
- if skill_bot_compat._is_link_or_junction(target) or any(skill_bot_compat._is_link_or_junction(p) for p in target.parents):
+ _sys_links = frozenset({"/var", "/tmp", "/etc"}) if sys.platform == "darwin" else frozenset()
+ if skill_bot_compat._is_link_or_junction(target) or any(
+  p.as_posix() not in _sys_links and skill_bot_compat._is_link_or_junction(p) for p in target.parents
+ ):
   return _emit({"ok": False, "error": f"refusing symlinked skill path: {target}"}, EXIT_FAIL)
  if not target.is_file():
   return _emit({"ok": False, "error": f"skill file missing: {target}"}, EXIT_FAIL)
@@ -455,6 +458,10 @@ def cmd_eval_cleanroom(args: argparse.Namespace) -> int:
  tier1 = skill_evaluator_cleanroom.score_tier1(parsed)
  h15 = skill_evaluator_cleanroom.harness_check_15(parsed, strict_harness=args.strict)
  desc_issues = skill_frontmatter_rsi_codemod.audit_description_portability(parsed.frontmatter.get("description", ""))
+ if "OUTER_QUOTED_VALUE:description" in parsed.warnings and "OUTER_QUOTE_WRAPPER" not in desc_issues:
+  desc_issues.append("OUTER_QUOTE_WRAPPER")
+ if "BLOCK_SCALAR_VALUE:description" in parsed.warnings and "BLOCK_SCALAR_DESCRIPTION" not in desc_issues:
+  desc_issues.append("BLOCK_SCALAR_DESCRIPTION")
  ok = bool(tier1["pass"]) and h15["exit_code"] == 0 and not desc_issues
  rc = EXIT_OK if ok else (EXIT_BLOCK if h15["exit_code"] == 2 and bool(tier1["pass"]) and not desc_issues else EXIT_FAIL)
  return _emit({"ok": ok, "tier1": tier1, "harness15": h15, "description_issues": desc_issues}, rc)

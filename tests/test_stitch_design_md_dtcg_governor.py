@@ -78,9 +78,11 @@ class TestStitchGovernor(unittest.TestCase):
         self.assertFalse(mid["ok"])
         self.assertGreaterEqual(g.contrast_ratio(mid["pairs"][0]["remediated_fg"], "#B0B0B0"), 4.5)
         self.assertFalse(mid["pairs"][1]["ok"])
-        css_md = "---\nline_height: 1.5\n---\n# 1. Visual Theme & Atmosphere\n```css\n.a { color: #fff; }\n.b { color: #000; }\n```\n"
+        css_md = "---\ntypography.line_height: 1.5\n---\n# 1. Visual Theme & Atmosphere\n```css\n.a { color: #fff; }\n.b { color: #000; }\n```\n"
         parsed_css = g.parse_design_md(css_md)
-        self.assertEqual(parsed_css["frontmatter"]["line_height"], "1.5")
+        self.assertEqual(parsed_css["frontmatter"]["typography.line_height"], "1.5")
+        self.assertEqual(g.parse_design_md("---\n---\n")["frontmatter"], {})
+        self.assertEqual(g.parse_design_md("---\nbrand: Caliber\n---")["frontmatter"]["brand"], "Caliber")
 
 
 if __name__ == "__main__":
