@@ -25,7 +25,7 @@ For recognized agent sessions, emit `TASK_FINISHED` **at most once per turn** on
   - Bell-storm throttle (`>5` BEL/s suppresses for `3s`), `8s` server-side `TASK_FINISHED` cooldown, and `15s` client dedup + `90s` staleness filter.
   - **Explicit Mute Preservation:** Treat an explicit empty watch list (`watchedSessionIds: []`) as an intentional mute — never fall back to "watch all" on reconnect or `WATCH_MODE_SET`.
 
-## 4. 10-Provider Parity, Persistent MCP/LSP Sidecars & Foreground/Background Done Delivery
-- **Persistent MCP/LSP Sidecar Exclusion:** Exclude both hyphenated and underscored language servers (`language_server*`, `*-language-server`) and persistent ChaosEngine MCP servers (`tool.py mcp`) from `activeToolChildCount` so idle agent turns are not pinned in `WORKING` indefinitely.
-- **Raw-Shell FG-PGID Gating:** Apply foreground-process-group idle completion only when `effectiveAgent == NONE` (or after a 60s stale hook expiry at an idle prompt) so interactive TUI agents do not drop or false-fire turn completion.
-- **Foreground + Background Done Delivery Parity:** Deliver the `Done` pill, foreground completion chip, and OS notification consistently across all 10 supported providers regardless of foreground-service (FGS) state.
+## 4. 10-Provider Parity, Persistent MCP/LSP Sidecars & Foreground/Background `Done` Delivery
+- **Persistent Harness & LSP Sidecars:** Exclude `language_server*` (both hyphen and underscore variants such as `language_server_linux_x64`) and `tool.py mcp` stdio gateway children from `activeToolChildCount` so idle interactive sessions never stay pinned in `WORKING`.
+- **Wrapper Foreground PGID & Stale Hook Expiry:** Gate raw-shell foreground-PGID busy checks on `effectiveAgent == NONE` (after viewport/title/hook identification), and expire stale `hookSaysWorking` / `hookHasActiveSubagents` locks after `60s` of complete silence at a verified positive idle agent prompt with `activeToolChildCount == 0`.
+- **Clear `Done` Pill & OS Notification Parity:** Render top-bar status pills as `Done` (not `Running`) on `TASK_FINISHED`, surface the foreground completion chip + confirm haptic on active tabs, and post OS notifications whenever notifications are enabled and permitted regardless of whether the background watch FGS was started.
