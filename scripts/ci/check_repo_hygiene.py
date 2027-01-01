@@ -144,7 +144,7 @@ BUNDLE_CAP = 9500
 # 2027-01-01 (#1547,#1522,#1523,#1526,PDCA-1 RSI): Measured census 22335008, 4927968 B slack; pruning: none (+0 B L1).
 # 2027-01-01 (#1541-#1546,#1552): Measured census 22443732, 4819244 B slack; pruning: none (+0 B L1).
 # 2027-01-01 (#1562,#1563,#1564,#1565,D26-A): Measured census 22493476, 4769500 B slack; pruning: none (+0 B L1).
-# 2027-01-01 (#1508,#1509,#1505,#1502): Measured census 22552464, 4710512 B slack; pruning: none (+0 B L1).
+# 2027-01-01 (#1508,#1509,#1505,#1502): Measured census 22552492, 4710484 B slack; pruning: none (+0 B L1).
 SIZE_CAP = 13 * 1024 * 1024 + 8 * 1024 * 1024 + 3 * 1024 * 1024 + 2 * 1024 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 SCOPED_SIZE_CAPS = {
