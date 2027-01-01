@@ -250,9 +250,13 @@ def test_1562_discover_llama_user_units_non_path_and_vram(monkeypatch):
   def _fake_which(b):
    return {"systemctl":"/usr/bin/systemctl","nvidia-smi":"/usr/bin/nvidia-smi"}.get(b)
   monkeypatch.setattr(SG.shutil,"which",_fake_which)
-  user_units={"llama-coder.service","llama-phone-router.service","oneplus13-llama-usb.service"}
+  user_units={"llama-local.service","llama-router.service"}
+  monkeypatch.setattr(SG,"_cgroup_unit",lambda pid:("llama-local.service",True)if pid==1067558 else None)
   def _fake_sp(cmd):
    if cmd[0]=="/usr/bin/nvidia-smi":return mock.Mock(returncode=0,stdout="1067558, 5302\n")
+   if"list-unit-files"in cmd:
+    if"--user"in cmd and"llama*.service"in cmd:return mock.Mock(returncode=0,stdout="llama-local.service enabled enabled\nllama-router.service enabled enabled\n")
+    return mock.Mock(returncode=0,stdout="")
    if cmd[1]=="--user"and cmd[3]in user_units:
     return mock.Mock(returncode=0,stdout="active\n"if cmd[2]=="is-active"else"enabled\n")
    return mock.Mock(returncode=4,stdout="inactive\n"if"is-active"in cmd else"not-found\n")
@@ -262,7 +266,7 @@ def test_1562_discover_llama_user_units_non_path_and_vram(monkeypatch):
   llama=next(e for e in res["environments"]if e["name"]=="llama-server")
   assert llama["installed"]is True and llama["running"]is True and llama["boot_enabled"]is True
   assert llama["ram_mb"]>12000.0 and llama["vram_mb"]==5302.0
-  assert llama["rollback_hint"]=="systemctl --user start llama-coder.service"
+  assert llama["rollback_hint"]=="systemctl --user start llama-local.service"
   assert set(llama["units"])==user_units
   assert res["alignment_required"]is False
   assert res["local_coding_env_policy"]["decision"]=="leave"and res["local_coding_env_policy"]["scope"]=="standing"

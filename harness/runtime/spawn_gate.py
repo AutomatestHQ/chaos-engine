@@ -173,17 +173,37 @@ def heavy_build_mutex(lock_path=None):
     if nt:f.seek(0);m.locking(f.fileno(),m.LK_UNLCK,1)
     else:m.flock(f.fileno(),m.LOCK_UN)
 _GENVS=(
- ("ollama","ollama",(("ollama.service",False),("ollama.service",True))),
- ("llama-server","llama-server",(("llama-coder.service",True),("llama-phone-router.service",True),("oneplus13-llama-usb.service",True),("llama-coder.service",False))),
- ("vllm","vllm",(("vllm.service",True),("vllm.service",False))),
- ("opencode","opencode",(("opencode.service",True),("opencode.service",False))),
+ ("ollama","ollama",(("ollama.service",False),("ollama.service",True)),"ollama*.service"),
+ ("llama-server","llama-server",(("llama-server.service",True),("llama-server.service",False)),"llama*.service"),
+ ("vllm","vllm",(("vllm.service",True),("vllm.service",False)),"vllm*.service"),
+ ("opencode","opencode",(("opencode.service",True),("opencode.service",False)),"opencode*.service"),
 )
+_UNIT_NAME_RE=re.compile(r"^[A-Za-z0-9][A-Za-z0-9@._:-]{0,127}\.service$")
 _EDEC=frozenset({"use","leave","disable","ask_each_time"});_ESCP=frozenset({"one_off","standing"});_EMUT=frozenset({"none","use_running_only","start_stop_once"})
 def _jload(s):return json.loads(s,parse_constant=lambda c:(_ for _ in()).throw(ValueError(f"non-finite: {c}")))
 def _metric(v,k):
  if v is None:return 0.0
  if(x:=_n(v))is None:raise ValueError(f"bad {k}")
  return x
+def _cgroup_unit(pid):
+ if not sys.platform.startswith("linux")or not isinstance(pid,int):return None
+ raw=_rd(f"/proc/{pid}/cgroup")
+ if not raw:return None
+ for ln in raw.splitlines():
+  m=re.search(r"/([A-Za-z0-9][A-Za-z0-9@._:-]{0,127}\.service)(?:$|\s)",ln)
+  if m and not m.group(1).startswith("user@"):return(m.group(1),"user@"in ln)
+ return None
+def _glob_units(pattern):
+ if not pattern or not(sc:=shutil.which("systemctl")):return []
+ out=[]
+ for is_usr in(True,False):
+  base=[sc,"--user"]if is_usr else[sc]
+  o=_t(lambda:_sp([*base,"list-unit-files","--type=service","--no-legend","--no-pager",pattern]),_E)
+  if o is None or o.returncode!=0:continue
+  for ln in o.stdout.splitlines():
+   ps=ln.split()
+   if ps and _UNIT_NAME_RE.fullmatch(ps[0])and(ps[0],is_usr)not in out:out.append((ps[0],is_usr))
+ return out
 def _ptab():
  if not sys.platform.startswith("linux"):return []
  rs=[]
@@ -257,10 +277,12 @@ def discover_local_coding_envs(fixture_rows=None,*,policy=None,sensors=None):
    envs.append(dict(name=nm,installed=bool(r.get("installed",True)),running=bool(r.get("running",False)),boot_enabled=r.get("boot_enabled"),ram_mb=_metric(r.get("ram_mb"),"ram_mb"),vram_mb=_metric(r.get("vram_mb"),"vram_mb"),rollback_hint=str(r.get("rollback_hint")or f"restore {nm}")))
  else:
   pt=_ptab();vm=None
-  for nm,bn,uns in _GENVS:
+  for nm,bn,uns,upat in _GENVS:
    rows=[(r[1],r[2]if len(r)>2 else None)for r in pt if r[0]==bn or(len(r)>3 and bn in r[3])]
    mt=[m for m,_ in rows];pids=[pid for _,pid in rows if isinstance(pid,int)]
-   ua,ue,un,is_usr,f_units=_probe_units(uns)
+   cg_units=[cu for pid in pids if(cu:=_cgroup_unit(pid))is not None]
+   cand_units=list(dict.fromkeys([*cg_units,*uns,*_glob_units(upat)]))
+   ua,ue,un,is_usr,f_units=_probe_units(cand_units)
    rn=bool(mt)or bool(ua);inst=bool(shutil.which(bn))or bool(mt)or bool(f_units)
    if inst or rn or ue:
     if pids and vm is None:vm=_vram_map()

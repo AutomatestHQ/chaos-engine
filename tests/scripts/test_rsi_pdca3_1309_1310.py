@@ -56,8 +56,8 @@ def test_1563_pretooluse_essential_pillars_deny_preserves_review_slots(tmp_path:
   ev_bad1 = {"hook_event_name": "PreToolUse", "cwd": str(repo), "session_id": "s1563", "tool_name": "invoke_subagent", "toolCallId": "tc-1563-bad1", "tool_input": bad_ti}
   assert GUARD._run_event(ev_bad1, "antigravity") == 2 and "essential pillars" in capsys.readouterr().out.casefold()
   assert not (repo / ".chaos-engine-state" / "review-rounds.json").exists()
-  # Direct _delegation_commit_review also refuses missing Essential Pillars without incrementing
-  direct_err = GUARD._delegation_commit_review(ev_bad1, "PreToolUse", "invoke_subagent", bad_ti, (), delegation_checked=True)
+  # Direct _delegation_commit_review with check_pillars=True refuses missing Essential Pillars without incrementing
+  direct_err = GUARD._delegation_commit_review(ev_bad1, "PreToolUse", "invoke_subagent", bad_ti, (), delegation_checked=True, check_pillars=True)
   assert "essential pillars" in direct_err.casefold()
   assert not (repo / ".chaos-engine-state" / "review-rounds.json").exists()
   # 1st valid reviewer -> 0 -> 1

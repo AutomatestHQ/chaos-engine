@@ -306,7 +306,7 @@ Full text: [keywords](../reference/keywords.md).
 |`CE_SCOPE_USER_WROTE_PROJECT`|User scope touc…|[owner](../../installer/install_parts/07.py#L1730)|
 |`CE_SESSION_MISSING_STOP`|Stop missing se…|[owner](../../harness/hooks/kernel_parts/00.py#L1570)|
 |`CE_SESSION_REQUIRED`|Verified sessio…|[owner](../../harness/hooks/kernel_parts/00.py#L1560)|
-|`CE_SESSION_REQUIRED_FOR_GATE`|Operation requi…|[owner](../../harness/hooks/guard_parts/03.py#L1928)|
+|`CE_SESSION_REQUIRED_FOR_GATE`|Operation requi…|[owner](../../harness/hooks/guard_parts/03.py#L1929)|
 |`CE_STOP_COMPLETE`|Stop passed all…|[owner](../../harness/hooks/kernel_parts/00.py#L1579)|
 |`CE_STOP_INCOMPLETE`|Stop gate incom…|[owner](../../harness/hooks/kernel_parts/01.py#L454)|
 |`CE_TERMINAL_REPLAY`|Replayed termin…|[owner](../../harness/hooks/kernel_parts/01.py#L373)|

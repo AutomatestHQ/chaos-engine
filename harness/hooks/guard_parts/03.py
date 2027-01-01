@@ -170,6 +170,7 @@ def _delegation_commit_review(
     commands: tuple,
     *,
     delegation_checked: bool = True,
+    check_pillars: bool = False,
 ) -> str:
     """Record a review round only after all downstream PreToolUse checks pass (#1309)."""
     if not delegation_checked or not _preventive_event(event_name):
@@ -188,7 +189,7 @@ def _delegation_commit_review(
     if module.classify(tool_name, tool_input, commands) != "review":
         return ""
     cwd = Path(str(event.get("cwd") or Path.cwd()))
-    if hasattr(module, "_subagent_pillars_denial") and (pillars_err := module._subagent_pillars_denial(tool_input, commands, cwd, [])):
+    if check_pillars and hasattr(module, "_subagent_pillars_denial") and (pillars_err := module._subagent_pillars_denial(tool_input, commands, cwd, [])):
         return pillars_err
     call_id, sid = _raw_tool_call_id(event), _scope_session(event)
     try:
@@ -2047,14 +2048,7 @@ def _run_event(event: dict, _host: str) -> int:
     _delegation_rollback_review(event, event_name)
     if _record_failed_result(event, event_name, commands, tool_name, session_id):
         return 0
-    review_commit_error = _delegation_commit_review(
-        event,
-        event_name,
-        tool_name,
-        tool_input,
-        commands,
-        delegation_checked=delegation_passed,
-    )
+    review_commit_error = _delegation_commit_review(event, event_name, tool_name, tool_input, commands, delegation_checked=delegation_passed, check_pillars=True)
     if review_commit_error:
         return _deny(event, event_name, tool_name, review_commit_error)
     _post_tool_activity(event, event_name, commands, session_id, receipt_command, mutation)
