@@ -224,7 +224,7 @@ def probe_os_unit(
         st = which("schtasks")
         if not task or not st:
             return {"supervisor": "task-scheduler", "unit": task, "installed": False, "active": False, "enabled": None, "state": "unavailable"}
-        if not _WIN_TASK_RE.fullmatch(task) or task.startswith(("/", "-")) or ".." in task:
+        if not _WIN_TASK_RE.fullmatch(task) or task.startswith(("/", "-")) or ".." in task or not task.strip("\\"):
             return {"supervisor": "task-scheduler", "unit": task, "installed": False, "active": False, "enabled": None, "state": "invalid-unit"}
         try:
             proc = runner([st, "/Query", "/TN", task, "/FO", "LIST", "/V"], timeout=timeout)
@@ -355,7 +355,7 @@ def _probe_repo_metadata(
 
 def _validate_unit_name(unit: str, *, is_win: bool) -> None:
     if is_win:
-        if not unit or not _WIN_TASK_RE.fullmatch(unit) or unit.startswith(("/", "-")) or ".." in unit:
+        if not unit or not _WIN_TASK_RE.fullmatch(unit) or unit.startswith(("/", "-")) or ".." in unit or not unit.strip("\\"):
             raise ValueError(f"unsafe Windows task name in --unit-override: {unit!r}")
     elif not unit or not _POSIX_UNIT_RE.fullmatch(unit):
         raise ValueError(f"unsafe unit name in --unit-override: {unit!r}")

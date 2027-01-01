@@ -96,8 +96,9 @@ class ChaosReleaseFleetUnits1577Test(unittest.TestCase):
   for bad in ("no-equals", "../evil=a.service", "chaos-hub=--system", "chaos-hub="):
    with self.assertRaises(ValueError, msg=bad):
     CR._parse_unit_overrides([bad], platform_name="linux")
-  with self.assertRaises(ValueError):
-   CR._parse_unit_overrides(["chaos-hub=..\\evil"], platform_name="win32")
+  for bad_win in ("chaos-hub=..\\evil", "chaos-hub=\\"):
+   with self.assertRaises(ValueError, msg=bad_win):
+    CR._parse_unit_overrides([bad_win], platform_name="win32")
   with self.assertRaises(ValueError):
    CR._resolve_fleet_targets(None, unit_overrides={"chaos-hub": "--system"}, platform_name="linux")
 

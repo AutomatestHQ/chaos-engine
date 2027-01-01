@@ -13,6 +13,7 @@ import stat
 import subprocess
 import sys
 import tarfile
+import threading
 from pathlib import Path, PurePosixPath
 
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -118,11 +119,46 @@ def _git_commit_entries(source_root: Path, commit: str) -> list[tuple[str, int, 
         stderr=subprocess.PIPE,
     )
     assert cat.stdin is not None and cat.stdout is not None and cat.stderr is not None
+    write_errors: list[BaseException] = []
+    stderr_chunks: list[bytes] = []
+
+    def _feed_stdin() -> None:
+        assert cat.stdin is not None
+        try:
+            mv = memoryview(batch_in)
+            for off in range(0, len(mv), 16384):
+                cat.stdin.write(mv[off : off + 16384])
+            cat.stdin.flush()
+        except BrokenPipeError:
+            pass
+        except BaseException as exc:
+            write_errors.append(exc)
+        finally:
+            try:
+                cat.stdin.close()
+            except OSError:
+                pass
+
+    def _drain_stderr() -> None:
+        assert cat.stderr is not None
+        try:
+            stderr_chunks.append(cat.stderr.read())
+        except OSError:
+            pass
+        finally:
+            try:
+                cat.stderr.close()
+            except OSError:
+                pass
+
+    writer = threading.Thread(target=_feed_stdin, daemon=True)
+    err_reader = threading.Thread(target=_drain_stderr, daemon=True)
+    writer.start()
+    err_reader.start()
+
     entries: list[tuple[str, int, bytes]] = []
     total_raw = 0
     try:
-        cat.stdin.write(batch_in)
-        cat.stdin.close()
         for rel, tar_mode, oid in candidates:
             header = cat.stdout.readline().decode("ascii", errors="strict").strip()
             parts = header.split()
@@ -141,13 +177,32 @@ def _git_commit_entries(source_root: Path, commit: str) -> list[tuple[str, int, 
             if nl != b"\n":
                 raise RuntimeError(f"malformed git cat-file framing for {rel}")
             entries.append((rel, tar_mode, data))
-        rc = cat.wait()
+        writer.join(timeout=30)
+        rc = cat.wait(timeout=30)
+        err_reader.join(timeout=10)
+        if write_errors:
+            raise write_errors[0]
         if rc != 0:
-            err = cat.stderr.read().decode("utf-8", errors="replace")
+            err = b"".join(stderr_chunks).decode("utf-8", errors="replace")
             raise RuntimeError(f"git cat-file --batch failed ({rc}): {err}")
     finally:
-        cat.stdout.close()
-        cat.stderr.close()
+        for stream in (cat.stdin, cat.stdout, cat.stderr):
+            try:
+                if stream is not None and not stream.closed:
+                    stream.close()
+            except OSError:
+                pass
+        if cat.poll() is None:
+            try:
+                cat.kill()
+            except OSError:
+                pass
+            try:
+                cat.wait(timeout=5)
+            except subprocess.SubprocessError:
+                pass
+        writer.join(timeout=5)
+        err_reader.join(timeout=5)
     return entries
 
 
@@ -250,8 +305,12 @@ def build_slim_payload(source: Path, commit: str, output: Path) -> dict[str, obj
     digest = _sha256_file_stream(out_path)
     sha_path = out_path.with_name(out_path.name + ".sha256")
     sha_tmp = sha_path.with_name(sha_path.name + ".tmp")
-    sha_tmp.write_text(f"{digest}  {out_path.name}\n", encoding="utf-8")
-    os.replace(sha_tmp, sha_path)
+    try:
+        sha_tmp.write_text(f"{digest}  {out_path.name}\n", encoding="utf-8")
+        os.replace(sha_tmp, sha_path)
+    except BaseException:
+        sha_tmp.unlink(missing_ok=True)
+        raise
 
     return {
         "ok": True,

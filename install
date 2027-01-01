@@ -114,7 +114,10 @@ with tarfile.open(src,"r:gz")as tf:
     unset CHAOS_ENGINE_STAGE_DIR
     if [ "$ce_q" != "1" ] && { [ -t 1 ] || [ -t 2 ]; };then CHAOS_ENGINE_FORCE_TTY=1;export CHAOS_ENGINE_FORCE_TTY;else unset CHAOS_ENGINE_FORCE_TTY;fi
     if [ -n "$ce_sha" ] && [ "$ce_hr$ce_hb$ce_hv" = "000" ] && [ -z "${CHAOS_ENGINE_REPOSITORY:-}${CHAOS_ENGINE_BRANCH:-}${CHAOS_ENGINE_VERSION:-}" ];then
-     "$ce_py" -I -c 'import hashlib,json,os,sys;from pathlib import Path;d,r,f,c=Path(sys.argv[1]),sys.argv[2],sys.argv[3],sys.argv[4];h=hashlib.sha256((d/"src.tgz").read_bytes()).hexdigest();(d/".ce-stage-meta.json").write_text(json.dumps({"repo":r,"ref":f,"commit":c,"sha256":h}),encoding="utf-8")' "$ce_stage" "$ce_repo" "$ce_ref" "$ce_sha" && { CHAOS_ENGINE_STAGE_DIR="$ce_stage";export CHAOS_ENGINE_STAGE_DIR; }
+     "$ce_py" -I -c 'import hashlib,json,sys;from pathlib import Path
+d,r,f,c=Path(sys.argv[1]),sys.argv[2],sys.argv[3],sys.argv[4]
+with (d/"src.tgz").open("rb") as fh:h=hashlib.file_digest(fh,"sha256").hexdigest()
+(d/".ce-stage-meta.json").write_text(json.dumps({"repo":r,"ref":f,"commit":c,"sha256":h}),encoding="utf-8")' "$ce_stage" "$ce_repo" "$ce_ref" "$ce_sha" && { CHAOS_ENGINE_STAGE_DIR="$ce_stage";export CHAOS_ENGINE_STAGE_DIR; }
     fi
     _ce_phase "launching installer"
     if [ ! -t 0 ] && [ "${CHAOS_ENGINE_NO_INPUT:-0}" != "1" ] && (: </dev/tty) 2>/dev/null;then "$ce_py" -I "$ce_stage/installer/bootstrap.py" ${1+"$@"} </dev/tty;else "$ce_py" -I "$ce_stage/installer/bootstrap.py" ${1+"$@"};fi

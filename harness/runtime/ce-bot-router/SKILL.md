@@ -12,7 +12,7 @@ Route tasks by skill name: `chaos-engine` (core rules), `work-item` (issues/PRs)
 ## Execution Mode
 
 - `default=single`: `single` is the strict default execution mode across all 10 supported hosts (including hookless bots Grok Bot & OpenBot) whenever orchestrator mode is not explicitly requested or is negated (`do not act/ask/work as orchestrator`, `single mode`).
-- Opt-in orchestrator / parallel-implementation triggers (`"orchestrator mode"`, `"work github"`, `act/ask/work as orchestrator`, `parallel implementation mode`, `orchestrator in parallel`): route to `references/bot-entry.md` and `references/work-github-playbook.md#orchestrator-parallel-implementation-protocol` (when a repo checkout is available, run `tool.py entry --full --orchestrated`; when hookless with no checkout, follow the same inline protocol without claiming tool execution).
+- Opt-in orchestrator / parallel-implementation triggers (`"orchestrator mode"`, `"work github"`, `act/ask/work as orchestrator`, `parallel implementation mode`, `orchestrator in parallel`): route to `references/bot-entry.md` and `references/work-github-playbook.md#orchestrator-parallel-implementation-protocol` (when a repo checkout is available, run `tool.py entry --full --orchestrated`; hookless fallback without `tool.py`: follow the same inline protocol without claiming tool execution).
 
 ## Guardrails (always apply)
 

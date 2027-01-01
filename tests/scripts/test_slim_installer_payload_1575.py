@@ -1,6 +1,6 @@
 """Regression tests for #1575: slim installer payload tarball, SHA-256 verification & fallback."""
 from __future__ import annotations
-import ast, hashlib, io, os, re, shlex, subprocess, tarfile, unittest
+import ast, hashlib, io, os, re, shlex, subprocess, tarfile, unittest, urllib.parse
 from pathlib import Path
 from tests.support import ROOT, _TD, _rt, load_path_mod
 
@@ -28,12 +28,24 @@ def _make_stub_tgz(path: Path, marker: str) -> bytes:
  return raw
 
 
+def _logged_hosts(calls: list[str]) -> list[str]:
+ hosts: list[str] = []
+ for line in calls:
+  for tok in shlex.split(line):
+   if tok.startswith("https://"):
+    h = urllib.parse.urlparse(tok).hostname
+    if h:
+     hosts.append(h)
+ return hosts
+
+
 def _write_fake_curl(
  bindir: Path,
  log: Path,
  *,
  slim_sha_text: str | None = None,
  slim_tgz: Path | None = None,
+ slim_tar_exit: int | None = None,
  codeload_tgz: Path | None = None,
 ) -> None:
  bindir.mkdir(parents=True, exist_ok=True)
@@ -45,7 +57,9 @@ def _write_fake_curl(
   sha_arm = "  *releases/latest/download/chaos-engine-slim-*.tar.gz.sha256) exit 22 ;;\n"
  else:
   sha_arm = f"  *releases/latest/download/chaos-engine-slim-*.tar.gz.sha256) printf '%s\\n' {shlex.quote(slim_sha_text)} ;;\n"
- if slim_tgz is None:
+ if slim_tar_exit is not None:
+  tar_arm = f"  *releases/latest/download/chaos-engine-slim-*.tar.gz) exit {int(slim_tar_exit)} ;;\n"
+ elif slim_tgz is None:
   tar_arm = "  *releases/latest/download/chaos-engine-slim-*.tar.gz) exit 22 ;;\n"
  else:
   tar_arm = f"  *releases/latest/download/chaos-engine-slim-*.tar.gz) cp {slim_q} \"$out\" ;;\n"
@@ -179,7 +193,7 @@ class SlimInstallerPayload1575Test(unittest.TestCase):
    self.assertEqual(3, len(calls1), calls1)
    self.assertIn(f"{slim_name}.sha256", calls1[1])
    self.assertIn(slim_name, calls1[2])
-   self.assertFalse(any("codeload.github.com" in c for c in calls1), calls1)
+   self.assertNotIn("codeload.github.com", _logged_hosts(calls1), calls1)
 
    # 2. Tampered slim tarball (SHA-256 mismatch): MUST fail closed, never extract or fall back
    log2 = root / "curl2.log"
@@ -189,7 +203,7 @@ class SlimInstallerPayload1575Test(unittest.TestCase):
    self.assertEqual(1, res2.returncode, res2.stderr + res2.stdout)
    self.assertIn("SHA-256 mismatch", res2.stderr)
    self.assertNotIn("BOOT:", res2.stdout)
-   self.assertFalse(any("codeload.github.com" in c for c in _rt(log2).splitlines()))
+   self.assertNotIn("codeload.github.com", _logged_hosts(_rt(log2).splitlines()))
 
    # 3. Missing slim payload (404 on fork/unbuilt branch/custom CHAOS_ENGINE_REF): automatic fallback to codeload
    log3 = root / "curl3.log"
@@ -199,7 +213,7 @@ class SlimInstallerPayload1575Test(unittest.TestCase):
    res3 = subprocess.run(["sh", str(INSTALL)], cwd=root, env=env3, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, check=False)
    self.assertEqual(0, res3.returncode, res3.stderr + res3.stdout)
    self.assertIn("BOOT:CODELOAD:True", res3.stdout)
-   self.assertTrue(any("codeload.github.com/SomeFork/chaos-engine/tar.gz/" in c for c in _rt(log3).splitlines()))
+   self.assertIn("codeload.github.com", _logged_hosts(_rt(log3).splitlines()))
 
    # 4. Sidecar pointing to wrong commit SHA is rejected and falls back cleanly to codeload
    log4 = root / "curl4.log"
@@ -209,6 +223,16 @@ class SlimInstallerPayload1575Test(unittest.TestCase):
    res4 = subprocess.run(["sh", str(INSTALL)], cwd=root, env=_clean_env(bin4, root), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, check=False)
    self.assertEqual(0, res4.returncode, res4.stderr + res4.stdout)
    self.assertIn("BOOT:CODELOAD:True", res4.stdout)
+
+   # 5. Oversized slim tarball (curl exit 63): MUST fail closed, never fall back to codeload
+   log5 = root / "curl5.log"
+   bin5 = root / "bin5"
+   _write_fake_curl(bin5, log5, slim_sha_text=f"{slim_sha}  {slim_name}", slim_tar_exit=63, codeload_tgz=full_tgz)
+   res5 = subprocess.run(["sh", str(INSTALL)], cwd=root, env=_clean_env(bin5, root), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, check=False)
+   self.assertEqual(1, res5.returncode, res5.stderr + res5.stdout)
+   self.assertIn("exceeds size cap", res5.stderr)
+   self.assertNotIn("BOOT:", res5.stdout)
+   self.assertNotIn("codeload.github.com", _logged_hosts(_rt(log5).splitlines()))
 
  def test_release_daily_workflow_publishes_slim_tarball_and_sha256(self) -> None:
   wf = _rt(RELEASE_DAILY)
