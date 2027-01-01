@@ -158,3 +158,44 @@ def tracked_urls(note: str) -> list[str]:
    continue
   urls.extend(_URL.findall(rest))
  return list(dict.fromkeys(urls))
+_UGD_HEADING = re.compile(r"(?im)^(#{2,4})[ \t]+user-gated[ \t]+decisions[ \t]*:?[ \t]*$")
+_UGD_NONE_RE = re.compile(r"(?i)\bnone\s*(?:—|--|-|:)\s*zero\s+undecided\s+user-gated\s+decisions\b")
+_UGD_TABLE_HDR_RE = re.compile(r"(?i)^\|\s*decision\s*\|\s*options\s*\|\s*recommendation\s*\|?$")
+_UGD_TABLE_SEP_RE = re.compile(r"^\|\s*:?-{2,}:?\s*\|\s*:?-{2,}:?\s*\|\s*:?-{2,}:?\s*\|?$")
+def _section_block(note: str, heading_re: re.Pattern[str]) -> str | None:
+ match = heading_re.search(note or "")
+ if match is None:
+  return None
+ level = len(match.group(1))
+ rest = (note or "")[match.end() :]
+ for heading in _ANY_HEADING.finditer(rest):
+  if len(heading.group(1)) <= level:
+   return rest[: heading.start()]
+ return rest
+def user_gated_decisions_errors(note: str) -> list[str]:
+ """Validate presence & structure of ``## User-Gated Decisions`` in an RSI Closing Brief (#1539)."""
+ block = _section_block(note, _UGD_HEADING)
+ if block is None:
+  return ["missing ## User-Gated Decisions section"]
+ if _UGD_NONE_RE.search(block):
+  return []
+ lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
+ hdr_idx = next((i for i, ln in enumerate(lines) if _UGD_TABLE_HDR_RE.match(ln)), None)
+ if hdr_idx is None:
+  return [
+   "## User-Gated Decisions must contain a `| Decision | Options | Recommendation |` table "
+   "or explicit `None — zero undecided user-gated decisions`"
+  ]
+ if hdr_idx + 2 >= len(lines) or not _UGD_TABLE_SEP_RE.match(lines[hdr_idx + 1]):
+  return ["## User-Gated Decisions table missing separator or decision rows"]
+ data_rows = [
+  ln for ln in lines[hdr_idx + 2 :]
+  if ln.startswith("|") and len([c.strip() for c in ln.strip("|").split("|")]) >= 3
+  and all(c.strip() for c in ln.strip("|").split("|")[:3])
+ ]
+ if not data_rows:
+  return ["## User-Gated Decisions table has no populated rows"]
+ return []
+def rsi_closing_brief_errors(note: str) -> list[str]:
+ """Combined RSI closeout check: ``## Enhancements`` + ``## User-Gated Decisions`` (#1539)."""
+ return [*enhancement_errors(note), *user_gated_decisions_errors(note)]

@@ -1371,16 +1371,41 @@ def explain_pre_push_cli(root: Path, tool: str, args: list[str]) -> int:
  """Format ``tool.py pre-push|operation-boundary --explain`` output."""
  report = explain_pre_push(root)
  if "--json" in args:
-  print(json.dumps(report, sort_keys=True))
+  safe_report = {
+   "ok": bool(report.get("ok")),
+   "root": str(report.get("root") or ""),
+   "blocks": [str(x) for x in (report.get("blocks") or ())],
+   "pdca": [str(x) for x in (report.get("pdca") or ())],
+   "secrets": [
+    {
+     "rule": str(d.get("rule") or ""),
+     "file": str(d.get("file") or ""),
+     "line": d.get("line"),
+     "scope": str(d.get("scope") or ""),
+     "hint": str(d.get("hint") or ""),
+    }
+    for d in (report.get("secrets") or ())
+    if isinstance(d, dict)
+   ],
+   "secret_error": str(report.get("secret_error") or "") if report.get("secret_error") else None,
+   "watchers": [str(x) for x in (report.get("watchers") or ())],
+  }
+  print(json.dumps(safe_report, sort_keys=True))
  else:
   status = "pass" if report.get("ok") else "fail"
   print(f"{tool}: {status} (root={report.get('root')})")
   for item in report.get("secrets") or ():
-   print(f"  {item.get('rule')} {item.get('file')}:{item.get('line')} [{item.get('scope')}] {item.get('hint')}")
+   rule_id = str(item.get("rule") or "")
+   fpath = str(item.get("file") or "")
+   lineno = item.get("line")
+   scope = str(item.get("scope") or "")
+   hint = str(item.get("hint") or "")
+   print(f"  {rule_id} {fpath}:{lineno} [{scope}] {hint}")
   for item in report.get("pdca") or ():
    print(f"  pdca: {item}")
   for item in report.get("watchers") or ():
    print(f"  watcher: {item}")
-  if report.get("secret_error"):
-   print(f"  error: {report.get('secret_error')}")
+  err_msg = str(report.get("secret_error") or "")
+  if err_msg:
+   print(f"  error: {err_msg}")
  return 0 if report.get("ok") else 1

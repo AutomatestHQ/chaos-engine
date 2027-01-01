@@ -28,8 +28,8 @@ def _find_urls(s: str, *, ps: bool = False) -> list[str]:
  pat = _URL_RE if ps else _POSIX_URL_RE
  return [next(g for g in m.groups() if g) for m in pat.finditer(s)]
 _CURL_RE = re.compile(rf"(?:^|[\s;&(<\"'])(?:/usr/bin/|/bin/)?{_CW}\b", re.I)
-_SH_RE = re.compile(r"^\s*(?:sudo(?:\s+(?:-[ugUhCp]\s+\S+|-(?![ugUhCp]\b)\S+))*\s+)?(?:command\s+)?(?:(?:/usr/bin/|/bin/)?env\s+)?(?:/usr/bin/|/bin/)?(?:ba|z|da|a|k)?sh\b", re.I)
-_SH_C_RE = re.compile(r"""(?:^|[\s;&(])(?:sudo(?:\s+(?:-[ugUhCp]\s+\S+|-(?![ugUhCp]\b)\S+))*\s+)?(?:command\s+)?(?:(?:/usr/bin/|/bin/)?env\s+)?(?:/usr/bin/|/bin/)?(?:ba|z|da|a|k)?sh\s+-[a-zA-Z]*c\s+(?:"((?:\\.|[^"\\])*)"|'([^']*)')""", re.I)
+_SH_RE = re.compile(r"^\s*(?:sudo(?:\s+(?:-[ugUhCp]\s+[^\s-]\S*|-(?![ugUhCp]\b)\S+))*\s+)?(?:command\s+)?(?:(?:/usr/bin/|/bin/)?env\s+)?(?:/usr/bin/|/bin/)?(?:ba|z|da|a|k)?sh\b", re.I)
+_SH_C_RE = re.compile(r"""(?:^|[\s;&(])(?:sudo(?:\s+(?:-[ugUhCp]\s+[^\s-]\S*|-(?![ugUhCp]\b)\S+))*\s+)?(?:command\s+)?(?:(?:/usr/bin/|/bin/)?env\s+)?(?:/usr/bin/|/bin/)?(?:ba|z|da|a|k)?sh\s+-[a-zA-Z]*c\s+(?:"((?:\\.|[^"\\])*)"|'([^']*)')""", re.I)
 _PS_C_RE = re.compile(r"""(?:^|[\s;&(])(?:powershell(?:\.exe)?|pwsh(?:\.exe)?)\s+(?:-\S+\s+)*-(?:c|command)\s+(?:"((?:`.|\\.|""|[^"\\`])*)"|'((?:''|[^'])*)')""", re.I)
 _PS_RE = re.compile(rf"(?:^|[\s;&(]){_PM}\b", re.I)
 _IEX_RE = re.compile(r"^\s*(?:iex|Invoke-Expression)\b", re.I)

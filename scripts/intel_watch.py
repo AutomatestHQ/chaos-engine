@@ -13,10 +13,15 @@ USER_AGENT = "chaos-engine-intel-watch/1.0 (+https://github.com/AutomatestHQ/cha
 _LABEL_RE = re.compile(r"\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
 _ID_RE = re.compile(r"\A[a-z0-9][a-z0-9._-]{0,63}\Z")
 _VALID_FORMATS = frozenset({"atom", "html", "json"})
+_VALID_CADENCES = frozenset({"always", "weekly", "monthly"})
+_CADENCE_SECONDS = {"always": 0, "weekly": 6 * 86400, "monthly": 28 * 86400}
 _REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
 _WS_RE, _CTRL_RE = re.compile(r"\s+"), re.compile(r"[\x00-\x1f\x7f]")
 _ISO_TS_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?\b")
 _TIME_RE, _HEX_RE = re.compile(r"\b\d{2}:\d{2}:\d{2}\b"), re.compile(r"\b[0-9a-fA-F]{16,64}\b")
+_DAMPEN_DATE_RE = re.compile(r"\b(?:\d{4}-\d{2}-\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2},?\s+\d{4})\b", re.IGNORECASE)
+_DAMPEN_REL_RE = re.compile(r"\b\d+\s+(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?)\s+ago\b", re.IGNORECASE)
+_DAMPEN_COUNT_RE = re.compile(r"\b(?:page\s+\d+\s+of\s+\d+|\d+\s+(?:documents?|drafts?|results?|items?))\b", re.IGNORECASE)
 _OS_SYMLINK_ROOTS = frozenset({"/tmp", "/var", "/etc"})
 _V4_DENY = tuple(ipaddress.IPv4Network(n) for n in ("100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24"))
 _V6_DENY = tuple(ipaddress.IPv6Network(n) for n in ("64:ff9b::/96", "64:ff9b:1::/48", "100::/64", "2001::/32", "2001:20::/28", "2002::/16", "::ffff:0:0/96", "::ffff:0:0:0/96"))
@@ -196,11 +201,14 @@ class _HtmlText(HTMLParser):
    (self.title if self._in_title else self.text).append(data)
    if self._in_title:
     self.text.append(data)
-def _norm(text: str) -> str:
- return _HEX_RE.sub("<HEX>", _TIME_RE.sub("<TIME>", _ISO_TS_RE.sub("<TS>", _WS_RE.sub(" ", text).strip())))
+def _norm(text: str, *, noise_dampen: bool = False) -> str:
+ out = _HEX_RE.sub("<HEX>", _TIME_RE.sub("<TIME>", _ISO_TS_RE.sub("<TS>", _WS_RE.sub(" ", text).strip())))
+ if noise_dampen:
+  out = _DAMPEN_COUNT_RE.sub("<COUNT>", _DAMPEN_REL_RE.sub("<REL>", _DAMPEN_DATE_RE.sub("<DATE>", out)))
+ return out
 def _safe_summary(text: str, *, limit: int = 120) -> str:
  return _WS_RE.sub(" ", _CTRL_RE.sub(" ", text).translate(_TRANS)).strip()[:limit]
-def fingerprint_payload(payload: bytes, fmt: str, content_type: str = "") -> tuple[str, str]:
+def fingerprint_payload(payload: bytes, fmt: str, content_type: str = "", *, noise_dampen: bool = False) -> tuple[str, str]:
  kind, ct = fmt.lower().strip(), content_type.lower()
  if kind == "atom" or "atom" in ct or "xml" in ct:
   try:
@@ -232,7 +240,7 @@ def fingerprint_payload(payload: bytes, fmt: str, content_type: str = "") -> tup
  p.feed(payload.decode("utf-8", errors="replace"))
  p.close()
  title = _WS_RE.sub(" ", "".join(p.title)).strip()
- return hashlib.sha256(f"title:{title}\nbody:{_norm(' '.join(p.text))}".encode("utf-8")).hexdigest(), _safe_summary(title or "html")
+ return hashlib.sha256(f"title:{title}\nbody:{_norm(' '.join(p.text), noise_dampen=noise_dampen)}".encode("utf-8")).hexdigest(), _safe_summary(title or "html")
 def reject_symlinks(path: Path, *, stop: Path | None = None) -> None:
  cur = Path(os.path.abspath(path))
  stop_abs = Path(os.path.abspath(stop)) if stop is not None else None
@@ -301,12 +309,31 @@ def load_registry(path: Path) -> list[dict[str, str]]:
    raise IntelWatchError(f"invalid format for {sid}: {fmt!r}")
   url = str(s.get("url") or "")
   validate_safe_https_url(url)
+  cadence = str(s.get("cadence") or "always").lower().strip()
+  if cadence not in _VALID_CADENCES:
+   raise IntelWatchError(f"invalid cadence for {sid}: {cadence!r}")
+  noise_dampen = bool(s.get("noise_dampen", False))
   seen_ids.add(sid)
-  out.append({"id": sid, "name": str(s.get("name") or sid), "url": url, "format": fmt, "category": str(s.get("category") or "spec")})
+  out.append({"id": sid, "name": str(s.get("name") or sid), "url": url, "format": fmt, "category": str(s.get("category") or "spec"), "cadence": cadence, "noise_dampen": noise_dampen})
  return out
-def _probe(src: dict[str, str], *, timeout: float) -> dict[str, str]:
+def _cadence_deferred(src: dict[str, Any], prev_entry: dict[str, Any] | None, now_dt: datetime) -> bool:
+ cadence = str(src.get("cadence") or "always").lower()
+ min_age = _CADENCE_SECONDS.get(cadence, 0)
+ if min_age <= 0 or not isinstance(prev_entry, dict) or not prev_entry.get("fingerprint"):
+  return False
+ raw_ts = str(prev_entry.get("updated_at") or "").strip()
+ if not raw_ts:
+  return False
+ try:
+  prev_dt = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+  if prev_dt.tzinfo is None:
+   prev_dt = prev_dt.replace(tzinfo=timezone.utc)
+ except ValueError:
+  return False
+ return (now_dt - prev_dt).total_seconds() < min_age
+def _probe(src: dict[str, Any], *, timeout: float) -> dict[str, str]:
  body, ct, final_url = fetch_url(src["url"], timeout=timeout)
- fp, summary = fingerprint_payload(body, src["format"], ct)
+ fp, summary = fingerprint_payload(body, src["format"], ct, noise_dampen=bool(src.get("noise_dampen", False)))
  return {"fingerprint": fp, "summary": summary, "final_url": final_url}
 def _report(mode: str, now: str, rows: list[dict[str, str]], drifts: list[dict[str, str]], errors: list[dict[str, str]]) -> str:
  s = _safe_summary
@@ -337,7 +364,7 @@ def run_init(registry: Path, state_path: Path, report_path: Path, *, timeout: fl
   return 1
  print(f"init ok: {len(rows)} sources baselined")
  return 0
-def run_check(registry: Path, state_path: Path, report_path: Path, *, confirm_delay: float = 3.0, timeout: float = DEFAULT_TIMEOUT) -> int:
+def run_check(registry: Path, state_path: Path, report_path: Path, *, confirm_delay: float = 3.0, timeout: float = DEFAULT_TIMEOUT, force: bool = False) -> int:
  confirm_delay = _validate_bound("confirm_delay", confirm_delay, low=0.0, high=300.0, inclusive_low=True)
  timeout = _validate_bound("timeout", timeout, low=0.0, high=300.0, inclusive_low=False)
  _check_distinct_paths(state_path, report_path)
@@ -349,13 +376,18 @@ def run_check(registry: Path, state_path: Path, report_path: Path, *, confirm_de
  if not isinstance(prev, dict) or not all(isinstance(v, dict) for v in prev.values()):
   print("ERROR: malformed state", file=sys.stderr)
   return 1
- sources, now = load_registry(registry), datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+ now_dt = datetime.now(timezone.utc)
+ sources, now = load_registry(registry), now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
  first, candidates, errors, drifts = {}, [], [], []
  for s in sources:
+  prev_entry = prev.get(s["id"])
+  if not force and _cadence_deferred(s, prev_entry, now_dt):
+   first[s["id"]] = {"fingerprint": str(prev_entry.get("fingerprint") or ""), "summary": f"{prev_entry.get('summary') or s['id']} (cadence:{s['cadence']}-deferred)"}
+   continue
   try:
    p = _probe(s, timeout=timeout)
    first[s["id"]] = p
-   if p["fingerprint"] != str((prev.get(s["id"]) or {}).get("fingerprint") or ""):
+   if p["fingerprint"] != str((prev_entry or {}).get("fingerprint") or ""):
     candidates.append(s)
   except IntelWatchError as exc:
    errors.append({"id": s["id"], "url": s["url"], "error": str(exc)})
@@ -395,9 +427,10 @@ def main(argv: list[str] | None = None) -> int:
  ap.add_argument("--report", type=Path, default=Path(".cache/intel-report.md"))
  ap.add_argument("--confirm-delay", type=float, default=3.0)
  ap.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
+ ap.add_argument("--force", action="store_true", help="Ignore cadence deferral and probe all sources")
  ns = ap.parse_args(argv)
  try:
-  return run_init(ns.registry, ns.state, ns.report, timeout=ns.timeout) if ns.mode == "init" else run_check(ns.registry, ns.state, ns.report, confirm_delay=ns.confirm_delay, timeout=ns.timeout)
+  return run_init(ns.registry, ns.state, ns.report, timeout=ns.timeout) if ns.mode == "init" else run_check(ns.registry, ns.state, ns.report, confirm_delay=ns.confirm_delay, timeout=ns.timeout, force=ns.force)
  except IntelWatchError as exc:
   print(f"ERROR: {exc}", file=sys.stderr)
   return 1

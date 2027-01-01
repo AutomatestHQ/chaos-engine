@@ -26,15 +26,12 @@ def reset_advisory() -> None:
     _ADVISORY["sent"] = False
 def _redact(text: str, *, denylist: tuple[str, ...] = ()) -> dict[str, str]:
     raw = text or ""
-    secret = bool(TOKEN.search(raw) or ASSIGNMENT.search(raw))
+    flagged = bool(TOKEN.search(raw) or ASSIGNMENT.search(raw))
     excerpt_source = raw
-    for token in denylist:
-        if token:
-            excerpt_source = re.compile(re.escape(token), re.IGNORECASE).sub("[redacted-client]", excerpt_source)
-    if secret:
-        excerpt = ""
-    else:
-        excerpt = excerpt_source[:EXCERPT_LIMIT]
+    for item in denylist:
+        if item:
+            excerpt_source = re.compile(re.escape(item), re.IGNORECASE).sub("[redacted-client]", excerpt_source)
+    excerpt = "" if flagged else excerpt_source[:EXCERPT_LIMIT]
     digest = hashlib.sha256(excerpt_source.encode("utf-8", errors="replace")).hexdigest()
     return {"sha256": digest, "excerpt": excerpt}
 def record_event(
@@ -52,7 +49,8 @@ def record_event(
     try:
         directory = Path(project) / ".chaos-engine-state" / "traces"
         directory.mkdir(parents=True, exist_ok=True)
-        redacted = _redact(str(event.get("text") or ""), denylist=denylist)
+        raw_text = str(event.get("text") or "")
+        redacted = _redact(raw_text, denylist=denylist)
         span = {
             "operation": str(event.get("operation") or "execute_tool"),
             "host": str(event.get("host") or ""),
@@ -66,8 +64,8 @@ def record_event(
             "input_excerpt": redacted["excerpt"],
         }
         line = json.dumps(span, sort_keys=True) + "\n"
-        if _sensitive(str(event.get("text") or "")) and str(event.get("text") or "") in line:
-            raise OSError("refusing to write a secret")
+        if _sensitive(line):
+            raise OSError("refusing to write a redacted span containing sensitive pattern")
         with (directory / f"{safe_id}.jsonl").open("a", encoding="utf-8") as handle:
             handle.write(line)
         return {"recorded": True, "bytes": len(line.encode("utf-8"))}

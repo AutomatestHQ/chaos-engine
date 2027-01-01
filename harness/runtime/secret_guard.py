@@ -208,6 +208,7 @@ def _load_gitleaks_allowlist(root: Path) -> dict[str, list[re.Pattern[str]]]:
     except re.error:
      continue
  return empty
+_DOTTED_CAMELCASE_MEMBER = re.compile(r"^[A-Z][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+$")
 def _has_high_entropy_generic_key(
  data: bytes,
  allow_regexes: Sequence[re.Pattern[str]] = (),
@@ -222,6 +223,8 @@ def _has_high_entropy_generic_key(
    continue
   val = raw_val.decode("utf-8", errors="ignore")
   if val.startswith(("/", "./", "../", "http://", "https://")):
+   continue
+  if _DOTTED_CAMELCASE_MEMBER.fullmatch(val):
    continue
   if _shannon_entropy(val) < MIN_ENTROPY_BITS:
    continue
@@ -652,14 +655,14 @@ def exec_with_secrets(
  guarded = _guarded_file_names(files)
  resolved: list[tuple[str, str]] = []
  for key, env_var in mappings:
-  clean_key = (key or "").strip()
+  lookup_name = (key or "").strip()
   clean_env = (env_var or "").strip()
-  if not clean_key or not ENV_VAR_NAME.match(clean_env):
+  if not lookup_name or not ENV_VAR_NAME.match(clean_env):
    print("secret_guard: invalid KEY=ENV_VAR mapping", file=sys.stderr)
    return 2
-  value = read_secret_key(base, clean_key, files=guarded)
+  value = read_secret_key(base, lookup_name, files=guarded)
   if value is None:
-   print(f"secret_guard: secret key not found: {clean_key}", file=sys.stderr)
+   print(f"secret_guard: secret key not found: {lookup_name}", file=sys.stderr)
    return 2
   resolved.append((clean_env, value))
  env = dict(os.environ)

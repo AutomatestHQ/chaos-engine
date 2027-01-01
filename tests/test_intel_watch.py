@@ -169,5 +169,34 @@ class TestIntelWatch(unittest.TestCase):
   mk_h = lambda n, b: _el("html", _el("title", "Doc") + _el("script", f"var n='{n}';") + _el("p", b)).encode()
   self.assertEqual(iw.fingerprint_payload(mk_h("deadbeef12345678", "Spec 2026-12-25T04:00:00Z deadbeefcafebabe"), "html")[0], iw.fingerprint_payload(mk_h("0000111122223333", "Spec 2026-12-25T05:00:00Z 1111222233334444"), "html")[0])
   self.assertNotEqual(iw.fingerprint_payload(mk_h("0000111122223333", "Spec v1"), "html")[0], iw.fingerprint_payload(mk_h("0000111122223333", "Spec v2"), "html")[0])
+ def test_1497_d13a_noise_dampening_and_monthly_cadence(self) -> None:
+  """#1497 D13-A: ietf-oauth-wg uses monthly cadence + noise dampening for churning index pages."""
+  sources = {s["id"]: s for s in iw.load_registry(ROOT / "scripts" / "intel-sources.json")}
+  self.assertEqual(sources["ietf-oauth-wg"]["cadence"], "monthly")
+  self.assertTrue(sources["ietf-oauth-wg"]["noise_dampen"])
+  p1 = _el("html", _el("title", "OAuth WG") + _el("p", "Updated 2026-12-30 (3 days ago) — 42 drafts — Page 1 of 2")).encode()
+  p2 = _el("html", _el("title", "OAuth WG") + _el("p", "Updated 2027-01-01 (5 hours ago) — 43 drafts — Page 1 of 2")).encode()
+  self.assertEqual(
+   iw.fingerprint_payload(p1, "html", noise_dampen=True)[0],
+   iw.fingerprint_payload(p2, "html", noise_dampen=True)[0],
+  )
+  p3 = _el("html", _el("title", "OAuth WG") + _el("p", "New RFC 9999 OAuth 2.1 published")).encode()
+  self.assertNotEqual(
+   iw.fingerprint_payload(p1, "html", noise_dampen=True)[0],
+   iw.fingerprint_payload(p3, "html", noise_dampen=True)[0],
+  )
+  with _TD() as td:
+   d = Path(td)
+   reg = self._reg(d, [{"id": "ietf-oauth-wg", "url": "https://example.org/wg", "format": "html", "category": "auth-spec", "cadence": "monthly", "noise_dampen": True}])
+   st, rep = d / "state.json", d / "report.md"
+   with mock.patch.object(iw, "fetch_url", return_value=(p1, "text/html", "https://example.org/wg")):
+    self.assertEqual(iw.run_init(reg, st, rep), 0)
+   # Within monthly window, check defers without fetching (even if upstream changed)
+   with mock.patch.object(iw, "fetch_url", side_effect=AssertionError("should be cadence-deferred")):
+    self.assertEqual(iw.run_check(reg, st, rep, confirm_delay=0), 0)
+   self.assertIn("cadence:monthly-deferred", _rt(rep))
+   # --force bypasses cadence deferral
+   with mock.patch.object(iw, "fetch_url", return_value=(p3, "text/html", "https://example.org/wg")):
+    self.assertEqual(iw.run_check(reg, st, rep, confirm_delay=0, force=True), 2)
 if __name__ == "__main__":
  unittest.main()
