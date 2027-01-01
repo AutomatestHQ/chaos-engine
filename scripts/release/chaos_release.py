@@ -224,7 +224,7 @@ def probe_os_unit(
         st = which("schtasks")
         if not task or not st:
             return {"supervisor": "task-scheduler", "unit": task, "installed": False, "active": False, "enabled": None, "state": "unavailable"}
-        if not _WIN_TASK_RE.fullmatch(task) or task.startswith(("/", "-")):
+        if not _WIN_TASK_RE.fullmatch(task) or task.startswith(("/", "-")) or ".." in task:
             return {"supervisor": "task-scheduler", "unit": task, "installed": False, "active": False, "enabled": None, "state": "invalid-unit"}
         try:
             proc = runner([st, "/Query", "/TN", task, "/FO", "LIST", "/V"], timeout=timeout)
@@ -353,6 +353,14 @@ def _probe_repo_metadata(
     }
 
 
+def _validate_unit_name(unit: str, *, is_win: bool) -> None:
+    if is_win:
+        if not unit or not _WIN_TASK_RE.fullmatch(unit) or unit.startswith(("/", "-")) or ".." in unit:
+            raise ValueError(f"unsafe Windows task name in --unit-override: {unit!r}")
+    elif not unit or not _POSIX_UNIT_RE.fullmatch(unit):
+        raise ValueError(f"unsafe unit name in --unit-override: {unit!r}")
+
+
 def _parse_unit_overrides(
     raw_overrides: list[str] | None,
     *,
@@ -371,11 +379,7 @@ def _parse_unit_overrides(
         unit = unit.strip()
         if not app or not _APP_SLUG_RE.fullmatch(app) or ".." in app:
             raise ValueError(f"unsafe fleet app identifier in --unit-override: {app!r}")
-        if is_win:
-            if not unit or not _WIN_TASK_RE.fullmatch(unit) or unit.startswith(("/", "-")):
-                raise ValueError(f"unsafe Windows task name in --unit-override: {unit!r}")
-        elif not unit or not _POSIX_UNIT_RE.fullmatch(unit):
-            raise ValueError(f"unsafe unit name in --unit-override: {unit!r}")
+        _validate_unit_name(unit, is_win=is_win)
         parsed[app] = unit
     return parsed
 
@@ -404,16 +408,18 @@ def _resolve_fleet_targets(
         if app not in ordered:
             ordered.append(app)
     plat = (platform_name or sys.platform).lower()
+    is_win = plat in {"win32", "cygwin", "msys"}
     override_key = (
         "scheduledTask"
-        if plat in {"win32", "cygwin", "msys"}
+        if is_win
         else ("launchAgent" if plat == "darwin" else "service")
     )
     for app, unit in (unit_overrides or {}).items():
         if not _APP_SLUG_RE.fullmatch(app) or ".." in app:
             raise ValueError(f"unsafe fleet app identifier: {app!r}")
+        _validate_unit_name(str(unit or "").strip(), is_win=is_win)
         merged = dict(by_app.get(app, {"app": app, "visibility": "public-mit", "isolation": "standard"}))
-        merged[override_key] = unit
+        merged[override_key] = str(unit).strip()
         by_app[app] = merged
         if app not in ordered:
             ordered.append(app)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import hashlib
+import io
 import json
 import os
 import re
@@ -42,6 +43,7 @@ REQUIRED_MEMBERS: tuple[str, ...] = (
 MAX_MEMBERS = 100_000
 MAX_FILE_BYTES = 2_097_152
 MAX_TOTAL_BYTES = 33_554_432
+MAX_SIDECAR_BYTES = 4096
 
 
 def is_allowlisted_relative(rel: str) -> bool:
@@ -56,26 +58,138 @@ def is_allowlisted_relative(rel: str) -> bool:
     return rel in ALLOWLIST_EXACT or rel.startswith(ALLOWLIST_PREFIXES)
 
 
-def _list_candidate_relpaths(source: Path) -> list[str]:
-    if (source / ".git").exists():
-        proc = subprocess.run(
-            ["git", "-C", str(source), "ls-files", "-z"],
-            capture_output=True,
-            check=False,
-        )
-        if proc.returncode == 0:
-            items = [p.decode("utf-8", errors="surrogateescape") for p in proc.stdout.split(b"\0") if p]
-            return sorted(items)
-    found: list[str] = []
-    for dirpath, dirnames, filenames in os.walk(source):
+def _has_symlink_component(root: Path, rel: str) -> bool:
+    cur = root
+    for part in PurePosixPath(rel).parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return True
+    return False
+
+
+def _git_commit_entries(source_root: Path, commit: str) -> list[tuple[str, int, bytes]]:
+    """Read allowlisted blob bytes and git modes directly from immutable commit tree."""
+    rev = subprocess.run(
+        ["git", "-C", str(source_root), "rev-parse", "--verify", f"{commit}^{{commit}}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if rev.returncode != 0 or rev.stdout.strip().lower() != commit:
+        raise ValueError(f"commit {commit} not found in git repository {source_root}")
+
+    ls = subprocess.run(
+        ["git", "-C", str(source_root), "ls-tree", "-r", "-z", commit],
+        capture_output=True,
+        check=False,
+    )
+    if ls.returncode != 0:
+        raise RuntimeError(f"git ls-tree failed for {commit}: {ls.stderr.decode('utf-8', errors='replace')}")
+
+    candidates: list[tuple[str, int, str]] = []
+    for raw_rec in ls.stdout.split(b"\0"):
+        if not raw_rec or b"\t" not in raw_rec:
+            continue
+        meta_b, path_b = raw_rec.split(b"\t", 1)
+        meta_parts = meta_b.decode("ascii", errors="strict").split()
+        if len(meta_parts) != 3:
+            continue
+        git_mode, obj_type, oid = meta_parts
+        if obj_type != "blob" or git_mode not in {"100644", "100755"}:
+            continue
+        rel = path_b.decode("utf-8", errors="surrogateescape")
+        if not is_allowlisted_relative(rel):
+            continue
+        tar_mode = 0o755 if git_mode == "100755" else 0o644
+        candidates.append((rel, tar_mode, oid))
+
+    candidates.sort(key=lambda item: item[0])
+    if len(candidates) > MAX_MEMBERS:
+        raise ValueError(f"member count exceeds cap ({len(candidates)} > {MAX_MEMBERS})")
+
+    if not candidates:
+        return []
+
+    batch_in = "".join(f"{oid}\n" for _, _, oid in candidates).encode("ascii")
+    cat = subprocess.Popen(
+        ["git", "-C", str(source_root), "cat-file", "--batch"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    assert cat.stdin is not None and cat.stdout is not None and cat.stderr is not None
+    entries: list[tuple[str, int, bytes]] = []
+    total_raw = 0
+    try:
+        cat.stdin.write(batch_in)
+        cat.stdin.close()
+        for rel, tar_mode, oid in candidates:
+            header = cat.stdout.readline().decode("ascii", errors="strict").strip()
+            parts = header.split()
+            if len(parts) != 3 or parts[0] != oid or parts[1] != "blob":
+                raise RuntimeError(f"unexpected git cat-file header for {rel}: {header!r}")
+            size = int(parts[2])
+            if size < 0 or size > MAX_FILE_BYTES:
+                raise ValueError(f"file exceeds slim payload cap ({size} > {MAX_FILE_BYTES}): {rel}")
+            total_raw += size
+            if total_raw > MAX_TOTAL_BYTES:
+                raise ValueError(f"slim payload raw bytes exceed cap ({total_raw} > {MAX_TOTAL_BYTES})")
+            data = cat.stdout.read(size)
+            if len(data) != size:
+                raise RuntimeError(f"truncated git blob read for {rel}")
+            nl = cat.stdout.read(1)
+            if nl != b"\n":
+                raise RuntimeError(f"malformed git cat-file framing for {rel}")
+            entries.append((rel, tar_mode, data))
+        rc = cat.wait()
+        if rc != 0:
+            err = cat.stderr.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"git cat-file --batch failed ({rc}): {err}")
+    finally:
+        cat.stdout.close()
+        cat.stderr.close()
+    return entries
+
+
+def _fs_dir_entries(source_root: Path) -> list[tuple[str, int, bytes]]:
+    """Fallback reader for non-git directory fixtures with strict symlink & size guards."""
+    rels: list[str] = []
+    for dirpath, dirnames, filenames in os.walk(source_root, followlinks=False):
         dirnames[:] = sorted(d for d in dirnames if d not in {".git", "__pycache__"})
         base = Path(dirpath)
         for name in sorted(filenames):
             p = base / name
             if p.is_symlink():
                 continue
-            found.append(p.relative_to(source).as_posix())
-    return sorted(found)
+            rel = p.relative_to(source_root).as_posix()
+            if is_allowlisted_relative(rel):
+                rels.append(rel)
+    rels.sort()
+    if len(rels) > MAX_MEMBERS:
+        raise ValueError(f"member count exceeds cap ({len(rels)} > {MAX_MEMBERS})")
+
+    entries: list[tuple[str, int, bytes]] = []
+    total_raw = 0
+    for rel in rels:
+        if _has_symlink_component(source_root, rel):
+            continue
+        candidate = source_root / rel
+        if not candidate.is_file():
+            continue
+        resolved = candidate.resolve()
+        if not resolved.is_relative_to(source_root):
+            raise ValueError(f"path escapes source root: {rel}")
+        with resolved.open("rb") as fh:
+            data = fh.read(MAX_FILE_BYTES + 1)
+        if len(data) > MAX_FILE_BYTES:
+            raise ValueError(f"file exceeds slim payload cap ({len(data)} > {MAX_FILE_BYTES}): {rel}")
+        total_raw += len(data)
+        if total_raw > MAX_TOTAL_BYTES:
+            raise ValueError(f"slim payload raw bytes exceed cap ({total_raw} > {MAX_TOTAL_BYTES})")
+        st = resolved.stat()
+        tar_mode = 0o755 if bool(st.st_mode & stat.S_IXUSR) else 0o644
+        entries.append((rel, tar_mode, data))
+    return entries
 
 
 def slim_archive_name(commit: str) -> str:
@@ -83,6 +197,11 @@ def slim_archive_name(commit: str) -> str:
     if not COMMIT_RE.fullmatch(norm):
         raise ValueError(f"commit must be a 40-hex SHA, got {commit!r}")
     return f"chaos-engine-slim-{norm}.tar.gz"
+
+
+def _sha256_file_stream(path: Path) -> str:
+    with path.open("rb") as fh:
+        return hashlib.file_digest(fh, "sha256").hexdigest()
 
 
 def build_slim_payload(source: Path, commit: str, output: Path) -> dict[str, object]:
@@ -94,31 +213,16 @@ def build_slim_payload(source: Path, commit: str, output: Path) -> dict[str, obj
     if not source_root.is_dir():
         raise FileNotFoundError(f"source directory not found: {source_root}")
 
-    selected: list[tuple[str, Path]] = []
-    total_raw = 0
-    for rel in _list_candidate_relpaths(source_root):
-        if not is_allowlisted_relative(rel):
-            continue
-        candidate = source_root / rel
-        if candidate.is_symlink() or not candidate.is_file():
-            continue
-        resolved = candidate.resolve()
-        if not resolved.is_relative_to(source_root):
-            raise ValueError(f"path escapes source root: {rel}")
-        size = resolved.stat().st_size
-        if size > MAX_FILE_BYTES:
-            raise ValueError(f"file exceeds slim payload cap ({size} > {MAX_FILE_BYTES}): {rel}")
-        total_raw += size
-        if total_raw > MAX_TOTAL_BYTES:
-            raise ValueError(f"slim payload raw bytes exceed cap ({total_raw} > {MAX_TOTAL_BYTES})")
-        selected.append((rel, resolved))
+    if (source_root / ".git").exists():
+        entries = _git_commit_entries(source_root, norm_commit)
+    else:
+        entries = _fs_dir_entries(source_root)
 
-    if len(selected) > MAX_MEMBERS:
-        raise ValueError(f"member count exceeds cap ({len(selected)} > {MAX_MEMBERS})")
-    present = {rel for rel, _ in selected}
+    present = {rel for rel, _, _ in entries}
     missing = [req for req in REQUIRED_MEMBERS if req not in present]
     if missing:
         raise FileNotFoundError(f"slim payload missing required files: {', '.join(missing)}")
+    total_raw = sum(len(data) for _, _, data in entries)
 
     out_path = Path(output).resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -128,9 +232,7 @@ def build_slim_payload(source: Path, commit: str, output: Path) -> dict[str, obj
         with tmp_path.open("wb") as raw_fh:
             with gzip.GzipFile(filename="", mode="wb", fileobj=raw_fh, compresslevel=9, mtime=0) as gz_fh:
                 with tarfile.open(fileobj=gz_fh, mode="w", format=tarfile.PAX_FORMAT) as tf:
-                    for rel, path in selected:
-                        data = path.read_bytes()
-                        st = path.stat()
+                    for rel, tar_mode, data in entries:
                         info = tarfile.TarInfo(name=f"{prefix}/{rel}")
                         info.size = len(data)
                         info.mtime = 0
@@ -138,16 +240,14 @@ def build_slim_payload(source: Path, commit: str, output: Path) -> dict[str, obj
                         info.gid = 0
                         info.uname = ""
                         info.gname = ""
-                        info.mode = 0o755 if bool(st.st_mode & stat.S_IXUSR) else 0o644
-                        import io
-
+                        info.mode = tar_mode
                         tf.addfile(info, io.BytesIO(data))
         os.replace(tmp_path, out_path)
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
 
-    digest = hashlib.sha256(out_path.read_bytes()).hexdigest()
+    digest = _sha256_file_stream(out_path)
     sha_path = out_path.with_name(out_path.name + ".sha256")
     sha_tmp = sha_path.with_name(sha_path.name + ".tmp")
     sha_tmp.write_text(f"{digest}  {out_path.name}\n", encoding="utf-8")
@@ -156,7 +256,7 @@ def build_slim_payload(source: Path, commit: str, output: Path) -> dict[str, obj
     return {
         "ok": True,
         "commit": norm_commit,
-        "fileCount": len(selected),
+        "fileCount": len(entries),
         "rawBytes": total_raw,
         "bytes": out_path.stat().st_size,
         "sha256": digest,
@@ -171,13 +271,17 @@ def verify_slim_payload(archive: Path, sha256_file: Path, *, expected_name: str 
     sidecar = Path(sha256_file)
     if not arch_path.is_file() or not sidecar.is_file():
         raise ValueError("missing archive or sha256 sidecar")
-    line = sidecar.read_text(encoding="utf-8").strip()
+    with sidecar.open("rb") as fh:
+        raw = fh.read(MAX_SIDECAR_BYTES + 1)
+    if len(raw) > MAX_SIDECAR_BYTES:
+        raise ValueError("sha256 sidecar exceeds size cap")
+    line = raw.decode("utf-8", errors="strict").strip()
     want_name = expected_name or arch_path.name
-    m = re.fullmatch(r"([0-9a-fA-F]{64})(?:\s+\*?" + re.escape(want_name) + r")?", line)
+    m = re.fullmatch(r"([0-9a-fA-F]{64})[ \t]+\*?" + re.escape(want_name), line)
     if not m:
         raise ValueError(f"invalid sha256 sidecar for {want_name}")
     want = m.group(1).lower()
-    got = hashlib.sha256(arch_path.read_bytes()).hexdigest()
+    got = _sha256_file_stream(arch_path)
     if got != want:
         raise ValueError(f"SHA-256 mismatch for {want_name}: got {got}, want {want}")
     return got

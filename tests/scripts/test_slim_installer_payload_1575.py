@@ -99,11 +99,16 @@ class SlimInstallerPayload1575Test(unittest.TestCase):
   self.assertEqual(BSP.ALLOWLIST_PREFIXES, inst_prefixes)
   self.assertEqual(BSP.ALLOWLIST_EXACT, frozenset(inst_exact))
 
+  head_sha = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
   with _TD() as td:
-   out1 = Path(td) / BSP.slim_archive_name(COMMIT_SHA)
-   out2 = Path(td) / "second" / BSP.slim_archive_name(COMMIT_SHA)
-   r1 = BSP.build_slim_payload(ROOT, COMMIT_SHA, out1)
-   r2 = BSP.build_slim_payload(ROOT, COMMIT_SHA, out2)
+   # Non-existent commit SHA against git repo must fail closed (never package unverified tree)
+   with self.assertRaises(ValueError):
+    BSP.build_slim_payload(ROOT, "0" * 40, Path(td) / BSP.slim_archive_name("0" * 40))
+
+   out1 = Path(td) / BSP.slim_archive_name(head_sha)
+   out2 = Path(td) / "second" / BSP.slim_archive_name(head_sha)
+   r1 = BSP.build_slim_payload(ROOT, head_sha, out1)
+   r2 = BSP.build_slim_payload(ROOT, head_sha, out2)
    self.assertTrue(r1["ok"])
    self.assertEqual(r1["sha256"], r2["sha256"], "slim tarball must be deterministic")
    self.assertEqual(r1["sha256"], BSP.verify_slim_payload(out1, Path(str(r1["sha256File"]))))
@@ -111,7 +116,7 @@ class SlimInstallerPayload1575Test(unittest.TestCase):
    with tarfile.open(out1, "r:gz") as tf:
     names = tf.getnames()
    self.assertTrue(names)
-   prefix = f"chaos-engine-{COMMIT_SHA}/"
+   prefix = f"chaos-engine-{head_sha}/"
    rels = [n.removeprefix(prefix) for n in names]
    self.assertTrue(all(n.startswith(prefix) for n in names))
    for rel in rels:
@@ -147,6 +152,10 @@ class SlimInstallerPayload1575Test(unittest.TestCase):
    bad_sidecar.write_text(f"{r1['sha256']}  wrong-name.tar.gz\n", encoding="utf-8")
    with self.assertRaises(ValueError):
     BSP.verify_slim_payload(out1, bad_sidecar)
+   bare_sidecar = Path(td) / "bare.sha256"
+   bare_sidecar.write_text(f"{r1['sha256']}\n", encoding="utf-8")
+   with self.assertRaises(ValueError):
+    BSP.verify_slim_payload(out1, bare_sidecar)
 
  @unittest.skipIf(os.name == "nt", "POSIX shell installer E2E")
  def test_install_uses_verified_slim_payload_fails_closed_on_mismatch_and_falls_back_on_404(self) -> None:
@@ -205,6 +214,7 @@ class SlimInstallerPayload1575Test(unittest.TestCase):
   wf = _rt(RELEASE_DAILY)
   self.assertIn("scripts/ci/build_slim_payload.py", wf)
   self.assertIn("chaos-engine-slim-", wf)
+  self.assertIn("Slim payload SHA-256:", wf)
   self.assertIn('"$SLIM_TAR" "$SLIM_SHA"', wf)
 
 

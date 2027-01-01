@@ -61,7 +61,7 @@ delegation, transports, and host adapters link here rather than redefining it.
 Select from work shape and qualified capacity, never from a provider, model, or
 marketing label. Across all 10 supported hosts, `single` is the strict overall
 default execution mode. When orchestrated mode is opted into,
-`ORCHESTRATOR + SINGLE IMPLEMENTER` stays valid when there is only one unit, and
+`ORCHESTRATOR + SINGLE IMPLEMENTER` stays valid when there is only one unit.
 Sequential orchestrated mode (`ORCHESTRATOR + SINGLE IMPLEMENTER`) is the default
 unless the owner selects parallelized implementation
 (`ORCHESTRATOR + PARALLEL IMPLEMENTERS`).

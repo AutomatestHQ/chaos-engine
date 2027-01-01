@@ -87,9 +87,10 @@ jobs:
           slim_tar = d / f"chaos-engine-slim-{sha}.tar.gz"
           subprocess.check_call([sys.executable, "scripts/ci/build_slim_payload.py", "--source", ".", "--commit", sha, "--output", str(slim_tar)])
           slim_sha = d / f"{slim_tar.name}.sha256"
+          slim_dig = slim_sha.read_text(encoding="utf-8").strip().split()[0]
           subj = subprocess.check_output(["git", "log", "--format=%s (%an)", f"{lt}..HEAD" if lt else "HEAD"], text=True).splitlines()
           nums = sorted({int(m.group(1)) for s in subj for m in re.finditer(r"#(\d+)", s)})
-          notes = [f"## Chaos Engine {ver}", "", f"SHA-256: `{dig}`", f"Tree VERSION: `{Path('VERSION').read_text(encoding='utf-8').strip()}`", "", "### Changes", *([f"- {s}" for s in subj] or ["- Initial 2.x release."])]
+          notes = [f"## Chaos Engine {ver}", "", f"SHA-256: `{dig}`", f"Slim payload SHA-256: `{slim_dig}`", f"Tree VERSION: `{Path('VERSION').read_text(encoding='utf-8').strip()}`", "", "### Changes", *([f"- {s}" for s in subj] or ["- Initial 2.x release."])]
           if nums:
               notes.extend(["", credits.render_pr_acknowledgments(credits.collect_issue_credits(os.environ.get("GITHUB_REPOSITORY", credits.DEFAULT_REPO), nums, root=Path("."), timeout_seconds=120.0))])
           nf = d / "RELEASE_NOTES.md"; nf.write_text("\n".join(notes) + "\n", encoding="utf-8")

@@ -1,8 +1,7 @@
 """Regression tests for #1577: FLEET_APP_DEFAULTS deployed systemd units & overrides."""
 from __future__ import annotations
-import json, subprocess, unittest
+import json, subprocess, sys, unittest
 from pathlib import Path
-from unittest import mock
 from tests.support import ROOT, _TD, load_path_mod
 
 CR = load_path_mod(ROOT / "scripts" / "release" / "chaos_release.py", "ce_chaos_release_1577")
@@ -97,27 +96,33 @@ class ChaosReleaseFleetUnits1577Test(unittest.TestCase):
   for bad in ("no-equals", "../evil=a.service", "chaos-hub=--system", "chaos-hub="):
    with self.assertRaises(ValueError, msg=bad):
     CR._parse_unit_overrides([bad], platform_name="linux")
+  with self.assertRaises(ValueError):
+   CR._parse_unit_overrides(["chaos-hub=..\\evil"], platform_name="win32")
+  with self.assertRaises(ValueError):
+   CR._resolve_fleet_targets(None, unit_overrides={"chaos-hub": "--system"}, platform_name="linux")
 
-  # CLI --unit-override wires cleanly through status & fleet-doctor
+  # Real subprocess E2E for both `status` and `fleet-doctor` with `--unit-override`
   with _TD() as td:
    md_path = Path(td) / "fleet.md"
-   with (
-    mock.patch.object(CR, "_default_runner", side_effect=fake_systemctl),
-    mock.patch.object(CR.shutil, "which", side_effect=lambda b: "/usr/bin/systemctl" if b == "systemctl" else None),
-    mock.patch.object(CR.sys, "platform", "linux"),
-   ):
-    buf: list[str] = []
-    with mock.patch("builtins.print", side_effect=lambda s: buf.append(str(s))):
-     rc = CR.main([
-      "fleet-doctor",
-      "--unit-override", "chaos-hub=chaos-hub-runner.service",
-      "--markdown-out", str(md_path),
-     ])
-   self.assertEqual(rc, 0)
-   doc = json.loads(buf[-1])
-   self.assertTrue(doc["ok"])
-   hub = next(a for a in doc["apps"] if a["app"] == "chaos-hub")
-   self.assertEqual(hub["unit"]["unit"], "chaos-hub-runner.service")
+   for mode in ("status", "fleet-doctor"):
+    cmd = [
+     sys.executable,
+     str(ROOT / "scripts" / "release" / "chaos_release.py"),
+     mode,
+     "--unit-override", "chaos-hub=chaos-hub-runner.service",
+    ]
+    if mode == "fleet-doctor":
+     cmd.extend(["--markdown-out", str(md_path)])
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=20)
+    self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+    doc = json.loads(proc.stdout.strip().splitlines()[-1])
+    self.assertEqual(doc["mode"], mode)
+    self.assertTrue(doc["ok"])
+    self.assertTrue(doc["readOnly"])
+    self.assertEqual(doc["idleResidentRamMb"], 0)
+    self.assertEqual(doc["newSpofCount"], 0)
+    hub = next(a for a in doc["apps"] if a["app"] == "chaos-hub")
+    self.assertEqual(hub["unit"]["unit"], "chaos-hub-runner.service")
    self.assertIn("chaos-hub-runner.service", md_path.read_text(encoding="utf-8"))
 
  def test_always_loaded_budget_preserved(self) -> None:
