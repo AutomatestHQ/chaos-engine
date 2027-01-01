@@ -1,20 +1,20 @@
 """Clean-room 15-host SkillEvaluator firewall, parser, scorer, and Tier 1-3 gates."""
 from __future__ import annotations
 
-import collections
 import math
 import random
 import re
 import statistics
-import unicodedata
+import urllib.parse
 from dataclasses import dataclass, field
 from typing import Any
 
 # 9-source SPDX & zero-egress firewall
 ALLOWED_SPDX = frozenset({"Apache-2.0", "MIT", "Unicode-3.0", "BSD-3-Clause", "ISC"})
 BLOCKED_LICENSES = frozenset({"LGPL-2.1", "LGPL-2.1-only", "LGPL-3.0", "LGPL-3.0-only", "GPL-3.0"})
-BLOCKED_TOOLS = frozenset({"semgrep", "psycopg", "docker.sock", "nv_build", "npx skills add"})
+BLOCKED_TOOLS = frozenset({"semgrep", "psycopg", "docker.sock", "nv-build", "npx-skills-add"})
 ALLOWED_LOOPBACK_PORTS = frozenset({18080, 18083})
+ALLOWED_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 SOURCE_FIREWALL: dict[str, dict[str, str]] = {
     "skill-spector-v2.14.0": {"spdx": "Apache-2.0", "action": "allow-cleanroom"},
@@ -59,39 +59,61 @@ class ParsedSkill:
     warnings: list[str] = field(default_factory=list)
 
 
+def _is_allowed_loopback_url(url: str) -> bool:
+    if not isinstance(url, str) or not url or "\\" in url or any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in url):
+        return False
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme.casefold() not in {"http", "https"}:
+        return False
+    if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+        return False
+    try:
+        port = parsed.port
+    except ValueError:
+        return False
+    host = (parsed.hostname or "").casefold()
+    return host in ALLOWED_LOOPBACK_HOSTS and port in ALLOWED_LOOPBACK_PORTS
+
+
 def check_spdx_and_egress(sources: list[dict[str, str]], urls: list[str] | None = None) -> list[str]:
-    """Enforce 9-source SPDX allowlist and local loopback-only egress."""
+    """Enforce 9-source SPDX allowlist (fail-closed on missing SPDX) and local loopback-only egress."""
     violations: list[str] = []
     for src in sources:
         name = src.get("name", "").strip().lower()
+        norm_name = re.sub(r"[\s_]+", "-", name)
         spdx = src.get("spdx", "").strip()
-        if any(bt in name for bt in BLOCKED_TOOLS):
+        if any(bt in norm_name for bt in BLOCKED_TOOLS):
             violations.append(f"BLOCKED_SOURCE:{name}")
-        if spdx in BLOCKED_LICENSES:
+        if not spdx:
+            violations.append(f"MISSING_SPDX:{name}")
+        elif spdx in BLOCKED_LICENSES:
             violations.append(f"BLOCKED_SPDX:{name}:{spdx}")
-        elif spdx and spdx not in ALLOWED_SPDX:
+        elif spdx not in ALLOWED_SPDX:
             violations.append(f"UNAPPROVED_SPDX:{name}:{spdx}")
     for url in urls or []:
-        m = re.match(r"^https?://(127\.0\.0\.1|localhost):(\d+)(?:/|$)", url)
-        if not m or int(m.group(2)) not in ALLOWED_LOOPBACK_PORTS:
+        if not _is_allowed_loopback_url(url):
             violations.append(f"EGRESS_BLOCKED:{url}")
     return violations
 
 
 def parse_frontmatter_strict(markdown: str) -> ParsedSkill:
     """Strict unique-key YAML frontmatter parser (fixes last_key_wins=True)."""
-    if not markdown.startswith("---\n"):
-        return ParsedSkill({}, markdown, errors=["MISSING_FRONTMATTER"])
-    end = markdown.find("\n---", 4)
-    if end == -1:
-        return ParsedSkill({}, markdown, errors=["UNTERMINATED_FRONTMATTER"])
-    raw_yaml = markdown[4:end]
-    body = markdown[end + 4 :].lstrip("\n")
+    norm = markdown.replace("\r\n", "\n")
+    pre_errors = ["ZERO_WIDTH_SMUGGLING"] if _ZERO_WIDTH.search(norm) else []
+    if not norm.startswith("---\n"):
+        return ParsedSkill({}, norm, errors=[*pre_errors, "MISSING_FRONTMATTER"])
+    m_end = re.search(r"(?:^|\n)---(?:\n|$)", norm[4:])
+    if m_end is None:
+        return ParsedSkill({}, norm, errors=[*pre_errors, "UNTERMINATED_FRONTMATTER"])
+    raw_yaml = norm[4 : 4 + m_end.start()]
+    body = norm[4 + m_end.end() :].lstrip("\n")
     fm: dict[str, str] = {}
-    errors: list[str] = []
+    errors: list[str] = list(pre_errors)
     warnings: list[str] = []
     for line in raw_yaml.splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if line[0] in (" ", "\t"):
             continue
         if ":" not in line:
             warnings.append(f"UNPARSED_LINE:{line[:40]}")
@@ -108,8 +130,6 @@ def parse_frontmatter_strict(markdown: str) -> ParsedSkill:
         if val in ("|", "|-", ">", ">-"):
             warnings.append(f"BLOCK_SCALAR_VALUE:{key}")
         fm[key] = val
-    if _ZERO_WIDTH.search(markdown):
-        errors.append("ZERO_WIDTH_SMUGGLING")
     if _UNBOUNDED_RETRY.search(body):
         warnings.append("UNBOUNDED_RETRY_PATTERN")
     return ParsedSkill(fm, body, errors=errors, warnings=warnings)
@@ -152,6 +172,7 @@ def harness_check_15(
 ) -> dict[str, Any]:
     """15-host HarnessCheck with strict non-zero exit (1=not_loaded, 2=degraded)."""
     desc = skill.frontmatter.get("description", "")
+    first_clause = re.split(r"[.;(]| - ", desc, maxsplit=1)[0].strip()
     desc_utf16 = len(desc.encode("utf-16-le")) // 2
     body_bytes = len(skill.body.encode("utf-8"))
     body_lines = skill.body.count("\n") + 1
@@ -168,7 +189,7 @@ def harness_check_15(
             status = "degraded"
         elif "max_skills" in lim and skill_count > lim["max_skills"]:
             status = "degraded"
-        elif "max_trigger_chars" in lim and len(desc) > lim["max_trigger_chars"]:
+        elif "max_trigger_chars" in lim and len(first_clause) > lim["max_trigger_chars"]:
             status = "degraded"
         elif "max_dirs" in lim and dir_count > lim["max_dirs"]:
             status = "degraded"
@@ -218,6 +239,8 @@ def hesterberg_paired_bootstrap_ci(
     n = len(deltas)
     if n < 2:
         raise ValueError("Need at least 2 paired deltas")
+    if n_boot < 100 or not (0.0 < alpha < 1.0):
+        raise ValueError("n_boot must be >= 100 and alpha in (0, 1)")
     rng = random.Random(seed)
     means = sorted(sum(rng.choice(deltas) for _ in range(n)) / n for _ in range(n_boot))
     # Expanded percentile factor sqrt(n/(n-1)) for small-n bias reduction
@@ -240,7 +263,14 @@ def abba_order_bias_ok(ab_scores: list[float], ba_scores: list[float], max_gap: 
 
 
 def verify_ce_epoch_survival(events: list[dict[str, Any]], canary: str) -> bool:
-    """Verify ATIF efficiency_tokens present and CE-EPOCH canary survived compaction."""
-    has_tokens = all(isinstance(e.get("efficiency_tokens"), int) and e["efficiency_tokens"] >= 0 for e in events)
+    """Verify ATIF efficiency_tokens present and non-empty CE-EPOCH canary survived compaction."""
+    if not isinstance(canary, str) or not canary.strip():
+        return False
+    has_tokens = all(
+        isinstance(e.get("efficiency_tokens"), int)
+        and not isinstance(e.get("efficiency_tokens"), bool)
+        and e["efficiency_tokens"] >= 0
+        for e in events
+    )
     has_canary = any(canary in str(e.get("text", "")) for e in events)
     return has_tokens and has_canary

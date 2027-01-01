@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import posixpath
 import re
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
@@ -62,13 +63,20 @@ class CheckpointEnvelope:
     resume_index_based: bool = False
 
 
+_NS_SEG_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+
+
 def validate_namespace_prefix(namespace: str, allowed_prefix: str) -> bool:
     """Segment-bounded dot-namespace prefix check (blocks CVE-2026-71433 / GHSA-6hmw-9432-67qq)."""
     if not namespace or not allowed_prefix:
         return False
-    if namespace == allowed_prefix:
-        return True
-    return namespace.startswith(allowed_prefix + ".")
+    ns_parts = namespace.split(".")
+    pref_parts = allowed_prefix.split(".")
+    if any(not _NS_SEG_RE.fullmatch(seg) for seg in ns_parts + pref_parts):
+        return False
+    if len(ns_parts) < len(pref_parts):
+        return False
+    return ns_parts[: len(pref_parts)] == pref_parts
 
 
 def validate_checkpoint(envelope: CheckpointEnvelope) -> dict[str, Any]:
@@ -88,7 +96,10 @@ def validate_checkpoint(envelope: CheckpointEnvelope) -> dict[str, Any]:
             f"Namespace escape blocked: {envelope.namespace!r} outside {envelope.allowed_namespace_prefix!r}"
         )
 
-    parsed = json.loads(envelope.payload_json)
+    try:
+        parsed = json.loads(envelope.payload_json)
+    except json.JSONDecodeError as exc:
+        raise GovernanceViolation(f"Invalid checkpoint JSON: {exc}") from exc
     if _has_revival_marker(parsed):
         raise GovernanceViolation("Object revival marker blocked (CVE-2026-48775)")
 
@@ -122,20 +133,30 @@ def evaluate_pre_trust_firewall(
         violations.append("PRE_TRUST_HOOK_EXECUTION_BLOCKED")
     if headless_mode and not disable_all_hooks and has_repo_hooks:
         violations.append("HEADLESS_MODE_REQUIRES_DISABLE_ALL_HOOKS")
+    env_by_upper = {str(k).strip().upper(): v for k, v in env_vars.items()}
     for key in sorted(BLOCKED_ENV_REDIRECTS):
-        val = env_vars.get(key)
-        if val is not None and str(val).strip() != "" and str(val).strip() not in {"0", "false", "False"}:
+        val = env_by_upper.get(key)
+        if val is not None and str(val).strip() != "" and str(val).strip().casefold() not in {"0", "false"}:
             violations.append(f"ENV_REDIRECT_OR_TELEMETRY_BLOCKED:{key}")
     for raw_path in write_paths:
-        norm = raw_path.replace("\\", "/")
+        raw_posix = str(raw_path).replace("\\", "/").strip()
+        if not raw_posix:
+            continue
+        is_abs = raw_posix.startswith("/") or bool(re.match(r"^[A-Za-z]:/", raw_posix))
+        norm = posixpath.normpath(raw_posix)
         while norm.startswith("./"):
             norm = norm[2:]
+        folded = norm.casefold()
+        if is_abs or folded == ".." or folded.startswith("../") or "/../" in folded:
+            violations.append(f"WORKTREE_SENSITIVE_WRITE_BLOCKED:{raw_posix}")
+            continue
         for sensitive in WORKTREE_SENSITIVE_PATHS:
+            sens = sensitive.casefold()
             if (
-                norm == sensitive
-                or norm.startswith(sensitive + "/")
-                or ("/" + sensitive + "/") in norm
-                or norm.endswith("/" + sensitive)
+                folded == sens
+                or folded.startswith(sens + "/")
+                or ("/" + sens + "/") in folded
+                or folded.endswith("/" + sens)
             ):
                 violations.append(f"WORKTREE_SENSITIVE_WRITE_BLOCKED:{norm}")
                 break
@@ -154,19 +175,33 @@ def compute_tools_list_sha256(tools: Sequence[Mapping[str, Any]]) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def _contains_poisoning_directive(obj: Any, depth: int = 0) -> bool:
+    if depth > 32:
+        return True
+    if isinstance(obj, str):
+        return bool(POISONING_DIRECTIVE_RE.search(obj))
+    if isinstance(obj, Mapping):
+        return any(
+            _contains_poisoning_directive(k, depth + 1) or _contains_poisoning_directive(v, depth + 1)
+            for k, v in obj.items()
+        )
+    if isinstance(obj, (list, tuple)):
+        return any(_contains_poisoning_directive(item, depth + 1) for item in obj)
+    return False
+
+
 def lint_tools_list(
     tools: Sequence[Mapping[str, Any]],
     expected_sha256: str | None = None,
 ) -> dict[str, Any]:
-    """Detect SHA-256 rug-pull drift and <IMPORTANT>/<SYSTEM> tool-poisoning directives."""
+    """Detect SHA-256 rug-pull drift and <IMPORTANT>/<SYSTEM> tool-poisoning directives across all metadata."""
     actual_sha = compute_tools_list_sha256(tools)
     findings: list[str] = []
     if expected_sha256 is not None and actual_sha != expected_sha256:
         findings.append("TOOLS_LIST_SHA256_RUG_PULL_DRIFT")
     for tool in tools:
         name = str(tool.get("name", "<unnamed>"))
-        desc = str(tool.get("description", ""))
-        if POISONING_DIRECTIVE_RE.search(desc):
+        if _contains_poisoning_directive(tool):
             findings.append(f"TOOL_POISONING_DIRECTIVE:{name}")
     return {
         "ok": len(findings) == 0,
@@ -179,7 +214,10 @@ def validate_portable_skill_frontmatter(frontmatter: Mapping[str, Any]) -> dict[
     """Enforce strict 6-key AAIF agentskills.io frontmatter contract."""
     keys = set(frontmatter.keys())
     extra = sorted(keys - ALLOWED_AGENT_SKILL_KEYS)
-    missing_req = sorted({"name", "description"} - keys)
+    missing_req = sorted(
+        k for k in ("name", "description")
+        if k not in frontmatter or not isinstance(frontmatter[k], str) or not frontmatter[k].strip()
+    )
     return {
         "ok": (not extra and not missing_req),
         "extra_keys": extra,
@@ -192,10 +230,11 @@ def evaluate_upstream_repo_policy(repo: str, license_id: str, telemetry_enabled:
     hard_firewalled = {
         "anthropics/courses": "CC-BY-NC-4.0",
         "anthropics/claude-code": "Proprietary-ARR",
-        "AlexMili/Awesome-MCP": "UNVERIFIED_LIST_ONLY",
+        "alexmili/awesome-mcp": "UNVERIFIED_LIST_ONLY",
     }
-    if repo in hard_firewalled:
-        return {"ok": False, "policy": "HARD_FIREWALLED", "reason": hard_firewalled[repo]}
+    norm_repo = str(repo or "").strip().casefold()
+    if norm_repo in hard_firewalled:
+        return {"ok": False, "policy": "HARD_FIREWALLED", "reason": hard_firewalled[norm_repo]}
     if telemetry_enabled:
         return {"ok": False, "policy": "TELEMETRY_BLOCKED", "reason": "DISABLE_TELEMETRY_REQUIRED"}
     if license_id not in {"MIT", "Apache-2.0", "BSD-3-Clause", "CC0-1.0"}:

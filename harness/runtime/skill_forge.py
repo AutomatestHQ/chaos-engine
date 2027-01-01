@@ -437,18 +437,27 @@ def cmd_export_bot(args: argparse.Namespace) -> int:
   return _emit({"ok": False, "error": str(exc)}, EXIT_FAIL)
  return _emit({"ok": True, "provenance": prov})
 def cmd_eval_cleanroom(args: argparse.Namespace) -> int:
+ from runtime import skill_bot_compat
  from runtime import skill_evaluator_cleanroom
  from runtime import skill_frontmatter_rsi_codemod
  target = Path(args.file)
- if target.is_symlink() or not target.is_file():
-  return _emit({"ok": False, "error": f"skill file missing or symlinked: {target}"}, EXIT_FAIL)
- md = target.read_text(encoding="utf-8", errors="replace")
+ if skill_bot_compat._is_link_or_junction(target) or any(skill_bot_compat._is_link_or_junction(p) for p in target.parents):
+  return _emit({"ok": False, "error": f"refusing symlinked skill path: {target}"}, EXIT_FAIL)
+ if not target.is_file():
+  return _emit({"ok": False, "error": f"skill file missing: {target}"}, EXIT_FAIL)
+ try:
+  if target.stat().st_size > 262144:
+   return _emit({"ok": False, "error": f"skill file exceeds 256 KiB cap: {target}"}, EXIT_FAIL)
+  md = target.read_text(encoding="utf-8", errors="replace")
+ except OSError as exc:
+  return _emit({"ok": False, "error": f"cannot read skill file: {exc}"}, EXIT_FAIL)
  parsed = skill_evaluator_cleanroom.parse_frontmatter_strict(md)
  tier1 = skill_evaluator_cleanroom.score_tier1(parsed)
  h15 = skill_evaluator_cleanroom.harness_check_15(parsed, strict_harness=args.strict)
  desc_issues = skill_frontmatter_rsi_codemod.audit_description_portability(parsed.frontmatter.get("description", ""))
  ok = bool(tier1["pass"]) and h15["exit_code"] == 0 and not desc_issues
- return _emit({"ok": ok, "tier1": tier1, "harness15": h15, "description_issues": desc_issues}, EXIT_OK if ok else EXIT_FAIL)
+ rc = EXIT_OK if ok else (EXIT_BLOCK if h15["exit_code"] == 2 and bool(tier1["pass"]) and not desc_issues else EXIT_FAIL)
+ return _emit({"ok": ok, "tier1": tier1, "harness15": h15, "description_issues": desc_issues}, rc)
 def main(argv: list[str] | None = None) -> int:
  ap = argparse.ArgumentParser(prog="chaos-engine tool skill")
  ap.add_argument("--root", type=Path, default=None)

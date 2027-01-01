@@ -73,6 +73,14 @@ class TestStitchGovernor(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             g.reconcile_dtcg_tokens(g.parse_design_md(MD), {"color": {"a": {"$value": "{color.b}"}, "b": {"$value": "{color.a}"}}})
+        # R1 P1/P2: mid-light bg (#808080, #B0B0B0) remediates to dark (>=4.5:1), bare legacy hex blocked, css fence & line-height allowed
+        mid = g.audit_and_remediate_palette([("#707070", "#B0B0B0", "text"), ("005596", "#FFFFFF", "text")], g.REQUIRED_8_STATES, "@media (prefers-reduced-motion: reduce) {} @media (hover: hover) {} .a{height:100svh;margin-inline:1rem}")
+        self.assertFalse(mid["ok"])
+        self.assertGreaterEqual(g.contrast_ratio(mid["pairs"][0]["remediated_fg"], "#B0B0B0"), 4.5)
+        self.assertFalse(mid["pairs"][1]["ok"])
+        css_md = "---\nline_height: 1.5\n---\n# 1. Visual Theme & Atmosphere\n```css\n.a { color: #fff; }\n.b { color: #000; }\n```\n"
+        parsed_css = g.parse_design_md(css_md)
+        self.assertEqual(parsed_css["frontmatter"]["line_height"], "1.5")
 
 
 if __name__ == "__main__":

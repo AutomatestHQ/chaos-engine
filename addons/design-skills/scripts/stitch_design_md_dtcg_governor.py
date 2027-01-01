@@ -17,6 +17,9 @@ _HEX_RE = re.compile(r"^#?([0-9a-fA-F]{6})$")
 _LEGACY_BLUE = "#" + bytes((0x00, 0x55, 0x96)).hex()
 _INJECT_RE = re.compile(r"(ignore previous|system prompt|override instruction|exfiltrate|@import\s+url\()", re.I)
 
+_UNITLESS_EXEMPT = frozenset({"line_height", "line-height"})
+
+
 def _check_kv(line: str, seen: set[str], lineno: int) -> tuple[str, str]:
     k, v = line.split(":", 1)
     k, v = k.strip(), v.strip().strip('"').strip("'")
@@ -27,7 +30,8 @@ def _check_kv(line: str, seen: set[str], lineno: int) -> tuple[str, str]:
     if k in seen:
         raise ValueError(f"Duplicate key line {lineno}: {k!r}")
     seen.add(k)
-    if any(d in k.lower() for d in _DIM_KEYS) and re.fullmatch(r"-?\d+(?:\.\d+)?", v) and float(v) != 0.0:
+    kl = k.lower()
+    if kl not in _UNITLESS_EXEMPT and any(d in kl for d in _DIM_KEYS) and re.fullmatch(r"-?\d+(?:\.\d+)?", v) and float(v) != 0.0:
         raise ValueError(f"Unitless dim {k!r}: {v!r}")
     return k, v
 
@@ -51,15 +55,22 @@ def parse_design_md(markdown_text: str) -> dict[str, Any]:
     ftok: dict[str, str] = {}
     cur: str | None = None
     in_fence = False
+    parse_fence = False
     seen_t: set[str] = set()
     buf: list[str] = []
     for i, line in enumerate(body.splitlines(), 1):
         s = line.strip()
         if s.startswith("```"):
-            in_fence = not in_fence
+            if not in_fence:
+                lang = s[3:].strip().casefold()
+                parse_fence = lang in ("", "yaml", "yml", "tokens", "dtcg")
+                in_fence = True
+            else:
+                in_fence = False
+                parse_fence = False
             continue
         if in_fence:
-            if ":" in s and not s.startswith("#"):
+            if parse_fence and ":" in s and not s.startswith("#"):
                 k, v = _check_kv(s, seen_t, i)
                 ftok[k] = v
             continue
@@ -128,24 +139,32 @@ def contrast_ratio(fg: str, bg: str) -> float:
     l1, l2 = relative_luminance(fg), relative_luminance(bg)
     return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
 
+def _norm_hex(h: str) -> str:
+    m = _HEX_RE.fullmatch(h.strip())
+    if not m:
+        raise ValueError(f"Bad hex: {h!r}")
+    return "#" + m.group(1).lower()
+
 def _remediate(fg: str, bg: str, target: float) -> str:
     r, g, b = _hex_rgb(fg)
-    bg_l = relative_luminance(bg)
-    step = 1 if bg_l < 0.5 else -1
+    lighter = contrast_ratio("#FFFFFF", bg) >= contrast_ratio("#000000", bg)
+    step = 1 if lighter else -1
     for i in range(1, 256):
         c = f"#{max(0,min(255,r+step*i)):02X}{max(0,min(255,g+step*i)):02X}{max(0,min(255,b+step*i)):02X}"
         if contrast_ratio(c, bg) >= target:
             return c
-    return "#FFFFFF" if bg_l < 0.5 else "#000000"
+    return "#FFFFFF" if lighter else "#000000"
 
 def audit_and_remediate_palette(pairs: list[tuple[str, str, str]], states: list[str] | tuple[str, ...] | set[str], css_text: str) -> dict[str, Any]:
     """Audit WCAG 2.2 contrast, 8-state coverage, and CSS rules."""
     pr = []
     for fg, bg, kind in pairs:
         t = 4.5 if kind == "text" else 3.0
-        rat = round(contrast_ratio(fg, bg), 2)
-        ok = rat >= t and fg.lower() != _LEGACY_BLUE and bg.lower() != _LEGACY_BLUE
-        pr.append({"fg": fg, "bg": bg, "kind": kind, "ratio": rat, "ok": ok, "remediated_fg": fg if ok else _remediate(fg, bg, t)})
+        n_fg, n_bg = _norm_hex(fg), _norm_hex(bg)
+        raw_rat = contrast_ratio(n_fg, n_bg)
+        rat = round(raw_rat, 2)
+        ok = raw_rat >= t and n_fg != _LEGACY_BLUE and n_bg != _LEGACY_BLUE
+        pr.append({"fg": fg, "bg": bg, "kind": kind, "ratio": rat, "ok": ok, "remediated_fg": fg if ok else _remediate(n_fg, n_bg, t)})
     miss = [s for s in REQUIRED_8_STATES if s not in set(states)]
     css = {
         "reduced_motion": "@media (prefers-reduced-motion: reduce)" in css_text,

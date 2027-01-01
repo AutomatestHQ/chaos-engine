@@ -1,6 +1,6 @@
 ---
 name: mcp-governance
-description: Use when auditing Pregel interrupt checkpoints, pre-trust hook/env firewalls, MCP tools/list rug-pull pins, or portable AgentSkills frontmatter.
+description: Audit Pregel checkpoints, pre-trust firewalls & MCP pins; enforce portable skill frontmatter.
 license: MIT
 ---
 

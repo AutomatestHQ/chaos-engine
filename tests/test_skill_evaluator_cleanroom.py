@@ -21,6 +21,21 @@ class SkillEvaluatorCleanroomTest(unittest.TestCase):
             ["https://integrate.api.nvidia.com/v1"],
         )
         self.assertEqual(len(bad), 5)
+        # R1 P0: missing SPDX fails closed; hyphenated npx-skills-add blocked; CRLF smuggling blocked; IPv6/query allowed
+        self.assertEqual(
+            ske.check_spdx_and_egress(
+                [{"name": "skill-spector", "spdx": "Apache-2.0"}],
+                ["http://[::1]:18080/health", "HTTP://127.0.0.1:18080?x=1"],
+            ),
+            [],
+        )
+        smug = ske.check_spdx_and_egress(
+            [{"name": "npx-skills-add", "spdx": ""}],
+            ["http://127.0.0.1:18080/ok\r\nHost: evil.com", "http://user@127.0.0.1:18080/ok"],
+        )
+        self.assertTrue(any(v.startswith("BLOCKED_SOURCE:") for v in smug))
+        self.assertTrue(any(v.startswith("MISSING_SPDX:") for v in smug))
+        self.assertEqual(sum(1 for v in smug if v.startswith("EGRESS_BLOCKED:")), 2)
 
     def test_strict_unique_yaml_parser_rejects_duplicate_keys(self) -> None:
         md = "---\nname: demo\nname: spoof\ndescription: \"Quoted desc\"\n---\nBody\n"
@@ -77,6 +92,23 @@ class SkillEvaluatorCleanroomTest(unittest.TestCase):
         ev = [{"efficiency_tokens": 120, "text": "CE-EPOCH-42 ok"}]
         self.assertTrue(ske.verify_ce_epoch_survival(ev, "CE-EPOCH-42"))
         self.assertFalse(ske.verify_ce_epoch_survival(ev, "CE-EPOCH-99"))
+        self.assertFalse(ske.verify_ce_epoch_survival(ev, ""))
+        self.assertFalse(ske.verify_ce_epoch_survival([{"efficiency_tokens": True, "text": "CE-EPOCH-42"}], "CE-EPOCH-42"))
+        # R1 P1/P2: CRLF frontmatter, zero-width before frontmatter, consistent Hermes first-clause check, CLI eval-cleanroom
+        crlf_parsed = ske.parse_frontmatter_strict("---\r\nname: ok\r\ndescription: Short trigger. (Do not use for unrelated flows).\r\n---\r\nBody\r\n")
+        self.assertEqual(crlf_parsed.errors, [])
+        self.assertEqual(ske.harness_check_15(crlf_parsed, strict_harness=True)["exit_code"], 0)
+        zw_no_fm = ske.parse_frontmatter_strict("\u200bno frontmatter")
+        self.assertIn("ZERO_WIDTH_SMUGGLING", zw_no_fm.errors)
+        import tempfile
+        from harness.runtime import skill_forge
+        with tempfile.TemporaryDirectory() as td:
+            sf = pathlib.Path(td) / "SKILL.md"
+            sf.write_text("---\nname: demo-skill\ndescription: Audit local skill bundles cleanly; enforce strict caps.\n---\nClean body\n", encoding="utf-8")
+            self.assertEqual(skill_forge.main(["eval-cleanroom", str(sf), "--strict"]), 0)
+            sym = pathlib.Path(td) / "sym.md"
+            sym.symlink_to(sf)
+            self.assertEqual(skill_forge.main(["eval-cleanroom", str(sym), "--strict"]), 1)
 
 
 if __name__ == "__main__":
