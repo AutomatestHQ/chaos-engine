@@ -953,32 +953,37 @@ fixture_url() {
   esac
 }
 
+_ce_can_stage0_tty() {
+  [ -t 2 ] || return 1
+  [ -z "$quiet_flag" ] && [ -z "$json_flag" ] || return 1
+  [ "${CHAOS_ENGINE_QUIET:-}" != "1" ] && [ "${CHAOS_ENGINE_JSON:-}" != "1" ] || return 1
+  return 0
+}
+_ce_stage0_status() {
+  _ce_can_stage0_tty || return 0
+  printf '%s\n' "$1" >&2
+}
+
 if command -v curl >/dev/null 2>&1; then
   _fetch_bytes() {
     dest=$1
     url=$2
     proxy=$(download_proxy)
     ca=$(download_ca)
-    if [ -n "${CHAOS_ENGINE_FIXTURE_ORIGIN:-}" ]; then
-      if [ -n "$proxy" ] && [ -n "$ca" ]; then
-        curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --proxy "$proxy" --cacert "$ca" -o "$dest" "$url"
-      elif [ -n "$proxy" ]; then
-        curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --proxy "$proxy" -o "$dest" "$url"
-      elif [ -n "$ca" ]; then
-        curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --cacert "$ca" -o "$dest" "$url"
-      else
-        curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 -o "$dest" "$url"
-      fi
+    set --
+    if [ -z "${CHAOS_ENGINE_FIXTURE_ORIGIN:-}" ]; then
+      set -- "$@" --proto '=https' --tlsv1.2
+    fi
+    if [ -n "$proxy" ]; then
+      set -- "$@" --proxy "$proxy"
+    fi
+    if [ -n "$ca" ]; then
+      set -- "$@" --cacert "$ca"
+    fi
+    if _ce_can_stage0_tty; then
+      curl -fL --progress-bar --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --speed-time 20 --speed-limit 10240 "$@" -o "$dest" "$url"
     else
-      if [ -n "$proxy" ] && [ -n "$ca" ]; then
-        curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --proxy "$proxy" --cacert "$ca" -o "$dest" "$url"
-      elif [ -n "$proxy" ]; then
-        curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --proxy "$proxy" -o "$dest" "$url"
-      elif [ -n "$ca" ]; then
-        curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --cacert "$ca" -o "$dest" "$url"
-      else
-        curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 -o "$dest" "$url"
-      fi
+      curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --speed-time 20 --speed-limit 10240 "$@" -o "$dest" "$url"
     fi
   }
 elif command -v wget >/dev/null 2>&1; then
@@ -1147,17 +1152,8 @@ esac
 _ce_resolve_effective_scope "$project"
 _ce_check_project_target "$project"
 assert_maven_tools_jdk_preflight "$maven_tools_mode" "$with_maven_tools"
-_ce_can_stage0_tty() {
-  [ -t 2 ] || return 1
-  [ -z "$quiet_flag" ] && [ -z "$json_flag" ] || return 1
-  [ "${CHAOS_ENGINE_QUIET:-}" != "1" ] && [ "${CHAOS_ENGINE_JSON:-}" != "1" ] || return 1
-  return 0
-}
-_ce_stage0_status() {
-  _ce_can_stage0_tty || return 0
-  printf '%s\n' "$1" >&2
-}
 _ce_stage0_status "Chaos Engine: starting ${_ce_effective_scope}-scoped installation (${repository}@${branch})..."
+_ce_stage0_status "Chaos Engine: resolving ${repository}@${branch}..."
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/chaos-engine-bootstrap-XXXXXX")"
 trap on_interrupt INT TERM
@@ -1209,6 +1205,7 @@ else
       exit "$status"
     }
     [ "$actual" = "$uv_sha" ] || fail "uv download checksum verification failed"
+    _ce_stage0_status "Chaos Engine: extracting uv runtime..."
     run_or_stage0 extract_tar "$uv_archive" "$work"
     managed_uv="$work/uv-${uv_target}/uv"
     clear_quarantine "$managed_uv"
@@ -1387,6 +1384,7 @@ esac
 if [ -n "$forwarded_flags" ]; then
   eval "set -- \"\$@\" $forwarded_flags"
 fi
+_ce_stage0_status "Chaos Engine: launching installer..."
 set +e
 "$@"
 status=$?

@@ -328,16 +328,16 @@ function Get-ChaosEngineCaBundle {
     return ""
 }
 
+function Test-ChaosEngineStage0Tty { return (-not [Console]::IsErrorRedirected) -and (-not $Quiet) -and (-not $Json) -and ($env:CHAOS_ENGINE_QUIET -ne "1") -and ($env:CHAOS_ENGINE_JSON -ne "1") }
+
 function Invoke-ChaosEngineCurlDownload([string]$Url, [string]$Destination) {
-    # #627: only a real curl.exe application. Windows PowerShell ships a `curl`
-    # alias for Invoke-WebRequest that cannot take curl argv; cmd.exe also has
-    # no `curl` builtin. `-CommandType Application` rejects alias/function shadows.
+    # #627: -CommandType Application requires real curl.exe, rejecting PS Invoke-WebRequest alias shadows.
     $curl = Get-Command curl.exe -CommandType Application -ErrorAction SilentlyContinue
     if ($null -eq $curl) { return $false }
     $proxy = Get-ChaosEngineProxy
     $ca = Get-ChaosEngineCaBundle
     if ([string]::IsNullOrWhiteSpace($proxy) -and [string]::IsNullOrWhiteSpace($ca)) { return $false }
-    $argv = @("-fsSL", "--connect-timeout", "15", "--max-time", "120", "--retry", "3", "--retry-delay", "2")
+    $argv = @(if (Test-ChaosEngineStage0Tty) { "-fL"; "--progress-bar" } else { "-fsSL" }) + @("--connect-timeout", "15", "--max-time", "120", "--speed-time", "20", "--speed-limit", "10240", "--retry", "3", "--retry-delay", "2")
     if (-not [string]::IsNullOrWhiteSpace($proxy)) { $argv += @("--proxy", $proxy) }
     if (-not [string]::IsNullOrWhiteSpace($ca)) { $argv += @("--cacert", $ca) }
     if ([string]::IsNullOrWhiteSpace([string]$env:CHAOS_ENGINE_FIXTURE_ORIGIN)) {
@@ -457,7 +457,7 @@ function Install-ChaosEngineUv([string]$Work) {
     }
     $actual = Get-ChaosEngineFileSha256 $archive
     if ($actual -ne $digest) { throw "uv download checksum verification failed" }
-    Expand-ChaosEngineZip $archive $Work
+    if (Test-ChaosEngineStage0Tty) { [Console]::Error.WriteLine("ChaosEngine: extracting uv runtime...") }; Expand-ChaosEngineZip $archive $Work
     $uv = Join-Path $Work "uv.exe"
     if (-not (Test-Path -LiteralPath $uv -PathType Leaf)) { throw "uv archive is missing its executable" }
     if ($IsWindows -or $PSVersionTable.PSVersion.Major -lt 6) { Unblock-File -LiteralPath $uv -ErrorAction SilentlyContinue }
@@ -931,9 +931,9 @@ function Read-ChaosEngineUrl([string]$Url) {
         $delay = [Math]::Pow(2, $attempt)
         try {
             if (-not [string]::IsNullOrWhiteSpace($proxy)) {
-                return Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 30 -Proxy $proxy
+                return Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 20 -Proxy $proxy
             }
-            return Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 30
+            return Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 20
         }
         catch {
             $response = $_.Exception.Response
@@ -1389,10 +1389,11 @@ try {
     }
     Assert-ChaosEngineMavenToolsJdkPreflight -WithMavenTools:$WithMavenTools -MavenToolsMode $MavenToolsMode
     function Write-ChaosEngineImmediateStatus([string]$Message) {
-        if ([Console]::IsErrorRedirected -or $Quiet -or $Json -or $env:CHAOS_ENGINE_QUIET -eq "1" -or $env:CHAOS_ENGINE_JSON -eq "1") { return }
+        if (-not (Test-ChaosEngineStage0Tty)) { return }
         [Console]::Error.WriteLine($Message)
     }
     Write-ChaosEngineImmediateStatus "ChaosEngine: starting ${effectiveScope}-scoped installation (${repository}@${branch})..."
+    Write-ChaosEngineImmediateStatus "ChaosEngine: resolving ${repository}@${branch}..."
     $work = Join-Path ([System.IO.Path]::GetTempPath()) ("chaos-engine-bootstrap-" + [guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $work | Out-Null
     $bootstrap = Join-Path $work "bootstrap.py"
@@ -1526,6 +1527,7 @@ try {
         $invoke = @($managedUv, "run", "--no-project", "--managed-python") + $arguments
     }
     else { $invoke = @($python) + $arguments }
+    Write-ChaosEngineImmediateStatus "ChaosEngine: launching installer..."
     & $invoke[0] @($invoke[1..($invoke.Length - 1)])
     if ($LASTEXITCODE -ne 0) {
         $cause = $null
