@@ -14,3 +14,4 @@ Parent: [chaos-control-playbooks](../../SKILL.md). Pair: [desktop-live](../deskt
 4. SPDX allowlist: `OsPredicate`, `OculiX 4.0`, `Tess4J`, `Dexter-1-0.8B`, `Qwen3-VL-2B-Instruct`, `OmniParser-v2.0 icon_detect_v3`.
 5. Validate changed presets offline before persisting; keep fallback on failure.
 6. Smoke-check read-only tools via `tool.py mcp verify <server> --contract <json>`.
+7. Relay/queue check: verify `# X-ChaosControl-Managed: v4` unit, `GET /health` `drive_worker_configured: true` & `drive_owner_hash_salt_missing: false`, and Linux `gi` (AT-SPI2) importable.

@@ -59,3 +59,4 @@ Pins: [INVENTORY.md](INVENTORY.md), [NOTICE.md](NOTICE.md), [license-cve-firewal
 - `scripts/mechanical_done_gate_governor.py` — Wave SKY zero-LLM mechanical done-gate, 6-tier assertion-strength lattice, offline slopsquatting guard & base-worktree triage.
 - `scripts/disney_ui_motion_physics_governor.py` — Wave DMP clean-room Disney 12 UI motion principles, closed-form analytic spring compiler & 10-source SPDX firewall.
 - `scripts/open_ui_interaction_spec_governor.py`: Wave OUI clean-room Open-UI interaction spec governor, split-license firewall & Caliber v2.1 CSS compiler (#1466).
+- `scripts/stitch_design_md_dtcg_governor.py`: Wave DMD clean-room Stitch DESIGN.md (0.5.0 + 9-Section) AST governor, W3C DTCG 2025.10 reconciler, WCAG 2.2 AA auto-remediator & ingress firewall (#1509).
