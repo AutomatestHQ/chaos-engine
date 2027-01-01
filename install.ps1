@@ -1403,12 +1403,16 @@ try {
     $managedUv = $null
     if ($null -ne $python) {
         Write-ChaosEngineImmediateStatus "  Set up Python   found 3.14+"
+        if (Test-ChaosEngineSmartAppControl) {
+            Write-ChaosEngineImmediateStatus "  Preflight SAC   Smart App Control active: unsigned native DLLs (.pyd/cygrpc) will fall back to stdlib sqlite_exact if blocked"
+        }
     }
     else {
         Write-ChaosEngineImmediateStatus "  Set up Python   download uv / verify uv / install Python 3.14"
         Write-ChaosEngineImmediateStatus "ChaosEngine: downloading Python 3.14 runtime..."
         if (Test-ChaosEngineSmartAppControl) {
-            # #627: Smart App Control blocks unsigned uv-managed interpreters;
+            Write-ChaosEngineImmediateStatus "  Preflight SAC   Smart App Control active: unsigned native DLLs (.pyd/cygrpc) will fall back to stdlib sqlite_exact if blocked"
+            # #627/#1552: Smart App Control blocks unsigned uv-managed interpreters and native .pyd DLLs;
             # SAC skips uv python install. Use signed system CPython or
             # winget-install signed python.org CPython; else CE-OS-APP-CONTROL-BLOCKED.
             $python = @(Install-ChaosEngineSignedPython)

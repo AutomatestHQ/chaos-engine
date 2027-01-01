@@ -1107,3 +1107,8 @@ tool result from the host window.
 It is not a second agent loop, session log, or compaction engine. It does not
 authorize skipping safety warnings, irreversible-action confirmations, or an
 observed check.
+
+### Zero-Truncation Multi-Subticket Self-Contained Epic Law & Ambiguous-Ask Expert Reframing
+
+- **Ambiguous-Ask Principal Architect Reframing (`Step Back -> Analyze -> Architect -> Expert Rephrase -> Plan`):** Whenever a user shares raw thoughts, stream-of-consciousness wishes, or underspecified requirements, run `tool.py architect intake "<prompt>"` and execute all 5 framing stages before generating an implementation plan.
+- **Never Sacrifice Detail for Single-Issue Character Caps:** GitHub limits individual issue bodies to `65,536` chars (`<= 59,000` target / `<= 62,000` offline broker cap). Never compress, summarize away, or omit mockups, corner cases, research ledgers, or authored `-U1` diffs to squeeze into one ticket. Instead, open 1 Self-Contained Master Program Epic + `N` Self-Contained Native GitHub Sub-Issues wired via GraphQL `addSubIssue` and `addBlockedBy` (`scripts/maint/gh_batch_api.py`).

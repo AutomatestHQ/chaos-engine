@@ -152,8 +152,32 @@ def select_tier(cfg: BannerConfig) -> int:
  if not cfg.stdout_is_tty: return 4 if cfg.has_dev_tty else 5
  return 1 if cfg.columns >= 88 else 2 if cfg.columns >= 54 else 3
 
+def _hex_to_truecolor_fg(hex_code: str) -> str:
+ raw = hex_code.strip().lstrip("#")
+ return f"\x1b[38;2;{int(raw[0:2], 16)};{int(raw[2:4], 16)};{int(raw[4:6], 16)}m"
+
+def _resolve_banner_sgrs(cfg: BannerConfig, *, use_color: bool) -> tuple[str, str, str, str]:
+ if not use_color:
+  return ("", "", "", "")
+ ct = cfg.colorterm.strip().casefold()
+ if ct in {"truecolor", "24bit"}:
+  pal = BRAND_PALETTES[cfg.brand]
+  fg_key = "dark_fg" if cfg.theme == "dark" else "light_fg"
+  return (
+   _hex_to_truecolor_fg(pal["primary"]),
+   _hex_to_truecolor_fg(pal["accent"]),
+   _hex_to_truecolor_fg(pal[fg_key]),
+   ANSI_RESET,
+  )
+ return (
+  SEMANTIC_SGR_ROLES["brand_primary"][cfg.theme],
+  SEMANTIC_SGR_ROLES["emblem"][cfg.theme],
+  SEMANTIC_SGR_ROLES["text"][cfg.theme],
+  ANSI_RESET,
+ )
+
 def render_banner(cfg: BannerConfig) -> str:
- """Render the 5-tier adaptive Caliber v2.1 banner string (Tier 5 keeps full accessible header)."""
+ """Render the 5-tier adaptive Caliber v2.1 banner string with full Space-Separated Title Case lockup."""
  _validate_cfg(cfg)
  assert_chaos_palette_clean()
  if cfg.brand == "SHAFT Engine":
@@ -162,22 +186,26 @@ def render_banner(cfg: BannerConfig) -> str:
  tier = select_tier(cfg)
  use_color = detect_color_enabled(cfg)
  use_dec = cfg.animate and tier in (1, 2) and cfg.animation_duration_s < 1.2
- p_sgr = SEMANTIC_SGR_ROLES["brand_primary"][cfg.theme] if use_color else ""
- e_sgr = SEMANTIC_SGR_ROLES["emblem"][cfg.theme] if use_color else ""
- t_sgr = SEMANTIC_SGR_ROLES["text"][cfg.theme] if use_color else ""
- rst = ANSI_RESET if use_color else ""
+ p_sgr, e_sgr, t_sgr, rst = _resolve_banner_sgrs(cfg, use_color=use_color)
  if tier == 5: return f"[{cfg.brand}] Caliber v2.1 | tier=5 | semantic-header"
  max_w = max(1, cfg.columns - 1)
  if tier == 1:
-  emb_rows, wm_rows = _sobel_emblem_2x2(), _render_wordmark_rows(cfg.brand.split()[0], cfg.mode)
+  full_wm = _render_wordmark_rows(cfg.brand, cfg.mode)
+  emb_rows = _sobel_emblem_2x2()
+  needed = max((len(r) for r in full_wm), default=0) + 8
+  wm_rows = full_wm if needed <= max_w else _render_wordmark_rows(cfg.brand.split()[0], cfg.mode)
   lines: list[str] = []
   for i in range(max(len(emb_rows), len(wm_rows))):
    emb = (emb_rows[i] if i < len(emb_rows) else "      ")[:max_w]
    avail = max(0, max_w - len(emb) - 2)
    wm = (wm_rows[i] if i < len(wm_rows) else "")[:avail]
-   lines.append(f"{e_sgr}{emb}{rst}  {p_sgr}{wm}{rst}" if wm else f"{e_sgr}{emb}{rst}")
+   lines.append(f"{e_sgr}{emb}{rst}  {t_sgr}{wm}{rst}" if (wm and i in (0, 4)) else (f"{e_sgr}{emb}{rst}  {p_sgr}{wm}{rst}" if wm else f"{e_sgr}{emb}{rst}"))
   lines.append(f"{t_sgr}{f'{cfg.brand} | Caliber v2.1 | tier=1 | mode={cfg.mode}'[:max_w]}{rst}")
   body = "\n".join(lines)
+ elif tier == 2 and max_w >= 53:
+  hdr = f"⬡ {cfg.brand} | Caliber v2.1 | tier=2"[:max_w]
+  rule = ("═" * min(len(hdr), max_w))
+  body = f"{p_sgr}{hdr}{rst}\n{e_sgr}{rule}{rst}"
  else:
   hdr = f"{cfg.brand} | Caliber v2.1 | tier={tier}"[:max_w]
   body = f"{p_sgr}{hdr}{rst}\n{e_sgr}{'─' * min(len(hdr), max_w)}{rst}"

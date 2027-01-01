@@ -331,12 +331,22 @@ def project_fingerprint(
  version = str(detected.get("version") or "")
  origin = str(detected.get("detectedFrom") or "")
  override = str(env.get("CHAOS_ENGINE_SHAFT_SKILLS_VERSION") or "").strip()
+ def _safe_digest(path_item: object) -> str | None:
+  path_obj = path_item[0] if isinstance(path_item, tuple) else path_item
+  if not isinstance(path_obj, Path) or path_obj.is_symlink() or not path_obj.is_file():
+   return None
+  try:
+   return hashlib.sha256(path_obj.read_bytes()).hexdigest()[:16]
+  except OSError:
+   return None
+ manifest_digests = [d for p in (*iter_poms(canonical), *_iter_gradle_files(canonical))[:50] if (d := _safe_digest(p))]
  payload = {
   "root": canonical_norm,
   "kind": kind,
   "version": version,
   "override": override,
-  "components": ["maven-deps", "shaft-cli", "shaft-mcp", "shaft-skills"],
+  "manifestDigests": manifest_digests,
+ "components": ["maven-deps", "shaft-cli", "shaft-mcp", "shaft-skills"],
  }
  digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
  return {

@@ -32,4 +32,11 @@ Drifting host receipts are quarantined cleanly while preserving existing user MC
 
 ## Windows Smart App Control and WDAC (`CE-OS-APP-CONTROL-BLOCKED`)
 
-Windows 11 Smart App Control (SAC) and App Control / WDAC policies can block unsigned Python child processes even when the interpreter launches. The installer reports `CE-OS-APP-CONTROL-BLOCKED` with full probe evidence in `.chaos-engine-state/install-trace.json`, `doctor-failure.json`, and `failure-report.txt`. Do **not** loop on `repair --component`: install signed python.org CPython 3.14, set `$env:UV_PYTHON_PREFERENCE = "only-system"`, and verify `py -3.14 -m pip --version` before rerunning `install.ps1`. Note that GitHub `windows-latest` runners do not enforce SAC, so release sign-off requires a manual check on a real Windows 11 host.
+Windows 11 Smart App Control (SAC) and App Control / WDAC policies can block both unsigned Python child processes and unsigned native extension DLLs (`.pyd` wheels such as `grpc._cython.cygrpc` / `chromadb` inside `uv` tool venvs) even when a signed python.org CPython interpreter is active. The installer runs a SAC preflight check, falls back to the pure-Python stdlib `sqlite_exact` MemPalace store when native extension DLLs are blocked during `mempalace init` so core installation succeeds without rolling back, and records `CE-OS-APP-CONTROL-BLOCKED` evidence in `.chaos-engine-state/install-trace.json`, `doctor-failure.json`, and `failure-report.txt`. Do **not** loop on `repair --component`: install signed python.org CPython 3.14, set `$env:UV_PYTHON_PREFERENCE = "only-system"`, or pass `--without-mempalace` / `-WithoutMempalace`, and verify `py -3.14 -m pip --version` before rerunning `install.ps1`.
+
+### Release Checklist — Windows 11 Smart App Control (SAC-ON) Verification
+
+GitHub `windows-latest` runners do not enforce Windows 11 Smart App Control (`VerifiedAndReputablePolicyState == 1`), so release sign-off requires a manual check on a real Windows 11 host. Before closing any Windows Smart App Control installer issue (including `#1552`) or cutting a release:
+1. Run the documented one-line PowerShell install command from `main` on a real Windows 11 host with Smart App Control **On** (Evaluation/Enforced).
+2. Confirm signed CPython 3.14 is selected, native extension DLL blocks (e.g., `cygrpc`) degrade cleanly to stdlib `sqlite_exact` without aborting core installation, and `doctor` exits cleanly.
+3. Record the verified commit SHA in the tracking issue before closing.

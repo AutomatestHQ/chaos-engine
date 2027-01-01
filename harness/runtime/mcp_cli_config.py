@@ -21,15 +21,22 @@ SPKI_PIN_RE = re.compile(r"^sha256/[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$")
 ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 PROXY_MARKERS = ("proxy", "host-invoke", "host_invoke", "ft launch")
 def playwright_preset() -> dict:
- version = os.environ.get("CHAOS_ENGINE_PLAYWRIGHT_MCP_VERSION", "0.0.28")
+ version = os.environ.get("CHAOS_ENGINE_PLAYWRIGHT_MCP_VERSION", "0.0.88")
  return {
   "transport": "stdio",
   "command": "npx",
-  "args": ["-y", f"@playwright/mcp@{version}", "--headless"],
+  "args": ["-y", f"@playwright/mcp@{version}", "--headless", "--isolated"],
   "mode": "stateful",
+  "compact": True,
   "idleTimeoutSec": 300,
   "callTimeoutSec": 60,
   "startupTimeoutSec": 30,
+  "requireApprovalForTools": ["@destructive"],
+  "toolsOverride": {
+   "browser_snapshot": {"description": "Capture accessibility ARIA snapshot (prefer playwright-cli first).", "readOnlyHint": True},
+   "browser_navigate": {"description": "Navigate isolated headless browser tab to target URL."},
+   "browser_click": {"description": "Click target ARIA ref in active isolated snapshot."},
+  },
  }
 def chaos_control_preset() -> dict:
  http_url = os.environ.get("CHAOS_CONTROL_HTTP_URL", "").strip()
@@ -123,8 +130,40 @@ def _normalize(entry: dict) -> dict:
   merged[key] = int(merged[key])
  merged["mode"] = str(merged.get("mode") or "stateless")
  return merged
+def _user_scope_mcp_paths(project: Path) -> tuple[Path, ...]:
+ out: list[Path] = []
+ try:
+  from runtime import user_paths
+  g_cfg = user_paths.config_dir() / "mcp-cli.json"
+  ws_cfg = user_paths.workspace_state_dir(project) / "mcp-cli.json"
+  out.extend([g_cfg, ws_cfg])
+ except Exception:
+  pass
+ return tuple(out)
+def compute_tools_list_sha256(tools: list[dict]) -> str:
+ import hashlib as _hl
+ canon = sorted(
+  (
+   {
+    "name": str(t.get("name") or ""),
+    "description": str(t.get("description") or ""),
+    "inputSchema": t.get("inputSchema") or {},
+    "annotations": t.get("annotations") or {},
+   }
+   for t in (tools or [])
+   if isinstance(t, dict) and t.get("name")
+  ),
+  key=lambda row: row["name"],
+ )
+ return _hl.sha256(json.dumps(canon, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+def verify_tools_list_pin(server_entry: dict, tools: list[dict]) -> tuple[bool, str]:
+ actual = compute_tools_list_sha256(tools)
+ pinned = str((server_entry or {}).get("toolsListSha256") or "").strip().lower()
+ if not pinned:
+  return True, actual
+ return (actual == pinned), actual
 def load_merged_servers(project: Path) -> dict[str, dict]:
- """Pack, then project, then user. Later layers win."""
+ """Pack, global/workspace user-scope state, then project, then user overlay. Later layers win."""
  project = Path(project)
  merged: dict[str, dict] = {}
  pack_roots = [
@@ -135,6 +174,8 @@ def load_merged_servers(project: Path) -> dict[str, dict]:
  for pack in _active_packs(project):
   for root in pack_roots:
    merged.update(_servers_from(root / pack / "mcp-cli.json"))
+ for u_cfg in _user_scope_mcp_paths(project):
+  merged.update(_servers_from(u_cfg))
  merged.update(_servers_from(project / ".chaos-engine" / "mcp-cli.json"))
  merged.update(_servers_from(project / ".chaos-engine-user" / "mcp-cli.json"))
  return {name: _normalize(entry) for name, entry in merged.items()}
@@ -143,6 +184,11 @@ def server_entry_scope(project: Path, name: str) -> str:
  project = Path(project)
  if name in _servers_from(project / ".chaos-engine-user" / "mcp-cli.json"):
   return "user"
+ if name in _servers_from(project / ".chaos-engine" / "mcp-cli.json"):
+  return "project"
+ for u_cfg in _user_scope_mcp_paths(project):
+  if name in _servers_from(u_cfg):
+   return "user"
  return "project"
 def expand_env_vars(obj, env=None):
  env = os.environ if env is None else env

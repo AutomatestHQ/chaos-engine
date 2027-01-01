@@ -21,7 +21,7 @@
      ▀██████████▀  [K
 [K
   [36m[⠋][0m Resolve source   [36mrunning[0m[K
-      └─ 0/3 · Elapsed 00:03[K
+      └─ [[2m░░░░░░░░░░░░░░░░[0m]   0% · 0/3 · Elapsed 00:03[K
 [2m  [·] Download source[0m[K
 [2m  [·] Install core[0m[K
 [J[15F[K
@@ -51,7 +51,7 @@
 [K
   [32m[✓][0m Resolve source   00:02[K
   [36m[⠋][0m Download source  [36mrunning[0m[K
-      └─ 1/3 · Elapsed 00:07[K
+      └─ [[36m█████[0m[2m░░░░░░░░░░░[0m]  33% · 1/3 · Elapsed 00:07[K
 [2m  [·] Install core[0m[K
 [J[15F[K
      ▄██████ [38;5;160m███▄[0m  [K

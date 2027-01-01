@@ -614,6 +614,8 @@ def _run_account_mempalace_setup(
   if command[0] == commands.get("memory") and command[1:2] == ["init"]:
    environment.update(memory_init_environment(project))
   action = mempalace_project_setup_action(command)
+  if action in {"init", "mine"} and local.get("mempalace", {}).get("sacFallbackExhausted"):
+   continue
   stdin = subprocess.DEVNULL if action == "init" else None
   if action == "mine" and background_mine:
    if apply_owned_mempalace_excludes(project) | _apply_user_data_dir_mempalace_excludes(project):
@@ -630,18 +632,13 @@ def _run_account_mempalace_setup(
     _stderr_note(
     "chaos-engine: merged missing MemPalace owned exclude_patterns into mempalace.yaml"
     )
-   _run_transient_mempalace_mine(
-   command, project, runner=runner, extra_environment=environment
-   )
+   if _run_mempalace_mine_with_sac_fallback(project, command, runner=runner, environment=environment, local=local):
+    continue
   else:
-   _run_project_setup_command(
-   command,
-   project,
-   runner=runner,
-   extra_environment=environment,
-   stdin=stdin,
-   host_probes=account_host_probes(local),
-   )
+   if _run_mempalace_setup_with_sac_fallback(
+    project, command, commands=commands, runner=runner, environment=environment, stdin=stdin, local=local
+   ):
+    continue
   if action in {"init", "mine"}:
    if apply_owned_mempalace_excludes(project) | _apply_user_data_dir_mempalace_excludes(project):
     _stderr_note(

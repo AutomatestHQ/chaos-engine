@@ -99,7 +99,7 @@ def load_cli_registries(root: Path = _REPO) -> tuple[set[str], dict[str, set[str
   "learning-session": _parse_add_parsers(rt / "learning_session.py") | {"finalize", "finalize-runtime", "consent", "record-round"},
   "retro": _parse_add_parsers(rt / "retro_cli.py") | {"record", "show", "memories", "pending", "triage", "apply", "approve", "reject", "defer", "promote", "feedback", "meta"},
   "reflection": _parse_add_parsers(hk / "reflection.py") | {"status", "research-preflight", "receipt", "trigger", "non-attempt"},
-  "architect": {"replan"},
+  "architect": _parse_add_parsers(rt / "architect_escalation.py") | {"replan", "intake"},
   "stores": {"refresh", "refresh-registered", "prune-missing", "install-schedule", "status", "doctor", "rebuild", "verify"},
   "skill": _parse_add_parsers(rt / "skill_forge.py"),
   "memory": {"query", "inspect", "save", "status", "doctor", "export", "prune", "reindex", "search", "list", "delete", "refresh", "verify", "pack"},
