@@ -234,3 +234,45 @@ def test_1549_cloud_allowed_on_nvml_gpu_probe_error(capsys):
    assert MN(args)==exp_ec,args
   out=json.loads(capsys.readouterr().out)
   assert out[_CM]==exp_cm,args
+def test_1562_discover_llama_user_units_non_path_and_vram(monkeypatch):
+ """#1562: detect non-$PATH llama-server via /proc/<pid>/exe + systemctl --user + VRAM with NVML fallback & D6-B policy."""
+ with _TDP() as td:
+  proc_dir=td/"1067558";proc_dir.mkdir()
+  (proc_dir/"cmdline").write_bytes(b"/custom/wrapper\0--port\018080\0")
+  (proc_dir/"comm").write_text("llama-server\n",encoding="utf-8")
+  (proc_dir/"status").write_text("Name:\tllama-server\nVmRSS:\t13200000 kB\n",encoding="utf-8")
+  real_bin=td/"llama-server";real_bin.write_text("",encoding="utf-8")
+  if SG.os.name!="nt":(proc_dir/"exe").symlink_to(real_bin)
+  monkeypatch.setattr(SG.sys,"platform","linux")
+  monkeypatch.setattr(SG.glob,"glob",lambda p:[str(proc_dir)]if p=="/proc/[0-9]*"else[])
+  pt=SG._ptab()
+  assert len(pt)==1 and pt[0][0]=="llama-server" and pt[0][1]>12000.0 and pt[0][2]==1067558
+  def _fake_which(b):
+   return {"systemctl":"/usr/bin/systemctl","nvidia-smi":"/usr/bin/nvidia-smi"}.get(b)
+  monkeypatch.setattr(SG.shutil,"which",_fake_which)
+  user_units={"llama-coder.service","llama-phone-router.service","oneplus13-llama-usb.service"}
+  def _fake_sp(cmd):
+   if cmd[0]=="/usr/bin/nvidia-smi":return mock.Mock(returncode=0,stdout="1067558, 5302\n")
+   if cmd[1]=="--user"and cmd[3]in user_units:
+    return mock.Mock(returncode=0,stdout="active\n"if cmd[2]=="is-active"else"enabled\n")
+   return mock.Mock(returncode=4,stdout="inactive\n"if"is-active"in cmd else"not-found\n")
+  monkeypatch.setattr(SG,"_sp",_fake_sp)
+  pol={"decision":"leave","scope":"standing","allowed_mutations":"none","rollback_path":"none"}
+  res=SG.discover_local_coding_envs(policy=pol,sensors=OK)
+  llama=next(e for e in res["environments"]if e["name"]=="llama-server")
+  assert llama["installed"]is True and llama["running"]is True and llama["boot_enabled"]is True
+  assert llama["ram_mb"]>12000.0 and llama["vram_mb"]==5302.0
+  assert llama["rollback_hint"]=="systemctl --user start llama-coder.service"
+  assert set(llama["units"])==user_units
+  assert res["alignment_required"]is False
+  assert res["local_coding_env_policy"]["decision"]=="leave"and res["local_coding_env_policy"]["scope"]=="standing"
+  # NVML error gracefully yields vram_mb=0.0
+  monkeypatch.setattr(SG,"_sp",lambda cmd:mock.Mock(returncode=9,stdout="Failed to initialize NVML\n")if cmd[0]=="/usr/bin/nvidia-smi"else _fake_sp(cmd))
+  res_nvml=SG.discover_local_coding_envs(sensors=OK)
+  llama_nvml=next(e for e in res_nvml["environments"]if e["name"]=="llama-server")
+  assert llama_nvml["vram_mb"]==0.0 and llama_nvml["running"]is True
+  # Cross-OS safe no-op when systemctl & /proc are absent
+  monkeypatch.setattr(SG.sys,"platform","win32")
+  monkeypatch.setattr(SG.shutil,"which",lambda _:None)
+  res_win=SG.discover_local_coding_envs(sensors=OK)
+  assert res_win["environments"]==[] and res_win["alignment_required"]is False

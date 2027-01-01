@@ -188,8 +188,9 @@ def _delegation_commit_review(
     if module.classify(tool_name, tool_input, commands) != "review":
         return ""
     cwd = Path(str(event.get("cwd") or Path.cwd()))
-    call_id = _raw_tool_call_id(event)
-    sid = _scope_session(event)
+    if hasattr(module, "_subagent_pillars_denial") and (pillars_err := module._subagent_pillars_denial(tool_input, commands, cwd, [])):
+        return pillars_err
+    call_id, sid = _raw_tool_call_id(event), _scope_session(event)
     try:
         return module.record_review_round(tool_input, cwd, tool_call_id=call_id, session_id=sid) or ""
     except TypeError:

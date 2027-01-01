@@ -1374,7 +1374,8 @@ def classify_result_failure(
         return "edit-mismatch", None
     _ctx_meta = "\n".join(str(payload.get(k) or "") for k in ("error", "message", "status")).casefold()
     _ctx_err = [ln.strip().casefold() for ln in str(payload.get("stderr") or "").splitlines() if ln.strip()]
-    if any(m in _ctx_meta for m in ("context canceled", "context cancelled")) or any(ln in {"context canceled", "context cancelled"} or ln.endswith((": context canceled", ": context cancelled")) for ln in _ctx_err):
+    _ctx_out = str(payload.get("output") or "").strip().casefold()
+    if any(m in _ctx_meta for m in ("context canceled", "context cancelled")) or _ctx_out in {"context canceled", "context cancelled", "tool-failure:context canceled", "tool-failure:context cancelled"} or any(ln in {"context canceled", "context cancelled"} or ln.endswith((": context canceled", ": context cancelled")) for ln in _ctx_err):
         return "context canceled", None
     if blocked_outcome_reason(blob):
         return "blocked", None

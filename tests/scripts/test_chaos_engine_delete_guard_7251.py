@@ -1725,5 +1725,29 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
    self.assertTrue(gm._has_sub_outside_single_quotes('echo "a\'$(bad)\'"'))
    self.assertTrue(gm._has_sub_outside_single_quotes(r"echo \'$(bad)\'"))
    self.assertFalse(gm._has_sub_outside_single_quotes("echo 'safe `inside`' && echo ok"))
+   # #1565: single-quoted (<<'EOF', <<-'EOF') and backslash-escaped (<<\EOF) allowed; unquoted/post-terminator/indented-terminator denied
+   repo_hd = _origin_repo(Path(td), "repo_hd", {"README.md": "hi\n"})
+   untracked_hd = repo_hd / "precious.txt"
+   _w(untracked_hd, "keep\n")
+   gm_dg = gm._delete_guard()
+   with _PO(G, "DEFAULT_ALLOW", ()), _PO(gm_dg, "DEFAULT_ALLOW", ()):
+    for ok_hd in (
+     f"gh pr comment 1 --body-file - <<'EOF'\nProse `rm -rf {untracked_hd}` and `$(cmd)`\nEOF\n",
+     f"gh pr comment 1 --body-file - <<-'EOF'\n\tProse `rm -rf {untracked_hd}` and `$(cmd)`\n\tEOF\n",
+     f"gh pr comment 1 --body-file - <<\\EOF\nProse `rm -rf {untracked_hd}` and `$(cmd)`\nEOF\n",
+    ):
+     insp, _ = gm._inspect_command_text((ok_hd,), repo_hd)
+     self.assertEqual("", gm.delete_guard_reason(insp, repo_hd), ok_hd)
+     self.assertEqual("", G.block_reason(ok_hd, repo_hd, repo_hd), ok_hd)
+    for bad_hd in (
+     f"gh pr comment 1 --body-file - <<EOF\nProse `rm -rf {untracked_hd}`\nEOF\n",
+     f"gh pr comment 1 --body-file - <<'EOF'\nhi\nEOF\n&& rm -rf {untracked_hd}\n",
+     f"gh pr comment 1 --body-file - <<'EOF' && rm -rf {untracked_hd}\nhi\nEOF\n",
+     f"gh pr comment 1 --body-file - <<'EOF'\nProse `rm -rf {untracked_hd}`\n  EOF\n",
+     f"gh pr comment 1 --body-file - <<'EOF'\nhi\n  EOF\nrm -rf {untracked_hd}\n",
+    ):
+     insp, _ = gm._inspect_command_text((bad_hd,), repo_hd)
+     self.assertNotEqual("", gm.delete_guard_reason(insp, repo_hd), bad_hd)
+     self.assertNotEqual("", G.block_reason(bad_hd, repo_hd, repo_hd), bad_hd)
 if __name__=="__main__":
  unittest.main()
