@@ -1374,7 +1374,8 @@ def classify_result_failure(
         return "edit-mismatch", None
     _ctx_meta = "\n".join(str(payload.get(k) or "") for k in ("error", "message", "status")).casefold()
     _ctx_err = [ln.strip().casefold() for ln in str(payload.get("stderr") or "").splitlines() if ln.strip()]
-    if any(m in _ctx_meta for m in ("context canceled", "context cancelled")) or any(ln in {"context canceled", "context cancelled"} or ln.endswith((": context canceled", ": context cancelled")) for ln in _ctx_err):
+    _ctx_out = str(payload.get("output") or "").strip().casefold()
+    if any(m in _ctx_meta for m in ("context canceled", "context cancelled")) or _ctx_out in {"context canceled", "context cancelled", "tool-failure:context canceled", "tool-failure:context cancelled"} or any(ln in {"context canceled", "context cancelled"} or ln.endswith((": context canceled", ": context cancelled")) for ln in _ctx_err):
         return "context canceled", None
     if blocked_outcome_reason(blob):
         return "blocked", None
@@ -1431,9 +1432,10 @@ def _failure_fingerprint(shown: dict, target: str, failure_class: str) -> str:
         raw = str(shown.get(key) or "").strip()
         if not raw:
             continue
-        first_line = next((line.strip() for line in raw.splitlines() if line.strip()), "")
-        if first_line:
-            return f"{failure_class}:{first_line[:120]}"
+        lines = [line.strip() for line in raw.splitlines() if line.strip()]
+        if lines:
+            head = lines[0] if len(lines) == 1 or lines[0].casefold() not in {"context canceled", "context cancelled"} else f"{lines[0]} | {lines[1]}"
+            return f"{failure_class}:{head[:120]}"
     return f"{failure_class}:{target}"
 def _record_architect_post_tool(
     event: dict, commands: tuple[str, ...], tool_name: str, session_id: str

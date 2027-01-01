@@ -172,35 +172,102 @@ def heavy_build_mutex(lock_path=None):
    with C.suppress(OSError):
     if nt:f.seek(0);m.locking(f.fileno(),m.LK_UNLCK,1)
     else:m.flock(f.fileno(),m.LOCK_UN)
-_GENVS=(("ollama","ollama","ollama.service"),("llama-server","llama-server",None),("vllm","vllm",None),("opencode","opencode",None))
+_GENVS=(
+ ("ollama","ollama",(("ollama.service",False),("ollama.service",True)),"ollama*.service"),
+ ("llama-server","llama-server",(("llama-server.service",True),("llama-server.service",False)),"llama*.service"),
+ ("vllm","vllm",(("vllm.service",True),("vllm.service",False)),"vllm*.service"),
+ ("opencode","opencode",(("opencode.service",True),("opencode.service",False)),"opencode*.service"),
+)
+_UNIT_NAME_RE=re.compile(r"^[A-Za-z0-9][A-Za-z0-9@._:-]{0,127}\.service$")
 _EDEC=frozenset({"use","leave","disable","ask_each_time"});_ESCP=frozenset({"one_off","standing"});_EMUT=frozenset({"none","use_running_only","start_stop_once"})
 def _jload(s):return json.loads(s,parse_constant=lambda c:(_ for _ in()).throw(ValueError(f"non-finite: {c}")))
 def _metric(v,k):
  if v is None:return 0.0
  if(x:=_n(v))is None:raise ValueError(f"bad {k}")
  return x
+def _cgroup_unit(pid):
+ if not sys.platform.startswith("linux")or not isinstance(pid,int):return None
+ raw=_rd(f"/proc/{pid}/cgroup")
+ if not raw:return None
+ for ln in raw.splitlines():
+  m=re.search(r"/([A-Za-z0-9][A-Za-z0-9@._:-]{0,127}\.service)(?:$|\s)",ln)
+  if m and not m.group(1).startswith("user@"):return(m.group(1),"user@"in ln)
+ return None
+def _glob_units(pattern):
+ if not pattern or not(sc:=shutil.which("systemctl")):return []
+ out=[]
+ for is_usr in(True,False):
+  base=[sc,"--user"]if is_usr else[sc]
+  o=_t(lambda:_sp([*base,"list-unit-files","--type=service","--no-legend","--no-pager",pattern]),_E)
+  if o is None or o.returncode!=0:continue
+  for ln in o.stdout.splitlines():
+   ps=ln.split()
+   if ps and _UNIT_NAME_RE.fullmatch(ps[0])and(ps[0],is_usr)not in out:out.append((ps[0],is_usr))
+ return out
 def _ptab():
  if not sys.platform.startswith("linux"):return []
  rs=[]
- for p in glob.glob("/proc/[0-9]*/cmdline"):
+ for p in glob.glob("/proc/[0-9]*"):
+  pd=P(p)
+  if not pd.name.isdigit():continue
+  pid=int(pd.name)
   try:
-   ps=P(p).read_bytes().split(b"\0")
-   if not ps or not ps[0]:continue
-   exe=ps[0].rsplit(b"/",1)[-1].decode("utf-8",errors="replace").strip()
-   if not exe:continue
-   rm=re.search(r"^VmRSS:\s+(\d+)\s+kB",_rd(str(P(p).parent/"status"))or"",re.M)
-   rs.append((exe,round(int(rm[1])/1024,1)if rm else 0.0))
+   exe=_t(lambda:os.readlink(str(pd/"exe")),OSError)
+   eb=P(exe.removesuffix(" (deleted)")).name if exe else ""
+   cmd_b=_t(lambda:(pd/"cmdline").read_bytes(),OSError)
+   parts=[x.rsplit(b"/",1)[-1].decode("utf-8",errors="replace").strip()for x in(cmd_b.split(b"\0")[:2]if cmd_b else[])if x]
+   cb=parts[0]if parts else""
+   cm=_rd(str(pd/"comm"))or""
+   nm=eb or cb or cm
+   if not nm:continue
+   arg1=parts[1]if len(parts)>1 and re.match(r"^(?:python(?:\d+(?:\.\d+)*)?|node|bun|deno|sh|bash|zsh|dash|env|uv)$",(eb or cb).casefold())else""
+   aliases=frozenset(x for x in(eb,cb,arg1,cm)if x)
+   rm=re.search(r"^VmRSS:\s+(\d+)\s+kB",_rd(str(pd/"status"))or"",re.M)
+   rs.append((nm,round(int(rm[1])/1024,1)if rm else 0.0,pid,aliases))
   except OSError:continue
  return rs
-def _ust(u):
- if not u or not(sc:=shutil.which("systemctl")):return None,None
+def _vram_map():
+ if not(sm:=shutil.which("nvidia-smi")):return {}
+ def r():
+  o=_sp([sm,"--query-compute-apps=pid,used_gpu_memory","--format=csv,noheader,nounits"])
+  if o.returncode!=0:return {}
+  out={}
+  for ln in o.stdout.splitlines():
+   ps=[x.strip()for x in ln.split(",")]
+   if len(ps)>=2 and ps[0].isdigit():
+    v=_t(lambda:float(ps[1]),ValueError)
+    if(nv:=_n(v))is not None:out[int(ps[0])]=out.get(int(ps[0]),0.0)+nv
+  return out
+ return _t(r,_E)or{}
+def _ust_detail(u,*,user=False):
+ if not u or not(sc:=shutil.which("systemctl")):return None,None,False
+ base=[sc,"--user"]if user else[sc]
  def q(s):
-  o=_t(lambda:_sp([sc,s,u]),_E)
+  o=_t(lambda:_sp([*base,s,u]),_E)
   return o.stdout.strip()if o is not None and o.returncode in(0,1,3,4)else None
  a,e=q("is-active"),q("is-enabled")
- return(a=="active"if a else None),(e in("enabled","enabled-runtime","static")if e else None)
+ act=a=="active"if a else None
+ en=e in("enabled","enabled-runtime","static")if e else None
+ ex=bool(act)or(bool(e)and e not in("not-found","unknown"))
+ return act,en,ex
+def _ust(u,*,user=False):
+ a,e,_=_ust_detail(u,user=user);return a,e
+def _probe_units(units):
+ if not units or not shutil.which("systemctl"):return False,None,None,False,[]
+ prim=None;p_usr=False;fb_prim=None;fb_usr=False;any_act=False;any_en=False;found=[]
+ for u,is_usr in units:
+  ua,ue,ex=_ust_detail(u,user=is_usr)
+  if ua is True or ue is True:
+   if u not in found:found.append(u)
+   if prim is None or(ua is True and not any_act):prim,p_usr=u,is_usr
+   if ua is True:any_act=True
+   if ue is True:any_en=True
+  elif ex and ue is False and fb_prim is None:fb_prim,fb_usr=u,is_usr
+ if prim is None and fb_prim is not None:prim,p_usr=fb_prim,fb_usr
+ be=True if any_en else(False if fb_prim is not None else None)
+ return any_act,be,prim,p_usr,found
 def discover_local_coding_envs(fixture_rows=None,*,policy=None,sensors=None):
- """Read-only local coding env discovery & alignment policy (#1450)."""
+ """Read-only local coding env discovery & alignment policy (#1450, #1562)."""
  g=evaluate_spawn_gate(probe_sensors()if sensors is None else sensors);envs=[]
  if fixture_rows is not None:
   if not isinstance(fixture_rows,list):raise ValueError("fixture must be list")
@@ -209,12 +276,22 @@ def discover_local_coding_envs(fixture_rows=None,*,policy=None,sensors=None):
    nm=r["name"].strip()
    envs.append(dict(name=nm,installed=bool(r.get("installed",True)),running=bool(r.get("running",False)),boot_enabled=r.get("boot_enabled"),ram_mb=_metric(r.get("ram_mb"),"ram_mb"),vram_mb=_metric(r.get("vram_mb"),"vram_mb"),rollback_hint=str(r.get("rollback_hint")or f"restore {nm}")))
  else:
-  pt=_ptab()
-  for nm,bn,un in _GENVS:
-   inst=bool(shutil.which(bn));mt=[m for x,m in pt if x==bn];ua,ue=_ust(un);rn=bool(mt)or bool(ua)
+  pt=_ptab();vm=None
+  for nm,bn,uns,upat in _GENVS:
+   rows=[(r[1],r[2]if len(r)>2 else None)for r in pt if r[0]==bn or(len(r)>3 and bn in r[3])]
+   mt=[m for m,_ in rows];pids=[pid for _,pid in rows if isinstance(pid,int)]
+   cg_units=[cu for pid in pids if(cu:=_cgroup_unit(pid))is not None]
+   cand_units=list(dict.fromkeys([*cg_units,*uns,*_glob_units(upat)]))
+   ua,ue,un,is_usr,f_units=_probe_units(cand_units)
+   rn=bool(mt)or bool(ua);inst=bool(shutil.which(bn))or bool(mt)or bool(f_units)
    if inst or rn or ue:
-    ht=(f"systemctl start {un}"if rn else(f"systemctl enable {un}"if ue else f"systemctl stop {un}"))if un else f"restore {nm}"
-    envs.append(dict(name=nm,installed=inst,running=rn,boot_enabled=ue,ram_mb=round(sum(mt),1),vram_mb=0.0,rollback_hint=ht))
+    if pids and vm is None:vm=_vram_map()
+    vram=round(sum((vm or{}).get(pid,0.0)for pid in pids),1)
+    pfx="systemctl --user"if is_usr else"systemctl"
+    ht=(f"{pfx} start {un}"if rn else(f"{pfx} enable {un}"if ue else f"{pfx} stop {un}"))if un else f"restore {nm}"
+    row=dict(name=nm,installed=inst,running=rn,boot_enabled=ue,ram_mb=round(sum(mt),1),vram_mb=vram,rollback_hint=ht)
+    if f_units:row["units"]=f_units
+    envs.append(row)
  if policy is not None:
   if not isinstance(policy,dict):raise ValueError("policy must be object")
   dec,scp=str(policy.get("decision")or"").strip().casefold(),str(policy.get("scope")or"").strip().casefold()

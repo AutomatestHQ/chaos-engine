@@ -31,7 +31,8 @@ ESCALATION_DIRECTIVE = (
  "(and refresh the plan with tool.py plan new <task> --replace ...) "
  "before making any further code edits."
 )
-_IGNORED_FAILURE_CLASSES = frozenset({"env-unavailable", "blocked", "interrupted", "edit-mismatch", "context canceled"})
+_IGNORED_FAILURE_CLASSES = frozenset({"env-unavailable", "blocked", "interrupted", "edit-mismatch", "context canceled", "context cancelled"})
+_IGNORED_FAILURE_FINGERPRINTS = frozenset({"context canceled", "context cancelled", "tool-failure:context canceled", "tool-failure:context cancelled"})
 _VERIFICATION_MARKERS = (
  "pytest",
  " -m unittest",
@@ -172,7 +173,7 @@ def note_verification_failure(
  state = load_streak(project, session_id)
  if not str(session_id or "").strip():
   return {"tripped": False, "streak": 0, "directive": ""}
- if read_only or failure_class in _IGNORED_FAILURE_CLASSES:
+ if read_only or failure_class in _IGNORED_FAILURE_CLASSES or str(fingerprint or "").strip().casefold() in _IGNORED_FAILURE_FINGERPRINTS:
   return {
    "tripped": False,
    "streak": int(state["consecutiveFailures"]),

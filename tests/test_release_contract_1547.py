@@ -6,6 +6,7 @@ import importlib.util
 import json
 import subprocess
 from pathlib import Path
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 RC_PATH = ROOT / "scripts" / "release" / "release_contract.py"
@@ -305,3 +306,155 @@ def test_adb_sideload_preflight_blocks_cleanly_without_bypass(tmp_path: Path) ->
     assert r_to["timeoutSeconds"] == 45
     assert "blocking: unverifiable" in r_to["status"]
     assert not any("verifier_verify_adb_installs" in " ".join(c) or "input" in c for c in invoked)
+
+
+def test_d26a_chaos_release_status_and_fleet_doctor(tmp_path: Path, capsys) -> None:
+    """D26-A: stateless read-only status/fleet-doctor across 4 apps, cross-OS probes, INV-01/04 & COPPA zero-egress."""
+    cr = _load("chaos_release_d26a", CR_PATH)
+    for app in cr.DEFAULT_REPOS:
+        repo_dir = tmp_path / app
+        (repo_dir / "scripts" / "release").mkdir(parents=True)
+        (repo_dir / "scripts" / "release" / "release_contract.py").write_text("# rc\n", encoding="utf-8")
+        (repo_dir / "RELEASE_META.json").write_text(json.dumps({"calver": "1.20270101.0"}), encoding="utf-8")
+    # Delegated repo fleet_doctor.py probe for chaos-control
+    fd_script = tmp_path / "chaos-control" / "scripts" / "release" / "fleet_doctor.py"
+    fd_script.write_text('import json\nprint(json.dumps({"ok": True}))\n', encoding="utf-8")
+
+    # Cross-OS read-only unit probes
+    lin_unit = cr.probe_os_unit(
+        service="chaos-control.service",
+        platform_name="linux",
+        which=lambda b: "/usr/bin/systemctl" if b == "systemctl" else None,
+        runner=lambda cmd, **_k: _cp(0, "LoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\n"),
+    )
+    assert lin_unit["supervisor"] == "systemd-user" and lin_unit["installed"] is True and lin_unit["active"] is True and lin_unit["enabled"] is True
+    mac_unit = cr.probe_os_unit(
+        launch_agent="org.automatest.chaos-vr",
+        platform_name="darwin",
+        which=lambda b: "/bin/launchctl" if b == "launchctl" else None,
+        runner=lambda cmd, **_k: _cp(0, '{\n "PID" = 4242;\n}\n'),
+    )
+    assert mac_unit["supervisor"] == "launchd" and mac_unit["installed"] is True and mac_unit["active"] is True
+    win_unit = cr.probe_os_unit(
+        scheduled_task="ChaosTerminal",
+        platform_name="win32",
+        which=lambda b: "C:/Windows/System32/schtasks.exe" if b == "schtasks" else None,
+        runner=lambda cmd, **_k: _cp(0, "TaskName: \\ChaosTerminal\nStatus: Running\n"),
+    )
+    assert win_unit["supervisor"] == "task-scheduler" and win_unit["installed"] is True and win_unit["active"] is True
+
+    # Healthy 4-app fleet-doctor with loopback endpoints + secret redaction
+    def fake_runner(cmd: list[str], **_k):
+        if "fleet_doctor.py" in " ".join(cmd):
+            return _cp(0, json.dumps({"ok": True}) + "\n")
+        return _cp(0, "LoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\n")
+
+    def fake_http(url: str, _timeout: int):
+        return 200, json.dumps({"status": "ok", "calver": "1.20270101.0"})
+
+    manifest_specs = [
+        {"app": "chaos-control", "repo": str(tmp_path / "chaos-control"), "healthUrl": "http://127.0.0.1:8781/health"},
+        {"app": "chaos-vr", "repo": str(tmp_path / "chaos-vr"), "healthUrl": "http://127.0.0.1:8782/health"},
+        {"app": "chaos-terminal", "repo": str(tmp_path / "chaos-terminal"), "healthUrl": "http://localhost:8783/health"},
+        {"app": "chaos-hub", "repo": str(tmp_path / "chaos-hub"), "healthUrl": "http://[::1]:8784/api/v1/health"},
+    ]
+    st = cr.collect_fleet_status(
+        manifest_specs,
+        platform_name="linux",
+        runner=fake_runner,
+        which=lambda b: "/usr/bin/systemctl" if b == "systemctl" else None,
+        http_probe=fake_http,
+    )
+    assert st["ok"] is True and st["readOnly"] is True and st["idleResidentRamMb"] == 0 and st["newSpofCount"] == 0
+    assert [a["app"] for a in st["apps"]] == ["chaos-control", "chaos-vr", "chaos-terminal", "chaos-hub"]
+    assert st["apps"][0]["repo"]["delegatedOk"] is True
+    assert st["apps"][1]["isolation"] == "coppa-zero-egress"
+    assert st["apps"][3]["visibility"] == "private-commercial"
+
+    doc = cr.run_fleet_doctor(
+        manifest_specs,
+        platform_name="linux",
+        runner=fake_runner,
+        which=lambda b: "/usr/bin/systemctl" if b == "systemctl" else None,
+        http_probe=fake_http,
+    )
+    assert doc["ok"] is True and doc["findings"] == []
+    md = cr.render_fleet_markdown(doc)
+    assert "`chaos-vr`" in md and "`coppa-zero-egress`" in md and "`private-commercial`" in md
+
+    # COPPA zero-egress & INV-01 boundary violations fail closed
+    bad_doc = cr.run_fleet_doctor(
+        [
+            {"app": "chaos-vr", "healthUrl": "https://egress.example.invalid/health"},
+            {"app": "chaos-hub", "visibility": "public-mit"},
+        ],
+        platform_name="linux",
+        runner=fake_runner,
+        which=lambda _: None,
+        http_probe=lambda _u, _t: (_ for _ in ()).throw(AssertionError("must never dial non-loopback")),
+    )
+    assert bad_doc["ok"] is False
+    codes = {f["code"] for f in bad_doc["findings"]}
+    assert {"COPPA-ZERO-EGRESS", "INV-01-VISIBILITY", "HEALTH-UNHEALTHY"} <= codes
+    # P2 #7: failing apps report ok=False and render **FAIL** in Markdown
+    hub_row = next(a for a in bad_doc["apps"] if a["app"] == "chaos-hub")
+    assert hub_row["ok"] is False
+    bad_md = cr.render_fleet_markdown(bad_doc)
+    assert "| `chaos-hub` |" in bad_md and "**FAIL**" in bad_md
+
+    # P1 #1: path traversal app identifiers rejected
+    for bad_app in ("../evil", "/tmp/evil", "a/b", "-flag"):
+        with pytest.raises(ValueError):
+            cr.collect_fleet_status([{"app": bad_app}], repo_root=tmp_path, which=lambda _: None)
+
+    # P1 #2: intermediate symlink dir & non-UTF8 RELEASE_META.json fail closed safely
+    ext_dir = tmp_path / "external_scripts"
+    ext_dir.mkdir()
+    (ext_dir / "fleet_doctor.py").write_text('import json\nprint(json.dumps({"ok": True}))\n', encoding="utf-8")
+    sym_repo = tmp_path / "sym-app"
+    (sym_repo / "scripts").mkdir(parents=True)
+    (sym_repo / "scripts" / "release").symlink_to(ext_dir)
+    (sym_repo / "RELEASE_META.json").write_bytes(b"\xff\xfe\x00invalid-utf8")
+    meta = cr._probe_repo_metadata(sym_repo)
+    assert meta["hasFleetDoctor"] is False and meta["delegatedOk"] is None and meta["releaseMetaCalver"] == ""
+
+    # P1 #3: userinfo@host, backslash, bad port, DNS-rebound localhost rejected; HTTPException caught
+    for bad_url in (
+        "http://user:pass@127.0.0.1:8080/health",
+        "http://evil.com\\@127.0.0.1/health",
+        "http://127.0.0.1:99999/health",
+        "http://127.0.0.1\n/health",
+    ):
+        h_bad = cr.probe_local_health(bad_url, http_probe=lambda _u, _t: (_ for _ in ()).throw(AssertionError("must not dial")))
+        assert h_bad["loopback"] is False and h_bad["ok"] is False
+    h_rebind = cr.probe_local_health("http://localhost:8080/health", resolver=lambda _h: ["93.184.216.34"])
+    assert h_rebind["loopback"] is False and h_rebind["ok"] is False
+
+    # P1 #4: option injection rejected, Linux rc!=0 -> probe-error & not-found -> state=not-found, Windows anchored fields
+    assert cr.probe_os_unit(service="--system", platform_name="linux", which=lambda _: "/usr/bin/systemctl")["state"] == "invalid-unit"
+    assert cr.probe_os_unit(launch_agent="-evil", platform_name="darwin", which=lambda _: "/bin/launchctl")["state"] == "invalid-unit"
+    assert cr.probe_os_unit(scheduled_task="/TN", platform_name="win32", which=lambda _: "schtasks")["state"] == "invalid-unit"
+    assert cr.probe_os_unit(service="a.service", platform_name="linux", which=lambda _: "/usr/bin/systemctl", runner=lambda _c, **_k: _cp(1, ""))["state"] == "probe-error"
+    nf = cr.probe_os_unit(service="missing.service", platform_name="linux", which=lambda _: "/usr/bin/systemctl", runner=lambda _c, **_k: _cp(0, "LoadState=not-found\nActiveState=inactive\n"))
+    assert nf["installed"] is False and nf["state"] == "not-found"
+    win_ready = cr.probe_os_unit(scheduled_task="RunningTask", platform_name="win32", which=lambda _: "schtasks", runner=lambda _c, **_k: _cp(0, "TaskName: \\RunningTask\nNext Run Time: Disabled\nStatus: Ready\nScheduled Task State: Enabled\n"))
+    assert win_ready["active"] is False and win_ready["enabled"] is True and win_ready["state"] == "ready"
+    # R2 P1: macOS launchctl omits "--"; Windows disabled task reports enabled=False & state="disabled"
+    seen_mac: list[list[str]] = []
+    cr.probe_os_unit(launch_agent="org.automatest.chaos-vr", platform_name="darwin", which=lambda _: "/bin/launchctl", runner=lambda cmd, **_k: (seen_mac.append(cmd), _cp(0, ""))[1])
+    assert seen_mac == [["/bin/launchctl", "list", "org.automatest.chaos-vr"]]
+    seen_win: list[list[str]] = []
+    win_dis = cr.probe_os_unit(scheduled_task="DisabledTask", platform_name="win32", which=lambda _: "schtasks", runner=lambda cmd, **_k: (seen_win.append(cmd), _cp(0, "TaskName: \\DisabledTask\nStatus: Disabled\n"))[1])
+    assert "/V" in seen_win[0] and win_dis["enabled"] is False and win_dis["state"] == "disabled"
+
+    # Redaction strips accidental bearer/PAT tokens
+    redacted = cr._redact_sensitive_text("Bearer supersecrettoken123 ghp_1234567890abcdef")
+    assert "supersecrettoken123" not in redacted and "ghp_1234567890abcdef" not in redacted
+
+    # CLI status & fleet-doctor exit 0 with --markdown-out
+    manifest_file = tmp_path / "fleet.json"
+    manifest_file.write_text(json.dumps([]), encoding="utf-8")
+    md_out = tmp_path / "fleet.md"
+    assert cr.main(["fleet-doctor", "--manifest", str(manifest_file), "--repo-root", str(tmp_path), "--markdown-out", str(md_out)]) == 0
+    cli_out = json.loads(capsys.readouterr().out)
+    assert cli_out["mode"] == "fleet-doctor" and cli_out["idleResidentRamMb"] == 0 and md_out.is_file()

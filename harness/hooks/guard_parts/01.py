@@ -831,7 +831,7 @@ def _trailing_backslashes(chars: list[str]) -> int:
         count += 1
     return count
 _GH_DATA_HEREDOC_OP_RE = _LazyPattern(
-    r"^<<(?P<dash>-?)[ \t]*(?P<quote>['\"])(?P<delim>[A-Za-z_][A-Za-z0-9_]*)(?P=quote)[ \t]*$"
+    r"^<<(?P<dash>-?)[ \t]*(?:(?P<quote>['\"])(?P<delim>[A-Za-z_][A-Za-z0-9_]*)(?P=quote)|\\(?P<esc_delim>[A-Za-z_][A-Za-z0-9_]*))[ \t]*$"
 )
 def _advance_shell_quote_state(line: str, quote: str, ansic: bool) -> tuple[str, bool]:
     i, n = 0, len(line)
@@ -955,7 +955,7 @@ def _strip_safe_gh_data_heredocs(command: str) -> str:
             m = _GH_DATA_HEREDOC_OP_RE.match(line[pos:])
             if m is None or not _is_safe_gh_body_file_opener(prefix):
                 return command
-            delim, strip_tabs = m.group("delim"), bool(m.group("dash"))
+            delim, strip_tabs = (m.group("delim") or m.group("esc_delim")), bool(m.group("dash"))
             close_idx = next(
                 (j for j in range(index + 1, len(lines)) if (lines[j].lstrip("\t") if strip_tabs else lines[j]) == delim),
                 -1,

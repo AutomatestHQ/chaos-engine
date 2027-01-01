@@ -47,6 +47,37 @@ def test_1309_missing_pillars_downstream_deny_and_lock_cap(tmp_path: Path, capsy
  assert GATE.record_review_round(ok_ti, repo, tool_call_id="tc-real-2", session_id="s1309") is None
  cap_msg = GATE.record_review_round(ok_ti, repo, tool_call_id="tc-real-3", session_id="s1309")
  assert isinstance(cap_msg, str) and "(2/2)" in cap_msg and GATE._review_subjects(repo)["subj-1309"] == 2
+def test_1563_pretooluse_essential_pillars_deny_preserves_review_slots(tmp_path: Path, capsys) -> None:
+ """#1563: Essential Pillars PreToolUse denial never consumes review-rounds.json slots; cap=2 still enforced."""
+ repo = _mk_repo(tmp_path, "repo-1563")
+ bad_ti = {"TypeName": "research", "Role": "Adversarial Reviewer", "Prompt": "Read-only adversarial review of PR #224.\nreview-subject: subj-1563"}
+ ok_ti = {**bad_ti, "Prompt": bad_ti["Prompt"] + "\n" + GATE.ESSENTIAL_SUBAGENT_PILLARS}
+ with mock.patch.object(GUARD, "_resolved_identity_state", return_value=("s1563", "strong", False, ())):
+  ev_bad1 = {"hook_event_name": "PreToolUse", "cwd": str(repo), "session_id": "s1563", "tool_name": "invoke_subagent", "toolCallId": "tc-1563-bad1", "tool_input": bad_ti}
+  assert GUARD._run_event(ev_bad1, "antigravity") == 2 and "essential pillars" in capsys.readouterr().out.casefold()
+  assert not (repo / ".chaos-engine-state" / "review-rounds.json").exists()
+  # Direct _delegation_commit_review with check_pillars=True refuses missing Essential Pillars without incrementing
+  direct_err = GUARD._delegation_commit_review(ev_bad1, "PreToolUse", "invoke_subagent", bad_ti, (), delegation_checked=True, check_pillars=True)
+  assert "essential pillars" in direct_err.casefold()
+  assert not (repo / ".chaos-engine-state" / "review-rounds.json").exists()
+  # 1st valid reviewer -> 0 -> 1
+  ev_ok1 = {**ev_bad1, "toolCallId": "tc-1563-ok1", "tool_input": ok_ti}
+  assert GUARD._run_event(ev_ok1, "antigravity") == 0
+  capsys.readouterr()
+  assert GATE._review_subjects(repo)["subj-1563"] == 1
+  # Interleaved invalid call -> stays 1 -> 1
+  ev_bad2 = {**ev_bad1, "toolCallId": "tc-1563-bad2", "tool_input": bad_ti}
+  assert GUARD._run_event(ev_bad2, "antigravity") == 2 and "essential pillars" in capsys.readouterr().out.casefold()
+  assert GATE._review_subjects(repo)["subj-1563"] == 1
+  # 2nd valid reviewer -> 1 -> 2
+  ev_ok2 = {**ev_bad1, "toolCallId": "tc-1563-ok2", "tool_input": ok_ti}
+  assert GUARD._run_event(ev_ok2, "antigravity") == 0
+  capsys.readouterr()
+  assert GATE._review_subjects(repo)["subj-1563"] == 2
+  # 3rd valid reviewer -> denied (2/2)
+  ev_ok3 = {**ev_bad1, "toolCallId": "tc-1563-ok3", "tool_input": ok_ti}
+  assert GUARD._run_event(ev_ok3, "antigravity") == 2 and "(2/2)" in capsys.readouterr().out
+  assert GATE._review_subjects(repo)["subj-1563"] == 2
 def test_1310_orphan_ttl_sanitize_bound_and_reap(tmp_path: Path) -> None:
  liveness.record_heartbeat(tmp_path, "p1:agent:orph", parent_session_id="p1", host="antigravity", event="PreToolUse", in_flight_tool="run_command", cmd_preview="python3 tool.py", status="running", now=100.0)
  a1 = liveness.stall_alerts(tmp_path, stale_seconds=300.0, orphan_ttl_s=3600.0, viewer_session="p1", exclude_session="p1", cooldown_s=60.0, now=9405.0)
