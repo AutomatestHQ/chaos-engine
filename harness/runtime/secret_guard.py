@@ -208,22 +208,26 @@ def _load_gitleaks_allowlist(root: Path) -> dict[str, list[re.Pattern[str]]]:
     except re.error:
      continue
  return empty
-_DESIGN_TOKEN_MEMBER = re.compile(r"^[A-Z][a-z][A-Za-z0-9_]*Tokens?(?:\.[a-z][A-Za-z0-9_]*)+$")
-_CAMEL_WORD_RE = re.compile(r"[A-Z][a-z]{2,}")
+_DESIGN_TOKEN_MEMBER = re.compile(r"^[A-Z][A-Za-z0-9_]*Tokens(?:\.[A-Za-z_][A-Za-z0-9_]*){1,3}$")
+_CAMEL_OR_SCALE_RE = re.compile(r"(?:[A-Z][a-z]{2,}|^[a-z]{3,}[0-9]{1,3}$)")
 def _is_benign_design_token_member(data: bytes, match: re.Match[bytes], val: str) -> bool:
- """Exempt unquoted design-token member accesses (e.g. ``CaliberVrTokens.lightSurfaceL1Hex``) (#1529)."""
+ """Exempt unquoted design-token member expressions (e.g. ``ThemeTokens.dark : ThemeTokens.light``) (#1529)."""
  start1, end1 = match.start(1), match.end(1)
  if (start1 > 0 and data[start1 - 1 : start1] in (b'"', b"'")) or data[end1 : end1 + 1] in (b'"', b"'"):
   return False
  if _DESIGN_TOKEN_MEMBER.fullmatch(val) is None:
   return False
- parts = val.split(".")[1:]
- if len(parts) > 2:
+ lhs = data[match.start() : start1].decode("utf-8", errors="ignore")
+ sep_match = re.search(r"[:=]", lhs)
+ if sep_match is None:
   return False
- for seg in parts:
-  if sum(ch.isdigit() for ch in seg) > 2 or not _CAMEL_WORD_RE.search(seg):
-   return False
- return True
+ lhs_key = lhs[: sep_match.start()].strip().strip("\"'")
+ if _DESIGN_TOKEN_MEMBER.fullmatch(lhs_key) is None:
+  return False
+ parts = val.split(".")[1:]
+ if any(sum(ch.isdigit() for ch in seg) > 3 for seg in parts):
+  return False
+ return any(_CAMEL_OR_SCALE_RE.search(seg) for seg in parts)
 def _has_high_entropy_generic_key(
  data: bytes,
  allow_regexes: Sequence[re.Pattern[str]] = (),

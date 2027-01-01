@@ -18,9 +18,10 @@ _OPENCODE_UNSAFE_RE = re.compile(
 )
 _READ_TOOL_RE = re.compile(
     r"(?:(?:^|\$\(\s*|`\s*|\(\s*|then\s+|do\s+)(?:[\w]+=\S+\s+)*"
-    r"(?:(?:/+(?:[\w.-]+/+)*)?(?:command|env)\s+)*(?:/+(?:[\w.-]+/+)*)?"
+    r"(?:(?:/+(?:[\w.-]+/+)*)?(?:command(?:\s+(?:--|-[pVv]))*|env(?:\s+(?:--|-[i0]|-u\s+\S+|[\w]+=\S+))*)\s+)*"
+    r"(?:/+(?:[\w.-]+/+)*)?"
     r"(?:cat\b|head\b|tail\b|grep\b|rg\b|awk\b|sed\b|less\b|more\b|nl\b|bat\b|cut\b|strings\b|source\b|\.(?=\s)|"
-    r"xargs\s+(?:[^\s;&|]+\s+)*(?:/+(?:[\w.-]+/+)*)?(?:cat|grep|rg|head|tail)\b|"
+    r"xargs\s+(?:[^\s;&|]+\s+)*(?:/+(?:[\w.-]+/+)*)?(?:cat|grep|rg|head|tail|base64|awk|sed|cut|strings|jq|od|xxd|hexdump|nl|bat|less|more|cp|diff|wc|tee)\b|"
     r"base64\b|jq\b|od\b|xxd\b|hexdump\b|cp\b|diff\b|wc\b|tee\b|perl\b|ruby\b|"
     r"python3?(?:\.\d+)?\s+-c\b|node\s+-e\b|(?:ba)?sh\s+-c\b|while\s+read\b))",
     re.IGNORECASE,

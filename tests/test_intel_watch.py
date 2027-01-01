@@ -204,5 +204,27 @@ class TestIntelWatch(unittest.TestCase):
    reg.write_text(json.dumps({"sources": [{"id": "s1", "name": "S1", "url": "https://example.com/", "format": "html", "category": "spec", "noise_dampen": "false"}]}), encoding="utf-8")
    with self.assertRaises(iw.IntelWatchError):
     iw.load_registry(reg)
+ def test_1497_monthly_clean_probe_persists_checked_at_and_defers_next_run(self) -> None:
+  with tempfile.TemporaryDirectory() as td:
+   p = Path(td)
+   reg, st, rep = p / "sources.json", p / "state.json", p / "report.md"
+   reg.write_text(json.dumps({"sources": [{"id": "ietf-oauth-wg", "name": "OAuth WG", "url": "https://datatracker.ietf.org/wg/oauth/documents/", "format": "html", "category": "spec", "cadence": "monthly", "noise_dampen": True}]}), encoding="utf-8")
+   doc_bytes = b"<h1>OAuth</h1>\n<p>RFC 9700</p>"
+   calls = {"n": 0}
+   def fake_fetch(_url, timeout=20.0):
+    calls["n"] += 1
+    return (doc_bytes, "text/html", _url)
+   with mock.patch.object(iw, "fetch_url", side_effect=fake_fetch):
+    self.assertEqual(iw.run_init(reg, st, rep), 0)
+    self.assertEqual(calls["n"], 1)
+    # Backdate state 31d -> first clean check probes once & persists checked_at -> second check defers!
+    doc = json.loads(st.read_text(encoding="utf-8"))
+    doc["sources"]["ietf-oauth-wg"]["updated_at"] = "2020-01-01T00:00:00Z"
+    doc["sources"]["ietf-oauth-wg"]["checked_at"] = "2020-01-01T00:00:00Z"
+    st.write_text(json.dumps(doc), encoding="utf-8")
+    self.assertEqual(iw.run_check(reg, st, rep, confirm_delay=0), 0)
+    self.assertEqual(calls["n"], 2)
+    self.assertEqual(iw.run_check(reg, st, rep, confirm_delay=0), 0)
+    self.assertEqual(calls["n"], 2)
 if __name__ == "__main__":
  unittest.main()

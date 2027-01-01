@@ -323,7 +323,7 @@ def _cadence_deferred(src: dict[str, Any], prev_entry: dict[str, Any] | None, no
  min_age = _CADENCE_SECONDS.get(cadence, 0)
  if min_age <= 0 or not isinstance(prev_entry, dict) or not prev_entry.get("fingerprint"):
   return False
- raw_ts = str(prev_entry.get("updated_at") or "").strip()
+ raw_ts = str(prev_entry.get("checked_at") or prev_entry.get("updated_at") or "").strip()
  if not raw_ts:
   return False
  try:
@@ -355,7 +355,7 @@ def run_init(registry: Path, state_path: Path, report_path: Path, *, timeout: fl
  for s in sources:
   try:
    p = _probe(s, timeout=timeout)
-   saved[s["id"]] = {"url": s["url"], "format": s["format"], "fingerprint": p["fingerprint"], "summary": p["summary"], "updated_at": now}
+   saved[s["id"]] = {"url": s["url"], "format": s["format"], "fingerprint": p["fingerprint"], "summary": p["summary"], "updated_at": now, "checked_at": now}
    rows.append({"id": s["id"], "fingerprint": p["fingerprint"], "summary": p["summary"]})
   except IntelWatchError as exc:
    errors.append({"id": s["id"], "url": s["url"], "error": str(exc)})
@@ -381,6 +381,8 @@ def run_check(registry: Path, state_path: Path, report_path: Path, *, confirm_de
  now_dt = datetime.now(timezone.utc)
  sources, now = load_registry(registry), now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
  first, candidates, errors, drifts = {}, [], [], []
+ updated = dict(prev)
+ clean_cadence_probed = False
  for s in sources:
   prev_entry = prev.get(s["id"])
   if not force and _cadence_deferred(s, prev_entry, now_dt):
@@ -391,9 +393,12 @@ def run_check(registry: Path, state_path: Path, report_path: Path, *, confirm_de
    first[s["id"]] = p
    if p["fingerprint"] != str((prev_entry or {}).get("fingerprint") or ""):
     candidates.append(s)
+   elif isinstance(prev_entry, dict):
+    updated[s["id"]] = {**prev_entry, "checked_at": now}
+    if s.get("cadence", "always") != "always":
+     clean_cadence_probed = True
   except IntelWatchError as exc:
    errors.append({"id": s["id"], "url": s["url"], "error": str(exc)})
- updated = dict(prev)
  if candidates:
   if confirm_delay > 0:
    time.sleep(confirm_delay)
@@ -406,10 +411,14 @@ def run_check(registry: Path, state_path: Path, report_path: Path, *, confirm_de
     continue
    if p2["fingerprint"] != prev_fp and p2["fingerprint"] == first[sid]["fingerprint"]:
     drifts.append({"id": sid, "category": s["category"], "previous": prev_fp or "none", "current": p2["fingerprint"], "summary": p2["summary"], "url": s["url"]})
-    updated[sid] = {"url": s["url"], "format": s["format"], "fingerprint": p2["fingerprint"], "summary": p2["summary"], "updated_at": now}
+    updated[sid] = {"url": s["url"], "format": s["format"], "fingerprint": p2["fingerprint"], "summary": p2["summary"], "updated_at": now, "checked_at": now}
     first[sid] = p2
    else:
     first[sid] = {"fingerprint": prev_fp or p2["fingerprint"], "summary": str((prev.get(sid) or {}).get("summary") or p2["summary"])}
+    if isinstance(prev.get(sid), dict):
+     updated[sid] = {**prev[sid], "checked_at": now}
+     if s.get("cadence", "always") != "always":
+      clean_cadence_probed = True
  rows = [{"id": s["id"], "fingerprint": first[s["id"]]["fingerprint"], "summary": first[s["id"]]["summary"]} for s in sources if s["id"] in first]
  atomic_write_private(report_path, _report("check", now, rows, drifts, errors))
  if errors:
@@ -419,6 +428,8 @@ def run_check(registry: Path, state_path: Path, report_path: Path, *, confirm_de
   atomic_write_private(state_path, json.dumps({"schema_version": 1, "updated_at": now, "sources": updated}, indent=2, sort_keys=True) + "\n")
   print(f"drift confirmed: {len(drifts)} source(s): {', '.join(d['id'] for d in drifts)}")
   return 2
+ if clean_cadence_probed:
+  atomic_write_private(state_path, json.dumps({"schema_version": 1, "updated_at": now, "sources": updated}, indent=2, sort_keys=True) + "\n")
  print(f"clean: {len(rows)} sources unchanged")
  return 0
 def main(argv: list[str] | None = None) -> int:

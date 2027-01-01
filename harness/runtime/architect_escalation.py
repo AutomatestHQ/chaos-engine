@@ -238,7 +238,8 @@ def note_verification_failure(
 def _lineage_parent_ids(project: Path, session_id: str) -> list[str]:
  """Resolve all verified parent/root session IDs from scoped id, env, metadata, and liveness (#1477, #1529)."""
  if ":agent:" in session_id:
-  return [session_id.split(":agent:", 1)[0]]
+  parent = session_id.split(":agent:", 1)[0].strip()
+  return [parent] if parent else []
  found: list[str] = []
  def _clean(val: object) -> str:
   if not isinstance(val, str):
@@ -253,7 +254,7 @@ def _lineage_parent_ids(project: Path, session_id: str) -> list[str]:
   c, p = _clean(conv), _clean(parent)
   if not c or not p or c == p:
    return
-  if session_id == c or session_id == f"{p}:agent:{c}":
+  if session_id == c:
    _add(p)
  for env_key in (
   "CHAOS_ENGINE_PARENT_SESSION_ID",
@@ -305,8 +306,9 @@ def _matches_lineage(active_sid: str, session_id: str, parent_sid: str) -> bool:
  if active_sid == session_id or active_sid.startswith(f"{session_id}:agent:"):
   return True
  if parent_sid:
-  digest = hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:24]
-  return active_sid in {parent_sid, f"{parent_sid}:agent:{session_id}", f"{parent_sid}:agent:{digest}"}
+  raw_child = session_id.split(":agent:", 1)[1] if ":agent:" in session_id else session_id
+  digest = hashlib.sha256(raw_child.encode("utf-8")).hexdigest()[:24]
+  return active_sid in {parent_sid, f"{parent_sid}:agent:{raw_child}", f"{parent_sid}:agent:{digest}"}
  return False
 def _escalation_directive(project: Path | None = None) -> str:
  up = _sibling_module("user_paths.py", "_ce_arch_esc_user_paths")

@@ -195,7 +195,7 @@ def cmd_hovergate(qc, args) -> int:
  return qc.report("hovergate", qc.FAIL if hits else qc.PASS, files=len(files), hits=hits)
 def _strip_css_noise(text: str) -> str:
  text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
- return re.sub(r"'(?:\\.|[^'\\])*'" + "|" + r'"(?:\\.|[^"\\])*"', '""', text)
+ return re.sub(r"'(?:\\.|[^'\\\n])*'" + "|" + r'"(?:\\.|[^"\\\n])*"', '""', text)
 def _balanced_blocks(text: str, start_pos: int) -> str:
  clean = _strip_css_noise(text)
  depth = 0

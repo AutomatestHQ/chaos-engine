@@ -165,9 +165,11 @@ _UGD_NONE_LINE_RE = re.compile(
 _UGD_TABLE_HDR_RE = re.compile(r"(?i)^\|\s*decision\s*\|\s*options\s*\|\s*recommendation\s*\|?$")
 _UGD_TABLE_SEP_RE = re.compile(r"^\|\s*:?-{2,}:?\s*\|\s*:?-{2,}:?\s*\|\s*:?-{2,}:?\s*\|?$")
 _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
-_FENCED_BLOCK_RE = re.compile(r"(?m)^```[^\n]*\n.*?^```[ \t]*$", re.S)
+_FENCED_BLOCK_RE = re.compile(r"(?m)^(`{3,}|~{3,})[^\n]*\n.*?^\1[ \t]*$", re.S)
 _UNESCAPED_PIPE_RE = re.compile(r"(?<!\\)\|")
-_PLACEHOLDER_CELL_RE = re.compile(r"^[:.\-_\s]+$")
+_PLACEHOLDER_CELL_RE = re.compile(r"^(?:[:.\-_\s]+|tbd|todo|n/?a|none|<[^>]+>)$", re.I)
+def _mask_markdown_noise(text: str) -> str:
+ return _HTML_COMMENT_RE.sub("", _FENCED_BLOCK_RE.sub("", text or ""))
 def _section_block(note: str, heading_re: re.Pattern[str]) -> str | None:
  match = heading_re.search(note or "")
  if match is None:
@@ -187,11 +189,11 @@ def _split_table_cells(line: str) -> list[str]:
  return [c.replace(r"\|", "|").strip() for c in _UNESCAPED_PIPE_RE.split(inner)]
 def user_gated_decisions_errors(note: str) -> list[str]:
  """Validate presence & structure of ``## User-Gated Decisions`` in an RSI Closing Brief (#1539)."""
- block = _section_block(note, _UGD_HEADING)
+ masked = _mask_markdown_noise(note)
+ block = _section_block(masked, _UGD_HEADING)
  if block is None:
   return ["missing ## User-Gated Decisions section"]
- cleaned = _FENCED_BLOCK_RE.sub("", _HTML_COMMENT_RE.sub("", block))
- lines = [ln.strip() for ln in cleaned.splitlines() if ln.strip()]
+ lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
  if not lines:
   return ["## User-Gated Decisions section is empty"]
  has_none = any(_UGD_NONE_LINE_RE.match(ln) for ln in lines)
@@ -220,7 +222,7 @@ def user_gated_decisions_errors(note: str) -> list[str]:
  for row in table_rows:
   if _UGD_TABLE_SEP_RE.match(row):
    return ["## User-Gated Decisions table contains extra separator row"]
-  cells = _split_table_cells(row)
+  cells = [_c.strip("`*_~ \t") for _c in _split_table_cells(row)]
   if len(cells) < 3 or any(not c or _PLACEHOLDER_CELL_RE.match(c) for c in cells[:3]):
    return ["## User-Gated Decisions table contains empty or placeholder cells"]
  return []

@@ -108,7 +108,10 @@ def _section_lines(note: str, title: str) -> list[str]:
  return picked
 def _has_github_issue_url(text: str) -> bool:
  for raw_url in re.findall(r"https?://[^\s)\]>]+", text or ""):
-  parsed = urllib.parse.urlsplit(raw_url)
+  try:
+   parsed = urllib.parse.urlsplit(raw_url)
+  except ValueError:
+   continue
   host = (parsed.hostname or "").lower()
   if host in {"github.com", "www.github.com"} and re.search(r"/issues/\d+", parsed.path or ""):
    return True

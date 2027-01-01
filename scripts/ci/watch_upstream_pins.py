@@ -445,7 +445,10 @@ def _github_repository(url: str) -> str:
 def _channel_kind(url: str, current: str) -> str | None:
  if len(current) == 40 and all(character in "0123456789abcdef" for character in current):
   return "release"
- parsed = urllib.parse.urlsplit(url)
+ try:
+  parsed = urllib.parse.urlsplit(url)
+ except ValueError:
+  return None
  host = (parsed.hostname or "").casefold()
  if host == "pypi.org" or host.endswith(".pypi.org"):
   return "pypi"

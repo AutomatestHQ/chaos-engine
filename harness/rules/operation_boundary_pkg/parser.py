@@ -26,7 +26,7 @@ _DELETE = _LazyPattern(r"\b(?:delete|cleanup)\b", re.I)
 _DELETE_CODE = _LazyPattern(r"(?:--delete-code|--code)\s+\S+|DELETE_CODE=\S+", re.I)
 _DELETE_CHECK_INVOCATION = _LazyPattern(
  r"^(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*(?:(?:python3?|py(?:\s+-3)?)\s+)?"
- r"(?:[^\s=/]+/)*tool\.py\s+delete-check(?:\s|$)"
+ r"/*(?:[^\s=/]+/+)*tool\.py\s+delete-check(?:\s|$)"
 )
 _PUSH = _LazyPattern(r"\bgit\s+push\b")
 _FORCE_WORD = _LazyPattern(
