@@ -104,9 +104,9 @@ def orchestrate_release(
             "ok": True,
             "stages": [],
         }
-        if not contract_script.is_file():
+        if contract_script.is_symlink() or not contract_script.is_file():
             repo_report["ok"] = False
-            repo_report["error"] = f"missing contract script: {contract_script}"
+            repo_report["error"] = f"missing or symlinked contract script: {contract_script}"
             overall_ok = False
             results.append(repo_report)
             continue
@@ -136,7 +136,7 @@ def orchestrate_release(
                         parsed = loaded
                 except json.JSONDecodeError:
                     parsed = {}
-            stage_ok = proc.returncode == 0 and bool(parsed.get("ok", False))
+            stage_ok = proc.returncode == 0 and parsed.get("ok") is True
             if stage == "preflight" and not calver and isinstance(parsed.get("calver"), str):
                 calver = str(parsed["calver"])
             stage_logs.append(

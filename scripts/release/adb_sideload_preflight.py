@@ -121,6 +121,14 @@ def sideload_apk_bounded(
             "timeoutSeconds": bounded_timeout,
             "status": "blocking: unverifiable (awaiting ColorOS InstallGuideActivity tap)",
         }
+    except (FileNotFoundError, OSError) as exc:
+        return {
+            "ok": False,
+            "awake": True,
+            "installed": False,
+            "apk": str(apk),
+            "status": f"blocking: unverifiable (adb install error: {exc})",
+        }
 
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout or "").strip()

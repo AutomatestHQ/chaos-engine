@@ -137,9 +137,22 @@ def test_preflight_and_build_verify_publish_upgrade_happy_and_fail_paths(tmp_pat
     assert ver_trav["ok"] is False and any("unsafe artifact path" in e for e in ver_trav["errors"])
     (rel / "SHA256SUMS.txt").write_text(orig_sums, encoding="utf-8")
 
-    # Reject invalid remote_root and previous_calver traversal
+    # Reject invalid remote_root, previous_calver traversal, and unsafe prior_files
     assert rc.run_publish_drive(rel, remote_root="-flag:bad")["ok"] is False
+    assert rc.run_publish_drive(rel, remote_root=":local:/tmp")["ok"] is False
     assert rc.run_publish_drive(rel, remote_root="gdrive:app", previous_calver="../../evil")["ok"] is False
+    assert rc.run_publish_drive(rel, remote_root="gdrive:app", previous_calver="vvvv1.20261231.0")["ok"] is False
+    assert rc.run_publish_drive(rel, remote_root="gdrive:app", previous_calver="1.20261231.0", prior_files=[".."])["ok"] is False
+    assert rc.run_publish_drive(rel, remote_root="gdrive:app", previous_calver="1.20261231.0", prior_files=["../../a.apk"])["ok"] is False
+
+    # expected_cert_sha256 with zero APKs must fail closed
+    zip_only = tmp_path / "zip_only"
+    zip_only.mkdir()
+    zf = zip_only / "daemon.zip"
+    zf.write_bytes(b"zip")
+    (zip_only / "SHA256SUMS.txt").write_text(f"{rc._sha256_file(zf)}  daemon.zip\n", encoding="utf-8")
+    (zip_only / "RELEASE_META.json").write_text(json.dumps({"calver": "1.20270101.0"}), encoding="utf-8")
+    assert rc.run_verify(zip_only, expected_cert_sha256=cert_hex)["ok"] is False
 
     # publish-drive must NEVER archive if rclone check --one-way fails
     calls: list[list[str]] = []
@@ -225,13 +238,19 @@ def test_chaos_release_orchestrator_and_markdown(tmp_path: Path) -> None:
     md = cr.render_markdown_summary(report)
     assert "`chaos-control`" in md and "**PASS**" in md
 
-    # Non-JSON stdout must fail closed
+    # Non-JSON and string "false" stdout must fail closed
     rep_bad = cr.orchestrate_release(
         [{"app": "chaos-control", "repo": str(repo_a)}],
         stages=("preflight",),
         runner=lambda _c, **_k: _cp(0, "not-json\n"),
     )
     assert rep_bad["ok"] is False
+    rep_str = cr.orchestrate_release(
+        [{"app": "chaos-control", "repo": str(repo_a)}],
+        stages=("preflight",),
+        runner=lambda _c, **_k: _cp(0, '{"ok": "false"}\n'),
+    )
+    assert rep_str["ok"] is False
 
 
 def test_adb_sideload_preflight_blocks_cleanly_without_bypass(tmp_path: Path) -> None:
