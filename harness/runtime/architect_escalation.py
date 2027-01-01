@@ -240,25 +240,43 @@ def _lineage_parent_ids(project: Path, session_id: str) -> list[str]:
  if ":agent:" in session_id:
   return [session_id.split(":agent:", 1)[0]]
  found: list[str] = []
+ def _clean(val: object) -> str:
+  if not isinstance(val, str):
+   return ""
+  s = val.strip()
+  return "" if (not s or any(ord(ch) < 32 or ord(ch) == 127 for ch in s)) else s
  def _add(val: object) -> None:
-  s = str(val or "").strip()
+  s = _clean(val)
   if s and s != session_id and s not in found:
    found.append(s)
+ def _add_verified(conv: object, parent: object) -> None:
+  c, p = _clean(conv), _clean(parent)
+  if not c or not p or c == p:
+   return
+  if session_id == c or session_id == f"{p}:agent:{c}":
+   _add(p)
  for env_key in (
   "CHAOS_ENGINE_PARENT_SESSION_ID",
   "ANTIGRAVITY_PARENT_CONVERSATION_ID",
  ):
   _add(os.environ.get(env_key))
- raw_meta = str(os.environ.get("ANTIGRAVITY_SOURCE_METADATA") or "").strip()
- if raw_meta:
-  try:
-   meta = json.loads(raw_meta)
-  except ValueError:
-   meta = None
-  if isinstance(meta, dict):
-   for mkey in ("parent_conversation_id", "parentConversationId", "root_conversation_id", "rootConversationId"):
-    _add(meta.get(mkey))
- _add(os.environ.get("ANTIGRAVITY_ROOT_CONVERSATION_ID"))
+ raw_meta_env = os.environ.get("ANTIGRAVITY_SOURCE_METADATA")
+ if raw_meta_env is not None and raw_meta_env != "":
+  raw_meta = raw_meta_env.strip()
+  if raw_meta:
+   try:
+    meta = json.loads(raw_meta)
+   except (ValueError, TypeError):
+    meta = None
+   if isinstance(meta, dict):
+    conv = meta.get("conversationId") or meta.get("conversation_id")
+    for mkey in ("parent_conversation_id", "parentConversationId", "root_conversation_id", "rootConversationId"):
+     _add_verified(conv, meta.get(mkey))
+ else:
+  _add_verified(
+   os.environ.get("ANTIGRAVITY_CONVERSATION_ID"),
+   os.environ.get("ANTIGRAVITY_ROOT_CONVERSATION_ID"),
+  )
  lv = _sibling_module("liveness.py", "_ce_arch_esc_liveness")
  if lv is not None and hasattr(lv, "list_sessions"):
   try:

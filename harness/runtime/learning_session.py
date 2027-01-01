@@ -693,6 +693,11 @@ def finalize(
      "implemented": False,
     }
  tracked = _enhancement_tracking(filed_note, disposition)
+ ugd_warnings = (
+  _load_sibling("enhancement_disposition.py").user_gated_decisions_errors(filed_note)
+  if isinstance(filed_note, str) and filed_note.strip()
+  else []
+ )
  learning = _load_learning()
  receipt = {
   "schemaVersion": 1,
@@ -703,6 +708,8 @@ def finalize(
   "policy": "issues-first",
   "privacyModule": "learning.py",
  }
+ if ugd_warnings:
+  receipt["userGatedDecisionsWarnings"] = ugd_warnings
  if hasattr(learning, "PRIVACY_SCHEMA_VERSION") or hasattr(learning, "queue_learning"):
   receipt["privacyReady"] = True
  heuristics_added: list[dict] = []

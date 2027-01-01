@@ -159,9 +159,15 @@ def tracked_urls(note: str) -> list[str]:
   urls.extend(_URL.findall(rest))
  return list(dict.fromkeys(urls))
 _UGD_HEADING = re.compile(r"(?im)^(#{2,4})[ \t]+user-gated[ \t]+decisions[ \t]*:?[ \t]*$")
-_UGD_NONE_RE = re.compile(r"(?i)\bnone\s*(?:—|--|-|:)\s*zero\s+undecided\s+user-gated\s+decisions\b")
+_UGD_NONE_LINE_RE = re.compile(
+ r"(?i)^(?:[-*]\s+)?`?none\s*(?:—|--|-|:)\s*zero\s+undecided\s+user-gated\s+decisions\.?`?$"
+)
 _UGD_TABLE_HDR_RE = re.compile(r"(?i)^\|\s*decision\s*\|\s*options\s*\|\s*recommendation\s*\|?$")
 _UGD_TABLE_SEP_RE = re.compile(r"^\|\s*:?-{2,}:?\s*\|\s*:?-{2,}:?\s*\|\s*:?-{2,}:?\s*\|?$")
+_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+_FENCED_BLOCK_RE = re.compile(r"(?m)^```[^\n]*\n.*?^```[ \t]*$", re.S)
+_UNESCAPED_PIPE_RE = re.compile(r"(?<!\\)\|")
+_PLACEHOLDER_CELL_RE = re.compile(r"^[:.\-_\s]+$")
 def _section_block(note: str, heading_re: re.Pattern[str]) -> str | None:
  match = heading_re.search(note or "")
  if match is None:
@@ -172,15 +178,31 @@ def _section_block(note: str, heading_re: re.Pattern[str]) -> str | None:
   if len(heading.group(1)) <= level:
    return rest[: heading.start()]
  return rest
+def _split_table_cells(line: str) -> list[str]:
+ inner = line.strip()
+ if inner.startswith("|"):
+  inner = inner[1:]
+ if inner.endswith("|") and not inner.endswith(r"\|"):
+  inner = inner[:-1]
+ return [c.replace(r"\|", "|").strip() for c in _UNESCAPED_PIPE_RE.split(inner)]
 def user_gated_decisions_errors(note: str) -> list[str]:
  """Validate presence & structure of ``## User-Gated Decisions`` in an RSI Closing Brief (#1539)."""
  block = _section_block(note, _UGD_HEADING)
  if block is None:
   return ["missing ## User-Gated Decisions section"]
- if _UGD_NONE_RE.search(block):
-  return []
- lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
+ cleaned = _FENCED_BLOCK_RE.sub("", _HTML_COMMENT_RE.sub("", block))
+ lines = [ln.strip() for ln in cleaned.splitlines() if ln.strip()]
+ if not lines:
+  return ["## User-Gated Decisions section is empty"]
+ has_none = any(_UGD_NONE_LINE_RE.match(ln) for ln in lines)
  hdr_idx = next((i for i, ln in enumerate(lines) if _UGD_TABLE_HDR_RE.match(ln)), None)
+ if has_none and hdr_idx is not None:
+  return ["## User-Gated Decisions cannot combine explicit None with a decision table"]
+ if has_none:
+  extra = [ln for ln in lines if not _UGD_NONE_LINE_RE.match(ln)]
+  if extra:
+   return ["## User-Gated Decisions explicit None cannot be mixed with extra rows or notes"]
+  return []
  if hdr_idx is None:
   return [
    "## User-Gated Decisions must contain a `| Decision | Options | Recommendation |` table "
@@ -188,13 +210,19 @@ def user_gated_decisions_errors(note: str) -> list[str]:
   ]
  if hdr_idx + 2 >= len(lines) or not _UGD_TABLE_SEP_RE.match(lines[hdr_idx + 1]):
   return ["## User-Gated Decisions table missing separator or decision rows"]
- data_rows = [
-  ln for ln in lines[hdr_idx + 2 :]
-  if ln.startswith("|") and len([c.strip() for c in ln.strip("|").split("|")]) >= 3
-  and all(c.strip() for c in ln.strip("|").split("|")[:3])
- ]
- if not data_rows:
+ table_rows: list[str] = []
+ for ln in lines[hdr_idx + 2 :]:
+  if not ln.startswith("|"):
+   break
+  table_rows.append(ln)
+ if not table_rows:
   return ["## User-Gated Decisions table has no populated rows"]
+ for row in table_rows:
+  if _UGD_TABLE_SEP_RE.match(row):
+   return ["## User-Gated Decisions table contains extra separator row"]
+  cells = _split_table_cells(row)
+  if len(cells) < 3 or any(not c or _PLACEHOLDER_CELL_RE.match(c) for c in cells[:3]):
+   return ["## User-Gated Decisions table contains empty or placeholder cells"]
  return []
 def rsi_closing_brief_errors(note: str) -> list[str]:
  """Combined RSI closeout check: ``## Enhancements`` + ``## User-Gated Decisions`` (#1539)."""

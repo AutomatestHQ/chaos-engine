@@ -18,7 +18,8 @@ DEFAULT_ACTIVE_REPOS: tuple[str, ...] = (
  "AutomatestHQ/omg-brain",
  "ShaftHQ/SHAFT_ENGINE",
 )
-_REPO_SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_REPO_SLUG_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?/[A-Za-z0-9_.-]+$")
+_HTTP_204_RE = re.compile(r"^HTTP/\S+\s+204(?:\s|$)")
 _EMPTY_GROUP_VALS = frozenset({"{}", "[]", "null", "~", "false"})
 _DISABLED_CIP_VALS = frozenset({"", "false", "0", "null", "~"})
 _YAML_KEY_RE = re.compile(r"^[A-Za-z0-9_-]+\s*:")
@@ -137,7 +138,8 @@ def lint_workflow_concurrency(text: str, *, name: str = "workflow.yml") -> list[
 
 def _gh_check_vulnerability_alerts(repo: str) -> tuple[bool, str]:
  """Query GitHub passive Dependabot vulnerability-alerts status (HTTP 204 enabled, 404/403 disabled, #1521)."""
- if not _REPO_SLUG_RE.fullmatch(repo):
+ parts = repo.split("/")
+ if not _REPO_SLUG_RE.fullmatch(repo) or len(parts) != 2 or any(p in {".", ".."} for p in parts):
   return False, f"invalid repo slug: {repo!r}"
  gh = shutil.which("gh")
  if not gh:
@@ -154,7 +156,7 @@ def _gh_check_vulnerability_alerts(repo: str) -> tuple[bool, str]:
   return False, f"gh api error: {exc}"
  first_line = (proc.stdout or proc.stderr or "").splitlines()[:1]
  header = first_line[0].strip() if first_line else f"rc={proc.returncode}"
- if proc.returncode == 0 and " 204" in header:
+ if proc.returncode == 0 and _HTTP_204_RE.match(header):
   return True, header
  return False, header
 

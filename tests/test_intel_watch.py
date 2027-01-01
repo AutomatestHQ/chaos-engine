@@ -198,5 +198,11 @@ class TestIntelWatch(unittest.TestCase):
    # --force bypasses cadence deferral
    with mock.patch.object(iw, "fetch_url", return_value=(p3, "text/html", "https://example.org/wg")):
     self.assertEqual(iw.run_check(reg, st, rep, confirm_delay=0, force=True), 2)
+ def test_1497_non_bool_noise_dampen_rejected(self) -> None:
+  with tempfile.TemporaryDirectory() as td:
+   reg = Path(td) / "sources.json"
+   reg.write_text(json.dumps({"sources": [{"id": "s1", "name": "S1", "url": "https://example.com/", "format": "html", "category": "spec", "noise_dampen": "false"}]}), encoding="utf-8")
+   with self.assertRaises(iw.IntelWatchError):
+    iw.load_registry(reg)
 if __name__ == "__main__":
  unittest.main()

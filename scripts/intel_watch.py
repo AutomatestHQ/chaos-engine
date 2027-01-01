@@ -288,7 +288,7 @@ def atomic_write_private(path: Path, content: str, *, stop: Path | None = None) 
   try: os.unlink(tmp)
   except OSError: pass
   raise
-def load_registry(path: Path) -> list[dict[str, str]]:
+def load_registry(path: Path) -> list[dict[str, Any]]:
  reject_symlinks(path)
  try:
   data = json.loads(path.read_text(encoding="utf-8"))
@@ -312,9 +312,11 @@ def load_registry(path: Path) -> list[dict[str, str]]:
   cadence = str(s.get("cadence") or "always").lower().strip()
   if cadence not in _VALID_CADENCES:
    raise IntelWatchError(f"invalid cadence for {sid}: {cadence!r}")
-  noise_dampen = bool(s.get("noise_dampen", False))
+  raw_nd = s.get("noise_dampen", False)
+  if not isinstance(raw_nd, bool):
+   raise IntelWatchError(f"invalid noise_dampen for {sid}: {raw_nd!r}")
   seen_ids.add(sid)
-  out.append({"id": sid, "name": str(s.get("name") or sid), "url": url, "format": fmt, "category": str(s.get("category") or "spec"), "cadence": cadence, "noise_dampen": noise_dampen})
+  out.append({"id": sid, "name": str(s.get("name") or sid), "url": url, "format": fmt, "category": str(s.get("category") or "spec"), "cadence": cadence, "noise_dampen": raw_nd})
  return out
 def _cadence_deferred(src: dict[str, Any], prev_entry: dict[str, Any] | None, now_dt: datetime) -> bool:
  cadence = str(src.get("cadence") or "always").lower()

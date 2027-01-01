@@ -445,15 +445,17 @@ def _github_repository(url: str) -> str:
 def _channel_kind(url: str, current: str) -> str | None:
  if len(current) == 40 and all(character in "0123456789abcdef" for character in current):
   return "release"
- if "pypi.org" in url:
+ parsed = urllib.parse.urlsplit(url)
+ host = (parsed.hostname or "").casefold()
+ if host == "pypi.org" or host.endswith(".pypi.org"):
   return "pypi"
- if "registry.npmjs.org" in url:
+ if host == "registry.npmjs.org":
   return "npm"
- if "nodejs.org" in url:
+ if host == "nodejs.org" or host.endswith(".nodejs.org"):
   return "node-index"
- if "adoptium.net" in url:
+ if host == "adoptium.net" or host.endswith(".adoptium.net"):
   return "adoptium"
- if "api.github.com" in url and "/releases/latest" in url:
+ if host == "api.github.com" and "/releases/latest" in parsed.path:
   return "github-tag"
  return None
 def _dependency_pin(spec: Mapping[str, Any], name: str, contract: object) -> Pin | None:

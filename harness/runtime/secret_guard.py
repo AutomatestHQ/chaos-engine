@@ -208,7 +208,22 @@ def _load_gitleaks_allowlist(root: Path) -> dict[str, list[re.Pattern[str]]]:
     except re.error:
      continue
  return empty
-_DOTTED_CAMELCASE_MEMBER = re.compile(r"^[A-Z][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+$")
+_DESIGN_TOKEN_MEMBER = re.compile(r"^[A-Z][a-z][A-Za-z0-9_]*Tokens?(?:\.[a-z][A-Za-z0-9_]*)+$")
+_CAMEL_WORD_RE = re.compile(r"[A-Z][a-z]{2,}")
+def _is_benign_design_token_member(data: bytes, match: re.Match[bytes], val: str) -> bool:
+ """Exempt unquoted design-token member accesses (e.g. ``CaliberVrTokens.lightSurfaceL1Hex``) (#1529)."""
+ start1, end1 = match.start(1), match.end(1)
+ if (start1 > 0 and data[start1 - 1 : start1] in (b'"', b"'")) or data[end1 : end1 + 1] in (b'"', b"'"):
+  return False
+ if _DESIGN_TOKEN_MEMBER.fullmatch(val) is None:
+  return False
+ parts = val.split(".")[1:]
+ if len(parts) > 2:
+  return False
+ for seg in parts:
+  if sum(ch.isdigit() for ch in seg) > 2 or not _CAMEL_WORD_RE.search(seg):
+   return False
+ return True
 def _has_high_entropy_generic_key(
  data: bytes,
  allow_regexes: Sequence[re.Pattern[str]] = (),
@@ -224,7 +239,7 @@ def _has_high_entropy_generic_key(
   val = raw_val.decode("utf-8", errors="ignore")
   if val.startswith(("/", "./", "../", "http://", "https://")):
    continue
-  if _DOTTED_CAMELCASE_MEMBER.fullmatch(val):
+  if _is_benign_design_token_member(data, match, val):
    continue
   if _shannon_entropy(val) < MIN_ENTROPY_BITS:
    continue
