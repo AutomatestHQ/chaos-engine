@@ -15,9 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Retrospective distillation and stale store refresh (`#968`).
 - Guard, retrieve, and store isolation fixes (`#969`).
 
-## 2.20270101.0 - 2027-01-01
+## 2.20270101.9 - 2027-01-01
 
-- Sync tree `VERSION` and mirrors to CalVer stamp `2.20270101.0`.
+- Sync tree `VERSION` and mirrors to CalVer stamp `2.20270101.9`.
 
 ## 2.20261231.4 - 2026-12-31
 

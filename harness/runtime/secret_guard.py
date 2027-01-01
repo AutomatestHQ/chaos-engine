@@ -702,28 +702,28 @@ def exec_with_secrets(
  _write_stream(sys.stdout, _scrub_bytes(completed.stdout, ordered_secrets))
  _write_stream(sys.stderr, _scrub_bytes(completed.stderr, ordered_secrets))
  return completed.returncode
-def _parse_exec_with_secret_argv(argv: Sequence[str]) -> tuple[list[tuple[str, str]], list[str]] | None:
+def _parse_env_inject_argv(argv: Sequence[str]) -> tuple[list[tuple[str, str]], list[str]] | None:
  mappings: list[tuple[str, str]] = []
  index = 0
  while index < len(argv):
-  token = argv[index]
-  if token == "--":
+  arg = argv[index]
+  if arg == "--":
    command = list(argv[index + 1 :])
    return (mappings, command) if mappings and command else None
-  if token == "--exec-with-secret":
+  if arg == "--exec-with-secret":
    if index + 1 >= len(argv):
     return None
    spec = argv[index + 1]
    index += 2
-  elif token.startswith("--exec-with-secret="):
-   spec = token.split("=", 1)[1]
+  elif arg.startswith("--exec-with-secret="):
+   spec = arg.split("=", 1)[1]
    index += 1
   else:
    return None
-  key, sep, env_var = spec.partition("=")
-  if sep != "=" or not key.strip() or not ENV_VAR_NAME.match(env_var.strip()):
+  prop_name, sep, env_var = spec.partition("=")
+  if sep != "=" or not prop_name.strip() or not ENV_VAR_NAME.match(env_var.strip()):
    return None
-  mappings.append((key.strip(), env_var.strip()))
+  mappings.append((prop_name.strip(), env_var.strip()))
  return None
 def pre_rebase_findings_from_diff(diff_output: str) -> list[str]:
  """Flag `.gitignore` deletion/rename or new secret/binary adds from `git diff --name-status -M` output."""
@@ -1030,7 +1030,7 @@ def main(argv: list[str], stdin: str = "") -> int:
    return 2
   return 0
  if argv[:1] and (argv[0] == "--exec-with-secret" or argv[0].startswith("--exec-with-secret=")):
-  parsed = _parse_exec_with_secret_argv(argv)
+  parsed = _parse_env_inject_argv(argv)
   if parsed is None:
    print(
     "secret_guard: usage: secret_guard.py --exec-with-secret KEY=ENV_VAR [--exec-with-secret ...] -- <command...>",
