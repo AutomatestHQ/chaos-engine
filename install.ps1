@@ -337,7 +337,7 @@ function Invoke-ChaosEngineCurlDownload([string]$Url, [string]$Destination) {
     $proxy = Get-ChaosEngineProxy
     $ca = Get-ChaosEngineCaBundle
     if ([string]::IsNullOrWhiteSpace($proxy) -and [string]::IsNullOrWhiteSpace($ca)) { return $false }
-    $argv = @(if (Test-ChaosEngineStage0Tty) { "-fL"; "--progress-bar" } else { "-fsSL" }) + @("--connect-timeout", "15", "--speed-time", "20", "--speed-limit", "10240", "--max-time", "120", "--retry", "3", "--retry-delay", "2")
+    $argv = @(if (Test-ChaosEngineStage0Tty) { "-fL"; "--progress-bar" } else { "-fsSL" }) + @("--connect-timeout", "15", "--max-time", "120", "--speed-time", "20", "--speed-limit", "10240", "--retry", "3", "--retry-delay", "2")
     if (-not [string]::IsNullOrWhiteSpace($proxy)) { $argv += @("--proxy", $proxy) }
     if (-not [string]::IsNullOrWhiteSpace($ca)) { $argv += @("--cacert", $ca) }
     if ([string]::IsNullOrWhiteSpace([string]$env:CHAOS_ENGINE_FIXTURE_ORIGIN)) {

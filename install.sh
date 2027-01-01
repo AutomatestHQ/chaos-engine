@@ -970,11 +970,7 @@ if command -v curl >/dev/null 2>&1; then
     url=$2
     proxy=$(download_proxy)
     ca=$(download_ca)
-    if _ce_can_stage0_tty; then
-      set -- -fL --progress-bar --retry 3 --retry-delay 2 --connect-timeout 15 --speed-time 20 --speed-limit 10240 --max-time 120
-    else
-      set -- -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --speed-time 20 --speed-limit 10240 --max-time 120
-    fi
+    set --
     if [ -z "${CHAOS_ENGINE_FIXTURE_ORIGIN:-}" ]; then
       set -- "$@" --proto '=https' --tlsv1.2
     fi
@@ -984,7 +980,11 @@ if command -v curl >/dev/null 2>&1; then
     if [ -n "$ca" ]; then
       set -- "$@" --cacert "$ca"
     fi
-    curl "$@" -o "$dest" "$url"
+    if _ce_can_stage0_tty; then
+      curl -fL --progress-bar --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --speed-time 20 --speed-limit 10240 "$@" -o "$dest" "$url"
+    else
+      curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --speed-time 20 --speed-limit 10240 "$@" -o "$dest" "$url"
+    fi
   }
 elif command -v wget >/dev/null 2>&1; then
   _fetch_bytes() {

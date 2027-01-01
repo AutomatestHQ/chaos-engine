@@ -236,7 +236,7 @@ class InstallStubProgress1574Tests(unittest.TestCase):
    call_tty = _rt(log).splitlines()[0]
    self.assertIn("-fL --progress-bar", call_tty)
    self.assertIn("--proto =https --tlsv1.2", call_tty)
-   self.assertIn("--connect-timeout 15 --speed-time 20 --speed-limit 10240", call_tty)
+   self.assertIn("--connect-timeout 15 --max-time 120 --speed-time 20 --speed-limit 10240", call_tty)
    log.unlink(missing_ok=True)
    ca = root / "corp-ca.pem"
    _wt(ca, "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n")
@@ -257,7 +257,7 @@ class InstallStubProgress1574Tests(unittest.TestCase):
    self.assertIn("-fsSL", call_pipe)
    self.assertNotIn("--progress-bar", call_pipe)
    self.assertIn("--proto =https --tlsv1.2", call_pipe)
-   self.assertIn("--connect-timeout 15 --speed-time 20 --speed-limit 10240", call_pipe)
+   self.assertIn("--connect-timeout 15 --max-time 120 --speed-time 20 --speed-limit 10240", call_pipe)
    self.assertIn("--proxy http://proxy.example:3128", call_pipe)
    self.assertIn(f"--cacert {ca}", call_pipe)
    for extra_args, extra_env in (
