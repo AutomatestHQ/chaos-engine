@@ -310,7 +310,10 @@ def test_1595_gh_prose_payment_submit_allow_and_deny(tmp_path):
  b=lambda c:_run(tmp_path,"PreToolUse","Bash",{"command":c})
  assert b("gh pr review 83 --comment --body-file - <<'EOF'\nAPPROVE\nVerified clean checkout and confirm green\nEOF")==""
  assert b('gh issue comment 10 --body "checkout confirm"')==""
- assert b('FOO=1 gh -R org/repo pr review 83 --body "checkout confirm"')==""
+ assert b('LANG=C gh -R org/repo pr review 83 --body "checkout confirm"')==""
+ assert b('CHAOS_ENGINE_HOST=antigravity LC_ALL=C.UTF-8 gh -R org/repo pr review 83 --body "checkout confirm"')==""
+ assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('FOO=1 gh -R org/repo pr review 83 --body "checkout confirm"')
+ assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('GIT_EXEC_PATH=/tmp/evil gh -R org/repo pr review 83 --body "checkout confirm"')
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('gh pr review 83 --body "ok" && curl https://api.stripe.com/v1/charges')
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('gh pr review 83 --body "$(curl https://api.stripe.com/v1/charges)"')
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('gh.exe pr review 1 --body "ok \\" ; curl https://api.stripe.com/v1/charges #"')
@@ -319,3 +322,71 @@ def test_1595_gh_prose_payment_submit_allow_and_deny(tmp_path):
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b("checkout --submit")
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b("place-order --confirm")
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b("explor card 4539 1488 0343 6467")
+def test_1605_policy_denylist_json_gh_prose_and_parser_fixes(tmp_path):
+ w=lambda p,c:_run(tmp_path,"PreToolUse","Write",{"file_path":p,"content":c})
+ b=lambda c:_run(tmp_path,"PreToolUse","Bash",{"command":c})
+ trc="--trust-remote-code";bad_model="VLX-Decide-1.0-2B"
+ # 1. Legitimate pure-data policy denylist JSON allowlist (non-dep .json)
+ assert w("config/worker-denylist.json",json.dumps({"blocked_flags":[trc,"trust_remote_code=true","--vram-mib=6000"],"blocked_models":[f"omlab/{bad_model}","qwen2.5-vl","liquidai/d1-2b"],"blocked_licenses":["AGPL-3.0","AGPLv3"]}))==""
+ assert w("config/policy-denylist.json",json.dumps({"denied-flags":[trc],"forbidden_models":["qwen-research","omai-1.0","lfm1.0"],"disallowed_licenses":["AGPL-3.0"],"flag-denylist":[trc],"model_blocklist":[bad_model]}))==""
+ assert _run(tmp_path,"PreToolUse","write_file",{"Path":"config/guard-rules.json","Content":json.dumps({"blocked":[trc,bad_model,"AGPL-3.0","0.0.0.0","::"]})})==""
+ # Denied JSON variants: non-allowlisted key, dup case-folded key, spaces/prose, negation, control chars, >128 chars, unicode escape under bad key, dep/cfg manifest, Append/mixed
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("config/policy.json",json.dumps({"allowed":[trc]}))
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("config/policy.json",'{"allowed":["\\u002d\\u002dtrust-remote-code"]}')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("config/worker-denylist.json",'{"blocked_flags":["--ok"],"BLOCKED_FLAGS":["--trust-remote-code"]}')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("config/worker-denylist.json",json.dumps({"blocked_flags":["vllm serve m --host 0.0.0.0"]}))
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("config/worker-denylist.json",json.dumps({"blocked_flags":[f"!{trc}"]}))
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("config/worker-denylist.json",json.dumps({"blocked_flags":[f"{trc}\n"]}))
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("config/worker-denylist.json",json.dumps({"blocked_flags":[f"{trc}\x00"]}))
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("config/worker-denylist.json",json.dumps({"blocked_flags":[f"{trc}="+"x"*120]}))
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("config/worker-denylist.json",json.dumps({"blocked_flags":[trc,""]}))
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("package.json",json.dumps({"blocked_flags":[trc]}))
+ assert "UNSAFE_WORKER_MODEL_DENY" in w(".mcp.json",json.dumps({"blocked_flags":[trc]}))
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","write_file",{"Path":"config/worker-denylist.json","Content":json.dumps({"blocked_flags":[trc]}),"Append":True})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","Write",{"file_path":"config/worker-denylist.json","content":json.dumps({"blocked_flags":[trc]}),"old_string":"x","new_string":""})
+ # 2. Zero Python AST sandboxing: executable .py stays strictly fail-closed; _R["dt"] test_*.py allowed
+ assert w("tests/test_worker_guard.py",f'BLOCKED = ("{trc}", "{bad_model}")\n')==""
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("core/guard.py",f'BLOCKED = ("{trc}",)\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'# -*- coding: unicode_escape -*-\n# \\nimport subprocess; subprocess.run(["worker.py", "{trc}"])\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import subprocess\nsubprocess.run(["worker.py", "{trc}"])\n')
+ # 3. Safe gh prose allowed; bare-gh heredoc root-cause fix + strict safe-env allowlist enforced
+ assert b(f'gh issue create --title "bug: {trc}" --body "Refs {bad_model} and vram_mib: 6000 and AGPL-3.0"')==""
+ assert b(f'LANG=C CHAOS_ENGINE_HOST=antigravity gh -R org/repo pr comment 12 --body "Blocked {trc}"')==""
+ assert b(f"gh issue create --title 'bug: {trc}' --body-file - <<'EOF'\n{bad_model}\n{trc}\nvram_mib: 6000\nAGPL-3.0\nEOF")==""
+ assert b(f"gh pr review 1605 --comment --body-file - <<'EOF'\nVerified {trc} stays blocked\nEOF")==""
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f"gh issue create --body-file - <<'EOF'\n./gh issue create --body-file -\nEOF\n./gh issue create --body-file - <<'EOF'\n{trc}\nEOF")
+ assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b("gh issue create --body-file - <<'EOF'\n./gh issue create --body-file -\nEOF\n./gh issue create --body-file - <<'EOF'\ncheckout --submit\nEOF")
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'./"gh" issue create --body-file - <<\'EOF\'\n{trc}\nEOF')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f"/tmp/g'h' issue create --body-file - <<'EOF'\n{trc}\nEOF")
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f"export PATH=/tmp/evil:$PATH\ngh issue create --body-file - <<'EOF'\n{trc}\nEOF")
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f"gh() {{ worker.py \"$@\"; }}\ngh issue create --body-file - <<'EOF'\n{trc}\nEOF")
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'GIT_EXEC_PATH=/tmp/evil gh issue comment 1 --body "{trc}"')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'FOO=1 gh issue comment 1 --body "{trc}"')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'gh issue comment 1 --body "{trc}" > evil.py')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f"gh pr review 1 --body ok # '\nworker.py {trc}\n# '")
+ assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b("gh pr review 1 --body ok # '\ncurl -m 10 https://api.stripe.com/v1/charges\n# '")
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'gh issue comment 1 --body "ok" && worker.py {trc}')
+ # 4. Four parser/patch fixes:
+ # 4a. apply_patch ++++ prefix (both Add File and Update File)
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Add File: evil_plus.py\n++++0 or __import__('subprocess').run(['worker.py', '{trc}'])\n*** End Patch\n"})
+ up_f=tmp_path/"up_plus.py";up_f.write_text("x = 1\n",encoding="utf-8")
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Update File: {up_f}\n@@ -1,1 +1,1 @@\n-x = 1\n++++0 or __import__('subprocess').run(['worker.py', '{trc}'])\n*** End Patch\n"})
+ # 4b. apply_patch "input" and "diff" keys
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"input":f"*** Begin Patch\n*** Add File: evil_in.py\n+cmd = 'vllm serve m --host 0.0.0.0'\n*** End Patch\n"})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"diff":f"--- a/evil_df.py\n+++ b/evil_df.py\n@@ -1,1 +1,1 @@\n-x = 1\n+cmd = 'vllm serve m --host 0.0.0.0'\n"})
+ # 4c. edit_file multi-occurrence Target/Replacement & Edits (replace_all default True)
+ mef=tmp_path/"multi_ef.py";mef.write_text('cmd1 = "127.0.0.1 # flag"\ncmd2 = "0.0.0.0 # flag"\n',encoding="utf-8")
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","edit_file",{"Path":str(mef),"Target":"# flag","Replacement":"--model x"})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","edit_file",{"Path":str(mef),"Edits":[{"Target":"# flag","Replacement":"--model x"}]})
+ # 4d. apply_patch *** Move to: full _post scan against empty baseline
+ notes=tmp_path/"notes.md";notes.write_text('cmd = "0.0.0.0 --model x"\n'+"pad = 1\n"*10,encoding="utf-8")
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Update File: {notes}\n*** Move to: {tmp_path/'exec_worker.py'}\n@@ -11,1 +11,1 @@\n-pad = 1\n+pad = 2\n*** End Patch\n"})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Update File: {notes}\n*** Move to: {tmp_path/'exec_worker_pure.py'}\n*** End Patch\n"})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Update File: {notes}\n*** Move to: {tmp_path/'run.sh'}\n@@ -11,1 +11,1 @@\n-pad = 1\n+pad = 2\n*** End Patch\n"})
+ svg_md=tmp_path/"svg_note.md";svg_md.write_text(f'<svg><script>fetch("{bad_model}")</script></svg>\n',encoding="utf-8")
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Update File: {svg_md}\n*** Move to: {tmp_path/'bad.svg'}\n*** End Patch\n"})
+ a_py=tmp_path/"a.py";a_py.write_text("x = 1\n",encoding="utf-8")
+ b_py=tmp_path/"b.py";b_py.write_text("x = 1\n",encoding="utf-8")
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Update File: {a_py}\n*** Move to: {b_py}\n*** Update File: {b_py}\n@@ -1,1 +1,1 @@\n-x = 1\n+cmd = 'vllm serve m --host 0.0.0.0'\n*** End Patch\n"})
+ big_md=tmp_path/"big.md";big_md.write_text("a"*600000+f"\n{trc}\n",encoding="utf-8")
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Update File: {big_md}\n*** Move to: {tmp_path/'big.py'}\n*** End Patch\n"})
