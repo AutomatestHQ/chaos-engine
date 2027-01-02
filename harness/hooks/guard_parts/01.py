@@ -914,6 +914,8 @@ def _is_safe_gh_body_file_opener(prefix: str) -> bool:
         return False
     if "/" in toks[0] or "\\" in toks[0] or toks[0].casefold() not in {"gh", "gh.exe"}:
         return False
+    if toks[0].casefold() == "gh.exe" and ("'" in prefix or "^" in prefix):
+        return False
     idx = 1
     while idx < len(toks):
         tok = toks[idx]
@@ -967,10 +969,8 @@ def _strip_safe_gh_data_heredocs(command: str) -> str:
             continue
         if any(tok in line for tok in ("$(", "`", "<(", ">(")):
             return command
-        if re.search(
-            r"(?:^|[;&|]\s*)(?:alias\b|function\b|[A-Za-z_]\w*\s*\(\s*\))|\b(?:PATH|GIT_EXEC_PATH|GH_PAGER|GH_EDITOR|LD_PRELOAD|LD_LIBRARY_PATH|DYLD_INSERT_LIBRARIES|BASH_ENV|ENV)\s*=",
-            line,
-        ):
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#"):
             return command
         q, a = _advance_shell_quote_state(line, "", False)
         if q or a:

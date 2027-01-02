@@ -62,9 +62,16 @@ def _tgt(tn,ti):
  try:p=_G["_kernel"].extract_file_payload(tn,ti)
  except Exception:return [],False
  o=[p.path.strip()] if isinstance(p.path,str) and p.path.strip() else []
- return list(dict.fromkeys(o+([m.group(1).strip() for m in _R["pat"].finditer(p.patch)] if p.kind=="patch" and isinstance(p.patch,str) else []))),p.kind in {"write","edit","patch"}
+ pvs=[*(v for k in _PK if isinstance((v:=ti.get(k)),str) and v),*([p.patch] if p.kind=="patch" and isinstance(p.patch,str) and p.patch else [])]
+ ps_pt=[tp for pv in pvs for m in _R["pat"].finditer(pv) if (tp:=m.group(1).split("\t",1)[0].strip()) and tp!="/dev/null"] if p.kind=="patch" else []
+ return list(dict.fromkeys(o+ps_pt)),p.kind in {"write","edit","patch"}
 _UD_HDR=("+++ b/","--- a/","+++ /dev/null","--- /dev/null")
 _PK=("input","patch","Patch","diff")
+_WK=("CodeContent","content","contents","file_text","text","Content","Text")
+_OK=("old_string","oldString","old_str","oldText","old_text","OldString","TargetContent","Target","old")
+_NK=("new_string","newString","new_str","newText","new_text","NewString","ReplacementContent","Replacement","replacement","new")
+_EK=("edits","Edits","ReplacementChunks","replacementChunks","replacements")
+_PAIR_K=(("old_string","new_string"),("oldString","newString"),("old_str","new_str"),("oldText","newText"),("old_text","new_text"),("OldString","NewString"),("TargetContent","ReplacementContent"),("Target","Replacement"),("old","new"))
 _SVG_ACT_RE=re.compile(r"<(?:[a-z0-9_-]+:)?script\b|<foreignobject\b|javascript:|data:\s*(?:text/html|image/svg\+xml)|\bon[a-z]+\s*=",re.I)
 def _patch_added(v):
  out,ib=[],False
@@ -82,8 +89,8 @@ def _patch_added(v):
    elif l.startswith(" "):out.append(l[1:])
    elif not l.startswith("-"):out.append(l)
  return "\n".join(out)
-_ei=lambda d,ks:(v for ek in ("edits","Edits","ReplacementChunks","replacementChunks","replacements") for e in (d.get(ek) if isinstance(d.get(ek),list) else ()) if isinstance(e,dict) for k in ks if isinstance((v:=e.get(k)),str) and v)
-_add=lambda ti:"\n".join([*(_patch_added(v) if k in _PK else v for k in ("content","Content","new_string","Replacement","ReplacementContent",*_PK) if isinstance((v:=ti.get(k)),str) and v),*_ei(ti,("new_string","Replacement","ReplacementContent"))]) if isinstance(ti,dict) else ""
+_ei=lambda d,ks:(v for ek in _EK for e in (d.get(ek) if isinstance(d.get(ek),list) else ()) if isinstance(e,dict) for k in ks if isinstance((v:=e.get(k)),str) and v)
+_add=lambda ti:"\n".join([*(_patch_added(v) if k in _PK else v for k in (*_WK,*_NK,*_PK) if isinstance((v:=ti.get(k)),str) and v),*_ei(ti,(*_NK,"content","Content"))]) if isinstance(ti,dict) else ""
 _cm=lambda v:v.strip() if isinstance(v,str) else (shlex.join(v) if isinstance(v,list) and v and all(isinstance(x,str) for x in v) else "")
 def extra_commands(ev,tn,ti):
  ss=([ti] if isinstance(ti,dict) else [])+([ev] if str(ev.get("hook_event_name") or ev.get("hookEventName") or "") in {"PreSkillShellCommand","Monitor"} or tn.casefold()=="monitor" else [])
@@ -258,6 +265,7 @@ def _is_gh_prose_cmd(seg,sl=None):
  if i>=len(parts):return False
  exe=parts[i]
  if "/" in exe or "\\" in exe or exe.casefold() not in {"gh","gh.exe"}:return False
+ if exe.casefold()=="gh.exe" and ("'" in seg or "^" in seg):return False
  i+=1
  while i<len(parts):
   t=parts[i]
@@ -271,9 +279,8 @@ def _unsafe_model_cmd_hit(raw_cmds):
   if not isinstance(c,str) or not c:continue
   sc=sh(c) if callable(sh) else c
   if not (_R["agpl"].search(sc) or _R["bad"].search(sc) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(sc))):continue
-  segs=sl.split_raw_shell_segments(sc) if sl is not None else _R["sp"].split(sc)
-  for seg in segs:
-   if (_R["agpl"].search(seg) or _R["bad"].search(seg) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(seg))) and not _is_gh_prose_cmd(seg,sl):return True
+  segs=[s for s in (sl.split_raw_shell_segments(sc) if sl is not None else _R["sp"].split(sc)) if s.strip()]
+  if not segs or not all(_is_gh_prose_cmd(s,sl) for s in segs):return True
  return False
 def _payment_submit_hit(raw_cmds):
  sh=_G.get("_strip_safe_gh_data_heredocs");sl=_G.get("_policy") and _G["_policy"]("shell_lex")
@@ -281,9 +288,8 @@ def _payment_submit_hit(raw_cmds):
   if not isinstance(c,str) or not c:continue
   sc=sh(c) if callable(sh) else c
   if not _R["pay"].search(sc):continue
-  segs=sl.split_raw_shell_segments(sc) if sl is not None else _R["sp"].split(sc)
-  for seg in segs:
-   if _R["pay"].search(seg) and not _is_gh_prose_cmd(seg,sl):return True
+  segs=[s for s in (sl.split_raw_shell_segments(sc) if sl is not None else _R["sp"].split(sc)) if s.strip()]
+  if not segs or not all(_is_gh_prose_cmd(s,sl) for s in segs):return True
  return False
 def _state_delete_blocked(raw_cmds,cp):
  sh=_G.get("_strip_safe_gh_data_heredocs");sl=_G.get("_policy") and _G["_policy"]("shell_lex")
@@ -1200,8 +1206,8 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
  _pdl_tok=re.compile(r"^[A-Za-z0-9_:-][A-Za-z0-9._/:=@+-]{0,127}$",re.ASCII)
  def _is_policy_denylist_json(ps,add):
   if tn.casefold() not in {"write","write_file","write_to_file","create_file"}:return False
-  if d.get("Append") is True or d.get("append") is True:return False
-  if any(d.get(k) for k in ("old_string","new_string","Target","Replacement","ReplacementContent","edits","Edits","ReplacementChunks","replacementChunks","replacements",*_PK)):return False
+  if d.get("Append") or d.get("append"):return False
+  if any(d.get(k) for k in (*_OK,*_NK,*_EK,*_PK)) or sum(1 for k in _WK if d.get(k) not in (None,""))!=1:return False
   if not ps or any(not (np:=os.path.normpath(_sl(p)).replace("\\","/")).casefold().endswith(".json") or _R["dep"].search(np) or _R["cfg"].search(np) or _R["hcf"].search(np) for p in ps):return False
   try:
    def _nodup_ci(pairs):
@@ -1214,16 +1220,16 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
    obj=json.loads(add,object_pairs_hook=_nodup_ci)
   except (ValueError,TypeError,RecursionError):return False
   if not isinstance(obj,dict) or not obj:return False
-  return all(isinstance(k,str) and k.isascii() and k.casefold() in _pdl_keys and isinstance(v,list) and all(isinstance(x,str) and x.isascii() and bool(_pdl_tok.fullmatch(x)) for x in v) for k,v in obj.items())
- add_u=re.sub(r"\\u([0-9a-fA-F]{4})",lambda m:chr(int(m.group(1),16)),add) if add and "\\u" in add else add
+  return all(isinstance(k,str) and k.isascii() and k.casefold() in _pdl_keys and isinstance(v,list) and all(isinstance(x,str) and x.isascii() and bool(_pdl_tok.fullmatch(x)) and not _R["tos"].search(x) for x in v) for k,v in obj.items())
+ _unesc=lambda s:(re.sub(r"\\u([0-9a-fA-F]{4})",lambda m:chr(int(m.group(1),16)),s) if "\\u" in s else s).replace("\\/","/") if s and ("\\u" in s or "\\/" in s) else s
+ add_u=_unesc(add) if add else add
  _2s_hit=False;_tos_mv=False
- if wr and ps and (add or any(d.get(k) for k in ("old_string","Target","TargetContent","edits","Edits","ReplacementChunks","replacementChunks","replacements",*_PK))):
-  _is_ef=tn.casefold()=="edit_file";_ra=bool(d.get("replace_all") is True)
-  _pairs=[(str(d[a]),str(d[b]),_is_ef or a=="Target" or _ra) for a,b in (("old_string","new_string"),("Target","Replacement"),("TargetContent","ReplacementContent")) if isinstance(d.get(a),str) and isinstance(d.get(b),str) and d[a]]
-  _pairs.extend((str(e[a]),str(e[b]),_is_ef or a=="Target" or _ra or e.get("replace_all") is True or e.get("AllowMultiple") is True) for ek in ("edits","Edits","ReplacementChunks","replacementChunks","replacements") for e in (d.get(ek) if isinstance(d.get(ek),list) else ()) if isinstance(e,dict) for a,b in (("old_string","new_string"),("Target","Replacement"),("TargetContent","ReplacementContent")) if isinstance(e.get(a),str) and isinstance(e.get(b),str) and e[a])
+ if wr and (ps or any(isinstance(d.get(k),str) and d.get(k) for k in _PK)) and (add or any(d.get(k) for k in (*_OK,*_EK,*_PK))):
+  _is_ef=tn.casefold()=="edit_file";_ra=bool(d.get("replace_all") is True or d.get("AllowMultiple") is True)
+  _pairs=[(str(d[a]),str(d[b]),_is_ef or a=="Target" or _ra) for a,b in _PAIR_K if isinstance(d.get(a),str) and isinstance(d.get(b),str) and d[a]]
+  _pairs.extend((str(e[a]),str(e[b]),_is_ef or a=="Target" or _ra or e.get("replace_all") is True or e.get("AllowMultiple") is True) for ek in _EK for e in (d.get(ek) if isinstance(d.get(ek),list) else ()) if isinstance(e,dict) for a,b in _PAIR_K if isinstance(e.get(a),str) and isinstance(e.get(b),str) and e[a])
   _pts=[v for k in _PK if isinstance((v:=d.get(k)),str) and v]
   if _pairs or _pts:
-   _unesc=lambda s:re.sub(r"\\u([0-9a-fA-F]{4})",lambda m:chr(int(m.group(1),16)),s) if "\\u" in s else s
    def _apply_hunks(src,sec):
     ls,off,hks=src.splitlines(keepends=True),0,re.split(r"(?m)^(@@[^\n]*\n)",sec)
     for i in range(1,len(hks),2):
@@ -1239,12 +1245,14 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
     return "".join(ls)
    def _bad_delta(old_s,post_s,tp,moved=False):
     nonlocal _2s_hit,_tos_mv
-    tsl=_sl(tp)
-    if _R["dt"].search(tsl) and not (tsl.casefold().endswith(".svg") and _SVG_ACT_RE.search(post_s)):return
-    ou,pu=_unesc(old_s),_unesc(post_s)
+    tsl=_sl(tp);is_svg=tsl.casefold().endswith(".svg");post_svg_act=is_svg and bool(_SVG_ACT_RE.search(post_s))
+    if _R["dt"].search(tsl) and not post_svg_act:return
+    svg_act_new=post_svg_act and not bool(_SVG_ACT_RE.search(old_s))
+    ou,pu=("" if svg_act_new else _unesc(old_s)),_unesc(post_s)
     ov=[int(m.group(1)) for m in _R["vrm"].finditer(ou)];pv=[int(m.group(1)) for m in _R["vrm"].finditer(pu)]
     if (len(_R["bad"].findall(pu))>len(_R["bad"].findall(ou))) or (sum(v>4740 for v in pv)>sum(v>4740 for v in ov)) or (max(pv,default=0)>max(4740,max(ov,default=0))):_2s_hit=True
-    if moved:
+    if len(_R["tos"].findall(pu))>len(_R["tos"].findall(ou)):_tos_mv=True
+    if moved or svg_act_new:
      if _R["agpl"].search(pu) and (_R["dep"].search(tsl) or not _R["code"].search(tsl)):_2s_hit=True
      if _R["tos"].search(pu):_tos_mv=True
    if _pairs:
@@ -1256,7 +1264,7 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
      if _2s_hit:break
    for _pt in (_pts if not _2s_hit else ()):
     if re.search(r"(?m)^\*\*\* (?:Update|Add|Delete) File:\s*",_pt):
-     _ptb=re.split(r"(?m)^\*\*\* End Patch\b",_pt,maxsplit=1)[0]
+     _ptb=re.sub(r"(?m)^\*\*\* (?:Begin|End) Patch[^\r\n]*\r?\n?","",_pt)
      _psec=re.split(r"(?m)^\*\*\* (Update|Add|Delete) File:\s*([^\r\n]+)\r?\n?",_ptb)
      _vf,_od,_mv={},{},set()
      def _pk(rp):
@@ -1289,10 +1297,11 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
        _bad_delta(_base,_post,_tp,moved=bool(_dst or _tk in _mv))
       if _2s_hit:break
     else:
-     for _rp in ps:
-      if (_eb:=_rb(Path(_rp) if Path(_rp).is_absolute() else cp/_rp,524288)) is None:continue
-      _old_src=_eb.decode("utf-8","replace");_post=_apply_hunks(_old_src,_pt)
-      _bad_delta(_old_src,_post,_rp)
+     _upts=list(dict.fromkeys(tp for m in _R["pat"].finditer(_pt) if (tp:=m.group(1).split("\t",1)[0].strip()) and tp!="/dev/null")) or ps
+     for _rp in _upts:
+      _eb=_rb(Path(_rp) if Path(_rp).is_absolute() else cp/_rp,524288)
+      if _eb is None:_bad_delta("",_patch_added(_pt),_rp,moved=True)
+      else:_old_src=_eb.decode("utf-8","replace");_bad_delta(_old_src,_apply_hunks(_old_src,_pt),_rp)
       if _2s_hit:break
     if _2s_hit:break
  _pdl=wr and _is_policy_denylist_json(ps,add)
@@ -1303,10 +1312,10 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
  if cmds and (_payment_submit_hit(raw_cmds) or ("explor" in md+cl and ("card" in cl or "pan" in cl) and any((g:=re.sub(r"[ -]","",m.group(1))) not in _TPAN and _luhn(g) for m in _R["pan"].finditer(cmds)))):return "EXPLORATORY_PAYMENT_SUBMIT_DENY"
  if cmds and _R["up"].search(cmds) and any(not _R["red"].search(m.group(0)) for m in _R["trc"].finditer(cmds)):return "UNREDACTED_TRACE_UPLOAD_DENY"
  if wr and any(_R["tf"].search(_sl(p)) for p in ps) and ev.get("owner_authorized") is not True:
-  rem="\n".join([*(str(d[k]) for k in ("old_string","Target","TargetContent") if isinstance(d.get(k),str)),*_ei(d,("old_string","Target","TargetContent")),*(l[1:] for k in _PK if isinstance((v:=d.get(k)),str) for l in v.splitlines() if l.startswith("-") and not l.startswith(_UD_HDR))])
+  rem="\n".join([*(str(d[k]) for k in _OK if isinstance(d.get(k),str)),*_ei(d,_OK),*(l[1:] for k in _PK if isinstance((v:=d.get(k)),str) for l in v.splitlines() if l.startswith("-") and not l.startswith(_UD_HDR))])
   if not rem and tn.casefold() in {"write","write_file","write_to_file","create_file"}:rem="\n".join(b.decode("utf-8","replace") for rp in ps if (b:=_rb(Path(rp) if Path(rp).is_absolute() else cp/rp)) is not None)
   if (".knownDefect(" in rem and ".knownDefect(" not in add) or (any(x in (md+str(ev.get("branch") or "")+str(d.get("reason") or "")).casefold() for x in ("heal-ci","self_heal","auto_heal")) and (_R["skp"].search(add) or len(_R["asr"].findall(add))<len(_R["asr"].findall(rem)))):return "L6_ORACLE_IMMUTABILITY_DENY"
- if (nb and _R["tos"].search(nb)) or _tos_mv:return "INV-TOS-01"
+ if (nb and _R["tos"].search(nb)) or (_wadd_u and _R["tos"].search(_wadd_u)) or _tos_mv:return "INV-TOS-01"
  if _state_delete_blocked(raw_cmds,cp) or (tn.casefold() in {"delete","delete_file"} and any(s in _sl(p) for p in ps for s in (".chaos-engine",".git/worktrees"))):return "CE-STATE-IMMUTABLE-001"
  if cmds and (gw:=_git(cp))[1] and gw[0]:
   ins=tuple(x for x in raw_cmds if isinstance(x,str));scan="\n".join(_G["_inspected_commands"](ins,cp) if callable(_G.get("_inspected_commands")) else ins)

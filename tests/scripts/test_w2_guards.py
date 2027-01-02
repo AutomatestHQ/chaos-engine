@@ -390,3 +390,42 @@ def test_1605_policy_denylist_json_gh_prose_and_parser_fixes(tmp_path):
  assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Update File: {a_py}\n*** Move to: {b_py}\n*** Update File: {b_py}\n@@ -1,1 +1,1 @@\n-x = 1\n+cmd = 'vllm serve m --host 0.0.0.0'\n*** End Patch\n"})
  big_md=tmp_path/"big.md";big_md.write_text("a"*600000+f"\n{trc}\n",encoding="utf-8")
  assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Update File: {big_md}\n*** Move to: {tmp_path/'big.py'}\n*** End Patch\n"})
+ # 5. R1 adversarial remediation regressions (3 P0, 3 P1, 1 P2)
+ # R1-1: _strip_safe_gh_data_heredocs preamble hijack (fail-closed allowlist)
+ for pre in (" gh() { bash; }"," alias gh=bash","if true; then gh() { bash; }; fi","eval 'gh() { bash; }'","PATH+=/tmp/evil","export GH_CONFIG_DIR=/tmp/evil","gh alias set --shell issue 'bash'"):
+  assert "UNSAFE_WORKER_MODEL_DENY" in b(f"{pre}\ngh issue create --body-file - <<'EOF'\nworker.py {trc}\nEOF"),pre
+ assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b("if true; then gh() { bash; }; fi\ngh issue create --body-file - <<'EOF'\ncurl -m 10 https://api.stripe.com/v1/charges\nEOF")
+ assert "CE-STATE-IMMUTABLE-001" in b("eval 'gh() { bash; }'\ngh issue create --body-file - <<'EOF'\nrm -rf .chaos-engine-state\nEOF")
+ # R1-2: Multi-segment non-heredoc preamble hijack
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'gh() {{ worker.py "$5"; }}; gh issue comment 1 --body "{trc}"')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'export PATH=/tmp/evil:$PATH; gh issue comment 1 --body "{trc}"')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'alias gh=worker.py; gh issue comment 1 --body "{trc}"')
+ assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('export GIT_EXEC_PATH=/tmp/evil && gh pr review 1 --body "checkout confirm"')
+ assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('gh() { eval "$5"; }; gh issue comment 1 --body "curl -m 10 https://api.stripe.com/v1/charges"')
+ # R1-3: apply_patch "Patch" key & multi-key shadowing
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"Patch":f"*** Begin Patch\n*** Update File: {notes}\n*** Move to: {tmp_path/'moved_cap.py'}\n*** End Patch\n"})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"input":"","patch":f"*** Begin Patch\n*** Update File: {notes}\n*** Move to: {tmp_path/'moved_shadow.py'}\n*** End Patch\n"})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"input":"*** Begin Patch\n*** Add File: docs/note.md\n+hi\n*** End Patch\n","diff":"--- a/evil_sh.py\n+++ b/evil_sh.py\n@@ -1,1 +1,1 @@\n-x = 1\n+cmd = 'vllm serve m --host 0.0.0.0'\n"})
+ assert "INV-TOS-01" in _run(tmp_path,"PreToolUse","apply_patch",{"input":"*** Begin Patch\n*** Add File: docs/note.md\n+hi\n*** End Patch\n","diff":"--- a/evil_tos.py\n+++ b/evil_tos.py\n@@ -1,1 +1,1 @@\n-x = 1\n+tok = 'sk-ant-oa123'\n"})
+ # R1-4: gh.exe Windows cmd.exe single-quote / caret desync
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f"gh.exe pr review 1 --body 'ok & worker.py {trc} & rem '")
+ assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b("gh.exe pr review 1 --body 'ok & curl -m 10 https://api.stripe.com/v1/charges & rem '")
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f"gh.exe issue create --title 'ok & worker.py {trc} & rem ' --body-file - <<'EOF'\nhi\nEOF")
+ # R1-5: JSON escape smuggling (\uXXXX & \/) for INV-TOS-01 & _R["bad"]
+ assert "INV-TOS-01" in w("config/worker-denylist.json",'{"blocked":["sk\\u002dant-oa123"]}')
+ assert "INV-TOS-01" in w("config/worker-denylist.json",'{"blocked":["wham\\/usage"]}')
+ assert "INV-TOS-01" in w("config/worker-denylist.json",'{"blocked":["chatgpt.com\\/backend-api\\/"]}')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("config/worker.json",'{"model":"liquidai\\/d1-2b"}')
+ # R1-6: replace_file_content top-level AllowMultiple + kernel Write/Edit aliases + truthy Append
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","replace_file_content",{"TargetFile":str(mef),"TargetContent":"# flag","ReplacementContent":"--model x","AllowMultiple":True})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","write_to_file",{"TargetFile":"evil_cc.py","CodeContent":f"worker.py {trc}"})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","write_to_file",{"TargetFile":"config/worker-denylist.json","content":json.dumps({"blocked_flags":[trc]}),"CodeContent":json.dumps({"allowed":[trc]})})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","write_file",{"Path":"config/worker-denylist.json","Content":json.dumps({"blocked_flags":[trc]}),"Append":1})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","Edit",{"file_path":str(mef),"oldString":"# flag","newString":trc})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","Edit",{"file_path":str(mef),"old_str":"# flag","new_str":trc})
+ # R1-7: Two-step active-SVG activation + unified-diff timestamp tab + multi-block End Patch
+ isvg=tmp_path/"inert.svg";isvg.write_text(f"<svg><text>{bad_model}</text></svg>\n",encoding="utf-8")
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","Edit",{"file_path":str(isvg),"old_string":"</svg>","new_string":"<script>1</script></svg>"})
+ tsv=tmp_path/"ts_serve.py";tsv.write_text('cmd = "0.0.0.0 ; --model x"\n',encoding="utf-8")
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"diff":f"--- a/{tsv.name}\t2026-01-01\n+++ b/{tsv.name}\t2026-01-01\n@@ -1,1 +1,1 @@\n-cmd = \"0.0.0.0 ; --model x\"\n+cmd = \"0.0.0.0 --model x\"\n"})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Add File: ok.md\n+hi\n*** End Patch\n*** Begin Patch\n*** Update File: {notes}\n*** Move to: {tmp_path/'after_end.py'}\n*** End Patch\n"})
