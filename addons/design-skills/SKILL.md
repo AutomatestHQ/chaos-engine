@@ -60,3 +60,5 @@ Pins: [INVENTORY.md](INVENTORY.md), [NOTICE.md](NOTICE.md), [license-cve-firewal
 - `scripts/disney_ui_motion_physics_governor.py` — Wave DMP clean-room Disney 12 UI motion principles, closed-form analytic spring compiler & 10-source SPDX firewall.
 - `scripts/open_ui_interaction_spec_governor.py`: Wave OUI clean-room Open-UI interaction spec governor, split-license firewall & Caliber v2.1 CSS compiler (#1466).
 - `scripts/stitch_design_md_dtcg_governor.py`: Wave DMD clean-room Stitch DESIGN.md (0.5.0 + 9-Section) AST governor, W3C DTCG 2025.10 reconciler, WCAG 2.2 AA auto-remediator & ingress firewall (#1509).
+- `scripts/bloodshot_cleanroom_studio_governor.py`: Wave BLS clean-room Bloodshot & Blood studio governor, 5-repo provenance pins, 30-rule pre-render QA contract, nanosecond BeatGrid & surface firewall (#1590).
+- `scripts/blood_capability_and_sim_governor.py`: Wave BLS clean-room capability DI (`tls.Disabled` fail-closed), seeded SplitMix64 fiber SimLog, lexicon AST lint, api-diff & Host.observe snapshot boundary (#1591).

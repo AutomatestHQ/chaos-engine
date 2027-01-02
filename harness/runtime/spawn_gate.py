@@ -125,15 +125,18 @@ def collect_top_procs(limit:int=5):
  cap=min(max(1,_t(lambda:int(limit),(TypeError,ValueError))or 5),5)
  if os.name!="posix"or not(ps:=shutil.which("ps")):return []
  def r():
-  o=S.run([ps,"-eo","pid=,comm=,rss=,%cpu="],stdin=S.DEVNULL,capture_output=True,text=True,timeout=3,check=False,env={**os.environ,"LC_ALL":"C"})
-  if o.returncode!=0:return []
+  with S.Popen([ps,"-eo","pid=,comm=,rss=,%cpu="],stdin=S.DEVNULL,stdout=S.PIPE,stderr=S.PIPE,text=True,env={**os.environ,"LC_ALL":"C"}) as p:
+   ps_pid=p.pid
+   try:out,_=p.communicate(timeout=3)
+   except S.TimeoutExpired:p.kill();p.communicate();return []
+   if p.returncode!=0:return []
   rows=[]
-  for ln in o.stdout.splitlines():
+  for ln in out.splitlines():
    pts=ln.split()
    if len(pts)<4:continue
    pid=_t(lambda:int(pts[0]),ValueError);rss=_t(lambda:float(pts[-2]),ValueError);cpu=_t(lambda:float(pts[-1].replace(",",".")),ValueError)
    nm=" ".join(pts[1:-2]).strip()
-   if not nm or pid is None or pid<0 or rss is None or cpu is None:continue
+   if not nm or pid is None or pid<0 or pid==ps_pid or rss is None or cpu is None:continue
    if not(math.isfinite(rss)and rss>=0 and math.isfinite(cpu)and cpu>=0):continue
    rows.append(dict(name=nm,pid=pid,rss_mib=round(rss/1024.0,1),cpu_pct=round(cpu,1)))
   return _norm_top_procs(rows,cap)
