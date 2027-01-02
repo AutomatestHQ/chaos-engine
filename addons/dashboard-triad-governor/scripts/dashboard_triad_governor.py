@@ -41,7 +41,7 @@ _WHATWG_STRIP_RE = re.compile(r"[\t\r\n]+")
 _SPECIAL_SCHEME_RE = re.compile(r"^(https?|wss?|ftp|ssh|git|git\+[a-z0-9.+-]+):[/\\]*", re.IGNORECASE)
 _SCP_GIT_RE = re.compile(r"^(?:[^/@:\s]+@)?([^/:\s]+):([^/\s].*)$")
 _NON_PORT_COLON_RE = re.compile(r":(?![0-9]+(?:/|$))")
-_PG_DOLLAR_TAG_RE = re.compile(r"\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$")
+_PG_DOLLAR_TAG_RE = re.compile(r"\$(?:[A-Za-z_\x80-\U0010ffff][A-Za-z0-9_\x80-\U0010ffff]*)?\$")
 _COPYLEFT_SPDX_RE = re.compile(r"agpl|\bgpl[-_v\s]*3\b", re.IGNORECASE)
 _RLS_TAUTOLOGY_RE = re.compile(
     r"(?:"
