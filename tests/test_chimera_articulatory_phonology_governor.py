@@ -63,6 +63,17 @@ class TestChimeraGovernor(unittest.TestCase):
         ])
         self.assertEqual(en_ir[0]["f1_shift_hz"], 0.0)
         self.assertFalse(en_ir[1]["uvular_backing"])
+        arabizi = mod.compile_bilingual_syllable_ir([
+            {"text": "3arabi", "lang": "arz", "onset": "3", "nucleus": "a", "coda": "bi"},
+            {"text": "Hamd", "lang": "arz", "onset": "H", "nucleus": "a", "coda": "md"},
+            {"text": "ghali", "lang": "arz", "onset": "gh", "nucleus": "a", "coda": "li"},
+            {"text": "qamar", "lang": "arz", "onset": "q", "nucleus": "a", "coda": "mar"},
+        ])
+        self.assertEqual([x["lang"] for x in arabizi], ["arz", "arz", "arz", "arz"])
+        self.assertEqual(arabizi[0]["f1_shift_hz"], 175.0)
+        self.assertEqual(arabizi[1]["f1_shift_hz"], 175.0)
+        self.assertTrue(arabizi[2]["uvular_backing"])
+        self.assertTrue(arabizi[3]["uvular_backing"])
 
     def test_egyptian_ccc_epenthesis(self):
         ir = mod.compile_bilingual_syllable_ir([

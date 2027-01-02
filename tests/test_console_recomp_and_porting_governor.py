@@ -61,6 +61,8 @@ class TestConsoleRecompGovernor(unittest.TestCase):
         self.assertIn("invalid_cdrom_device_prefix", gov.parse_ps2_system_cnf("BOOT2 = /etc/SLUS_203.12;1\n")["errors"])
         dup_cnf = "BOOT2 = cdrom0:\\..\\SLES_500.01;1\nBOOT2 = cdrom0:\\SLUS_203.12;1\n"
         self.assertIn("duplicate_boot2_rejected", gov.parse_ps2_system_cnf(dup_cnf)["errors"])
+        for bad_cnf in ("BOOT2 = cdrom0:\\SLUS_200.62;1\x0b../../evil\n", "BOOT2 = cdrom0:\\SLUS_200.62;1\x1f\n", "BOOT2 = \x1fcdrom0:\\SLUS_200.62;1\n"):
+            self.assertIn("cwe22_control_char", gov.parse_ps2_system_cnf(bad_cnf)["errors"], repr(bad_cnf))
 
     def test_validate_mips_elf32_header(self) -> None:
         ehdr = bytearray(52 + 32 + 16)

@@ -17,6 +17,8 @@ PHARYNGEALS = frozenset({"ħ", "ʕ", "ḥ", "H", "3"})
 _PHARYNGEALS_IPA = frozenset({"ħ", "ʕ", "ḥ"})
 UVULARS = frozenset({"q", "χ", "ʁ", "x", "gh"})
 _UVULARS_IPA = frozenset({"χ", "ʁ"})
+_ARABIZI_DIGITS = frozenset("2356789")
+_ARABIZI_ONSET_CODA_CUES = frozenset({"3", "H", "ħ", "ʕ", "ḥ", "q", "gh", "χ", "ʁ"})
 EMPHATICS = frozenset({"sˤ", "dˤ", "tˤ", "ðˤ", "ص", "ض", "ط", "ظ"})
 INTERDENTALS = frozenset({"θ", "ð", "ðˤ", "ث", "ذ", "ظ"})
 SHADDA_MARK = "ّ"
@@ -95,10 +97,17 @@ def compile_bilingual_syllable_ir(
     for tok in tokens:
         text = str(tok.get("text", ""))
         raw_lang = str(tok.get("lang", "arz"))
-        lang = "en" if (raw_lang == "en" or (_is_latin_tech_token(text) and (len(text) >= 4 or any(c.isupper() for c in text)))) else raw_lang
         onset = str(tok.get("onset", ""))
         nucleus = str(tok.get("nucleus", ""))
         coda = str(tok.get("coda", ""))
+        has_arabizi_cue = (
+            raw_lang in ("arz", "ar")
+            and (
+                any(ch in _ARABIZI_DIGITS for ch in text)
+                or any(c in onset or c in coda for c in (_ARABIZI_ONSET_CODA_CUES | EMPHATICS | INTERDENTALS))
+            )
+        )
+        lang = "en" if (raw_lang == "en" or (not has_arabizi_cue and _is_latin_tech_token(text) and (len(text) >= 4 or any(c.isupper() for c in text)))) else raw_lang
         word_end = bool(tok.get("word_end", False))
         phrase_end = bool(tok.get("phrase_end", False))
 

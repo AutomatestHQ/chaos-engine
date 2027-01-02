@@ -125,7 +125,7 @@ def _strip_scan_noise(text: str) -> str:
 
 
 def _has_control_chars(value: str) -> bool:
-    return any(unicodedata.category(ch) in {"Cc", "Cf"} for ch in value)
+    return any(unicodedata.category(ch) in {"Cc", "Cf", "Zl", "Zp"} for ch in value)
 
 
 def _has_nonws_ctrl(value: str) -> bool:
@@ -165,15 +165,15 @@ def parse_ps2_system_cnf(text: str) -> dict[str, Any]:
     has_boot1 = False
     kv: dict[str, str] = {}
 
-    for raw_line in text.splitlines():
-        line = raw_line.strip()
+    for raw_line in re.split(r"\r\n|\n|\r", text):
+        line = raw_line.strip(" \t")
         if not line or line.startswith("#") or line.startswith(";"):
             continue
         if "=" not in line:
             continue
         key, val = line.split("=", 1)
-        norm_key = key.strip().upper()
-        norm_val = val.strip()
+        norm_key = key.strip(" \t").upper()
+        norm_val = val.strip(" \t")
         kv[norm_key] = norm_val
         if norm_key == "BOOT2":
             boot2_count += 1

@@ -94,7 +94,16 @@ class TestWavePreflightGovernor(unittest.TestCase):
         )
         self.assertFalse(trav.ok)
         self.assertTrue(any("UPLOAD_NOT_FILE_URI" in e for e in trav.errors))
-        for bad_uri in ("file:///tmp/%2e%2e/etc/passwd", "file:///tmp/a%00b", "file:///tmp/ok.patch?x=1"):
+        for bad_uri in (
+            "file:///tmp/%2e%2e/etc/passwd",
+            "file:///tmp/%25252e%25252e/etc/hosts",
+            "file:///tmp/a%00b",
+            "file:///tmp/ok.patch?x=1",
+            "file:///tmp/ok.patch?",
+            "file:///tmp/ok.patch#",
+            "file:////evil.com/share/x",
+            "file:///\\evil.com\\share\\x",
+        ):
             t2 = self._base_inner_task()
             t2["steps"][0]["operations"][0]["upload_path"] = bad_uri
             r2 = gov.audit_wave_envelope_preflight({"session_id": "s2c", "campaign_id": "c2c"}, t2, envelope_bytes=10_000)

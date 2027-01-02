@@ -61,7 +61,7 @@ def _has_invisible_or_ctrl(text: str) -> bool:
 def _is_safe_local_file_uri(uri: str) -> bool:
     if not isinstance(uri, str) or _has_invisible_or_ctrl(uri):
         return False
-    if not uri.startswith("file://"):
+    if not uri.startswith("file://") or "?" in uri or "#" in uri or "\\" in uri:
         return False
     parsed = urlsplit(uri)
     if parsed.scheme != "file" or parsed.netloc not in ("", "localhost"):
@@ -69,12 +69,23 @@ def _is_safe_local_file_uri(uri: str) -> bool:
     if parsed.query or parsed.fragment:
         return False
     decoded = parsed.path
-    for _ in range(2):
+    for _ in range(8):
+        if _has_invisible_or_ctrl(decoded) or "\\" in decoded or decoded.startswith("//"):
+            return False
+        norm_step = unicodedata.normalize("NFKC", decoded)
+        if "\\" in norm_step or norm_step.startswith("//"):
+            return False
+        step_parts = [p for p in re.split(r"[\\/]+", norm_step) if p]
+        if any(p == ".." for p in step_parts):
+            return False
         nxt = unquote(decoded)
         if nxt == decoded:
             break
         decoded = nxt
-    if _has_invisible_or_ctrl(decoded):
+    else:
+        if unquote(decoded) != decoded:
+            return False
+    if _has_invisible_or_ctrl(decoded) or "\\" in decoded or decoded.startswith("//"):
         return False
     path = unicodedata.normalize("NFKC", decoded)
     parts = [p for p in re.split(r"[\\/]+", path) if p]

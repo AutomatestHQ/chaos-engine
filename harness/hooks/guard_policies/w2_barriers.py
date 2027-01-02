@@ -227,7 +227,7 @@ def _is_gh_prose_cmd(seg,sl=None):
  if sl._UNQUOTED_REDIRECT_RE.search(sl.strip_shell_quotes(sl.strip_safe_null_redirections(seg))):return False
  try:parts=shlex.split(seg)
  except ValueError:return False
- _bad_env={"PATH","BASH_ENV","ENV","GH_PAGER","PAGER","EDITOR","VISUAL","GH_EDITOR","BROWSER","GH_BROWSER","GH_CONFIG_DIR","GIT_SSH_COMMAND","GIT_PAGER","NODE_OPTIONS","IFS","CDPATH"}
+ _bad_env={"PATH","HOME","XDG_CONFIG_HOME","APPDATA","USERPROFILE","SHELL","SHELLOPTS","BASHOPTS","ZDOTDIR","BASH_ENV","ENV","GH_PAGER","PAGER","EDITOR","VISUAL","GH_EDITOR","BROWSER","GH_BROWSER","GH_CONFIG_DIR","GIT_SSH_COMMAND","GIT_PAGER","NODE_OPTIONS","IFS","CDPATH"}
  i=0
  while i<len(parts) and re.match(r"^[A-Za-z_]\w*=",parts[i]):
   ek=parts[i].split("=",1)[0].upper()
@@ -260,31 +260,55 @@ def _mask_defensive_py(src):
  import ast,io,tokenize
  try:tree=ast.parse(src)
  except SyntaxError:return src,False
- amods=frozenset({"__future__","abc","bisect","collections","copy","dataclasses","datetime","decimal","difflib","enum","fractions","functools","hashlib","heapq","hmac","ipaddress","itertools","json","math","numbers","operator","re","statistics","string","struct","textwrap","typing","unicodedata","uuid","zlib"})
- fnames=frozenset({"eval","exec","compile","__import__","getattr","setattr","delattr","globals","locals","vars","builtins","__builtins__","breakpoint","open"})
- fattrs=frozenset({"open","write","writelines","write_text","write_bytes","read_text","read_bytes","unlink","rmdir","rename","replace","chmod","mkdir","symlink_to","hardlink_to","touch","system","popen","fork","forkpty","startfile","from_pretrained"})
+ amods=frozenset({"__future__","collections","dataclasses","datetime","decimal","enum","functools","hashlib","hmac","itertools","json","math","re","struct","typing","unicodedata","zlib"})
+ fbad=frozenset({"sys","os","io","subprocess","importlib","shutil","builtins","types","inspect","ctypes","socket","http","operator","string","uuid","pathlib","modules","eval","exec","compile","__import__","getattr","setattr","delattr","globals","locals","vars","__builtins__","breakpoint","open","attrgetter","methodcaller","itemgetter","get_type_hints","ForwardRef","_eval_type","eval_str","make_dataclass","Formatter","get_field","vformat","format_field","_get_command_stdout","request","urlopen","urlretrieve","run","Popen","call","check_call","check_output","system","popen","popen2","popen3","popen4","fork","forkpty","startfile","from_pretrained","write","writelines","write_text","write_bytes","read_text","read_bytes","unlink","rmdir","rename","replace","chmod","mkdir","symlink_to","hardlink_to","touch"})
  fdefs=frozenset({"__eq__","__ne__","__contains__","startswith","endswith"})
- re_ok=False;re_shadow=False
+ def _args_names(args_n):
+  return [arg.arg for arg in (*args_n.posonlyargs,*args_n.args,*args_n.kwonlyargs,*(x for x in (args_n.vararg,args_n.kwarg) if x))]
+ re_ok=False;re_shadow=False;has_re_compile=False
  for n in ast.walk(tree):
   if isinstance(n,ast.Import):
    for a in n.names:
     top=a.name.split(".",1)[0]
     if a.name=="*" or (top not in amods and a.name!="urllib.parse"):return src,False
+    if a.asname and (a.asname in fbad or a.asname in fdefs):return src,False
     if a.name=="re" and a.asname is None:re_ok=True
     elif a.asname=="re":re_shadow=True
   elif isinstance(n,ast.ImportFrom):
    if n.level or not n.module:return src,False
    top=n.module.split(".",1)[0]
    if (top not in amods and n.module!="urllib.parse") or any(a.name=="*" for a in n.names):return src,False
-   if any((a.asname or a.name)=="re" for a in n.names):re_shadow=True
-  elif isinstance(n,ast.Name) and n.id in fnames:return src,False
-  elif isinstance(n,ast.Attribute) and (n.attr in fattrs or n.attr.startswith(("__","exec","spawn","posix_spawn"))):return src,False
+   for a in n.names:
+    if a.name.startswith("_") or a.name in fbad or (a.asname and (a.asname in fbad or a.asname in fdefs)):return src,False
+    if (a.asname or a.name)=="re":re_shadow=True
+  elif isinstance(n,ast.Name):
+   if n.id in fbad:return src,False
+   if isinstance(n.ctx,(ast.Store,ast.Del)):
+    if n.id in fdefs:return src,False
+    if n.id=="re":re_shadow=True
+  elif isinstance(n,ast.Attribute):
+   if n.attr=="compile" and isinstance(n.value,ast.Name) and n.value.id=="re":has_re_compile=True
+   elif n.attr in fbad or n.attr.startswith(("__","exec","spawn","posix_spawn")):return src,False
+   if isinstance(n.ctx,(ast.Store,ast.Del)) and n.attr in fdefs:return src,False
   elif isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)):
-   if n.name in fdefs:return src,False
-   if n.name=="re" or any(arg.arg=="re" for arg in (*n.args.posonlyargs,*n.args.args,*n.args.kwonlyargs,*(x for x in (n.args.vararg,n.args.kwarg) if x))):re_shadow=True
-  elif isinstance(n,ast.ClassDef) and n.name=="re":re_shadow=True
-  elif isinstance(n,ast.Name) and isinstance(n.ctx,(ast.Store,ast.Del)) and n.id=="re":re_shadow=True
+   if n.name in fdefs or n.name in fbad:return src,False
+   if n.name=="re" or "re" in _args_names(n.args):re_shadow=True
+  elif isinstance(n,ast.Lambda):
+   if "re" in _args_names(n.args):re_shadow=True
+  elif isinstance(n,ast.ClassDef):
+   if n.name in fdefs or n.name in fbad:return src,False
+   if n.name=="re":re_shadow=True
+  elif isinstance(n,ast.ExceptHandler) and isinstance(n.name,str):
+   if n.name in fdefs or n.name in fbad:return src,False
+   if n.name=="re":re_shadow=True
+  elif isinstance(n,(ast.MatchAs,ast.MatchStar)) and isinstance(getattr(n,"name",None),str):
+   if n.name in fdefs or n.name in fbad:return src,False
+   if n.name=="re":re_shadow=True
+  elif isinstance(n,ast.MatchMapping) and isinstance(getattr(n,"rest",None),str):
+   if n.rest in fdefs or n.rest in fbad:return src,False
+   if n.rest=="re":re_shadow=True
  re_safe=re_ok and not re_shadow
+ if has_re_compile and not re_safe:return src,False
  dn=re.compile(r"(?:^|_)(?:deny|denied|denylist|block|blocked|blocklist|forbid|forbidden|ban|banned|disallow|disallowed|reject|rejected|unsafe|prohibit|prohibited|quarantine|firewall|bad)(?:_|$)",re.I)
  def _is_re_flag(x):
   if re_safe and isinstance(x,ast.Attribute) and isinstance(x.value,ast.Name) and x.value.id=="re":return True
@@ -328,7 +352,7 @@ def _mask_defensive_py(src):
   elif isinstance(n,ast.Compare) and all(isinstance(op,(ast.In,ast.NotIn,ast.Eq,ast.NotEq)) for op in n.ops) and all(_no_side_fx(side) or _str_box(side) for side in (n.left,*n.comparators)):
    for side in (n.left,*n.comparators):
     if _str_box(side):_collect_strs(side)
-  elif isinstance(n,ast.GeneratorExp) and len(n.generators)==1 and not n.generators[0].is_async and _pure_cmp_elt(n.elt) and _str_box(n.generators[0].iter):_collect_strs(n.generators[0].iter)
+  elif isinstance(n,ast.GeneratorExp) and len(n.generators)==1 and not n.generators[0].is_async and _pure_cmp_elt(n.elt) and _str_box(n.generators[0].iter) and all(_no_side_fx(fl) for fl in n.generators[0].ifs):_collect_strs(n.generators[0].iter)
   elif isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute):
    if re_safe and isinstance(n.func.value,ast.Name) and n.func.value.id=="re" and n.func.attr in {"compile","search","match","fullmatch","findall","finditer"}:
     if n.args and isinstance(n.args[0],ast.Constant) and isinstance(n.args[0].value,str):_add_ast(n.args[0])
@@ -1301,7 +1325,7 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
     secs=re.split(r"(?m)^\*\*\* Update File:\s*",pt)
     if len(secs)>1:
      ns=_sl(rp)
-     matched=[re.split(r"(?m)^\*\*\* (?:Add|Delete|Move to|End Patch)",s)[0] for s in secs[1:] if (h:=_sl(s.splitlines()[0].strip()))==ns or ns.endswith("/"+h) or h.endswith("/"+ns)]
+     matched=[re.split(r"(?m)^\*\*\* (?:Add|Delete|End Patch)",s)[0] for s in secs[1:] if (h:=_sl(s.splitlines()[0].strip()))==ns or ns.endswith("/"+h) or h.endswith("/"+ns)]
      if not matched:return src
      if len(matched)>1:return None
      sec=matched[0]
@@ -1337,12 +1361,13 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
      _ou,_pu=_unesc(_om if _ook else _old_src),_unesc(_pm if _pok else _post)
     else:_ou,_pu=_unesc(_old_src),_unesc(_post)
     _ov=[int(m.group(1)) for m in _R["vrm"].finditer(_ou)];_pv=[int(m.group(1)) for m in _R["vrm"].finditer(_pu)]
-    _p_bad=len(_R["bad"].findall(_pu));_o_bad=len(_R["bad"].findall(_ou))
-    if _p_bad>0 or any(v>4740 for v in _pv):_py_edit_all_ok=False
-    if (_p_bad>_o_bad) or (sum(v>4740 for v in _pv)>sum(v>4740 for v in _ov)) or (max(_pv,default=0)>max(4740,max(_ov,default=0))):_2s_hit=True;break
+    _o_ms=[m.group(0).casefold() for m in _R["bad"].finditer(_ou)];_p_ms=[m.group(0).casefold() for m in _R["bad"].finditer(_pu)]
+    _oc={k:_o_ms.count(k) for k in set(_o_ms)};_pc={k:_p_ms.count(k) for k in set(_p_ms)}
+    if _p_ms or any(v>4740 for v in _pv):_py_edit_all_ok=False
+    if any(v>_oc.get(k,0) for k,v in _pc.items()) or (sum(v>4740 for v in _pv)>sum(v>4740 for v in _ov)) or (max(_pv,default=0)>max(4740,max(_ov,default=0))):_2s_hit=True;break
  _wr_model_hit=False
  if wr and add and (not ps or _svg_act or not all(_R["dt"].search(_sl(p)) for p in ps)):
-  _scan_w=add
+  _scan_w=add_u
   if _py_edit_all_ok:_scan_w=""
   elif tn.casefold() in {"write","write_file","write_to_file","create_file"} and ps and all(_sl(p).casefold().endswith(".py") or _R["dt"].search(_sl(p)) for p in ps):
    if _R["bad"].search(add_u) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(add_u)):
