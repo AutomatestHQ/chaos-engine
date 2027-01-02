@@ -54,9 +54,13 @@ APPROVED_INTERIM_FALLBACK_MODES: frozenset[str] = frozenset({
     "locked_english_voice_p_with_bilingual_captions",
 })
 
-_SESSION_ID_RE = re.compile(r"^sess-[A-Za-z0-9._-]{4,120}$")
-_SLUG_SEP_RE = re.compile(r"[\s\-]+")
-_HEX_RE = re.compile(r"^[0-9a-f]{8,64}$")
+_SESSION_ID_RE = re.compile(r"^sess-[A-Za-z0-9][A-Za-z0-9._-]{3,119}$")
+_NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
+_HEX_SEP_RE = re.compile(r"[\s:_-]+")
+_HEX_RE = re.compile(r"^[0-9a-f]{8,}$")
+_TOMBSTONED_ALNUM_MAP: Mapping[str, str] = MappingProxyType({
+    re.sub(r"[^a-z0-9]+", "", k): k for k in TOMBSTONED_VOICE_VARIANTS
+})
 
 
 class TombstonedVoiceVariantError(ValueError):
@@ -91,33 +95,62 @@ def _strip_format_chars(text: str) -> str:
     return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
 
 
+def _normalize_text(raw: str) -> str:
+    """Apply NFKC + strip Unicode Cf chars (pre- and post-NFKC) to defeat homoglyph/format bypasses."""
+    stage1 = _strip_format_chars(raw)
+    stage2 = unicodedata.normalize("NFKC", stage1)
+    return _strip_format_chars(stage2)
+
+
 def _canonical_variant_key(raw: str) -> str:
-    cleaned = _strip_format_chars(raw).strip().lower()
-    return _SLUG_SEP_RE.sub("_", cleaned)
+    cleaned = _normalize_text(raw).strip().lower()
+    return _NON_ALNUM_RE.sub("_", cleaned).strip("_")
+
+
+def _match_tombstoned_token(token: str) -> tuple[str, str] | None:
+    """Return (canonical_variant_name, reason) if token matches a tombstoned preset or SHA-256 digest."""
+    canonical = _canonical_variant_key(token)
+    if canonical in TOMBSTONED_VOICE_VARIANTS:
+        return canonical, TOMBSTONED_VOICE_VARIANTS[canonical]
+    alnum = _NON_ALNUM_RE.sub("", canonical)
+    if alnum in _TOMBSTONED_ALNUM_MAP:
+        vname = _TOMBSTONED_ALNUM_MAP[alnum]
+        return vname, TOMBSTONED_VOICE_VARIANTS[vname]
+    digest_candidate = _normalize_text(token).strip().lower()
+    for prefix_tag in ("sha256:", "sha-256:", "sha_256:"):
+        if digest_candidate.startswith(prefix_tag):
+            digest_candidate = digest_candidate[len(prefix_tag) :].strip()
+            break
+    digest_compact = _HEX_SEP_RE.sub("", digest_candidate)
+    if _HEX_RE.fullmatch(digest_compact):
+        for prefix, variant_name in TOMBSTONED_AUDIO_SHA256_PREFIXES.items():
+            if digest_compact.startswith(prefix):
+                return variant_name, TOMBSTONED_VOICE_VARIANTS[variant_name]
+    return None
 
 
 def _check_not_tombstoned(raw: str, *, label: str = "voice variant") -> str:
-    """Raise TombstonedVoiceVariantError if raw matches a tombstoned preset or audio SHA-256 digest."""
+    """Raise TombstonedVoiceVariantError if raw or any path segment matches a tombstoned preset or digest."""
     if not isinstance(raw, str):
         raise TypeError(f"{label} must be str, got {type(raw).__name__}")
-    stripped = _strip_format_chars(raw).strip()
-    canonical = _canonical_variant_key(stripped)
-    if canonical in TOMBSTONED_VOICE_VARIANTS:
-        raise TombstonedVoiceVariantError(
-            f"Tombstoned {label} {canonical!r} is permanently banned: "
-            f"{TOMBSTONED_VOICE_VARIANTS[canonical]}"
-        )
-    digest_candidate = stripped.lower()
-    if digest_candidate.startswith("sha256:"):
-        digest_candidate = digest_candidate[len("sha256:") :].strip()
-    if _HEX_RE.fullmatch(digest_candidate):
-        for prefix, variant_name in TOMBSTONED_AUDIO_SHA256_PREFIXES.items():
-            if digest_candidate.startswith(prefix):
-                raise TombstonedVoiceVariantError(
-                    f"Tombstoned audio digest {digest_candidate!r} maps to banned variant {variant_name!r}: "
-                    f"{TOMBSTONED_VOICE_VARIANTS[variant_name]}"
-                )
-    return stripped
+    normalized = _normalize_text(raw).strip()
+    candidates = [normalized]
+    if "/" in normalized or "\\" in normalized:
+        segments = [seg for seg in re.split(r"[/\\]+", normalized) if seg]
+        candidates.extend(segments)
+        for seg in segments:
+            if "." in seg:
+                candidates.append(seg.rsplit(".", 1)[0])
+    elif "." in normalized:
+        candidates.append(normalized.rsplit(".", 1)[0])
+    for cand in candidates:
+        hit = _match_tombstoned_token(cand)
+        if hit is not None:
+            variant_name, detail = hit
+            raise TombstonedVoiceVariantError(
+                f"Tombstoned {label} {variant_name!r} is permanently banned: {detail}"
+            )
+    return normalized
 
 
 def resolve_bilingual_production_voice(
@@ -170,7 +203,11 @@ def validate_workstation_gpu_training_lease(lease: WorkstationGpuSessionLease) -
         raise WorkstationGpuLeaseError(
             "GPU LoRA training requires explicit owner approval for workstation GPU time."
         )
-    if not isinstance(lease.backend, str) or _strip_format_chars(lease.backend).strip().lower() != "tmux":
+    if (
+        not isinstance(lease.backend, str)
+        or _strip_format_chars(lease.backend) != lease.backend
+        or lease.backend.strip().lower() != "tmux"
+    ):
         raise WorkstationGpuLeaseError(
             f"Heavy ML/audio jobs must run under backend='tmux' (app.slice memory.high=max), got {lease.backend!r}."
         )
@@ -183,12 +220,17 @@ def validate_workstation_gpu_training_lease(lease: WorkstationGpuSessionLease) -
         raise WorkstationGpuLeaseError(
             f"Estimated peak VRAM {lease.estimated_peak_vram_mib!r} MiB must be an int in 1..{HARD_VRAM_CEILING_MIB} MiB."
         )
-    service_name = (
-        _strip_format_chars(lease.resident_service).strip()
-        if isinstance(lease.resident_service, str)
-        else ""
-    )
-    if lease.rollback_doc_written is not True or lease.post_restore_hook_armed is not True or not service_name:
+    if (
+        not isinstance(lease.resident_service, str)
+        or _strip_format_chars(lease.resident_service) != lease.resident_service
+        or any(ch in lease.resident_service for ch in ("\n", "\r", "\x00"))
+        or not lease.resident_service.strip()
+    ):
+        raise WorkstationGpuLeaseError(
+            f"Resident {RESIDENT_LLM_DEFAULT_SERVICE} requires a valid single-line service name, ROLLBACK.md, and finally-restore hook."
+        )
+    service_name = lease.resident_service.strip()
+    if lease.rollback_doc_written is not True or lease.post_restore_hook_armed is not True:
         raise WorkstationGpuLeaseError(
             f"Resident {service_name or RESIDENT_LLM_DEFAULT_SERVICE} requires ROLLBACK.md and finally-restore hook."
         )
@@ -218,10 +260,10 @@ def validate_tmux_inline_command_and_cpu_asr(
     for token in argv:
         if not isinstance(token, str):
             raise TypeError(f"argv elements must be str, got {type(token).__name__}")
-        if "\x00" in token:
-            raise ValueError("argv elements must not contain NUL bytes")
+        if any(ch in token for ch in ("\x00", "\n", "\r")):
+            raise ValueError("argv elements must not contain NUL or newline characters")
         total_bytes += len(token.encode("utf-8"))
-    if total_bytes == 0:
+    if total_bytes == 0 or not any(tok.strip() for tok in argv):
         raise ValueError("argv must contain non-empty command tokens")
     if total_bytes > MAX_TMUX_INLINE_ARGV_BYTES:
         raise ValueError(

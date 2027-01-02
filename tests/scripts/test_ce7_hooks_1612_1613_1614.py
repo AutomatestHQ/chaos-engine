@@ -67,6 +67,11 @@ class Issue1612OperationBoundaryProseTests(unittest.TestCase):
                 "curl --password=FAKE_PASS_123 https://example.com",
                 "export PASSWORD=FAKE_PASS_123",
                 "`curl --password=hunter2 https://example.com`",
+                "echo '`' && curl --password=abc`123 https://example.com",
+                '`curl --password=FAKE_PASS_123 https://example.com`',
+                '`which curl` --password=FAKE_PASS_123 https://example.com',
+                'echo `token=FAKE_XYZ123456`',
+                '`true` && export PASSWORD=' + 'FAKE_PROD_PASS_9',
             )
             for cmd in must_block_password:
                 hits = BOUNDARY.command_blocks(root, cmd)
@@ -94,7 +99,8 @@ class Issue1613DeleteGuardTrackedScriptsAndGitignoredFileTests(unittest.TestCase
         self.repo.mkdir()
         _git(self.repo, "init", "-q", "-b", "main")
         (self.repo / ".gitignore").write_text(
-            ".tool-state/\nsecrets.properties\n.env\napi_token.json\nprivate.key\ncredentials.json\n",
+            ".tool-state/\nsecrets.properties\n.env\napi_token.json\nprivate.key\ncredentials.json\n"
+            "auth.json\n.netrc\n.npmrc\nterraform.tfstate\nservice-account.json\ncookies.txt\n",
             encoding="utf-8",
         )
         (self.repo / "src").mkdir()
@@ -136,6 +142,13 @@ class Issue1613DeleteGuardTrackedScriptsAndGitignoredFileTests(unittest.TestCase
             'rm -rf "$REPO_ROOT/src"\n',
             encoding="utf-8",
         )
+        self.bad_mktemp_sub = self.repo / "tools" / "dashboard" / "bad_mktemp_sub.sh"
+        self.bad_mktemp_sub.write_text(
+            "#!/usr/bin/env bash\n"
+            'TMP_DIR="$(mktemp -d)"\n'
+            'trap \'rm -rf "${TMP_DIR:-}/etc"\' EXIT\n',
+            encoding="utf-8",
+        )
         _git(self.repo, "add", ".")
         _git(self.repo, "commit", "-qm", "init")
 
@@ -173,6 +186,25 @@ class Issue1613DeleteGuardTrackedScriptsAndGitignoredFileTests(unittest.TestCase
             "",
             DELETE_GUARD.block_reason(f"bash {self.bad_src_script}", cwd=self.base, project=self.repo),
         )
+        self.assertNotEqual(
+            "",
+            DELETE_GUARD.block_reason(f"bash {self.bad_mktemp_sub}", cwd=self.base, project=self.repo),
+        )
+        other_repo = self.base / "other_repo"
+        other_repo.mkdir()
+        _git(other_repo, "init", "-q", "-b", "main")
+        prev_cwd = os.getcwd()
+        try:
+            os.chdir(other_repo)
+            resolved_top = DELETE_GUARD._expand_script_vars(
+                "$(git -C tools/dashboard rev-parse --show-toplevel)",
+                {},
+                self.repo,
+                self.smoke_script,
+            )
+            self.assertEqual(str(self.repo.resolve()), resolved_top)
+        finally:
+            os.chdir(prev_cwd)
         untracked_script = self.repo / "tools" / "dashboard" / "untracked.sh"
         untracked_script.write_text(
             "#!/usr/bin/env bash\n"
@@ -217,7 +249,19 @@ class Issue1613DeleteGuardTrackedScriptsAndGitignoredFileTests(unittest.TestCase
         )
 
         # Gitignored secret/never-touch files MUST still block.
-        for secret_name in ("secrets.properties", ".env", "api_token.json", "private.key", "credentials.json"):
+        for secret_name in (
+            "secrets.properties",
+            ".env",
+            "api_token.json",
+            "private.key",
+            "credentials.json",
+            "auth.json",
+            ".netrc",
+            ".npmrc",
+            "terraform.tfstate",
+            "service-account.json",
+            "cookies.txt",
+        ):
             sec = self.repo / secret_name
             sec.write_text("SECRET=1\n", encoding="utf-8")
             self.assertNotEqual(

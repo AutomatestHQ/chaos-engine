@@ -824,8 +824,10 @@ _VAR_OR_EMPTY_DEFAULT_RE = re.compile(
 )
 _GITIGNORED_SECRET_FILE_RE = re.compile(
  r"(?i)(?:^\.env(?:\.|$)|^secrets\.properties$|^browserstack\.yml$|^login\.json$"
- r"|credential|secret|token|password"
- r"|\.(?:pem|key|p12|pfx|jks|keystore|kdbx)$"
+ r"|^auth\.json$|^\.(?:netrc|npmrc|pypirc|dockercfg|kube)$|^kubeconfig$"
+ r"|(?:^|[-_])service[-_]?account|cookies?\.(?:txt|json|sqlite3?|db)$"
+ r"|credential|secret|token|password|oauth|keychain|wallet|htpasswd"
+ r"|\.(?:pem|key|p12|pfx|jks|keystore|kdbx|tfstate|asc|gpg|pgp)(?:\.backup)?$"
  r"|^id_(?:rsa|ed25519|ecdsa|dsa)(?:\.|$))"
 )
 
@@ -854,7 +856,11 @@ def _expand_script_vars(
  vars_map: dict[str, str],
  cwd: Path,
  script_path: Path | None,
+ *,
+ _depth: int = 0,
 ) -> str | None:
+ if _depth > 6:
+  return None
  stripped = value.strip()
  if _PWD_CMD_RE.match(stripped):
   if "rev-parse" in stripped and script_path is not None:
@@ -867,8 +873,12 @@ def _expand_script_vars(
   if git_m:
    raw_dir = _strip_outer_quotes(git_m.group("dir") or "")
    if raw_dir:
-    exp_dir = _expand_script_vars(raw_dir, vars_map, cwd, script_path)
-    base_dir = Path(exp_dir) if exp_dir else None
+    exp_dir = _expand_script_vars(raw_dir, vars_map, cwd, script_path, _depth=_depth + 1)
+    if exp_dir:
+     cand_dir = Path(exp_dir)
+     base_dir = cand_dir if cand_dir.is_absolute() else (cwd / cand_dir)
+    else:
+     base_dir = None
    else:
     base_dir = script_path.parent
    if base_dir is not None:
@@ -879,7 +889,7 @@ def _expand_script_vars(
   if cd_m:
    raw_target = _strip_outer_quotes(cd_m.group("target").strip())
    replaced = _SCRIPT_DIRNAME_SUB_RE.sub(lambda _m: str(script_path.parent.resolve()), raw_target)
-   exp_target = _expand_script_vars(replaced, vars_map, cwd, script_path)
+   exp_target = _expand_script_vars(replaced, vars_map, cwd, script_path, _depth=_depth + 1)
    if exp_target is not None and not UNSURE.search(exp_target) and not glob.has_magic(exp_target):
     cand = Path(exp_target)
     return str((cand if cand.is_absolute() else (cwd / cand)).resolve())

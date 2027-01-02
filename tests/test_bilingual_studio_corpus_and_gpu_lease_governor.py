@@ -32,12 +32,21 @@ class BilingualStudioCorpusAndGpuLeaseGovernorTests(unittest.TestCase):
             "vsr_v9_arabic_translit_english",
             "VSR-V10-QWEN-ZEROSHOT-ICL",
             "vsr_v10_\u200bqwen_zeroshot_icl",
+            "\uff36\uff33\uff32_v10_qwen_zeroshot_icl",
+            "vsr__v10_qwen_zeroshot_icl",
+            "vsr.v10.qwen.zeroshot.icl",
+            "vsr_v10_qwen_zeroshot_icl.",
+            "presets/vsr_v10_qwen_zeroshot_icl",
             "sha256:2bec751e0000",
+            "sha256: 2bec:751e:0000",
+            "2bec751e" + "0" * 57,
             "33941281deadbeef",
             "bd76713a11223344",
         ):
-            with self.assertRaises(gov.TombstonedVoiceVariantError):
+            with self.assertRaises(gov.TombstonedVoiceVariantError, msg=banned):
                 gov.resolve_bilingual_production_voice(banned)
+            with self.assertRaises(gov.TombstonedVoiceVariantError, msg=f"approved:{banned}"):
+                gov.resolve_bilingual_production_voice(banned, owner_ear_approved_lora_id=banned)
 
     def test_tombstoned_owner_approved_lora_id_still_fails_closed(self) -> None:
         with self.assertRaises(gov.TombstonedVoiceVariantError):
@@ -94,13 +103,16 @@ class BilingualStudioCorpusAndGpuLeaseGovernorTests(unittest.TestCase):
             {"owner_gpu_approved": False},
             {"owner_gpu_approved": 1},
             {"backend": "pty"},
+            {"backend": "t\u200bmux"},
             {"estimated_peak_vram_mib": 0},
             {"estimated_peak_vram_mib": 4900},
             {"estimated_peak_vram_mib": True},
             {"rollback_doc_written": False},
             {"post_restore_hook_armed": False},
             {"resident_service": "   "},
+            {"resident_service": "llama-server:18080\n"},
             {"session_id": "default"},
+            {"session_id": "sess-.hidden"},
             {"session_id": "sess-../../etc"},
             {"session_id": "sess-\u200b20270102"},
         )
@@ -128,6 +140,10 @@ class BilingualStudioCorpusAndGpuLeaseGovernorTests(unittest.TestCase):
             gov.validate_tmux_inline_command_and_cpu_asr(["/usr/bin/python3", "-c", "A" * 1600])
         with self.assertRaises(ValueError):
             gov.validate_tmux_inline_command_and_cpu_asr(["/usr/bin/python3", "a\x00b"])
+        with self.assertRaises(ValueError):
+            gov.validate_tmux_inline_command_and_cpu_asr(["   "])
+        with self.assertRaises(ValueError):
+            gov.validate_tmux_inline_command_and_cpu_asr(["/usr/bin/python3", "a\nb"])
         with self.assertRaises(ValueError):
             gov.validate_tmux_inline_command_and_cpu_asr(
                 ["/usr/bin/python3", "-c", "print(1)"],

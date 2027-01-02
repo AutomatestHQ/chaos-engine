@@ -1208,13 +1208,15 @@ def _is_clean_tracked_repo_script(script_path: Path, cwd: Path) -> bool:
  diff_head = _git(top, "diff", "--quiet", "HEAD", "--", rel)
  return diff_head.returncode == 0
 def _is_mktemp_var_operand(operand: str, mktemp_vars: set[str]) -> bool:
- m = re.fullmatch(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?::-)?\}|([A-Za-z_][A-Za-z0-9_]*))(?:/(.*))?", operand)
+ m = re.fullmatch(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?P<empty_default>:-)?\}|([A-Za-z_][A-Za-z0-9_]*))(?:/(.*))?", operand)
  if not m:
   return False
- name = m.group(1) or m.group(2)
+ name = m.group(1) or m.group(3)
  if name not in mktemp_vars:
   return False
- sub = m.group(3) or ""
+ sub = m.group(4) or ""
+ if m.group("empty_default") and (sub or "/" in operand):
+  return False
  if ".." in sub.split("/") or UNSURE.search(sub):
   return False
  return True
