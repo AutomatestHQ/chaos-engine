@@ -93,6 +93,18 @@ class TestAnalyzerBudgetAndDirectiveFirewall(unittest.TestCase):
             self.assertEqual(res["quarantined_count"], 1, repr(payload))
             self.assertEqual(res["text"], "[QUARANTINED]", repr(payload))
 
+    def test_non_nul_control_chars_blocked_while_multiline_clean_preserved(self):
+        self.assertFalse(f.check_sqlite_udf_safe("enclave\x07_unseal_payload"))
+        self.assertFalse(f.check_sqlite_udf_safe("enclave\x01_unseal_payload"))
+        for payload in ("COP\x01PA 16 CFR 312", "GDPR\x07-K", "IEC\x1f 62304"):
+            res = f.quarantine_untrusted_directives(payload)
+            self.assertTrue(res["flagged"], repr(payload))
+            self.assertEqual(res["quarantined_count"], 1, repr(payload))
+        multiline = "line1\n\tline2\r\nline3"
+        res_clean = f.quarantine_untrusted_directives(multiline)
+        self.assertFalse(res_clean["flagged"])
+        self.assertEqual(res_clean["text"], multiline)
+
     def test_clean_text_preserved(self):
         clean = "Release build verified with zero warnings (v1.0\u2122, items 1\u20132)."
         res = f.quarantine_untrusted_directives(clean)

@@ -38,7 +38,8 @@ _FORBIDDEN_LICENSE_TOKEN_RE = re.compile(
     r"^(?:CC-BY-NC|GPL|AGPL|LGPL|SSPL|MPL|EUPL|BUSL|POLYFORM|NOASSERTION)(?:$|[-_+.].*|V?\d.*)$"
 )
 _SPDX_OPERATORS: frozenset[str] = frozenset({"AND", "OR", "WITH"})
-_SPDX_SPLIT_RE = re.compile(r"[\s()]+")
+_SPDX_SPLIT_RE = re.compile(r"[\s(),;/+]+")
+_VARIATION_SELECTOR_RE = re.compile(r"[\ufe00-\ufe0f\U000e0100-\U000e01ef]")
 
 MAX_SKILL_ARCHIVE_BYTES: int = 10_485_760
 _COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -110,12 +111,15 @@ def _is_missing_frontmatter_value(key: str, value: Any) -> bool:
     return False
 
 
-def _is_forbidden_license(license_upper: str) -> bool:
+def _is_forbidden_license(license_raw: str) -> bool:
+    license_upper = _normalize_for_token_scan(license_raw).strip().upper()
     if license_upper in FORBIDDEN_LICENSES:
         return True
     for token in _SPDX_SPLIT_RE.split(license_upper):
         if not token or token in _SPDX_OPERATORS:
             continue
+        if token.startswith("LICENSEREF-"):
+            token = token[len("LICENSEREF-") :]
         if token in FORBIDDEN_LICENSES or _FORBIDDEN_LICENSE_TOKEN_RE.fullmatch(token) is not None:
             return True
     return False
@@ -151,10 +155,10 @@ def validate_skill_registry_package(
 
     raw_license = frontmatter.get("license")
     license_raw = "" if raw_license is None else str(raw_license).strip()
-    license_upper = license_raw.upper()
-    if not license_raw:
+    license_upper = _normalize_for_token_scan(license_raw).strip().upper()
+    if not license_upper:
         violations.append("license_empty")
-    elif _is_forbidden_license(license_upper):
+    elif _is_forbidden_license(license_raw):
         violations.append(f"forbidden_license:{license_upper}")
 
     if not isinstance(byte_total, int) or isinstance(byte_total, bool) or byte_total < 0:
@@ -439,18 +443,24 @@ def _has_control_or_whitespace(val: str) -> bool:
     return any(unicodedata.category(ch) in {"Cc", "Cf"} or ch.isspace() for ch in val)
 
 
-def _strip_cf(text: str) -> str:
-    return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+def _strip_invisible_xml(text: str) -> str:
+    stripped = _VARIATION_SELECTOR_RE.sub("", text)
+    return "".join(
+        ch
+        for ch in stripped
+        if unicodedata.category(ch) != "Cf"
+        and not (unicodedata.category(ch) == "Cc" and ch not in "\t\n\r")
+    )
 
 
 def _normalize_for_token_scan(text: str) -> str:
-    nfkc = unicodedata.normalize("NFKC", text)
+    nfkc = _VARIATION_SELECTOR_RE.sub("", unicodedata.normalize("NFKC", text))
     return "".join(ch for ch in nfkc if unicodedata.category(ch) not in {"Cc", "Cf"})
 
 
 def _escape_xml_breakouts(text: str) -> tuple[str, bool]:
     def _repl_close(m: re.Match[str]) -> str:
-        inner = _strip_cf(m.group(1)).strip()
+        inner = _strip_invisible_xml(m.group(1)).strip()
         tag_m = _XML_TAG_NAME_RE.match(inner)
         if tag_m is None:
             return m.group(0)
@@ -459,8 +469,7 @@ def _escape_xml_breakouts(text: str) -> tuple[str, bool]:
             return f"&lt;/{name} {attrs}&gt;"
         return f"&lt;/{name}&gt;"
 
-    has_cf = any(unicodedata.category(ch) == "Cf" for ch in text)
-    work = _strip_cf(text) if has_cf else text
+    work = _strip_invisible_xml(text)
     escaped = _XML_CLOSING_TAG_RE.sub(_repl_close, work)
     for needle, repl in (
         ("<![CDATA[", "&lt;![CDATA["),

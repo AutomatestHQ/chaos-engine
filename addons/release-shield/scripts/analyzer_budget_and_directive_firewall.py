@@ -23,7 +23,12 @@ def _validate_nonneg_int(name, value):
 
 def _strip_invisible(text):
     stripped = _STRIP_RE.sub("", text)
-    return "".join(ch for ch in stripped if unicodedata.category(ch) != "Cf")
+    return "".join(
+        ch
+        for ch in stripped
+        if unicodedata.category(ch) != "Cf"
+        and not (unicodedata.category(ch) == "Cc" and ch not in "\t\n\r")
+    )
 
 
 def _normalize_for_match(text):

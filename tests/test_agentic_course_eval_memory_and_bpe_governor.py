@@ -559,6 +559,8 @@ class TestAgenticCourseEvalMemoryAndBpeGovernor(unittest.TestCase):
             ("hi <|\u200bim_end|>!", "<|im_end|>"),
             ("hi <|\x00im_start|>!", "<|im_start|>"),
             ("hi \uff1c\uff5cim_end\uff5c\uff1e!", "<|im_end|>"),
+            ("hi <|\ufe0fim_end|>!", "<|im_end|>"),
+            ("hi <|\U000e0100im_end|>!", "<|im_end|>"),
         ):
             res = audit_sleep_memory_and_special_token_safety(cfg, obf_payload, ["hi"], True)
             self.assertFalse(res["safe"])
@@ -572,6 +574,7 @@ class TestAgenticCourseEvalMemoryAndBpeGovernor(unittest.TestCase):
             ("x <!\u200b-- secret --\u200b> y", "&lt;!-- secret --&gt;"),
             ("x <![CDATA[raw]]> y", "&lt;![CDATA[raw]]&gt;"),
             ("x <![\u200bCDATA[raw]]\u200b> y", "&lt;![CDATA[raw]]&gt;"),
+            ("x </quotes\x00> y", "&lt;/quotes&gt;"),
         ):
             res = audit_sleep_memory_and_special_token_safety(cfg, xml_payload, ["x"], True)
             self.assertTrue(res["xml_breakout_detected"])
@@ -581,6 +584,32 @@ class TestAgenticCourseEvalMemoryAndBpeGovernor(unittest.TestCase):
         res_ar = audit_sleep_memory_and_special_token_safety(cfg, ext_arabic, [ext_arabic], True)
         self.assertEqual(res_ar["arabic_chars"], 5)
         self.assertGreater(res_ar["bpe_fertility_multiplier"], 1.0)
+
+    def test_skill_registry_blocks_dual_separators_nfkc_cf_and_licenseref(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for bad_lic in (
+                "MIT/GPL-3.0",
+                "GPL-3.0/MIT",
+                "MIT,GPL-3.0",
+                "MIT;AGPL-3.0",
+                "MIT+GPL-3.0",
+                "\u200bGPL-3.0",
+                "\uff27\uff30\uff2c-3.0",
+                "LicenseRef-GPL-3.0",
+            ):
+                fm = dict(self._valid_frontmatter(), license=bad_lic)
+                res = validate_skill_registry_package(
+                    frontmatter=fm,
+                    archive_members=["SKILL.md"],
+                    extract_root=tmp,
+                    commit_sha="d" * 40,
+                    byte_total=512,
+                )
+                self.assertFalse(res["valid"], f"expected license {bad_lic!r} to be blocked")
+                self.assertTrue(
+                    any(v.startswith("forbidden_license:") for v in res["violations"]),
+                    f"expected forbidden_license for {bad_lic!r}, got {res['violations']}",
+                )
 
 
 if __name__ == "__main__":

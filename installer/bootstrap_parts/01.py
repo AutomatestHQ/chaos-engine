@@ -421,7 +421,7 @@ def source_tree_url(repository: str, commit: str, *, root_layout: bool) -> str:
 
 # install.sh copies this file alone and draws the header before the repository
 # download, so the sibling VERSION file is not there yet. Keep this equal to VERSION.
-_EMBEDDED_VERSION = "2.20270101.9"
+_EMBEDDED_VERSION = "2.20270102.0"
 
 _MAJOR_VERSION = 2
 _LAUNCH_VERSION = "2.0.0"
