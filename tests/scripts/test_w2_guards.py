@@ -429,3 +429,9 @@ def test_1605_policy_denylist_json_gh_prose_and_parser_fixes(tmp_path):
  tsv=tmp_path/"ts_serve.py";tsv.write_text('cmd = "0.0.0.0 ; --model x"\n',encoding="utf-8")
  assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"diff":f"--- a/{tsv.name}\t2026-01-01\n+++ b/{tsv.name}\t2026-01-01\n@@ -1,1 +1,1 @@\n-cmd = \"0.0.0.0 ; --model x\"\n+cmd = \"0.0.0.0 --model x\"\n"})
  assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Add File: ok.md\n+hi\n*** End Patch\n*** Begin Patch\n*** Update File: {notes}\n*** Move to: {tmp_path/'after_end.py'}\n*** End Patch\n"})
+ # R1b: -p0 / custom-prefix unified-diff headers & cross-key non-inheritance
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"input":"*** Begin Patch\n*** Add File: docs/note.md\n+hi\n*** End Patch\n","diff":"--- evil_p0.py\n+++ evil_p0.py\n@@ -1,1 +1,1 @@\n-x = 1\n+cmd = 'vllm serve m --host 0.0.0.0'\n"})
+ assert "INV-TOS-01" in _run(tmp_path,"PreToolUse","apply_patch",{"input":"*** Begin Patch\n*** Add File: docs/note.md\n+hi\n*** End Patch\n","diff":"--- evil_p0.py\n+++ evil_p0.py\n@@ -1,1 +1,1 @@\n-x = 1\n+tok = 'sk-ant-oa123'\n"})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"input":"*** Begin Patch\n*** Add File: docs/note.md\n+hi\n*** End Patch\n","diff":"--- old/evil.py\n+++ new/evil.py\n@@ -1,1 +1,1 @@\n-x = 1\n+cmd = 'vllm serve m --host 0.0.0.0'\n"})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"diff":f"--- {tsv.name}\n+++ {tsv.name}\n@@ -1,1 +1,1 @@\n-cmd = \"0.0.0.0 ; --model x\"\n+cmd = \"0.0.0.0 --model x\"\n"})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"diff":"--- a/docs/note.md\n+++ b/docs/note.md\n@@ -1,1 +1,1 @@\n-a\n+b\n--- evil_multi.py\n+++ evil_multi.py\n@@ -1,1 +1,1 @@\n-x = 1\n+cmd = 'vllm serve m --host 0.0.0.0'\n"})

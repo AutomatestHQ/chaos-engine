@@ -57,13 +57,29 @@ def _jl(s):
  except (OSError,ValueError,TypeError):return None
 _rj=lambda p:_jl(b.decode("utf-8","replace")) if (b:=_rb(p,65536)) is not None else None
 _st=lambda r,n:_rj(r/".chaos-engine-state"/n)
+def _patch_paths(pv):
+ out,ib,ls=[],False,pv.splitlines()
+ for i,l in enumerate(ls):
+  if l.startswith(("*** Begin Patch","*** End Patch","*** End of File","diff --git ")):ib=False;continue
+  if (m:=re.match(r"^\*\*\* (?:(?:Update|Add|Delete) File|Move to):\s*(.+)$",l)):
+   ib=l.startswith("*** Add File:")
+   if (tp:=m.group(1).strip()) and tp!="/dev/null":out.append(tp)
+   continue
+  if l.startswith("@@"):ib=True;continue
+  if ib and l.startswith("--- ") and i+1<len(ls) and ls[i+1].startswith("+++ ") and (i+2==len(ls) or ls[i+2].startswith("@@")):ib=False
+  if not ib and l.startswith(("+++ ","--- ")):
+   raw=l[4:].split("\t",1)[0].strip()
+   if raw and raw!="/dev/null":
+    tp=raw[2:] if (l.startswith("+++ ") and raw.startswith("b/")) or (l.startswith("--- ") and raw.startswith("a/")) else raw
+    if tp and tp!="/dev/null":out.append(tp)
+ return list(dict.fromkeys(out))
 def _tgt(tn,ti):
  if not isinstance(ti,dict):return [],False
  try:p=_G["_kernel"].extract_file_payload(tn,ti)
  except Exception:return [],False
  o=[p.path.strip()] if isinstance(p.path,str) and p.path.strip() else []
  pvs=[*(v for k in _PK if isinstance((v:=ti.get(k)),str) and v),*([p.patch] if p.kind=="patch" and isinstance(p.patch,str) and p.patch else [])]
- ps_pt=[tp for pv in pvs for m in _R["pat"].finditer(pv) if (tp:=m.group(1).split("\t",1)[0].strip()) and tp!="/dev/null"] if p.kind=="patch" else []
+ ps_pt=[tp for pv in pvs for tp in _patch_paths(pv)] if p.kind=="patch" else []
  return list(dict.fromkeys(o+ps_pt)),p.kind in {"write","edit","patch"}
 _UD_HDR=("+++ b/","--- a/","+++ /dev/null","--- /dev/null")
 _PK=("input","patch","Patch","diff")
@@ -1297,7 +1313,8 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
        _bad_delta(_base,_post,_tp,moved=bool(_dst or _tk in _mv))
       if _2s_hit:break
     else:
-     _upts=list(dict.fromkeys(tp for m in _R["pat"].finditer(_pt) if (tp:=m.group(1).split("\t",1)[0].strip()) and tp!="/dev/null")) or ps
+     _upts=_patch_paths(_pt) or ([_pp.strip()] if isinstance((_pp:=next((d.get(k) for k in ("file_path","filePath","path","Path","AbsolutePath","target_file","targetFile","TargetFile") if isinstance(d.get(k),str) and d.get(k).strip()),"")),str) and _pp.strip() else [])
+     if not _upts:_bad_delta("",_patch_added(_pt),"<patch>",moved=True)
      for _rp in _upts:
       _eb=_rb(Path(_rp) if Path(_rp).is_absolute() else cp/_rp,524288)
       if _eb is None:_bad_delta("",_patch_added(_pt),_rp,moved=True)
