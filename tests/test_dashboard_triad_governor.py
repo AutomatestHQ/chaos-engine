@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Unit tests for Wave UDB clean-room dashboard-triad-governor addon (#1600)."""
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "addons" / "dashboard-triad-governor" / "scripts"))
+import dashboard_triad_governor as d  # noqa: E402
+
+_SAPPHIRE = "#" + "005596"
+
+
+class TestDashboardTriadGovernor(unittest.TestCase):
+    def test_firewall_clean_and_valid_zwj(self) -> None:
+        self.assertTrue(
+            d.scan_prompt_and_spdx_firewall("ok", ["https://example.org"], [{"repo": "o/m", "spdx": "MIT"}])["ok"]
+        )
+        self.assertTrue(d.scan_prompt_and_spdx_firewall("\u0645\u200d\u062d \U0001f469\u200d\U0001f4bb", [], [])["ok"])
+
+    def test_watermark_detection(self) -> None:
+        codes = {f["code"] for f in d.scan_prompt_and_spdx_firewall("a\u200bb\U000e0041", [], [])["findings"]}
+        self.assertTrue({"WATERMARK_BIDI_ZW", "WATERMARK_TAG"} <= codes)
+        self.assertEqual(d.scan_prompt_and_spdx_firewall("x\ufe0f", [], [])["findings"][0]["code"], "WATERMARK_VS")
+        self.assertEqual(d.scan_prompt_and_spdx_firewall("a\u200db", [], [])["findings"][0]["code"], "WATERMARK_BIDI_ZW")
+        self.assertEqual(d.scan_prompt_and_spdx_firewall("a\x00b", [], [])["findings"][0]["code"], "WATERMARK_NUL")
+
+    def test_domain_repo_spdx_and_evasion_firewall(self) -> None:
+        r = d.scan_prompt_and_spdx_firewall(
+            "",
+            [
+                "https://uberdesigner.ai/api/mcp",
+                "https://sub.uberdesigner.ai/x",
+                "https://github.com/bogdan239/uberdesigner-studio",
+                "https://github.com/bogdan239/%75berdesigner-studio?ref=main",
+            ],
+            [
+                {"repo": "bogdan239/uberdesigner-studio", "spdx": "AGPL-3.0"},
+                {"repo": "other/repo", "spdx": "AGPL_3.0_only"},
+                {"repo": "anthropics/skills", "subdir": "x"},
+                {"repo": "anthropics/skills", "subdir": "y", "has_license_txt": "true"},
+            ],
+        )
+        codes = {f["code"] for f in r["findings"]}
+        self.assertTrue({"BLOCKED_DOMAIN", "BLOCKED_REPO_SPDX", "BLOCKED_LICENSE_AGPL", "UNLICENSED_SUBDIR"} <= codes)
+
+        deep_enc = d.scan_prompt_and_spdx_firewall("", ["https://example.org/%252525252e%252525252e/x"], [])
+        self.assertFalse(deep_enc["ok"])
+        self.assertEqual(deep_enc["findings"][0]["code"], "MALFORMED_ENDPOINT")
+
+        with self.assertRaises(TypeError):
+            d.scan_prompt_and_spdx_firewall("ok", "https://example.org", [])  # type: ignore[arg-type]
+
+    def test_spherical_projection_and_globe_spec(self) -> None:
+        x, y, z = d.project_spherical_bar(90, 0, 100, 0.2)
+        self.assertEqual((round(x, 5), round(y, 5), round(z, 5)), (0.0, 120.0, 0.0))
+
+        with self.assertRaises(ValueError):
+            d.project_spherical_bar(math.nan, 0, 100)
+        with self.assertRaises(ValueError):
+            d.project_spherical_bar(95, 0, 100)
+        with self.assertRaises(ValueError):
+            d.project_spherical_bar(0, 0, True)  # type: ignore[arg-type]
+
+        s = {
+            k: True
+            for k in (
+                "webgl_context_restore",
+                "scroll_offset_raycast",
+                "procedural_land_dots",
+                "sr_only_table",
+                "reduced_motion_freeze",
+            )
+        }
+        ok = d.evaluate_3d_globe_and_glass_spec(
+            {**s, "radius": 1, "per_frame_head_css": False, "cls": 0, "bars": [{"lat": 31.2, "lng": 29.9, "alt": 0.1}]}
+        )
+        self.assertTrue(ok["ok"], ok)
+        self.assertEqual(len(ok["projected_bars"]), 1)
+
+        bad = d.evaluate_3d_globe_and_glass_spec({"radius": -1, "per_frame_head_css": True, "cls": 0.25, "bars": None})
+        self.assertFalse(bad["ok"])
+        self.assertGreaterEqual(len(bad["issues"]), 7)
+
+        nan_cls = d.evaluate_3d_globe_and_glass_spec({**s, "radius": 1, "per_frame_head_css": False, "cls": math.nan})
+        self.assertFalse(nan_cls["ok"])
+
+    def test_cross_surface_brand_parity(self) -> None:
+        self.assertTrue(
+            d.audit_cross_surface_brand_parity({"bg": "#0B1020", "a": "#22D3EE"}, {"bg": "#0B1021", "a": "#22D3EE"}, "chaos")["ok"]
+        )
+        fail = d.audit_cross_surface_brand_parity(
+            {"a": {"$value": "{b}"}, "b": {"$value": "{a}"}, "p": _SAPPHIRE},
+            {"p": "#FF0000"},
+            "chaos",
+        )
+        self.assertFalse(fail["ok"])
+        self.assertTrue(any("dtcg_cycle" in x for x in fail["issues"]))
+        self.assertTrue(any("oklch_drift" in x for x in fail["issues"]))
+        self.assertIn("sapphire_005596_banned_on_chaos", fail["issues"])
+
+        self.assertFalse(
+            d.audit_cross_surface_brand_parity({}, {"wordmark_plate": "#000", "wordmark_plate_height_h": 0.5}, "automatest")["ok"]
+        )
+        self.assertTrue(
+            d.audit_cross_surface_brand_parity({}, {"wordmark_plate": "#FFF", "wordmark_plate_height_h": 1}, "automatest")["ok"]
+        )
+
+    def test_prelive_deploy_four_gates_and_evasion(self) -> None:
+        ok_bundle = {
+            "images": [{"path": "hero.webp", "resized": True, "width": 640, "height": 360, "bytes": 120_000}],
+            "routes": [{"path": "/m", "authenticated": True, "cache_control": "private, no-store"}],
+            "database": {"rls_enabled": True, "rls_policies": ["USING (auth.uid() = owner_id)"]},
+            "sources": [{"name": "s", "read_only": True, "project_scoped": True}],
+            "empty_dataset": True,
+            "kpis": {"headline_pct": 0},
+        }
+        self.assertTrue(d.audit_prelive_deploy_and_sources(ok_bundle)["ok"])
+
+        missing_nostore = {
+            **ok_bundle,
+            "routes": [{"path": "/m", "authenticated": True, "cache_control": "private"}],
+        }
+        ns_res = d.audit_prelive_deploy_and_sources(missing_nostore)
+        self.assertFalse(ns_res["ok"])
+        self.assertIn("missing_no_store_on_auth:/m", ns_res["gates"]["cache_secured"])
+
+        bad_bundle = {
+            "images": [{"path": "raw.png"}, {"path": "huge.png", "resized": True, "width": 640, "height": 360, "bytes": 500_000}],
+            "routes": [
+                {"path": "/%2f..%2fsecret", "authenticated": True, "cache_control": "public"},
+                {"path": "/api/%252e%252e/admin?x=1", "authenticated": False, "cache_control": ""},
+            ],
+            "database": {
+                "client_service_role_exposed": True,
+                "rls_policies": ["USING /* bypass */ (true)", "WITH CHECK ((TRUE))"],
+            },
+            "sources": [{"name": "w"}],
+            "empty_dataset": True,
+            "kpis": {"rev": "$45,231.89", "headline_pct": 20},
+        }
+        bad_res = d.audit_prelive_deploy_and_sources(bad_bundle)
+        self.assertFalse(bad_res["ok"])
+        self.assertTrue(all(bad_res["gates"].values()))
+
+        null_sections = d.audit_prelive_deploy_and_sources(
+            {"images": None, "routes": None, "database": None, "sources": None, "kpis": None}
+        )
+        self.assertFalse(null_sections["ok"])
+        self.assertIn("rls_disabled", null_sections["gates"]["database_secured"])
+
+    def test_cli_main_exit_codes(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "spec.json"
+            p.write_text(json.dumps({"text": "ok", "endpoints": [], "licenses": []}), encoding="utf-8")
+            self.assertEqual(d.main(["--check", "firewall", str(p)]), 0)
+            p.write_text(json.dumps({"text": "a\u200bb", "endpoints": [], "licenses": []}), encoding="utf-8")
+            self.assertEqual(d.main(["--check", "firewall", str(p)]), 1)
+            self.assertEqual(d.main(["--check", "unknown", str(p)]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -55,6 +55,7 @@
         "./chaos-control-playbooks",
         "./code-review",
         "./course-studio",
+        "./dashboard-triad-governor",
         "./design-cards",
         "./design-qc",
         "./design-skills",
