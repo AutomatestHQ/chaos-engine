@@ -205,6 +205,12 @@ class TestQwenAudio4VoiceHarnessGovernor(unittest.TestCase):
             "file:///refs/voice%5Fp_master.wav",
             "file:///refs/voice_ref_en_c09%5Ftest.wav",
             "file:///refs/ref_t3_c011%252Ewav",
+            "file:///refs/ref_t3_c011.wav#foo",
+            "file:///refs/a%23b/ref_t3_c011.wav",
+            "file:///refs/a%3Fb/ref_t3_c011.wav",
+            "file:///refs/a%2523b/voice_p_master.wav",
+            "file:///refs/ref_t3_c011.wav%3Fv=1",
+            "file:///refs/a%23b/ref_t3_c011.wav%3Fv=1",
         ):
             bio = evaluate_voice_sovereignty_firewall(
                 endpoint_host="ws1.ap-southeast-1.maas.aliyuncs.com",
@@ -224,6 +230,9 @@ class TestQwenAudio4VoiceHarnessGovernor(unittest.TestCase):
             "api.qwen\u200baudio4.com",
             "api.qwen%E2%80%8Baudio4.com",
             "api.qwen%25E2%2580%258Baudio4.com",
+            "api.qwen\u00adaudio4.com",
+            "api.qwen%C2%ADaudio4.com",
+            "api.qwen\u061caudio4.com",
         ):
             blocked = evaluate_voice_sovereignty_firewall(
                 endpoint_host=obf_host,
@@ -240,7 +249,12 @@ class TestQwenAudio4VoiceHarnessGovernor(unittest.TestCase):
             self.assertFalse(blocked.allowed, msg=obf_host)
             self.assertEqual(blocked.route, "DENIED_LOOKALIKE_WRAPPER", msg=obf_host)
 
-        for bad_ref in ("file:///refs/a%00.wav", "file:///refs/%FF.wav"):
+        for bad_ref in (
+            "file:///refs/a%00.wav",
+            "file:///refs/%FF.wav",
+            "file:///refs/a%25252500.wav",
+            "file:///refs/ref_t3_c011%2525252Ewav",
+        ):
             with self.assertRaises(ValueError):
                 evaluate_voice_sovereignty_firewall(
                     endpoint_host="ws1.ap-southeast-1.maas.aliyuncs.com",
@@ -254,6 +268,20 @@ class TestQwenAudio4VoiceHarnessGovernor(unittest.TestCase):
                     is_system_v4_voice=False,
                     requested_vram_mib=0,
                 )
+
+        with self.assertRaises(ValueError):
+            evaluate_voice_sovereignty_firewall(
+                endpoint_host="api.qwen%252525E2%25252580%2525258Baudio4.com",
+                model_id="qwen-audio-4-tts",
+                region="ap-southeast-1",
+                workspace_scoped_domain=True,
+                require_zdr=True,
+                local_spdx_license="Apache-2.0",
+                voice_ref_path=None,
+                has_speaker_consent=False,
+                is_system_v4_voice=True,
+                requested_vram_mib=0,
+            )
 
 
 if __name__ == "__main__":

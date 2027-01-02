@@ -23,6 +23,7 @@ import math
 import posixpath
 import re
 from typing import Mapping, Sequence
+import unicodedata
 import urllib.parse
 
 ACTIVE_RATE_USD_PER_SEC: float = 0.00065
@@ -68,12 +69,18 @@ CALIBER_V21_PALETTE: dict[str, str] = {
 
 _SSML_TAG_RE = re.compile(r"<[^>]+>")
 _INVISIBLE_RE = re.compile(
-    r"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f\u034f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff]"
+    r"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e"
+    r"\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0100-\U000e01ef]"
 )
 
 
+def _strip_invisible(text: str) -> str:
+    """Remove invisible/control/format (`Cf`) characters without hiding NUL bytes."""
+    return "".join(ch for ch in _INVISIBLE_RE.sub("", text) if unicodedata.category(ch) != "Cf")
+
+
 def _unquote_and_scrub(text: str, *, field_name: str) -> str:
-    """Fail-closed NUL/UTF-8 check, invisible-char strip, and up to 3-pass URL unquote."""
+    """Fail-closed NUL/UTF-8 check, invisible-char strip, and bounded 3-pass URL unquote."""
     cur = text
     for _ in range(3):
         if "\x00" in cur:
@@ -82,20 +89,68 @@ def _unquote_and_scrub(text: str, *, field_name: str) -> str:
             cur.encode("utf-8", errors="strict")
         except UnicodeEncodeError as exc:
             raise ValueError(f"{field_name} contains invalid Unicode surrogates") from exc
-        scrubbed = _INVISIBLE_RE.sub("", cur)
+        scrubbed = _strip_invisible(cur)
         try:
             unquoted = urllib.parse.unquote(scrubbed, errors="strict")
         except UnicodeDecodeError as exc:
             raise ValueError(f"{field_name} contains invalid percent-encoded UTF-8") from exc
         if "\x00" in unquoted:
             raise ValueError(f"{field_name} must not contain NUL bytes")
-        cleaned = _INVISIBLE_RE.sub("", unquoted)
+        cleaned = _strip_invisible(unquoted)
         if cleaned == scrubbed:
             return cleaned
         cur = cleaned
     if "\x00" in cur:
         raise ValueError(f"{field_name} must not contain NUL bytes")
-    return _INVISIBLE_RE.sub("", cur)
+    try:
+        cur.encode("utf-8", errors="strict")
+    except UnicodeEncodeError as exc:
+        raise ValueError(f"{field_name} contains invalid Unicode surrogates") from exc
+    try:
+        probe = urllib.parse.unquote(cur, errors="strict")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{field_name} contains invalid percent-encoded UTF-8") from exc
+    if "\x00" in probe:
+        raise ValueError(f"{field_name} must not contain NUL bytes")
+    if _strip_invisible(probe) != cur:
+        raise ValueError(f"{field_name} exceeds maximum percent-encoding depth")
+    return cur
+
+
+def _extract_biometric_candidates(voice_ref_path: str | None, clean_ref_path: str | None) -> list[str]:
+    """Extract normalized path segment candidates from raw-split-then-unquoted and full-unquoted paths."""
+    if voice_ref_path is None:
+        return []
+    raw_head = re.split(r"[?#]", voice_ref_path, maxsplit=1)[0]
+    clean_head = _unquote_and_scrub(raw_head, field_name="voice_ref_path")
+    candidates: list[str] = []
+    seen: set[str] = set()
+
+    def _add(token: str) -> None:
+        low = token.strip().lower()
+        if low and low not in (".", "..") and low not in seen:
+            seen.add(low)
+            candidates.append(low)
+
+    for variant in (clean_head.strip(), (clean_ref_path or "").strip()):
+        if not variant:
+            continue
+        slashed = variant.replace("\\", "/")
+        for seg in slashed.split("/"):
+            s = seg.strip()
+            if not s:
+                continue
+            _add(s)
+            _add(re.split(r"[?#]", s, maxsplit=1)[0])
+        for norm_input in (slashed, re.split(r"[?#]", slashed, maxsplit=1)[0]):
+            if not norm_input:
+                continue
+            normed = posixpath.normpath(norm_input)
+            if normed not in ("", ".", "/"):
+                base = posixpath.basename(normed)
+                _add(base)
+                _add(re.split(r"[?#]", base, maxsplit=1)[0])
+    return candidates
 
 
 class HarnessState(str, Enum):
@@ -342,12 +397,7 @@ def evaluate_voice_sovereignty_firewall(
     if requested_vram_mib > ROG_SHARED_VRAM_CAP_MIB:
         reasons.append(f"rog_vram_clamped:{ROG_SHARED_VRAM_CAP_MIB}")
 
-    raw_ref = (clean_ref_path or "").strip()
-    ref_no_query = re.split(r"[?#]", raw_ref, maxsplit=1)[0].replace("\\", "/")
-    ref_segments = [seg.strip().lower() for seg in ref_no_query.split("/") if seg.strip()]
-    norm_ref = posixpath.normpath(ref_no_query) if ref_no_query else ""
-    ref_base = posixpath.basename(norm_ref).strip().lower() if norm_ref not in ("", ".", "/") else ""
-    candidate_refs = [seg for seg in (*ref_segments, ref_base) if seg]
+    candidate_refs = _extract_biometric_candidates(voice_ref_path, clean_ref_path)
     matched_bio = next(
         (
             cand
