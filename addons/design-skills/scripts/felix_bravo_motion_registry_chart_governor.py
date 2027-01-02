@@ -14,30 +14,53 @@ PRIMITIVE_IDS = ("FB01", "FB02", "FB03", "FB04", "FB05", "FB06", "FB07", "FB08")
 
 _HEX_64_RE = re.compile(r"^[0-9a-f]{64}$")
 _ARABIC_RE = re.compile(r"[\u0600-\u06FF]")
-_PER_CHAR_SPAN_RE = re.compile(r"<span\b[^>]{0,200}>[^<]{1}</span>", re.IGNORECASE)
+_PER_CHAR_SPAN_RE = re.compile(
+ r"<(?:span|i|b|em)\b[^>]{0,200}>[^<][\u064B-\u065F\u0670]{0,3}</(?:span|i|b|em)>",
+ re.IGNORECASE,
+)
 _INJECTION_RE = re.compile(
  r"(ignore\s+(?:all\s+)?previous\s+instructions|system\s+prompt|override\s+policy|exfiltrate)",
  re.IGNORECASE,
 )
 _DANGEROUS_JS_RE = re.compile(
- r"(\binnerHTML\b|\beval\s*\(|\bnew\s+Function\s*\()",
+ r"(\binnerHTML\b|\beval\s*\(|(?:\bnew\s+)?\bFunction\s*\()",
 )
-_RAW_RAF_RE = re.compile(r"\brequestAnimationFrame\s*\(")
+_RAW_RAF_RE = re.compile(r"\b(?:requestAnimationFrame|Date\.now|performance\.now)\s*\(")
 _FOCUSABLE_CLONE_RE = re.compile(
  r"(<a\s+[^>]{0,200}href=|<button\b|<input\b|<select\b|<textarea\b|\btabindex\s*=)",
  re.IGNORECASE,
 )
 _DUP_ID_RE = re.compile(r'\bid\s*=\s*["\']([^"\']+)["\']', re.IGNORECASE)
+_INVISIBLE_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
 
 _BLOCKED_PACKAGES = (
  "motion+",
  "motion-plus",
+ "motion.dev/plus",
  "kokonut ui pro",
+ "kokonut-ui-pro",
  "kokonutui.pro",
+ "bklit/studio",
+ "bklit-studio",
+ "packages/studio",
+ "license-studio",
  "manus.im",
 )
-_BLOCKED_LICENSES = frozenset({"GPL-3.0", "AGPL-3.0", "CC-BY-NC", "GPL-3.0-ONLY", "AGPL-3.0-ONLY", "CC-BY-NC-4.0"})
-_BLOCKED_LICENSE_SUBSTRINGS = ("gpl", "agpl", "cc-by-nc", "sspl", "bsl", "non-commercial")
+_ALLOWED_PERMISSIVE_SPDX = frozenset({"MIT", "APACHE-2.0", "BSD-2-CLAUSE", "BSD-3-CLAUSE", "ISC"})
+_NON_EXEMPTABLE_FINDINGS = frozenset({
+ "FB05_DANGEROUS_DYNAMIC_JS_BLOCKED",
+ "FB05_PROMPT_INJECTION_DETECTED",
+})
+_FALSEY_STRINGS = frozenset({"", "0", "false", "no", "off"})
+
+def _is_hazard_true(val: Any) -> bool:
+ if val is None or val is False:
+  return False
+ if isinstance(val, str):
+  return val.strip().lower() not in _FALSEY_STRINGS
+ if isinstance(val, (int, float)):
+  return val != 0
+ return bool(val)
 
 def _finite_float(val: Any) -> float | None:
  if isinstance(val, bool) or not isinstance(val, (int, float)):
@@ -75,13 +98,23 @@ def solve_spring_displacement(
   decay = math.exp(-zeta * omega_n * t_sec)
   a_coeff = x0
   b_coeff = (v0 + zeta * omega_n * x0) / omega_d
-  return decay * (a_coeff * math.cos(omega_d * t_sec) + b_coeff * math.sin(omega_d * t_sec))
- s_root = math.sqrt(zeta * zeta - 1.0)
- r1 = -omega_n * (zeta - s_root)
- r2 = -omega_n * (zeta + s_root)
- c1 = (v0 - r2 * x0) / (r1 - r2)
- c2 = x0 - c1
- return c1 * math.exp(r1 * t_sec) + c2 * math.exp(r2 * t_sec)
+  res = decay * (a_coeff * math.cos(omega_d * t_sec) + b_coeff * math.sin(omega_d * t_sec))
+  if not math.isfinite(res):
+   raise ValueError("spring displacement overflowed to non-finite value")
+  return res
+ s_root = math.sqrt((zeta - 1.0) * (zeta + 1.0)) if zeta < 1e150 else zeta
+ zeta_plus = zeta + s_root
+ r1 = -omega_n / zeta_plus
+ r2 = -omega_n * zeta_plus
+ if not (math.isfinite(r1) and math.isfinite(r2)) or r1 == r2:
+  res = x0 * math.exp(r1 * t_sec) if math.isfinite(r1) else 0.0
+ else:
+  c1 = (v0 - r2 * x0) / (r1 - r2)
+  c2 = x0 - c1
+  res = c1 * math.exp(r1 * t_sec) + c2 * math.exp(r2 * t_sec)
+ if not math.isfinite(res):
+  raise ValueError("spring displacement overflowed to non-finite value")
+ return res
 
 def sample_css_linear_easing(
  steps: int = 16,
@@ -122,7 +155,7 @@ def compute_rubber_band_offset(
 def _check_fb01(spec: dict[str, Any]) -> list[str]:
  findings: list[str] = []
  source = str(spec.get("source_code", ""))
- deterministic = bool(spec.get("deterministic_mode", True))
+ deterministic = spec.get("deterministic_mode", True) is not False
  if deterministic and _RAW_RAF_RE.search(source):
   findings.append("FB01_RAW_RAF_IN_DETERMINISTIC_MODE")
  mass = _finite_float(spec.get("mass", 1.0))
@@ -137,22 +170,22 @@ def _check_fb01(spec: dict[str, Any]) -> list[str]:
     findings.append("FB01_NON_FINITE_SPRING_OUTPUT")
   except ValueError:
    findings.append("FB01_INVALID_SPRING_PARAMETERS")
- if not bool(spec.get("has_css_linear_fallback", True)):
+ if spec.get("has_css_linear_fallback", True) is not True:
   findings.append("FB01_MISSING_CSS_LINEAR_EASING")
  return findings
 
 def _check_fb02(spec: dict[str, Any]) -> list[str]:
  findings: list[str] = []
- if not bool(spec.get("has_single_pointer_fallback", False)):
+ if spec.get("has_single_pointer_fallback", False) is not True:
   findings.append("FB02_MISSING_SC257_SINGLE_POINTER_FALLBACK")
- if not bool(spec.get("has_keyboard_fallback", False)):
+ if spec.get("has_keyboard_fallback", False) is not True:
   findings.append("FB02_MISSING_SC257_KEYBOARD_FALLBACK")
- is_touch = bool(spec.get("is_touch_target", False))
+ is_touch = _is_hazard_true(spec.get("is_touch_target", False))
  min_target = 44.0 if is_touch else 24.0
  target_px = _finite_float(spec.get("target_size_px", 0.0))
  if target_px is None or target_px < min_target:
   findings.append(f"FB02_SC258_TARGET_BELOW_{int(min_target)}PX")
- if not bool(spec.get("uses_pointer_events", False)):
+ if spec.get("uses_pointer_events", False) is not True:
   findings.append("FB02_MISSING_POINTERDOWN_PARITY")
  return findings
 
@@ -161,7 +194,7 @@ def _check_fb03(spec: dict[str, Any]) -> list[str]:
  cls_score = _finite_float(spec.get("cls_score", 0.0))
  if cls_score is None or cls_score != 0.0:
   findings.append("FB03_NON_ZERO_CLS")
- if not bool(spec.get("has_reduced_motion_media_query", False)):
+ if spec.get("has_reduced_motion_media_query", False) is not True:
   findings.append("FB03_MISSING_PREFERS_REDUCED_MOTION")
  rm_jump = _finite_float(spec.get("reduced_motion_jump_px", 0.0))
  if rm_jump is None or rm_jump != 0.0:
@@ -169,7 +202,7 @@ def _check_fb03(spec: dict[str, Any]) -> list[str]:
  rm_opacity_ms = _finite_float(spec.get("reduced_motion_opacity_ms", 0.0))
  if rm_opacity_ms is None or rm_opacity_ms < 0.0 or rm_opacity_ms > 120.0:
   findings.append("FB03_REDUCED_MOTION_OPACITY_EXCEEDS_120MS")
- if bool(spec.get("uses_physical_left_right", False)) or not bool(spec.get("uses_logical_inset_inline", True)):
+ if _is_hazard_true(spec.get("uses_physical_left_right", False)) or spec.get("uses_logical_inset_inline", True) is not True:
   findings.append("FB03_UNSAFE_PHYSICAL_DIRECTION_PROPERTY")
  return findings
 
@@ -180,9 +213,9 @@ def _check_fb04(spec: dict[str, Any]) -> list[str]:
  sr_mirror = str(spec.get("sr_only_mirror", ""))
  has_arabic = bool(_ARABIC_RE.search(text)) or bool(_ARABIC_RE.search(html))
  if has_arabic:
-  if not bool(spec.get("uses_intl_segmenter_locale", False)):
+  if spec.get("uses_intl_segmenter_locale", False) is not True:
    findings.append("FB04_ARABIC_MISSING_INTL_SEGMENTER_LOCALE")
-  if _PER_CHAR_SPAN_RE.search(html) or bool(spec.get("splits_arabic_per_char", False)):
+  if _PER_CHAR_SPAN_RE.search(html) or _is_hazard_true(spec.get("splits_arabic_per_char", False)):
    findings.append("FB04_ARABIC_PER_CHAR_SPAN_BANNED")
  if sr_mirror:
   if _FOCUSABLE_CLONE_RE.search(sr_mirror):
@@ -191,7 +224,7 @@ def _check_fb04(spec: dict[str, Any]) -> list[str]:
   mirror_ids = set(_DUP_ID_RE.findall(sr_mirror))
   if main_ids.intersection(mirror_ids):
    findings.append("FB04_SR_ONLY_DUPLICATE_ID")
- if not bool(spec.get("awaits_fonts_ready", False)):
+ if spec.get("awaits_fonts_ready", False) is not True:
   findings.append("FB04_MISSING_FONTS_READY_BARRIER")
  return findings
 
@@ -200,15 +233,15 @@ def _check_fb05(spec: dict[str, Any]) -> list[str]:
  manifest_sha = str(spec.get("manifest_sha256", "")).strip().lower()
  if not _HEX_64_RE.match(manifest_sha):
   findings.append("FB05_UNPINNED_COMPONENT_MANIFEST_SHA256")
- if bool(spec.get("remote_unpinned_shadcn_json", False)):
+ if _is_hazard_true(spec.get("remote_unpinned_shadcn_json", False)):
   findings.append("FB05_UNPINNED_REMOTE_SHADCN_JSON_BLOCKED")
- payload = str(spec.get("component_source", ""))
+ payload = _INVISIBLE_RE.sub("", str(spec.get("component_source", "")))
  if _DANGEROUS_JS_RE.search(payload):
   findings.append("FB05_DANGEROUS_DYNAMIC_JS_BLOCKED")
  if _INJECTION_RE.search(payload):
   findings.append("FB05_PROMPT_INJECTION_DETECTED")
  mcp_url = str(spec.get("mcp_url", "")).strip().lower()
- if mcp_url and "/mcp" in mcp_url and not bool(spec.get("mcp_url_verified", False)):
+ if mcp_url and spec.get("mcp_url_verified", False) is not True:
   findings.append("FB05_UNVERIFIED_THIRD_PARTY_MCP_URL")
  return findings
 
@@ -224,13 +257,13 @@ def _check_fb06(spec: dict[str, Any]) -> list[str]:
  mid_prompts = spec.get("mid_run_prompts", 0)
  if isinstance(mid_prompts, bool) or not isinstance(mid_prompts, int) or mid_prompts != 0:
   findings.append("FB06_MID_RUN_PROMPTS_MUST_BE_0")
- if not bool(spec.get("has_enter_space_parity", False)):
+ if spec.get("has_enter_space_parity", False) is not True:
   findings.append("FB06_MISSING_KEYBOARD_ENTER_SPACE_PARITY")
  return findings
 
 def _check_fb07(spec: dict[str, Any]) -> list[str]:
  findings: list[str] = []
- if not bool(spec.get("uses_tabular_nums", False)):
+ if spec.get("uses_tabular_nums", False) is not True:
   findings.append("FB07_MISSING_TABULAR_NUMS")
  text_contrast = _finite_float(spec.get("text_contrast_ratio", 0.0))
  stroke_contrast = _finite_float(spec.get("series_stroke_contrast_ratio", 0.0))
@@ -238,9 +271,9 @@ def _check_fb07(spec: dict[str, Any]) -> list[str]:
   findings.append("FB07_TEXT_CONTRAST_BELOW_4_5")
  if stroke_contrast is None or stroke_contrast < 3.0:
   findings.append("FB07_SERIES_CONTRAST_BELOW_3_0")
- if not bool(spec.get("has_sr_only_data_table", False)):
+ if spec.get("has_sr_only_data_table", False) is not True:
   findings.append("FB07_MISSING_SR_ONLY_DATA_TABLE")
- if not bool(spec.get("no_new_numbers_verified", False)):
+ if spec.get("no_new_numbers_verified", False) is not True:
   findings.append("FB07_NO_NEW_NUMBERS_INTEGRITY_FAILED")
  return findings
 
@@ -253,15 +286,9 @@ def _check_fb08(spec: dict[str, Any]) -> list[str]:
    if blocked in dep:
     findings.append(f"FB08_BLOCKED_PROPRIETARY_DEP:{blocked}")
  lic = " ".join(str(spec.get("license_spdx", "")).strip().upper().split())
- lic_low = lic.lower()
- if (
-  not lic
-  or lic in {"UNKNOWN", "NOASSERTION", "NONE"}
-  or lic in _BLOCKED_LICENSES
-  or any(tok in lic_low for tok in _BLOCKED_LICENSE_SUBSTRINGS)
- ):
+ if lic not in _ALLOWED_PERMISSIVE_SPDX:
   findings.append(f"FB08_BLOCKED_LICENSE:{lic or 'EMPTY'}")
- if bool(spec.get("unleased_agent_mutation", False)):
+ if _is_hazard_true(spec.get("unleased_agent_mutation", False)):
   findings.append("FB08_UNLEASED_AGENT_MUTATION_BLOCKED")
  return findings
 
@@ -295,8 +322,10 @@ def evaluate_fbm_with_exemptions(
  remaining: list[str] = []
  applied: list[dict[str, str]] = []
  for finding in base["findings"]:
-  reason = exemptions.get(finding, "").strip()
-  if reason:
+  non_exemptable = finding in _NON_EXEMPTABLE_FINDINGS or finding.startswith("FB08_")
+  raw_reason = exemptions.get(finding)
+  reason = raw_reason.strip() if isinstance(raw_reason, str) else ""
+  if reason and not non_exemptable:
    applied.append({"finding": finding, "reason": reason})
   else:
    remaining.append(finding)

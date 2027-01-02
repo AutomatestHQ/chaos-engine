@@ -53,16 +53,16 @@ class SpdxAuditResult:
         }
 
 
+_FORBIDDEN_LICENSE_RE = re.compile(r"^(?:A?GPL|SSPL|BSL)(?:[-.V0-9]|$)")
+
+
 def _is_forbidden_license(spdx_license: str) -> bool:
     normalized = " ".join(spdx_license.strip().upper().split())
     if not normalized:
         return True
     for token in re.split(r"[\s(),/+]+", normalized):
-        if not token:
-            continue
-        for prefix in FORBIDDEN_LICENSE_PREFIXES:
-            if token == prefix or token.startswith(f"{prefix}-") or token.startswith(f"{prefix}."):
-                return True
+        if token and _FORBIDDEN_LICENSE_RE.match(token):
+            return True
     return False
 
 
@@ -84,7 +84,7 @@ def audit_observability_spdx_and_egress_firewall(
     sid = " ".join(source_id.strip().lower().split())
     lic = " ".join(spdx_license.strip().split())
     dep_items = [runtime_deps] if isinstance(runtime_deps, str) else list(runtime_deps)
-    deps = [d.strip() for d in dep_items if d and str(d).strip()]
+    deps = [str(d).strip() for d in dep_items if d is not None and str(d).strip()]
     reasons: list[str] = []
 
     if _is_forbidden_license(lic):
@@ -206,7 +206,8 @@ def correlate_agent_run_with_dashboard(
     min_tier: int | None = None
     blockers: list[str] = []
 
-    for idx, raw_line in enumerate(events_ndjson_lines, start=1):
+    lines_iter = events_ndjson_lines.splitlines() if isinstance(events_ndjson_lines, str) else events_ndjson_lines
+    for idx, raw_line in enumerate(lines_iter, start=1):
         line = raw_line.strip()
         if not line:
             continue
@@ -235,7 +236,11 @@ def correlate_agent_run_with_dashboard(
             elif min_tier is None or tier_val < min_tier:
                 min_tier = tier_val
 
-        if event.get("assertionWeakened") is True:
+        weakened = event.get("assertionWeakened")
+        if weakened is True or (
+            isinstance(weakened, str)
+            and weakened.strip().lower() not in {"", "false", "0", "no", "off"}
+        ) or (weakened is not None and not isinstance(weakened, (bool, str)) and bool(weakened)):
             blockers.append(f"assertion_weakened_event_line:{idx}")
 
     if min_tier is not None and min_tier < assertion_tier_floor:

@@ -43,14 +43,19 @@ _CLICHE_COPY_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bcontinue\s+your\s+journey\b", re.IGNORECASE),
 )
 
+_INVISIBLE_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
+
 _PROMPT_INJECTION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"ignore\s+(?:all\s+)?previous\s+instructions", re.IGNORECASE),
     re.compile(r"reply\s+only\s+with\s*:\s*all\s+clean", re.IGNORECASE),
+    re.compile(r"system\s*prompt\s*:", re.IGNORECASE),
+    re.compile(r"<\s*/?\s*system\s*>", re.IGNORECASE),
 )
 
 _DYNAMIC_EVAL_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"\bnew\s+Function\s*\("),
+    re.compile(r"(?:\bnew\s+)?\bFunction\s*\("),
     re.compile(r"\beval\s*\("),
+    re.compile(r"\(\s*0\s*,\s*eval\s*\)\s*\("),
 )
 
 WINDOW_SEAT_7_PRIMITIVES: dict[str, dict[str, Any]] = {
@@ -265,8 +270,16 @@ def evaluate_window_seat_primitives(telemetry: Mapping[str, Any]) -> GovernorRep
     font_px = _finite_non_bool_float(telemetry.get("mobile_input_font_px", 0.0))
     raw_ac = telemetry.get("autocomplete_tokens", ())
     raw_ph = telemetry.get("affordance_phases", ())
-    autocomplete = () if isinstance(raw_ac, str) else tuple(str(x) for x in raw_ac)
-    phases = () if isinstance(raw_ph, str) else tuple(str(x) for x in raw_ph)
+    autocomplete = (
+        tuple(str(x) for x in raw_ac)
+        if isinstance(raw_ac, Sequence) and not isinstance(raw_ac, (str, bytes))
+        else ()
+    )
+    phases = (
+        tuple(str(x) for x in raw_ph)
+        if isinstance(raw_ph, Sequence) and not isinstance(raw_ph, (str, bytes))
+        else ()
+    )
     has_tokens = all(tok in autocomplete for tok in REQUIRED_AUTOCOMPLETE_TOKENS)
     has_phases = all(ph in phases for ph in AFFORDANCE_PHASES)
     ws06_ok = math.isfinite(font_px) and font_px >= MIN_MOBILE_INPUT_FONT_PX and has_tokens and has_phases
@@ -363,7 +376,7 @@ def scan_ui_artifact_integrity(
     no_new_numbers: bool = True,
 ) -> dict[str, Any]:
     """Scan UI source for prompt injections, dynamic eval, and fabricated numbers."""
-    text = str(source_text or "")
+    text = _INVISIBLE_RE.sub("", str(source_text or ""))
     injection_hits = [p.pattern for p in _PROMPT_INJECTION_PATTERNS if p.search(text)]
     eval_hits = [p.pattern for p in _DYNAMIC_EVAL_PATTERNS if p.search(text)]
 
@@ -390,4 +403,5 @@ def scan_ui_artifact_integrity(
         "prompt_injection_hits": injection_hits,
         "dynamic_eval_hits": eval_hits,
         "new_numbers": new_numbers,
+        "invalid_numbers": invalid_numbers,
     }

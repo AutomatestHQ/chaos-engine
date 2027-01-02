@@ -102,7 +102,7 @@ class TestQwenAudio4VoiceHarnessGovernor(unittest.TestCase):
             workspace_scoped_domain=True,
             require_zdr=True,
             local_spdx_license="MIT",
-            voice_ref_path="/home/mohab/refs/ref_t3_c011.wav",
+            voice_ref_path="/srv/refs/ref_t3_c011.wav",
             has_speaker_consent=True,
             is_system_v4_voice=False,
             requested_vram_mib=6144,
@@ -195,6 +195,26 @@ class TestQwenAudio4VoiceHarnessGovernor(unittest.TestCase):
         )
         self.assertFalse(unscoped_upper.allowed)
         self.assertEqual(unscoped_upper.route, "DENIED_UNSCOPED_LIVE_DOMAIN")
+
+        for bypass_path in (
+            "/refs/ref_t3_c011.wav/.",
+            "/refs/ref_t3_c011.wav/ ",
+            "file:///refs/ref_t3_c011.wav?v=1#frag",
+            "/refs/voice_ref_en_c09_speaker.wav",
+        ):
+            bio = evaluate_voice_sovereignty_firewall(
+                endpoint_host="ws1.ap-southeast-1.maas.aliyuncs.com",
+                model_id="qwen-audio-4-tts",
+                region="ap-southeast-1",
+                workspace_scoped_domain=True,
+                require_zdr=True,
+                local_spdx_license="Apache-2.0",
+                voice_ref_path=bypass_path,
+                has_speaker_consent=True,
+                is_system_v4_voice=False,
+                requested_vram_mib=2048,
+            )
+            self.assertEqual(bio.route, "LOCAL_ROG_ONLY", msg=bypass_path)
 
 
 if __name__ == "__main__":

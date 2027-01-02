@@ -2,7 +2,7 @@
 """Clean-room NVIDIA Dory2.0-4B elastic loop, last_loop KV, loop_draft & OPD governor (+0 deps, +0 B L1)."""
 from __future__ import annotations
 
-import hashlib, math, re, struct
+import ast, hashlib, json, math, re, struct
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
@@ -17,7 +17,8 @@ TOKEN_COMPRESSION_BY_K: dict[int, float] = {1: 1.00, 2: 0.66, 3: 0.58, 4: 0.56}
 ALLOWED_MODEL_SPDX = frozenset({"MIT", "Apache-2.0", "BSD-3-Clause", "OpenMDW-1.1"})
 QUARANTINED_DATASETS = frozenset({"nvidia/nemotron-post-training-v3"})
 _LEGACY_BLUE = "#" + bytes((0x00, 0x55, 0x96)).hex()
-_PY_PARAM_RE = re.compile(r"<parameter=[A-Za-z0-9_.-]+>(True|False|None)</parameter>")
+_PY_PARAM_RE = re.compile(r"<parameter=([A-Za-z0-9_.-]+)>([^<]{0,4096})</parameter>")
+_PY_SCALAR_MAP = {"True": "true", "False": "false", "None": "null"}
 
 
 @dataclass(frozen=True)
@@ -102,11 +103,12 @@ def audit_loop_quant_recipe(tensor_bpw: Mapping[str, float], loops: int) -> dict
         if isinstance(bpw, bool) or not isinstance(bpw, (int, float)) or not math.isfinite(bpw) or bpw <= 0.0:
             v.append(f"INVALID_BPW:{name}")
             continue
-        if any(k in name for k in ("loop_", "ssm_alpha", "ssm_beta", "state_update")) and bpw < 8.0:
+        name_low = name.lower()
+        if any(k in name_low for k in ("loop_", "ssm_alpha", "ssm_beta", "state_update")) and bpw < 8.0:
             v.append(f"COND_GATE_BELOW_Q8_0:{name}")
-        elif any(f"blk.{idx}.attn_" in name for idx in (5, 12, 19, 26, 33, 42)) and bpw < 6.5:
+        elif any(f"blk.{idx}.attn_" in name_low for idx in (5, 12, 19, 26, 33, 42)) and bpw < 6.5:
             v.append(f"NOPE_ATTN_BELOW_Q6_K:{name}")
-        elif ("ssm_out" in name or "attn_gate" in name) and loops >= 2 and bpw < 5.5:
+        elif ("ssm_out" in name_low or "attn_gate" in name_low) and loops >= 2 and bpw < 5.5:
             v.append(f"GDP_BELOW_Q5_K:{name}")
         elif bpw < 4.0:
             v.append(f"QUANT_CLIFF:{name}")
@@ -153,7 +155,7 @@ def arbitrate_elastic_loop_and_draft(
         if rel < best_rel:
             best_k, best_rel = k, rel
     use_draft, speedup = False, 1.0
-    if best_k >= 2 and draft_width >= 1 and 0.0 < draft_accept_rate <= 1.0:
+    if best_k >= 3 and draft_width >= 1 and 0.0 < draft_accept_rate <= 1.0:
         speedup = round(((1.0 + draft_width * draft_accept_rate) * steps[best_k]) / (draft_width * base_ms + steps[best_k] * 1.12), 3)
         use_draft = speedup > 1.10
     return {
@@ -164,6 +166,8 @@ def arbitrate_elastic_loop_and_draft(
 
 
 def compute_loop_keyed_oecp_sha256(*, model_sha: str, probe_token_ids: Sequence[int], loops: int, conditioning_max_loops: int, kv_mode: str) -> str:
+    if not isinstance(model_sha, str) or not model_sha.strip():
+        raise ValueError("model_sha must be a non-empty string")
     loops = _require_int(loops, "loops")
     conditioning_max_loops = _require_int(conditioning_max_loops, "conditioning_max_loops")
     if loops not in (1, 2, 3, 4) or conditioning_max_loops != CANONICAL_MAX_LOOPS:
@@ -182,8 +186,26 @@ def compute_loop_keyed_oecp_sha256(*, model_sha: str, probe_token_ids: Sequence[
 
 
 def sanitize_gguf_tool_call_xml(rendered_prompt: str) -> dict[str, Any]:
-    hits = len(_PY_PARAM_RE.findall(rendered_prompt))
-    fixed = _PY_PARAM_RE.sub(lambda m: m.group(0).replace(">True<", ">true<").replace(">False<", ">false<").replace(">None<", ">null<"), rendered_prompt)
+    hits = 0
+
+    def _replace_param(match: re.Match[str]) -> str:
+        nonlocal hits
+        name, body = match.group(1), match.group(2)
+        stripped = body.strip()
+        if stripped in _PY_SCALAR_MAP:
+            hits += 1
+            return f"<parameter={name}>{_PY_SCALAR_MAP[stripped]}</parameter>"
+        if stripped.startswith(("{", "[")) and re.search(r"\b(?:True|False|None)\b|'", stripped):
+            try:
+                parsed = ast.literal_eval(stripped)
+            except (SyntaxError, ValueError):
+                return match.group(0)
+            if isinstance(parsed, (dict, list)):
+                hits += 1
+                return f"<parameter={name}>{json.dumps(parsed, ensure_ascii=False)}</parameter>"
+        return match.group(0)
+
+    fixed = _PY_PARAM_RE.sub(_replace_param, rendered_prompt)
     return {"had_python_literals": hits > 0, "remediated_count": hits, "sanitized": fixed}
 
 
@@ -197,8 +219,10 @@ def verify_depth_distillation_and_spdx(scores_by_k: Mapping[int, float], *, mode
     norm_spdx = " ".join(model_spdx.strip().split())
     if norm_spdx not in ALLOWED_MODEL_SPDX:
         errs.append(f"DISALLOWED_SPDX:{norm_spdx}")
-    for ds in datasets:
-        if " ".join(ds.strip().lower().split()) in QUARANTINED_DATASETS:
+    ds_items = (datasets,) if isinstance(datasets, str) else datasets
+    for ds in ds_items:
+        ds_norm = " ".join(str(ds).strip().lower().split())
+        if any(q in ds_norm for q in QUARANTINED_DATASETS):
             errs.append(f"GATED_DATASET:{ds}")
     if not sibling_binary_isolated:
         errs.append("SIBLING_BINARY_REQUIRED")

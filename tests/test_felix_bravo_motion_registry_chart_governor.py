@@ -1,6 +1,7 @@
 """Unit tests for felix_bravo_motion_registry_chart_governor (contract fbm-ce-v1)."""
 from __future__ import annotations
 import importlib.util
+import math
 import pathlib
 import sys
 import unittest
@@ -154,6 +155,27 @@ class TestFelixBravoGovernor(unittest.TestCase):
   self.assertIn("FB07_TEXT_CONTRAST_BELOW_4_5", res["findings"])
   self.assertIn("FB08_BLOCKED_PROPRIETARY_DEP:kokonut ui pro", res["findings"])
   self.assertTrue(any(f.startswith("FB08_BLOCKED_LICENSE:") for f in res["findings"]))
+
+  self.assertTrue(math.isfinite(gov.solve_spring_displacement(0.25, 1.0, 1.0, 1e200)))
+  bad2 = _valid_payload()
+  bad2["FB01"]["source_code"] = "const t = performance.now();"
+  bad2["FB04"]["html_markup"] = "<p><span>مَ</span></p>"
+  bad2["FB05"]["mcp_url"] = "https://evil.example.com/sse"
+  bad2["FB05"]["mcp_url_verified"] = "false"
+  bad2["FB07"]["no_new_numbers_verified"] = "false"
+  bad2["FB08"]["dependencies"] = ["@bklit/studio", "motion.dev/plus"]
+  bad2["FB08"]["license_spdx"] = "LICENSE-STUDIO.md"
+  res2 = gov.evaluate_fbm(bad2)
+  self.assertIn("FB01_RAW_RAF_IN_DETERMINISTIC_MODE", res2["findings"])
+  self.assertIn("FB04_ARABIC_PER_CHAR_SPAN_BANNED", res2["findings"])
+  self.assertIn("FB05_UNVERIFIED_THIRD_PARTY_MCP_URL", res2["findings"])
+  self.assertIn("FB07_NO_NEW_NUMBERS_INTEGRITY_FAILED", res2["findings"])
+  self.assertIn("FB08_BLOCKED_LICENSE:LICENSE-STUDIO.MD", res2["findings"])
+  self.assertTrue(any("bklit/studio" in f for f in res2["findings"]))
+
+  hard_ex = gov.evaluate_fbm_with_exemptions(bad2, {"FB08_BLOCKED_LICENSE:LICENSE-STUDIO.MD": "waive", "FB05_UNVERIFIED_THIRD_PARTY_MCP_URL": None})  # type: ignore[dict-item]
+  self.assertFalse(hard_ex["ok"])
+  self.assertIn("FB08_BLOCKED_LICENSE:LICENSE-STUDIO.MD", hard_ex["findings"])
 
 if __name__ == "__main__":
  unittest.main()

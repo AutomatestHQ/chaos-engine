@@ -63,6 +63,22 @@ class TestDory2ElasticLoopGovernor(unittest.TestCase):
         nan_distill = gov.verify_depth_distillation_and_spdx({1: 10.0, 2: float("nan"), 3: 30.0, 4: 40.0}, model_spdx="MIT")
         self.assertFalse(nan_distill["ok"])
 
+        k2_no_draft = gov.arbitrate_elastic_loop_and_draft(
+            step_ms_by_k={1: 10.0, 2: 16.0, 3: 24.0, 4: 32.0},
+            solve_prob_by_k={1: 0.2, 2: 0.5, 3: 0.5, 4: 0.5},
+            prompt_tokens=1024,
+            base_output_tokens=4096,
+        )
+        self.assertEqual((k2_no_draft["loops"], k2_no_draft["loop_draft"]), (2, False))
+        self.assertFalse(gov.audit_loop_quant_recipe({"LOOP_COND_UP.weight": 4.5, "BLK.19.ATTN_Q.weight": 4.5}, loops=4)["ok"])
+        self.assertFalse(gov.verify_depth_distillation_and_spdx({1: 10, 2: 20, 3: 30, 4: 40}, model_spdx="MIT", datasets="nvidia/nemotron-post-training-v3")["ok"])  # type: ignore[arg-type]
+        self.assertFalse(gov.verify_depth_distillation_and_spdx({1: 10, 2: 20, 3: 30, 4: 40}, model_spdx="MIT", datasets=["https://huggingface.co/datasets/nvidia/nemotron-post-training-v3"])["ok"])
+        fix_nested = gov.sanitize_gguf_tool_call_xml("<parameter=flag> True </parameter><parameter=opts>{'a': True, 'b': None}</parameter>")
+        self.assertEqual(fix_nested["remediated_count"], 2)
+        self.assertIn('"b": null', fix_nested["sanitized"])
+        with self.assertRaises(ValueError):
+            gov.compute_loop_keyed_oecp_sha256(model_sha="", probe_token_ids=(), loops=1, conditioning_max_loops=4, kv_mode="last_loop")
+
 
 if __name__ == "__main__":
     unittest.main()

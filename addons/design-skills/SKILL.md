@@ -72,3 +72,8 @@ Pins: [INVENTORY.md](INVENTORY.md), [NOTICE.md](NOTICE.md), [license-cve-firewal
 - `scripts/website_unslop_10tips_and_pass_dag_governor.py`: Wave USP clean-room Website Unslop 10-tip diagnostic dictionary (`US01..US10`), P0..P9 monotonic craft pass DAG, OKLCH gradient dead-zone solver & log-harmonic stagger governor (#1533).
 - `scripts/ux_engine_border_and_slop_governor.py`: Wave UXE clean-room 7+1 border-free surface hierarchy solver, concentric radius, 4-axis restyle classifier & 0/2/1 slop/stale-waiver governor (#1535).
 - `scripts/kinetic_text_36_governor.py`: Wave KTX clean-room 36 kinetic text effects (`TX01..TX36`) governor, UAX #29 graphemes, W3C `alreq-gap` Arabic cursive lock & `.sr-only` split-DOM firewall (#1558).
+- `scripts/progressive_rag_architecture_governor.py`: Wave RGA clean-room 8-architecture progressive RAG escalation ladder, SPDX/telemetry firewall, CRAG injection fence & zero-training Self-RAG rubric (#1494).
+- `scripts/test_observability_dashboard_governor.py`: Wave SDB clean-room 12-source test observability SPDX firewall, 2-cycle fix-budget & SKY assertion-receipt correlator (#1496).
+- `scripts/chaos_microgen_governor.py`: Wave CMG clean-room sub-1-MB `.cmg1` L2 cartridge codec, CopyAST-PDA transducer, Shannon-entropy gate & SPDX/VRAM firewall (#1498).
+- `scripts/window_seat_auth_and_concentric_governor.py`: Wave WSA clean-room Window Seat Auth unslop policy schema, WS01..WS07 deterministic oracle registry & UI integrity scanner (#1559).
+- `scripts/felix_bravo_motion_registry_chart_governor.py`: Wave FBM clean-room deterministic 3-branch spring physics, curated UI registry, accessible chart & design-mode agent governor (#1568).

@@ -73,6 +73,24 @@ class TestLongLiveHorizonGovernor(unittest.TestCase):
             MOD.plan_balanced_halo_shards(16, 4, 1, max_halo_cost_ratio=float("inf"))
         with self.assertRaises(ValueError):
             MOD.plan_balanced_halo_shards(2, 4, 0)
+        non_comm = MOD.evaluate_split_spdx(
+            "MIT", "minimax-h3-community-license-agreement", "CC0-1.0", "a" * 40, commercial_target=False
+        )
+        self.assertFalse(non_comm.allowed)
+        clamped = MOD.plan_balanced_halo_shards(10, 2, halo_frames=20)
+        self.assertEqual(clamped["total_halo_frames"], 10)
+        mutated = MOD.audit_checkpoint_and_config_parity(
+            {"weights_only": True, "merge_lora": "true", "lora_ckpt": "x.pt", "cast_quantized_buffers_to_dtype": 1},
+            {"torch_force_no_weights_only_load": "y"},
+            {**cfg, "kv_quant": True},
+            {**cfg, "sink_size": None, "kv_quant": False},
+        )
+        self.assertFalse(mutated.allowed)
+        self.assertIn("UNSAFE_ENV_FORCE_NO_WEIGHTS_ONLY", mutated.reasons)
+        self.assertIn("DOUBLE_LORA_MERGE_AND_CKPT", mutated.reasons)
+        self.assertIn("QUANTIZED_BUFFER_DTYPE_CORRUPTION", mutated.reasons)
+        self.assertTrue(any(r.startswith("MUTATED_COPY_KEYS:") for r in mutated.reasons))
+        self.assertTrue(any(r.startswith("MISSING_REQUIRED_KEYS:") for r in mutated.reasons))
 
 
 if __name__ == "__main__":

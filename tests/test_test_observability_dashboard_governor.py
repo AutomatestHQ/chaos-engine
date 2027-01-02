@@ -113,6 +113,14 @@ class TestObservabilityDashboardGovernor(unittest.TestCase):
         self.assertEqual(res["unreviewed_heals"], ["h-str"])
         self.assertIn("invalid_assertion_tier_line:2", res["blockers"])
 
+        gplv3 = audit_observability_spdx_and_egress_firewall("allure3", "GPLv3", False, [123])  # type: ignore[list-item]
+        self.assertFalse(gplv3["allowed"])
+        self.assertTrue(any("forbidden_copyleft_or_source_available_license" in x for x in gplv3["reasons"]))
+
+        ndjson_str = json.dumps({"type": "TEST_FINISHED", "assertionWeakened": "true"}) + "\n"
+        res_str = correlate_agent_run_with_dashboard(ndjson_str, fix_cycles_used=0)
+        self.assertEqual(res_str["verdict"], "BLOCKED")
+
 
 if __name__ == "__main__":
     unittest.main()

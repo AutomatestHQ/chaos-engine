@@ -24,11 +24,17 @@ ALLOWED_SPDX_LICENSES = frozenset({
 BLOCKED_TELEMETRY_VENDORS = frozenset({
     "posthog",
     "langsmith",
+    "langfuse",
     "sentry",
     "tavily_cloud",
+    "tavily-cloud",
+    "t.explodinggradients.com",
 })
 
 CARVEOUT_PATH_PREFIXES = ("ee/", "enterprise/")
+CARVEOUT_FILE_MARKERS = ("build_ee.sh", "_ee.")
+
+_INVISIBLE_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
 
 NC_DATASET_MARKERS = (
     "gpt-4 synthetic critic",
@@ -129,6 +135,9 @@ def audit_rag_source_spdx_and_egress(
     elif norm_spdx not in ALLOWED_SPDX_LICENSES:
         reasons.append(f"DISALLOWED_SPDX:{norm_spdx}")
 
+    if "\x00" in file_path:
+        reasons.append("INVALID_PATH_NUL_BYTE")
+
     norm_path = re.sub(r"/+", "/", file_path.strip().replace("\\", "/")).lstrip("./").lower()
     path_parts = [part for part in norm_path.split("/") if part]
     for prefix in CARVEOUT_PATH_PREFIXES:
@@ -136,6 +145,12 @@ def audit_rag_source_spdx_and_egress(
         if seg in path_parts:
             reasons.append(f"COMMERCIAL_CARVEOUT_PATH:{prefix}")
             break
+    else:
+        if any(
+            part == "build_ee.sh" or any(marker in part for marker in CARVEOUT_FILE_MARKERS)
+            for part in path_parts
+        ):
+            reasons.append("COMMERCIAL_CARVEOUT_PATH:ee/")
 
     desc_low = " ".join(dataset_description.lower().split())
     for marker in NC_DATASET_MARKERS:
@@ -143,8 +158,10 @@ def audit_rag_source_spdx_and_egress(
             reasons.append(f"NON_COMMERCIAL_TRAINING_DUMP:{marker}")
             break
 
-    for item in (*dependencies, *telemetry_hooks):
-        low = " ".join(item.lower().split())
+    dep_items = (dependencies,) if isinstance(dependencies, str) else dependencies
+    tel_items = (telemetry_hooks,) if isinstance(telemetry_hooks, str) else telemetry_hooks
+    for item in (*dep_items, *tel_items):
+        low = " ".join(str(item).lower().split())
         for vendor in BLOCKED_TELEMETRY_VENDORS:
             if vendor in low:
                 reasons.append(f"BLOCKED_TELEMETRY_BEACON:{vendor}")
@@ -263,7 +280,9 @@ def bm25_rank(query: str, docs: Mapping[str, str], k1: float = 1.5, b: float = 0
 
 def evaluate_crag_strip(strip_id: str, text: str, relevance_score: float) -> CragStripGrade:
     """Decompose CRAG strip into CORRECT/AMBIGUOUS/INCORRECT with injection fence."""
-    quarantined = any(p.search(text) for p in PROMPT_INJECTION_PATTERNS)
+    scrubbed = _INVISIBLE_RE.sub("", text)
+    fence_breakout = RETRIEVED_CONTEXT_FENCE_HEADER.lower() in " ".join(scrubbed.lower().split())
+    quarantined = fence_breakout or any(p.search(scrubbed) for p in PROMPT_INJECTION_PATTERNS)
     if quarantined:
         return CragStripGrade(
             strip_id=strip_id,
@@ -421,6 +440,11 @@ def plan_progressive_rag_escalation(
     """Route query to lowest sufficient tier across the 8 RAG architectures."""
     if vector_only_multi_query:
         raise ValueError("MULTI_QUERY_REQUIRES_BM25_HYBRID: vector-only multi-query blocked (Raudaschl/rag-fusion rule)")
+    if isinstance(dirty_graph_files, str):
+        raise ValueError("dirty_graph_files must be a sequence of paths, not a string")
+    if isinstance(total_graph_files, bool) or not isinstance(total_graph_files, int) or total_graph_files < 0:
+        raise ValueError("total_graph_files must be a non-negative integer")
+    norm_crag_verdict = crag_verdict.strip().upper() if isinstance(crag_verdict, str) and crag_verdict.strip() else None
 
     reasons: list[str] = []
     if has_pinned_l0_path and not multihop_required and not agentic_tools_needed:
@@ -455,7 +479,7 @@ def plan_progressive_rag_escalation(
             vector_enabled=True,
             rrf_k=RRF_K,
             multi_query_rewrites=parse_multi_query_rewrites(multi_query_raw or ""),
-            crag_fallback_subagent="untainted_readonly_web" if crag_verdict == "INCORRECT" else None,
+            crag_fallback_subagent="untainted_readonly_web" if norm_crag_verdict == "INCORRECT" else None,
             self_rag_critique_required=True,
             graphrag_mode="INCREMENTAL_DELTA_E" if dirty_graph_files else None,
             max_hops=MAX_MULTIHOP_DEPTH,
@@ -525,9 +549,9 @@ def plan_progressive_rag_escalation(
             reasons=("SELF_RAG_GROUNDING_GATE",),
         )
 
-    if low_crag_confidence or crag_verdict in {"AMBIGUOUS", "INCORRECT"}:
-        fallback = "untainted_readonly_web" if crag_verdict == "INCORRECT" else None
-        reasons.append(f"CRAG_{crag_verdict or 'LOW_CONFIDENCE'}")
+    if low_crag_confidence or norm_crag_verdict in {"AMBIGUOUS", "INCORRECT"}:
+        fallback = "untainted_readonly_web" if norm_crag_verdict == "INCORRECT" else None
+        reasons.append(f"CRAG_{norm_crag_verdict or 'LOW_CONFIDENCE'}")
         return RagEscalationPlan(
             tier="T3",
             architecture_id="05_CORRECTIVE_CRAG",

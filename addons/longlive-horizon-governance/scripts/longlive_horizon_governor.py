@@ -9,6 +9,7 @@ from typing import Mapping, Sequence
 ALLOWED_CODE_SPDX = frozenset({"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC"})
 ALLOWED_WEIGHTS_SPDX = frozenset({"Apache-2.0", "MIT", "OpenRAIL-M"})
 ALLOWED_DATASET_SPDX = frozenset({"CC0-1.0", "MIT", "Apache-2.0", "Public-Domain"})
+ALWAYS_BLOCKED_SPDX_TOKENS = ("minimax-h3-community-license-agreement",)
 BLOCKED_SPDX_TOKENS = (
     "minimax-h3-community-license-agreement",
     "cc-by-4.0",
@@ -31,6 +32,8 @@ def evaluate_split_spdx(
     commit_sha: str,
     commercial_target: bool = True,
 ) -> GateResult:
+    if not isinstance(commercial_target, bool):
+        raise ValueError("commercial_target must be a bool")
     reasons: list[str] = []
     if not HEX40_RE.match((commit_sha or "").strip()):
         reasons.append("UNVERIFIED_COMMIT_SHA")
@@ -45,7 +48,8 @@ def evaluate_split_spdx(
         norm = val.lower()
         if not norm or norm in {"unknown", "noassertion", "none"}:
             reasons.append(f"MISSING_{field_name.upper()}")
-        if commercial_target and any(tok in norm for tok in BLOCKED_SPDX_TOKENS):
+        blocked_tokens = BLOCKED_SPDX_TOKENS if commercial_target else ALWAYS_BLOCKED_SPDX_TOKENS
+        if any(tok in norm for tok in blocked_tokens):
             reasons.append(f"BLOCKED_{field_name.upper()}:{val}")
     if code_clean not in ALLOWED_CODE_SPDX:
         reasons.append(f"DISALLOWED_CODE_SPDX:{code_clean}")
@@ -100,14 +104,16 @@ def plan_balanced_halo_shards(
         end = cursor + span
         left_halo = halo_frames if idx > 0 else 0
         right_halo = halo_frames if idx < num_shards - 1 else 0
-        total_halo += left_halo + right_halo
+        load_start = max(0, start - left_halo)
+        load_end = min(total_frames, end + right_halo)
+        total_halo += (start - load_start) + (load_end - end)
         clean_count = int(round(span * clean_ratio))
         shards.append({
             "shard_id": idx,
             "core_start": start,
             "core_end": end,
-            "load_start": max(0, start - left_halo),
-            "load_end": min(total_frames, end + right_halo),
+            "load_start": load_start,
+            "load_end": load_end,
             "clean_frames": clean_count,
             "noisy_frames": span - clean_count,
         })
@@ -121,6 +127,19 @@ def plan_balanced_halo_shards(
     }
 
 
+_FALSEY_STRINGS = frozenset({"", "0", "false", "no", "off"})
+
+
+def _is_enabled_flag(val: object) -> bool:
+    if val is None or val is False:
+        return False
+    if isinstance(val, str):
+        return val.strip().lower() not in _FALSEY_STRINGS
+    if isinstance(val, (int, float)):
+        return val != 0
+    return bool(val)
+
+
 def audit_checkpoint_and_config_parity(
     load_flags: Mapping[str, object],
     env_vars: Mapping[str, str],
@@ -131,16 +150,26 @@ def audit_checkpoint_and_config_parity(
     reasons: list[str] = []
     if load_flags.get("weights_only") is not True:
         reasons.append("UNSAFE_WEIGHTS_ONLY_FALSE")
-    if str(env_vars.get("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "")).strip().lower() in {"1", "true", "yes", "on"}:
-        reasons.append("UNSAFE_ENV_FORCE_NO_WEIGHTS_ONLY")
-    if load_flags.get("merge_lora") is True and bool(load_flags.get("lora_ckpt")):
+    for env_k, env_v in env_vars.items():
+        if str(env_k).strip().upper() == "TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD":
+            if str(env_v).strip().lower() not in _FALSEY_STRINGS:
+                reasons.append("UNSAFE_ENV_FORCE_NO_WEIGHTS_ONLY")
+                break
+    lora_ckpt = load_flags.get("lora_ckpt")
+    has_lora_ckpt = bool(lora_ckpt.strip()) if isinstance(lora_ckpt, str) else bool(lora_ckpt)
+    if _is_enabled_flag(load_flags.get("merge_lora")) and has_lora_ckpt:
         reasons.append("DOUBLE_LORA_MERGE_AND_CKPT")
-    if load_flags.get("cast_quantized_buffers_to_dtype") is True:
+    if _is_enabled_flag(load_flags.get("cast_quantized_buffers_to_dtype")):
         reasons.append("QUANTIZED_BUFFER_DTYPE_CORRUPTION")
     missing_from_copy = [k for k in base_config.keys() if k not in copied_config]
     if missing_from_copy:
         reasons.append("DROPPED_COPY_KEYS:" + ",".join(sorted(missing_from_copy)))
-    missing_required = [k for k in required_keys if k not in copied_config]
+    mutated_in_copy = [
+        k for k in base_config.keys() if k in copied_config and copied_config[k] != base_config[k]
+    ]
+    if mutated_in_copy:
+        reasons.append("MUTATED_COPY_KEYS:" + ",".join(sorted(mutated_in_copy)))
+    missing_required = [k for k in required_keys if k not in copied_config or copied_config.get(k) is None]
     if missing_required:
         reasons.append("MISSING_REQUIRED_KEYS:" + ",".join(sorted(missing_required)))
     return GateResult(allowed=len(reasons) == 0, reasons=tuple(reasons))

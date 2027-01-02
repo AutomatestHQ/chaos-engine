@@ -63,6 +63,11 @@ class TestChaosMicroGenGovernor(unittest.TestCase):
             mod.embedding_impossibility_bytes(0, 64, 1.58)
         bad_vram = mod.check_cleanroom_firewall("MIT", "chaos_microgen", -1)
         self.assertFalse(bad_vram["ok"])
+        self.assertEqual(mod.estimate_o200k_tokens("   \n\t   "), 0)
+        self.assertEqual(mod.estimate_o200k_tokens("a b c"), 3)
+        self.assertEqual(mod.shannon_entropy_bits([0.0]), 0.0)
+        self.assertFalse(str(mod.shannon_entropy_bits([0.0])).startswith("-"))
+        self.assertFalse(mod.check_cleanroom_firewall("MIT", "sci-fy_demo", 2048)["ok"])
 
 
 if __name__ == "__main__":

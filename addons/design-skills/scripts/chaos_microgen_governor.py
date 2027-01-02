@@ -21,7 +21,7 @@ FORBIDDEN_BRAND_TOKENS = ("scify", "daynamic")
 FORBIDDEN_LEGACY_HEX = bytes((0x00, 0x55, 0x96)).hex()
 HEADER_FMT = "<4sHHII32s"
 HEADER_SIZE = struct.calcsize(HEADER_FMT)
-O200K_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[0-9]{1,3}|\\\"[^\\\"]*\\\"|[^\\sA-Za-z0-9_]+")
+O200K_RE = re.compile(r'[A-Za-z_][A-Za-z0-9_]*|[0-9]{1,3}|"[^"]*"|[^\sA-Za-z0-9_]+')
 _SYMBOL_SLOT_RE = re.compile(r"@[A-Za-z_][A-Za-z0-9_]*")
 
 
@@ -67,7 +67,7 @@ def load_cmg1_nofollow(path: str) -> Tuple[CartridgeHeader, bytes]:
     """Safely open a regular .cmg1 file using O_NOFOLLOW."""
     if "\x00" in path:
         raise ValueError("Cartridge path contains NUL byte")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     fd = os.open(path, flags)
     try:
         st = os.fstat(fd)
@@ -121,7 +121,8 @@ def shannon_entropy_bits(logits: Sequence[float]) -> float:
     m = max(vals)
     exps = [math.exp(x - m) for x in vals]
     s = sum(exps)
-    return -sum((e / s) * math.log2(max(e / s, 1e-12)) for e in exps)
+    h = -sum((e / s) * math.log2(max(e / s, 1e-12)) for e in exps)
+    return 0.0 if h <= 0.0 else h
 
 
 def entropy_gate(logits: Sequence[float], tau_bits: float = 1.50) -> Dict[str, object]:
@@ -165,10 +166,11 @@ def check_cleanroom_firewall(
     if norm_spdx not in ALLOWED_SPDX:
         reasons.append(f"disallowed_spdx:{norm_spdx}")
     low = " ".join(identifier_text.lower().split())
+    compact = re.sub(r"[^a-z0-9]+", "", identifier_text.lower())
     for tok in FORBIDDEN_BRAND_TOKENS:
-        if tok in low:
+        if tok in low or tok in compact:
             reasons.append(f"forbidden_brand:{tok}")
-    if FORBIDDEN_LEGACY_HEX in low:
+    if FORBIDDEN_LEGACY_HEX in low or FORBIDDEN_LEGACY_HEX in compact:
         reasons.append("forbidden_legacy_blue")
     if uses_pickle:
         reasons.append("unsafe_pickle")

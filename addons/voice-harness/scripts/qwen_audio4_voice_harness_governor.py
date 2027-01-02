@@ -20,6 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 import math
+import posixpath
 import re
 from typing import Mapping, Sequence
 
@@ -36,7 +37,11 @@ ALLOWED_SPDX_LICENSES: frozenset[str] = frozenset(
 )
 BLOCKED_WRAPPER_HOST_TOKENS: tuple[str, ...] = ("qwen" + "audio4.com",)
 LOCKED_LOCAL_BIOMETRIC_REFS: frozenset[str] = frozenset(
-    {"ref_t3_c011.wav", "voice_ref_en_c09_mohab_real.wav", "voice_p_master.wav"}
+    {"ref_t3_c011.wav", "voice_p_master.wav"}
+)
+LOCKED_LOCAL_BIOMETRIC_PREFIXES: tuple[str, ...] = (
+    "voice_ref_en_c09_",
+    "voice_p_",
 )
 ZDR_ELIGIBLE_CLOUD_MODELS: frozenset[str] = frozenset(
     {"qwen-audio-4-tts", "qwen-audio-4-asr"}
@@ -303,10 +308,23 @@ def evaluate_voice_sovereignty_firewall(
     if requested_vram_mib > ROG_SHARED_VRAM_CAP_MIB:
         reasons.append(f"rog_vram_clamped:{ROG_SHARED_VRAM_CAP_MIB}")
 
-    ref_clean = (voice_ref_path or "").replace("\\", "/").rstrip("/")
-    ref_base = ref_clean.split("/")[-1].strip().lower()
-    if ref_base in LOCKED_LOCAL_BIOMETRIC_REFS:
-        reasons.append(f"locked_biometric_zero_egress:{ref_base}")
+    raw_ref = (voice_ref_path or "").strip()
+    ref_no_query = re.split(r"[?#]", raw_ref, maxsplit=1)[0].replace("\\", "/")
+    ref_segments = [seg.strip().lower() for seg in ref_no_query.split("/") if seg.strip()]
+    norm_ref = posixpath.normpath(ref_no_query) if ref_no_query else ""
+    ref_base = posixpath.basename(norm_ref).strip().lower() if norm_ref not in ("", ".", "/") else ""
+    candidate_refs = [seg for seg in (*ref_segments, ref_base) if seg]
+    matched_bio = next(
+        (
+            cand
+            for cand in candidate_refs
+            if cand in LOCKED_LOCAL_BIOMETRIC_REFS
+            or any(cand.startswith(prefix) for prefix in LOCKED_LOCAL_BIOMETRIC_PREFIXES)
+        ),
+        None,
+    )
+    if matched_bio is not None:
+        reasons.append(f"locked_biometric_zero_egress:{matched_bio}")
         return FirewallVerdict(
             True,
             "LOCAL_ROG_ONLY",
