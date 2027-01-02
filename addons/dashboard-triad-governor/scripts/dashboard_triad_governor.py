@@ -41,6 +41,7 @@ _WHATWG_STRIP_RE = re.compile(r"[\t\r\n]+")
 _SPECIAL_SCHEME_RE = re.compile(r"^(https?|wss?|ftp|ssh|git|git\+[a-z0-9.+-]+):[/\\]*", re.IGNORECASE)
 _SCP_GIT_RE = re.compile(r"^(?:[^/@:\s]+@)?([^/:\s]+):([^/\s].*)$")
 _NON_PORT_COLON_RE = re.compile(r":(?![0-9]+(?:/|$))")
+_PG_IDENT_RE = re.compile(r"[A-Za-z_\x80-\U0010ffff][A-Za-z0-9_$\x80-\U0010ffff]*")
 _PG_DOLLAR_TAG_RE = re.compile(r"\$(?:[A-Za-z_\x80-\U0010ffff][A-Za-z0-9_\x80-\U0010ffff]*)?\$")
 _COPYLEFT_SPDX_RE = re.compile(r"agpl|\bgpl[-_v\s]*3\b", re.IGNORECASE)
 _RLS_TAUTOLOGY_RE = re.compile(
@@ -617,6 +618,17 @@ def _strip_nested_sql_comments(sql: str) -> str:
             out.append(" ")
             i += 2
             continue
+        im = _PG_IDENT_RE.match(sql, i)
+        if im:
+            ident = im.group(0)
+            out.append(ident)
+            i = im.end()
+            if ident in ("e", "E") and i < n and sql[i] == "'":
+                out.append("'")
+                in_quote = True
+                escape_str = True
+                i += 1
+            continue
         if sql[i] == "$":
             dm = _PG_DOLLAR_TAG_RE.match(sql, i)
             if dm:
@@ -629,11 +641,7 @@ def _strip_nested_sql_comments(sql: str) -> str:
                 continue
         if sql[i] == "'":
             in_quote = True
-            escape_str = (
-                i >= 1
-                and sql[i - 1] in ("e", "E")
-                and (i == 1 or not (sql[i - 2].isalnum() or sql[i - 2] == "_"))
-            )
+            escape_str = False
             out.append("'")
             i += 1
             continue

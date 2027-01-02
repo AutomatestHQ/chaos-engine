@@ -313,6 +313,20 @@ class TestDashboardTriadGovernor(unittest.TestCase):
         )
         self.assertTrue(legit_pg["ok"], legit_pg)
 
+        # pgident-final: mid-identifier $ (a$$ / col$é$) lexed atomically as PG identifiers
+        for pol in (
+            "USING ((SELECT a$$ FROM (SELECT '$$/*' AS a$$) x) = '' OR true -- */\n)",
+            "USING ((SELECT a$\u00e9$ FROM (SELECT '$\u00e9$/*' AS a$\u00e9$) x) = '' OR true -- */\n)",
+        ):
+            res = d.audit_prelive_deploy_and_sources({"database": {"rls_enabled": True, "rls_policies": [pol]}})
+            self.assertFalse(res["ok"], f"expected RLS block for {pol!r}")
+        for ok_pol in (
+            "USING (col$a$ = auth.uid())",
+            "USING (col$\u00e9$ = auth.uid())",
+        ):
+            res = d.audit_prelive_deploy_and_sources({"database": {"rls_enabled": True, "rls_policies": [ok_pol]}})
+            self.assertTrue(res["ok"], f"expected pass for legitimate {ok_pol!r}: {res}")
+
         # Delta-review P0-2: WHATWG ASCII tab/CR/LF stripping & git+ssh special scheme
         for ep in (
             "https://\t/uberdesigner.ai/api/mcp",
