@@ -77,3 +77,6 @@ Pins: [INVENTORY.md](INVENTORY.md), [NOTICE.md](NOTICE.md), [license-cve-firewal
 - `scripts/chaos_microgen_governor.py`: Wave CMG clean-room sub-1-MB `.cmg1` L2 cartridge codec, CopyAST-PDA transducer, Shannon-entropy gate & SPDX/VRAM firewall (#1498).
 - `scripts/window_seat_auth_and_concentric_governor.py`: Wave WSA clean-room Window Seat Auth unslop policy schema, WS01..WS07 deterministic oracle registry & UI integrity scanner (#1559).
 - `scripts/felix_bravo_motion_registry_chart_governor.py`: Wave FBM clean-room deterministic 3-branch spring physics, curated UI registry, accessible chart & design-mode agent governor (#1568).
+- `scripts/fgs_cleanroom_3dgs_spdx_governor.py`: Wave FGS clean-room 60 Hz 3DGS 23-target commercial SPDX firewall & shared-VRAM governor (#1597).
+- `scripts/fgs_biomechanical_60hz_invariants.py`: Wave FGS clean-room 60.000 Hz 3DGS biomechanical & rig geometry invariants governor (#1598).
+- `scripts/skh_corpus_frontmatter_and_slot_pack_governor.py`: Wave SKH clean-room 67/100 catalog slot-packing, ADR-SKE frontmatter & addon de-nesting governor (#1601).
