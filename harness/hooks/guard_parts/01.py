@@ -898,8 +898,7 @@ def _is_safe_gh_body_file_opener(prefix: str) -> bool:
             i += 1
             continue
         if ch == "\\" and i + 1 < n:
-            i += 2
-            continue
+            return False
         if ch in {"'", '"'}:
             sl_q = ch
             i += 1
@@ -912,9 +911,7 @@ def _is_safe_gh_body_file_opener(prefix: str) -> bool:
     toks = shell_tokens(prefix)
     if len(toks) < 4:
         return False
-    if "/" in toks[0] or "\\" in toks[0] or toks[0].casefold() not in {"gh", "gh.exe"}:
-        return False
-    if toks[0].casefold() == "gh.exe" and ("'" in prefix or "^" in prefix):
+    if "/" in toks[0] or "\\" in toks[0] or toks[0].casefold() != "gh":
         return False
     idx = 1
     while idx < len(toks):

@@ -60,24 +60,35 @@ _st=lambda r,n:_rj(r/".chaos-engine-state"/n)
 def _patch_paths(pv):
  out,ib,ls=[],False,pv.splitlines()
  for i,l in enumerate(ls):
-  if l.startswith(("*** Begin Patch","*** End Patch","*** End of File","diff --git ")):ib=False;continue
+  if l.startswith(("*** Begin Patch","*** End Patch","*** End of File")):ib=False;continue
+  if l.startswith("diff --git "):
+   ib=False
+   if (gm:=re.match(r"^diff --git\s+(?:a/)?(\S+)\s+(?:b/)?(\S+)\s*$",l)):
+    for tp in (gm.group(1),gm.group(2)):
+     if tp and tp!="/dev/null":out.append(tp)
+   continue
   if (m:=re.match(r"^\*\*\* (?:(?:Update|Add|Delete) File|Move to):\s*(.+)$",l)):
    ib=l.startswith("*** Add File:")
    if (tp:=m.group(1).strip()) and tp!="/dev/null":out.append(tp)
    continue
   if l.startswith("@@"):ib=True;continue
-  if ib and l.startswith("--- ") and i+1<len(ls) and ls[i+1].startswith("+++ ") and (i+2==len(ls) or ls[i+2].startswith("@@")):ib=False
-  if not ib and l.startswith(("+++ ","--- ")):
-   raw=l[4:].split("\t",1)[0].strip()
-   if raw and raw!="/dev/null":
-    tp=raw[2:] if (l.startswith("+++ ") and raw.startswith("b/")) or (l.startswith("--- ") and raw.startswith("a/")) else raw
-    if tp and tp!="/dev/null":out.append(tp)
+  if ib and l.startswith("--- ") and i+1<len(ls) and ls[i+1].startswith("+++ ") and (i+2==len(ls) or ls[i+2].startswith(("@@","diff --git "))):ib=False
+  if not ib:
+   if (rm:=re.match(r"^(?:rename|copy) (?:from|to)\s+(.+)$",l)):
+    if (tp:=rm.group(1).strip()) and tp!="/dev/null":out.append(tp)
+    continue
+   if l.startswith(("+++ ","--- ")):
+    raw=l[4:].split("\t",1)[0].strip()
+    if raw and raw!="/dev/null":
+     tp=raw[2:] if (l.startswith("+++ ") and raw.startswith("b/")) or (l.startswith("--- ") and raw.startswith("a/")) else raw
+     if tp and tp!="/dev/null":out.append(tp)
  return list(dict.fromkeys(out))
+_FPK=("file_path","filePath","path","Path","AbsolutePath","target_file","targetFile","TargetFile","notebook_path","notebookPath")
 def _tgt(tn,ti):
  if not isinstance(ti,dict):return [],False
  try:p=_G["_kernel"].extract_file_payload(tn,ti)
  except Exception:return [],False
- o=[p.path.strip()] if isinstance(p.path,str) and p.path.strip() else []
+ o=[*([p.path.strip()] if isinstance(p.path,str) and p.path.strip() else []),*(v.strip() for k in _FPK if isinstance((v:=ti.get(k)),str) and v.strip())]
  pvs=[*(v for k in _PK if isinstance((v:=ti.get(k)),str) and v),*([p.patch] if p.kind=="patch" and isinstance(p.patch,str) and p.patch else [])]
  ps_pt=[tp for pv in pvs for tp in _patch_paths(pv)] if p.kind=="patch" else []
  return list(dict.fromkeys(o+ps_pt)),p.kind in {"write","edit","patch"}
@@ -263,13 +274,14 @@ def _is_git_rm_cached_only(seg,sl=None):
   if t in ok_flags or re.fullmatch(r"-[rfnq]+",t):continue
   if t.startswith("-") and t!="-":return False
  return cached
+_WIN_SHELLS=frozenset({"powershell","pwsh","cmd"})
 _GH_SAFE_ENV=frozenset({"LANG","TZ","NO_COLOR","TERM","CI","GH_NO_UPDATE_NOTIFIER"})
-def _is_gh_prose_cmd(seg,sl=None):
+def _is_gh_prose_cmd(seg,sl=None,tn=""):
  if not seg or sl is None or "\n" in seg or "\r" in seg or any(t in seg for t in (r'\"',"`","$(","<(",">(", "$'")):return False
  if sl.has_command_substitution(seg):return False
  cl=sl.strip_safe_null_redirections(seg)
  uq=sl.strip_shell_quotes(cl)
- if sl._UNQUOTED_REDIRECT_RE.search(uq) or re.search(r"(?:^|\s)#",uq):return False
+ if "\\" in uq or sl._UNQUOTED_REDIRECT_RE.search(uq) or re.search(r"(?:^|\s)#",uq):return False
  try:parts=shlex.split(cl)
  except ValueError:return False
  i=0
@@ -281,7 +293,7 @@ def _is_gh_prose_cmd(seg,sl=None):
  if i>=len(parts):return False
  exe=parts[i]
  if "/" in exe or "\\" in exe or exe.casefold() not in {"gh","gh.exe"}:return False
- if exe.casefold()=="gh.exe" and ("'" in seg or "^" in seg):return False
+ if (exe.casefold()=="gh.exe" or str(tn).casefold() in _WIN_SHELLS) and any(ch in seg for ch in ("\\","'","^","%","!")):return False
  i+=1
  while i<len(parts):
   t=parts[i]
@@ -289,26 +301,26 @@ def _is_gh_prose_cmd(seg,sl=None):
   if t.startswith("--repo=") or (t.startswith("-R") and len(t)>2):i+=1;continue
   break
  return i+1<len(parts) and parts[i].casefold() in {"pr","issue"} and parts[i+1].casefold() in {"review","comment","create","edit"}
-def _unsafe_model_cmd_hit(raw_cmds):
- sh=_G.get("_strip_safe_gh_data_heredocs");sl=_G.get("_policy") and _G["_policy"]("shell_lex")
+def _unsafe_model_cmd_hit(raw_cmds,tn=""):
+ sh=None if str(tn).casefold() in _WIN_SHELLS else _G.get("_strip_safe_gh_data_heredocs");sl=_G.get("_policy") and _G["_policy"]("shell_lex")
  for c in raw_cmds:
   if not isinstance(c,str) or not c:continue
   sc=sh(c) if callable(sh) else c
   if not (_R["agpl"].search(sc) or _R["bad"].search(sc) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(sc))):continue
   segs=[s for s in (sl.split_raw_shell_segments(sc) if sl is not None else _R["sp"].split(sc)) if s.strip()]
-  if not segs or not all(_is_gh_prose_cmd(s,sl) for s in segs):return True
+  if not segs or not all(_is_gh_prose_cmd(s,sl,tn) for s in segs):return True
  return False
-def _payment_submit_hit(raw_cmds):
- sh=_G.get("_strip_safe_gh_data_heredocs");sl=_G.get("_policy") and _G["_policy"]("shell_lex")
+def _payment_submit_hit(raw_cmds,tn=""):
+ sh=None if str(tn).casefold() in _WIN_SHELLS else _G.get("_strip_safe_gh_data_heredocs");sl=_G.get("_policy") and _G["_policy"]("shell_lex")
  for c in raw_cmds:
   if not isinstance(c,str) or not c:continue
   sc=sh(c) if callable(sh) else c
   if not _R["pay"].search(sc):continue
   segs=[s for s in (sl.split_raw_shell_segments(sc) if sl is not None else _R["sp"].split(sc)) if s.strip()]
-  if not segs or not all(_is_gh_prose_cmd(s,sl) for s in segs):return True
+  if not segs or not all(_is_gh_prose_cmd(s,sl,tn) for s in segs):return True
  return False
-def _state_delete_blocked(raw_cmds,cp):
- sh=_G.get("_strip_safe_gh_data_heredocs");sl=_G.get("_policy") and _G["_policy"]("shell_lex")
+def _state_delete_blocked(raw_cmds,cp,tn=""):
+ sh=None if str(tn).casefold() in _WIN_SHELLS else _G.get("_strip_safe_gh_data_heredocs");sl=_G.get("_policy") and _G["_policy"]("shell_lex")
  for c in raw_cmds:
   if not isinstance(c,str) or not c:continue
   sc=sh(c) if callable(sh) else c
@@ -1240,24 +1252,27 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
  _unesc=lambda s:(re.sub(r"\\u([0-9a-fA-F]{4})",lambda m:chr(int(m.group(1),16)),s) if "\\u" in s else s).replace("\\/","/") if s and ("\\u" in s or "\\/" in s) else s
  add_u=_unesc(add) if add else add
  _2s_hit=False;_tos_mv=False
- if wr and (ps or any(isinstance(d.get(k),str) and d.get(k) for k in _PK)) and (add or any(d.get(k) for k in (*_OK,*_EK,*_PK))):
+ if wr and (ps or any(isinstance(d.get(k),str) and d.get(k) for k in _PK)) and (add or d.get("Append") or d.get("append") or any(d.get(k) for k in (*_OK,*_EK,*_PK))):
   _is_ef=tn.casefold()=="edit_file";_ra=bool(d.get("replace_all") is True or d.get("AllowMultiple") is True)
-  _pairs=[(str(d[a]),str(d[b]),_is_ef or a=="Target" or _ra) for a,b in _PAIR_K if isinstance(d.get(a),str) and isinstance(d.get(b),str) and d[a]]
-  _pairs.extend((str(e[a]),str(e[b]),_is_ef or a=="Target" or _ra or e.get("replace_all") is True or e.get("AllowMultiple") is True) for ek in _EK for e in (d.get(ek) if isinstance(d.get(ek),list) else ()) if isinstance(e,dict) for a,b in _PAIR_K if isinstance(e.get(a),str) and isinstance(e.get(b),str) and e[a])
+  _lb=lambda m:(m.get("StartLine") if "StartLine" in m else m.get("start_line"),m.get("EndLine") if "EndLine" in m else m.get("end_line"),any(k in m for k in ("StartLine","EndLine","start_line","end_line")))
+  _dlb=_lb(d)
+  _pairs=[(str(d[a]),str(d[b]),_is_ef or a=="Target" or _ra,*_dlb) for a,b in _PAIR_K if isinstance(d.get(a),str) and isinstance(d.get(b),str) and d[a]]
+  _pairs.extend((str(e[a]),str(e[b]),_is_ef or a=="Target" or _ra or e.get("replace_all") is True or e.get("AllowMultiple") is True,*_lb(e)) for ek in _EK for e in (d.get(ek) if isinstance(d.get(ek),list) else ()) if isinstance(e,dict) for a,b in _PAIR_K if isinstance(e.get(a),str) and isinstance(e.get(b),str) and e[a])
   _pts=[v for k in _PK if isinstance((v:=d.get(k)),str) and v]
-  if _pairs or _pts:
+  _is_app=bool((d.get("Append") or d.get("append")) and ps)
+  if _pairs or _pts or _is_app:
    def _apply_hunks(src,sec):
     ls,off,hks=src.splitlines(keepends=True),0,re.split(r"(?m)^(@@[^\n]*\n)",sec)
     for i in range(1,len(hks),2):
      m=re.match(r"@@\s*-(\d+)",hks[i]);body=hks[i+1] if i+1<len(hks) else ""
-     ol=[l[1:] for l in body.splitlines(keepends=True) if l.startswith(("-"," ")) and not l.startswith(_UD_HDR)]
-     nl=[l[1:] for l in body.splitlines(keepends=True) if l.startswith(("+"," ")) and not l.startswith(_UD_HDR)]
+     ol=[l[1:] for l in body.splitlines(keepends=True) if l.startswith(("-"," "))]
+     nl=[l[1:] for l in body.splitlines(keepends=True) if l.startswith(("+"," "))]
      if not ol:ls.extend(nl);continue
      st=max(0,(int(m.group(1))-1+off) if m else 0);k=len(ol);on=[x.rstrip("\r\n") for x in ol]
      pos=next((j for j in (st,*range(st,len(ls)-k+1),*range(max(0,st-1),-1,-1)) if 0<=j<=len(ls)-k and [x.rstrip("\r\n") for x in ls[j:j+k]]==on),-1)
      if pos>=0:ls[pos:pos+k]=nl;off+=len(nl)-k
      elif k==1 and st<len(ls) and on[0] and on[0] in ls[st]:ls[st]=ls[st].replace(on[0],nl[0].rstrip("\r\n") if nl else "",1)
-     else:ls.extend(l[1:] for l in body.splitlines(keepends=True) if l.startswith("+") and not l.startswith(_UD_HDR))
+     else:ls.extend(l[1:] for l in body.splitlines(keepends=True) if l.startswith("+"))
     return "".join(ls)
    def _bad_delta(old_s,post_s,tp,moved=False):
     nonlocal _2s_hit,_tos_mv
@@ -1271,17 +1286,87 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
     if moved or svg_act_new:
      if _R["agpl"].search(pu) and (_R["dep"].search(tsl) or not _R["code"].search(tsl)):_2s_hit=True
      if _R["tos"].search(pu):_tos_mv=True
-   if _pairs:
+   def _probe_read(rp):
+    sp=Path(rp) if Path(rp).is_absolute() else cp/rp
+    if not (sp.exists() or sp.is_symlink()) and "/" in _sl(rp) and not Path(rp).is_absolute():
+     sp1=cp/_sl(rp).split("/",1)[1]
+     if sp1.exists() or sp1.is_symlink():sp=sp1
+    return sp,_rb(sp,524288)
+   def _split_udiff(txt):
+    secs,cur,ib,sh=[], [], False, False
+    ls=txt.splitlines(keepends=True)
+    for i,l in enumerate(ls):
+     if l.startswith("diff --git "):
+      if cur:secs.append("".join(cur))
+      cur=[l];ib=False;sh=False;continue
+     if l.startswith("@@"):ib=True;sh=True;cur.append(l);continue
+     isp=l.startswith("--- ") and i+1<len(ls) and ls[i+1].startswith("+++ ") and (i+2==len(ls) or ls[i+2].startswith(("@@","diff --git ")))
+     if isp and (ib or sh):
+      if cur:secs.append("".join(cur))
+      cur=[l];ib=False;sh=True;continue
+     if isp:sh=True
+     cur.append(l)
+    if cur:secs.append("".join(cur))
+    return secs
+   def _scan_udiff(ud):
+    nonlocal _2s_hit
+    _fpk_ps=[v.strip() for k in _FPK if isinstance((v:=d.get(k)),str) and v.strip()]
+    for sec in _split_udiff(ud):
+     if not sec.strip():continue
+     rf=re.search(r"(?m)^(?:rename|copy) from\s+([^\r\n]+)$",sec);rt_=re.search(r"(?m)^(?:rename|copy) to\s+([^\r\n]+)$",sec)
+     if rf and rt_:
+      srp,drp=rf.group(1).strip(),rt_.group(1).strip()
+      sp,eb=_probe_read(srp)
+      if eb is None and (sp.exists() or sp.is_symlink()):
+       dsl=_sl(drp)
+       if not _R["dt"].search(dsl) or dsl.casefold().endswith(".svg"):_2s_hit=True;break
+      src=eb.decode("utf-8","replace") if eb is not None else ""
+      _bad_delta("",_apply_hunks(src,sec),drp,moved=True)
+      if _2s_hit:break
+      continue
+     upts=_patch_paths(sec) or _fpk_ps
+     if not upts:_bad_delta("",_patch_added(sec),"<patch>",moved=True)
+     for rp in upts:
+      sp,eb=_probe_read(rp)
+      if eb is None:
+       if sp.exists() or sp.is_symlink():
+        dsl=_sl(rp)
+        if not _R["dt"].search(dsl) or dsl.casefold().endswith(".svg"):_2s_hit=True;break
+       _bad_delta("",_patch_added(sec),rp,moved=True)
+      else:
+       old_s=eb.decode("utf-8","replace");_bad_delta(old_s,_apply_hunks(old_s,sec),rp)
+      if _2s_hit:break
+     if _2s_hit:break
+   if _is_app:
+    for _rp in ps:
+     _sp,_eb=_probe_read(_rp)
+     if _eb is None:
+      if _sp.exists() or _sp.is_symlink():
+       _dsl=_sl(_rp)
+       if not _R["dt"].search(_dsl) or _dsl.casefold().endswith(".svg"):_2s_hit=True;break
+      continue
+     _old_src=_eb.decode("utf-8","replace");_bad_delta(_old_src,_old_src+add,_rp)
+     if _2s_hit:break
+   if _pairs and not _2s_hit:
     for _rp in ps:
      if (_eb:=_rb(Path(_rp) if Path(_rp).is_absolute() else cp/_rp,524288)) is None:continue
      _old_src=_eb.decode("utf-8","replace");_post=_old_src
-     for _old,_new,_all in _pairs:_post=_post.replace(_old,_new,-1 if _all else 1)
+     for _old,_new,_all,_sln,_eln,_has_lb in _pairs:
+      if _has_lb and not _all:
+       _ls=_post.splitlines(keepends=True)
+       _lo=max(0,(_sln-1) if _oi(_sln) and _sln>=1 else 0);_hi=min(len(_ls),_eln if _oi(_eln) and _eln>=1 else len(_ls))
+       _seg="".join(_ls[_lo:_hi]);_ns=_seg.replace(_old,_new,1)
+       _post=("".join(_ls[:_lo])+_ns+"".join(_ls[_hi:])) if _ns!=_seg else _post.replace(_old,_new,-1)
+      else:_post=_post.replace(_old,_new,-1 if _all else 1)
      _bad_delta(_old_src,_post,_rp)
      if _2s_hit:break
    for _pt in (_pts if not _2s_hit else ()):
     if re.search(r"(?m)^\*\*\* (?:Update|Add|Delete) File:\s*",_pt):
      _ptb=re.sub(r"(?m)^\*\*\* (?:Begin|End) Patch[^\r\n]*\r?\n?","",_pt)
      _psec=re.split(r"(?m)^\*\*\* (Update|Add|Delete) File:\s*([^\r\n]+)\r?\n?",_ptb)
+     if _psec[0].strip() and re.search(r"(?m)^(?:---|[+][+][+]|@@|diff --git |(?:rename|copy) (?:from|to) )",_psec[0]):
+      _scan_udiff(_psec[0])
+      if _2s_hit:break
      _vf,_od,_mv={},{},set()
      def _pk(rp):
       try:return str((Path(rp) if Path(rp).is_absolute() else cp/rp).resolve())
@@ -1313,27 +1398,21 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
        _bad_delta(_base,_post,_tp,moved=bool(_dst or _tk in _mv))
       if _2s_hit:break
     else:
-     _upts=_patch_paths(_pt) or ([_pp.strip()] if isinstance((_pp:=next((d.get(k) for k in ("file_path","filePath","path","Path","AbsolutePath","target_file","targetFile","TargetFile") if isinstance(d.get(k),str) and d.get(k).strip()),"")),str) and _pp.strip() else [])
-     if not _upts:_bad_delta("",_patch_added(_pt),"<patch>",moved=True)
-     for _rp in _upts:
-      _eb=_rb(Path(_rp) if Path(_rp).is_absolute() else cp/_rp,524288)
-      if _eb is None:_bad_delta("",_patch_added(_pt),_rp,moved=True)
-      else:_old_src=_eb.decode("utf-8","replace");_bad_delta(_old_src,_apply_hunks(_old_src,_pt),_rp)
-      if _2s_hit:break
+     _scan_udiff(_pt)
     if _2s_hit:break
  _pdl=wr and _is_policy_denylist_json(ps,add)
  _wadd_u=add_u if _wadd else ""
- if _unsafe_model_cmd_hit(raw_cmds) or (wr and add_u and _R["agpl"].search(add_u) and (any(_R["dep"].search(_sl(p)) for p in ps) or (not all(_R["code"].search(_sl(p)) for p in ps) and not _pdl))) or _2s_hit or (not _pdl and _wadd and (_R["bad"].search(_wadd) or _R["bad"].search(_wadd_u) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(_wadd)) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(_wadd_u)))):return "UNSAFE_WORKER_MODEL_DENY"
+ if _unsafe_model_cmd_hit(raw_cmds,tn) or (wr and add_u and _R["agpl"].search(add_u) and (any(_R["dep"].search(_sl(p)) for p in ps) or (not all(_R["code"].search(_sl(p)) for p in ps) and not _pdl))) or _2s_hit or (not _pdl and _wadd and (_R["bad"].search(_wadd) or _R["bad"].search(_wadd_u) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(_wadd)) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(_wadd_u)))):return "UNSAFE_WORKER_MODEL_DENY"
  if cmds and (_R["lit"].search(cmds) or ((_R["car"].search(cmds) or "secret" in d or "account" in d) and (pin:=_orig(str(d.get("sut_origin") or d.get("base_origin") or ev.get("sut_origin") or ev.get("base_origin") or (om.group(1) if (om:=_R["ofl"].search(cmds)) else "")))) and any((o:=_orig(u)) and o!=pin for u in _R["url"].findall(cmds+" "+str(d.get("url") or d.get("target_url") or ""))))):return "SUT_CROSS_ORIGIN_SECRET_DENY"
  md,cl=str(d.get("mode") or ev.get("mode") or ev.get("phase") or "").casefold(),cmds.casefold()
- if cmds and (_payment_submit_hit(raw_cmds) or ("explor" in md+cl and ("card" in cl or "pan" in cl) and any((g:=re.sub(r"[ -]","",m.group(1))) not in _TPAN and _luhn(g) for m in _R["pan"].finditer(cmds)))):return "EXPLORATORY_PAYMENT_SUBMIT_DENY"
+ if cmds and (_payment_submit_hit(raw_cmds,tn) or ("explor" in md+cl and ("card" in cl or "pan" in cl) and any((g:=re.sub(r"[ -]","",m.group(1))) not in _TPAN and _luhn(g) for m in _R["pan"].finditer(cmds)))):return "EXPLORATORY_PAYMENT_SUBMIT_DENY"
  if cmds and _R["up"].search(cmds) and any(not _R["red"].search(m.group(0)) for m in _R["trc"].finditer(cmds)):return "UNREDACTED_TRACE_UPLOAD_DENY"
  if wr and any(_R["tf"].search(_sl(p)) for p in ps) and ev.get("owner_authorized") is not True:
   rem="\n".join([*(str(d[k]) for k in _OK if isinstance(d.get(k),str)),*_ei(d,_OK),*(l[1:] for k in _PK if isinstance((v:=d.get(k)),str) for l in v.splitlines() if l.startswith("-") and not l.startswith(_UD_HDR))])
   if not rem and tn.casefold() in {"write","write_file","write_to_file","create_file"}:rem="\n".join(b.decode("utf-8","replace") for rp in ps if (b:=_rb(Path(rp) if Path(rp).is_absolute() else cp/rp)) is not None)
   if (".knownDefect(" in rem and ".knownDefect(" not in add) or (any(x in (md+str(ev.get("branch") or "")+str(d.get("reason") or "")).casefold() for x in ("heal-ci","self_heal","auto_heal")) and (_R["skp"].search(add) or len(_R["asr"].findall(add))<len(_R["asr"].findall(rem)))):return "L6_ORACLE_IMMUTABILITY_DENY"
  if (nb and _R["tos"].search(nb)) or (_wadd_u and _R["tos"].search(_wadd_u)) or _tos_mv:return "INV-TOS-01"
- if _state_delete_blocked(raw_cmds,cp) or (tn.casefold() in {"delete","delete_file"} and any(s in _sl(p) for p in ps for s in (".chaos-engine",".git/worktrees"))):return "CE-STATE-IMMUTABLE-001"
+ if _state_delete_blocked(raw_cmds,cp,tn) or (tn.casefold() in {"delete","delete_file"} and any(s in _sl(p) for p in ps for s in (".chaos-engine",".git/worktrees"))):return "CE-STATE-IMMUTABLE-001"
  if cmds and (gw:=_git(cp))[1] and gw[0]:
   ins=tuple(x for x in raw_cmds if isinstance(x,str));scan="\n".join(_G["_inspected_commands"](ins,cp) if callable(_G.get("_inspected_commands")) else ins)
   if "git" in scan.casefold():
