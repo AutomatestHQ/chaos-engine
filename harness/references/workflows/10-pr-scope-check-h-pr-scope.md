@@ -58,7 +58,7 @@ Wired into `scripts/ci/overlay_pre_push.py` (`pr_scope_failures`) and
 
 ### Rule
 
-**H-SCOPE** covers Designer's scope-discipline brief — **not** PR diff vs `## Scope`
+**H-SCOPE** covers the design scope-discipline brief — **not** PR diff vs `## Scope`
 (that is [H-PR-SCOPE](../execution-workflows.md#pr-scope-check-h-pr-scope)).
 
 1. **Spoken-lock titles keep scope words (L41).** Ear-locked titles must retain
@@ -75,7 +75,7 @@ Wired into `scripts/ci/overlay_pre_push.py` (`pr_scope_failures`) and
 Near-title similarity alone let a retitle drop the scope noun (Q25 / penetration
 testing class). Parallel WIP without path claims multiplies conflicts and missed
 retros. Naming the PR-diff gate "H-SCOPE" hid these checks from workers looking
-up Designer's brief.
+up the design brief.
 
 ### Check
 

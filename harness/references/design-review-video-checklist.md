@@ -140,7 +140,7 @@ User-requested multi-turn runs follow [X-turn PDCA loop](delivery-cycle.md#x-tur
 
 - **Orchestrator:** Plan and Do, then an adversarial self-Check of its own
   diff or artifact before handing it over. Does **not** implement media
-  generation; delegates that to the design-capable implementer (Designer).
+  generation; delegates that to the design-capable implementer (Coach).
 - **Reviewer:** a separate agent that Checks the actual diff, rendered output,
   and evidence; never a self-report.
 
@@ -245,7 +245,7 @@ absent evidence. Prefer
 
 ### Why
 
-Designer review caught gates that passed with zero observations or missing
+Design review caught gates that passed with zero observations or missing
 files after adversarial review had signed off (prior designer-review miss class).
 
 ### Check

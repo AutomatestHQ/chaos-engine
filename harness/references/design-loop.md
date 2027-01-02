@@ -19,9 +19,8 @@ spec.
   reviewer subagent authors findings. The orchestrator does not write the doc
   or invent review issues.
 - **Media generation** (video, avatar / lip-sync, stills, voice renders, QC
-  pipelines) is owned by the design-capable implementer (Designer in multi-bot
-  teams). The orchestrator plans, delegates, and accepts or rejects; it does
-  not generate those artifacts itself or via its own executors.
+  pipelines) is owned by the design-capable implementer (Coach). The orchestrator plans, delegates, and accepts or rejects; it
+  does not generate those artifacts itself or via its own executors.
 - Loop until the reviewer reports **0 open issues**. Nits count. For **media
   / video / caption** loops: freeze a committed `METHOD.md` plus measurement
   script **before** round 1 (L53);

@@ -1,6 +1,6 @@
 """
 Fail-closed gates for CE 2026-11-02 mega cleanup lessons (#7692–#7721 subset).
-Dedupe: Designer L5 alias-audit, E1/E2 stop-scope, C1–C6, E3 yt-metadata, Designer L6/L7,
+Dedupe: Design L5 alias-audit, E1/E2 stop-scope, C1–C6, E3 yt-metadata, Design L6/L7,
 public_facts, verify_dropped, and box_disk_guard already shipped — this module
 extends or wraps them; it does not re-implement those cores.
 Each evaluate_* returns {"ok": bool, "hits": list, "error": str|None}.

@@ -1630,7 +1630,7 @@ SIGN / schedule of any long chapter or LQ that shares a source with Shorts or Q 
 
 # Memory dump = own shard only
 
-Field (post-.7): Designer 82/209, Coordinator 123/126, Writer 66−1, Bot-D 110/219 — own-shard expected.
+Field (post-.7): design lane 82/209, coordinator 123/126, writer 66−1, bot D 110/219 — own-shard expected.
 
 Expected total is this bot's shard, not the shared/other-bot pool. Truncated
 host text → required ReadTranscript fallback; receipt lists uncaptured ids.
@@ -1811,7 +1811,7 @@ against independent word-level ASR closes that class.
 
 ## Source
 
-Designer field retro 2026-10-31 (MG r1 + r2 onset). Companions: L02, L39, L41, L49, L64.
+Design field retro 2026-10-31 (MG r1 + r2 onset). Companions: L02, L39, L41, L49, L64.
 
 ## L81 NO-SELF-CLOCK (CE 2026.10.31.8)
 
@@ -2578,7 +2578,7 @@ Shared helper: [`human_cue.py`](../../../design-qc/scripts/human_cue.py).
 
 ## Source
 
-Designer field retro 2026-10-31 (designer-workspace coverage helper, ported
+Design field retro 2026-10-31 (designer-workspace coverage helper, ported
 project-neutral). Companions: L35, L44, L63, L39.
 
 <a id="video-caption-handoff"></a>
