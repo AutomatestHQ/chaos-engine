@@ -90,9 +90,7 @@ public-contract, irreversible, or outbound; [delivery cycle](delivery-cycle.md))
 
 ## Merge and rebase
 
-Never force-push a branch under open review. Prefer append-only fix commits. If a
-rebase is required, the orchestrator pauses reviewers, rebases, then requests a
-fresh sign-off on the new SHA. Merge with head-SHA match. Never run `gh pr merge --auto`. If the base ruleset has `merge_queue`, enqueue with `gh pr merge` and no strategy flag; otherwise run `gh pr merge --merge` only after required checks are green and review threads are resolved.
+Never force-push a branch under open review. Prefer append-only fix commits. Before syncing an open PR branch that fell behind `origin/main`, check branch rulesets for `required_linear_history` (`gh api repos/<owner>/<repo>/rules/branches/main --jq '[.[] | select(.type=="required_linear_history")] | length'`). When `required_linear_history` is absent (including `merge_queue` repos), prefer a clean 2-parent merge + regular push (`git fetch origin main && git merge --no-edit origin/main && git push`) instead of `git rebase origin/main` + `--force-with-lease`; this avoids history rewrites, avoids `secret_guard` `force-push-without-approval` blocks, and preserves sibling-session pushes. Only when a ruleset requires linear history should the orchestrator pause reviewers, rebase, request owner force-push approval, and obtain a fresh sign-off on the new SHA. Merge with head-SHA match. Never run `gh pr merge --auto`. If the base ruleset has `merge_queue`, enqueue with `gh pr merge` and no strategy flag; otherwise run `gh pr merge --merge` only after required checks are green and review threads are resolved.
 
 ## Post-merge own cleanup
 

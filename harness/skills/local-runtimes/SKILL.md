@@ -45,3 +45,4 @@ Shared loopback probe helper: `scripts/_probe_common.py` (used by `colibri`, `fr
 Clean-room speculative/XKV compositor helper: `scripts/inference_compositor.py` (cost-inequality `exit 75` arbitrator, Neural Reflex bandit, OECP-1/XKV1 validator, seqlock snapshot, ABBA receipt auditor).
 Offline `.ovsvoice` persona, triple-stack SPDX, zero-hang load & log/proxy hygiene governor: `scripts/ovsvoice_persona_and_runtime_governor.py`.
 Egyptian Arabic (`arz`/`avl`) voice refinement, anti-collapse dialect router, Arch 1 VRAM/vocab & MCP schema governor: `scripts/egyptian_voice_refinement_and_dialect_governor.py`.
+Bilingual studio corpus curation, tombstoned voice firewall (`KM`/`VN`/`BY`/`AX`) & ROG GPU lease / `tmux` `<= 1,500 B` / CPU Whisper guard: `scripts/bilingual_studio_corpus_and_gpu_lease_governor.py`.

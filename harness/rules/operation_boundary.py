@@ -118,6 +118,7 @@ strip_non_shell_heredocs = _POLICY.strip_non_shell_heredocs
 relayed_delete_block = _POLICY.relayed_delete_block
 relayed_delete_hint = _POLICY.relayed_delete_hint
 secret_failures = _POLICY.secret_failures
+secret_command_hint = _POLICY.secret_command_hint
 _STAGE = _POLICY._STAGE
 _STAGE_FLAG = _POLICY._STAGE_FLAG
 _EMPTY_TREE = _POLICY._EMPTY_TREE

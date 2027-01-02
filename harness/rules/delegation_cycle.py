@@ -46,8 +46,11 @@ _PASSWORD = _LazyPattern(
  re.I,
 )
 _PLACEHOLDER_VALUE = _LazyPattern(
- r"^(?:#.*|//.*|\$\w+|<[^>]*>|changeme|placeholder|todo|\*+|x{3,}|your_token|''|\"\")$",
+ r"""^(?:#.*|//.*|\$\w+|<[^>]*>|'<[^<>'"\n]{1,64}>'|"<[^<>'"\n]{1,64}>"|\.{3,}|'\.{3,}'|"\.{3,}"|\u2026|'\u2026'|"\u2026"|changeme|placeholder|todo|\*+|x{3,}|your_token|''|"")$""",
  re.I,
+)
+_PROSE_FAKE_PLACEHOLDER = _LazyPattern(
+ r"""^(?:FAKE_[A-Z0-9_]{1,40}|'FAKE_[A-Z0-9_]{1,40}'|"FAKE_[A-Z0-9_]{1,40}")$"""
 )
 _QUOTE_CLOSING = _LazyPattern(r"^['\"][)\]},;:\s]*$")
 _BARE_NAME = _LazyPattern(r"^[A-Za-z_][\w]*$")
@@ -182,6 +185,8 @@ def _extract_rhs(text: str, start: int) -> str:
  tail = text[start:max_scan]
  prose = _in_prose_context(text, start)
  enclosing_quote = _keyword_open_quote(text, start)
+ line_start = max(text.rfind("\n", 0, start), text.rfind("\r", 0, start)) + 1
+ in_backtick = not enclosing_quote and text[line_start:start].count("`") % 2 == 1
  quote = ""
  escaped = False
  depth = 0
@@ -208,6 +213,9 @@ def _extract_rhs(text: str, start: int) -> str:
    idx += 1
    continue
   if enclosing_quote and depth == 0 and ch == enclosing_quote:
+   stop = idx
+   break
+  if in_backtick and depth == 0 and ch == "`":
    stop = idx
    break
   if ch in ("'", '"'):
@@ -1042,7 +1050,7 @@ def _is_safe_comprehension(expr: str) -> bool:
  if not elt or not iter_expr:
   return False
  return _is_safe_value(elt, "=") and _is_safe_value(iter_expr, "=")
-def _is_safe_value(value: str, op: str = "=", *, inside_quote: bool = False) -> bool:
+def _is_safe_value(value: str, op: str = "=", *, inside_quote: bool = False, in_prose: bool = False) -> bool:
  """True when an extracted RHS is a placeholder, template, type, or safe code expression."""
  candidate = _split_type_annotation(op, value).strip()
  if not candidate:
@@ -1050,6 +1058,8 @@ def _is_safe_value(value: str, op: str = "=", *, inside_quote: bool = False) -> 
  if candidate.endswith("?") and op == ":" and _valid_type_words(candidate[:-1]):
   return True
  if _PLACEHOLDER_VALUE.match(candidate) or _QUOTE_CLOSING.match(candidate):
+  return True
+ if (inside_quote or in_prose) and _PROSE_FAKE_PLACEHOLDER.match(candidate):
   return True
  if _is_safe_template_expr(candidate) or _is_safe_fstring(candidate) or _is_safe_single_brace(candidate, inside_quote=inside_quote):
   return True
@@ -1085,8 +1095,9 @@ def _password_hit(text: str) -> bool:
    continue
   op = match.group("op")
   in_quote = bool(_keyword_open_quote(source, match.start()))
+  in_prose = _in_prose_context(source, match.start())
   rhs = _extract_rhs(source, match.end())
-  if not rhs or _is_safe_value(rhs, op, inside_quote=in_quote):
+  if not rhs or _is_safe_value(rhs, op, inside_quote=in_quote, in_prose=in_prose):
    continue
   return True
  return False

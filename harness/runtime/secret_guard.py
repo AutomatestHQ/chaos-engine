@@ -1001,7 +1001,8 @@ def _force_push_refused(root: Path, refs: str) -> str:
   return ""
  return (
   "secret_guard BLOCKED force-push (force-push-without-approval): "
-  "run `tool.py force-push-approve -- <command>` with explicit owner approval."
+  "on repos without `required_linear_history`, prefer `git fetch origin main && git merge origin/main && git push` instead of rebase+force-push; "
+  "otherwise run `tool.py force-push-approve -- <command>` with explicit owner approval."
  )
 def main(argv: list[str], stdin: str = "") -> int:
  """Run the guard; return the process exit code."""
