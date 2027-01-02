@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import math
+import ntpath
 import re
 from typing import Any, Mapping
 import unicodedata
@@ -25,6 +26,7 @@ DEFAULT_HOOK_P95_BASELINES_MS: dict[str, float] = {
 _FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", re.DOTALL)
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 _WIN_APPS_PYTHON_RE = re.compile(r"(?:^|\\)windowsapps\\pythonw?(?:3(?:\.\d+t?)?)?(?:\.exe)?$")
+_YAML_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
 _BLOCK_SCALAR_HDR_RE = re.compile(r"^[>|](?:[+-]\d?|\d[+-]?)?$")
 _BARE_CR_RE = re.compile(r"\r(?!\n)")
 _UNICODE_LINE_SEPS: tuple[str, ...] = ("\u0085", "\u2028", "\u2029")
@@ -54,8 +56,12 @@ def resolve_windows_python_fallback(candidate_path: str, probe_exit_code: int) -
     unquoted = cleaned
     if len(unquoted) >= 2 and unquoted[0] == unquoted[-1] and unquoted[0] in ('"', "'"):
         unquoted = unquoted[1:-1].strip()
-    norm = re.sub(r"\\+", r"\\", unquoted.replace("/", "\\")).rstrip(".").lower()
-    if _WIN_APPS_PYTHON_RE.search(norm):
+    if not unquoted:
+        raise ValueError("candidate_path must not be empty")
+    slashed = unquoted.replace("/", "\\")
+    norm_raw = re.sub(r"\\+", r"\\", slashed).rstrip(".").lower()
+    norm_nt = ntpath.normpath(slashed).rstrip(".").lower()
+    if _WIN_APPS_PYTHON_RE.search(norm_raw) or _WIN_APPS_PYTHON_RE.search(norm_nt):
         return ["py", "-3"]
     return [unquoted]
 
@@ -147,9 +153,15 @@ def parse_live_skill_frontmatter(markdown_text: str) -> dict[str, str]:
         if ":" not in raw_line:
             raise ValueError(f"Malformed frontmatter line: {raw_line!r}")
         k, v = raw_line.split(":", 1)
-        key = _unquote_yaml_scalar(k).strip()
-        if not key:
-            raise ValueError("Empty frontmatter key")
+        k_raw = k.strip()
+        if not k_raw or k_raw[0] in ("{", "[", "?", "&", "*"):
+            raise ValueError(f"Unsupported YAML flow or complex frontmatter key: {k_raw!r}")
+        if len(k_raw) >= 2 and k_raw[0] == k_raw[-1] and k_raw[0] in ('"', "'"):
+            if "\\" in k_raw[1:-1]:
+                raise ValueError(f"Escape sequence not allowed in frontmatter key: {k_raw!r}")
+        key = _unquote_yaml_scalar(k_raw).strip()
+        if not key or not _YAML_KEY_RE.match(key):
+            raise ValueError(f"Invalid frontmatter key: {key!r}")
         if key in out:
             raise ValueError(f"Duplicate frontmatter key: {key}")
         val = v.strip()

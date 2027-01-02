@@ -243,6 +243,54 @@ class TestDashboardTriadGovernor(unittest.TestCase):
         )
         self.assertFalse(d.audit_cross_surface_brand_parity({"a": " {b} ", "b": " {a} "}, {}, "chaos")["ok"])
 
+    def test_r2_remediation_sql_lexer_whatwg_and_opaque_plate(self) -> None:
+        # R2 P0-1: single-pass PostgreSQL lexer (-- / nested /* */ / quotes / E'...' / unclosed fail-closed)
+        for pol in (
+            "USING (-- /*\n true)",
+            "USING (-- don't\n /* x */ true)",
+            "USING ('--' != role OR true)",
+            "USING (true -- /*\n)",
+            "USING (E'foo\\'bar' = '' OR true)",
+            "USING (/* unclosed comment",
+            "USING ('unclosed quote",
+        ):
+            res = d.audit_prelive_deploy_and_sources({"database": {"rls_enabled": True, "rls_policies": [pol]}})
+            self.assertFalse(res["ok"], f"expected RLS block for {pol!r}")
+            self.assertTrue(any("tautological_rls" in x for x in res["gates"]["database_secured"]), pol)
+
+        # Legitimate PostgreSQL policy with escaped apostrophe still passes
+        legit = d.audit_prelive_deploy_and_sources(
+            {"database": {"rls_enabled": True, "rls_policies": ["USING (role = 'admin''s' AND auth.uid() = owner_id)"]}}
+        )
+        self.assertTrue(legit["ok"], legit)
+
+        # R2 P0-2: WHATWG special-scheme URLs, ;param path segments, ssh://host:owner/repo
+        for ep in (
+            "https:///uberdesigner.ai/api/mcp",
+            "https:/uberdesigner.ai/api/mcp",
+            "https:uberdesigner.ai/api/mcp",
+            "http:uberdesigner.ai/api/mcp",
+            "wss:/uberdesigner.ai/api/mcp",
+            "https:\\uberdesigner.ai/api/mcp",
+            "https://github.com/bogdan239/uberdesigner-studio;v=1",
+            "https://github.com/bogdan239;v=1/uberdesigner-studio",
+            "ssh://git@github.com:bogdan239/uberdesigner-studio",
+        ):
+            res = d.scan_prompt_and_spdx_firewall("", [ep], [])
+            self.assertFalse(res["ok"], f"expected block for {ep!r}: {res}")
+
+        # R2 P1-1: transparent 4/8-digit hex rejected for automatest solid-white wordmark plate
+        for transparent in ("#FFFFFF00", "#FFF0", "#FFFFFF80", "#FFF8"):
+            res = d.audit_cross_surface_brand_parity(
+                {}, {"wordmark_plate": transparent, "wordmark_plate_height_h": 1.0}, "automatest"
+            )
+            self.assertFalse(res["ok"], f"expected fail for transparent plate {transparent}")
+        for opaque in ("#FFFFFF", "#FFF", "#FFFFFFFF", "#FFFF"):
+            res = d.audit_cross_surface_brand_parity(
+                {}, {"wordmark_plate": opaque, "wordmark_plate_height_h": 1.0}, "automatest"
+            )
+            self.assertTrue(res["ok"], f"expected pass for opaque plate {opaque}: {res}")
+
 
 if __name__ == "__main__":
     unittest.main()

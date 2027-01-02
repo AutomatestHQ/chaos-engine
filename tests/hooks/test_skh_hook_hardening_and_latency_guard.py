@@ -96,6 +96,22 @@ class SkhHookHardeningTests(unittest.TestCase):
         folded = parse_live_skill_frontmatter("---\nname: caveman\ndescription: >-\n  Use when brief.\n---\n")
         self.assertEqual(folded["description"], "Use when brief.")
 
+        # R2 P2-1: empty quoted path raises ValueError; WindowsApps\.\python3.exe resolves to py -3
+        with self.assertRaises(ValueError):
+            resolve_windows_python_fallback('""', 0)
+        with self.assertRaises(ValueError):
+            resolve_windows_python_fallback("'   '", 0)
+        self.assertEqual(
+            resolve_windows_python_fallback(r"C:\Users\dev\AppData\Local\Microsoft\WindowsApps\.\python3.exe", 0),
+            ["py", "-3"],
+        )
+
+        # R2 P2-2: YAML escape duplicate key & flow-mapping smuggling rejected fail-closed
+        with self.assertRaises(ValueError):
+            parse_live_skill_frontmatter('---\nname: safe\n"n\\x61me": evil\n---\n')
+        with self.assertRaises(ValueError):
+            parse_live_skill_frontmatter("---\n{name: evil, description: bad}\n---\n")
+
 
 if __name__ == "__main__":
     unittest.main()

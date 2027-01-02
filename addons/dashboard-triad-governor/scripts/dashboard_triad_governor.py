@@ -37,9 +37,10 @@ _INVISIBLE_RE = re.compile(
     r"\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0100-\U000e01ef]"
 )
 _UTS46_DOTS_TABLE = str.maketrans({"\u3002": ".", "\uff0e": ".", "\uff61": "."})
+_SPECIAL_SCHEME_RE = re.compile(r"^(https?|wss?|ftp|ssh|git|git\+https?):[/\\]*", re.IGNORECASE)
 _SCP_GIT_RE = re.compile(r"^(?:[^/@:\s]+@)?([^/:\s]+):([^/\s].*)$")
+_NON_PORT_COLON_RE = re.compile(r":(?![0-9]+(?:/|$))")
 _COPYLEFT_SPDX_RE = re.compile(r"agpl|\bgpl[-_v\s]*3\b", re.IGNORECASE)
-_SQL_LINE_COMMENT_RE = re.compile(r"--[^\n]*")
 _RLS_TAUTOLOGY_RE = re.compile(
     r"(?:"
     r"\b(?:using|with\s+check)\s*\(+\s*(?:true(?:\s*::\s*bool(?:ean)?)?|not\s*\(?\s*false(?:\s*::\s*bool(?:ean)?)?\s*\)?)\s*\)+"
@@ -157,6 +158,25 @@ def _normalize_hex(raw: str) -> str | None:
     return f"#{s.upper()}"
 
 
+def _normalize_opaque_hex(raw: str) -> str | None:
+    """Normalize CSS hex requiring 100% opacity (3/6-digit, or 4/8-digit with F/FF alpha)."""
+    if not isinstance(raw, str) or "\x00" in raw:
+        return None
+    s = _strip_invisible(raw).strip()
+    if not _HEX_COLOR_RE.match(s):
+        return None
+    s = s.lstrip("#").upper()
+    if len(s) == 3:
+        return f"#{''.join(c * 2 for c in s)}"
+    if len(s) == 6:
+        return f"#{s}"
+    if len(s) == 4:
+        return f"#{''.join(c * 2 for c in s[:3])}" if s[3] == "F" else None
+    if len(s) == 8:
+        return f"#{s[:6]}" if s[6:8] == "FF" else None
+    return None
+
+
 def _normalize_host(raw_host: str) -> set[str]:
     """Normalize host with NFKC, UTS#46 dot folding, and IDNA ASCII/Unicode forms."""
     out: set[str] = set()
@@ -177,32 +197,41 @@ def _normalize_host(raw_host: str) -> set[str]:
 
 
 def _extract_repo_pairs(path_text: str) -> set[str]:
-    """Extract normalized `owner/repo` pairs (stripping `.git` and folding `_` -> `-`)."""
+    """Extract normalized `owner/repo` pairs (stripping `;param`, `.git`, and folding `_` -> `-`)."""
     out: set[str] = set()
     cleaned = path_text.replace("\\", "/")
-    for candidate in (cleaned, posixpath.normpath(cleaned)):
-        parts = [seg.strip().lower() for seg in candidate.split("/") if seg.strip()]
-        for idx in range(len(parts)):
-            cur = parts[idx]
-            cur_nogit = cur[:-4] if cur.endswith(".git") else cur
-            out.add(cur_nogit)
-            out.add(cur_nogit.replace("_", "-"))
-            if idx + 1 < len(parts):
-                nxt = parts[idx + 1]
-                nxt_nogit = nxt[:-4] if nxt.endswith(".git") else nxt
-                out.add(f"{cur}/{nxt_nogit}")
-                out.add(f"{cur.replace('_', '-')}/{nxt_nogit.replace('_', '-')}")
+    colon_folded = _NON_PORT_COLON_RE.sub("/", cleaned)
+    for raw_cand in (cleaned, colon_folded):
+        stripped_segs = [seg.split(";", 1)[0].strip().lower() for seg in raw_cand.split("/")]
+        rebuilt = "/".join(seg for seg in stripped_segs if seg)
+        for candidate in (rebuilt, posixpath.normpath(rebuilt) if rebuilt else ""):
+            parts = [seg.strip().lower() for seg in candidate.split("/") if seg.strip()]
+            for idx in range(len(parts)):
+                cur = parts[idx]
+                cur_nogit = cur[:-4] if cur.endswith(".git") else cur
+                out.add(cur_nogit)
+                out.add(cur_nogit.replace("_", "-"))
+                if idx + 1 < len(parts):
+                    nxt = parts[idx + 1]
+                    nxt_nogit = nxt[:-4] if nxt.endswith(".git") else nxt
+                    out.add(f"{cur}/{nxt_nogit}")
+                    out.add(f"{cur.replace('_', '-')}/{nxt_nogit.replace('_', '-')}")
     return out
 
 
 def _normalize_scp_to_url(s: str) -> str:
-    """Convert git SCP syntax (`user@host:owner/repo`) into URL form."""
-    if "://" in s:
-        return s
-    m = _SCP_GIT_RE.match(s.strip())
+    """Normalize WHATWG special schemes and git SCP syntax (`user@host:owner/repo`) into URL form."""
+    st = s.strip()
+    sm = _SPECIAL_SCHEME_RE.match(st)
+    if sm:
+        rest = st[sm.end() :].lstrip("/\\")
+        return f"{sm.group(1).lower()}://{rest}"
+    if "://" in st:
+        return st
+    m = _SCP_GIT_RE.match(st)
     if m:
         return f"ssh://{m.group(1)}/{m.group(2)}"
-    return f"https://{s.lstrip('/')}"
+    return f"https://{st.lstrip('/')}"
 
 
 def _endpoint_hosts_and_segments(raw_ep: str) -> tuple[set[str], set[str]]:
@@ -242,6 +271,9 @@ def _endpoint_hosts_and_segments(raw_ep: str) -> tuple[set[str], set[str]]:
         if parsed.netloc and "@" in parsed.netloc:
             after_at = parsed.netloc.rsplit("@", 1)[1].split(":", 1)[0]
             hosts.update(_normalize_host(after_at))
+        if parsed.netloc:
+            netloc_with_path = f"{_NON_PORT_COLON_RE.sub('/', parsed.netloc)}{parsed.path}"
+            segs.update(_extract_repo_pairs(netloc_with_path))
         if parsed.path:
             segs.update(_extract_repo_pairs(parsed.path))
         segs.update(_extract_repo_pairs(cand))
@@ -512,7 +544,7 @@ def audit_cross_surface_brand_parity(
     if fam == "chaos" and _BANNED_SAPPHIRE_HEX in all_norm_hexes:
         iss.append("sapphire_005596_banned_on_chaos")
     if fam == "automatest":
-        plate_hex = _normalize_hex(str(dt_flat.get("wordmark_plate", "")))
+        plate_hex = _normalize_opaque_hex(str(dt_flat.get("wordmark_plate", "")))
         plate_h = _finite_float(dt_flat.get("wordmark_plate_height_h", 0))
         if plate_hex != "#FFFFFF" or plate_h is None or plate_h < 1.0:
             iss.append("automatest_white_plate_lock_failed")
@@ -520,27 +552,16 @@ def audit_cross_surface_brand_parity(
 
 
 def _strip_nested_sql_comments(sql: str) -> str:
-    """Strip PostgreSQL nested /* ... */ block comments and -- line comments."""
+    """Single-pass PostgreSQL lexer stripping `--` and nested `/* ... */` comments fail-closed."""
     out: list[str] = []
     i = 0
     n = len(sql)
     depth = 0
     in_quote = False
+    escape_str = False
+    in_dquote = False
     while i < n:
-        if depth == 0:
-            if sql[i] == "'":
-                in_quote = not in_quote
-                out.append(sql[i])
-                i += 1
-                continue
-            if not in_quote and i + 1 < n and sql[i : i + 2] == "/*":
-                depth = 1
-                out.append(" ")
-                i += 2
-                continue
-            out.append(sql[i])
-            i += 1
-        else:
+        if depth > 0:
             if i + 1 < n and sql[i : i + 2] == "/*":
                 depth += 1
                 i += 2
@@ -549,12 +570,76 @@ def _strip_nested_sql_comments(sql: str) -> str:
                 i += 2
             else:
                 i += 1
-    no_block = "".join(out)
-    return _SQL_LINE_COMMENT_RE.sub(" ", no_block)
+            continue
+        if in_quote:
+            if escape_str and sql[i] == "\\" and i + 1 < n:
+                out.append(sql[i : i + 2])
+                i += 2
+                continue
+            if sql[i] == "'":
+                if i + 1 < n and sql[i + 1] == "'":
+                    out.append("''")
+                    i += 2
+                    continue
+                in_quote = False
+                escape_str = False
+                out.append("'")
+                i += 1
+                continue
+            out.append(sql[i])
+            i += 1
+            continue
+        if in_dquote:
+            if sql[i] == '"':
+                if i + 1 < n and sql[i + 1] == '"':
+                    out.append('""')
+                    i += 2
+                    continue
+                in_dquote = False
+                out.append('"')
+                i += 1
+                continue
+            out.append(sql[i])
+            i += 1
+            continue
+        if i + 1 < n and sql[i : i + 2] == "--":
+            out.append(" ")
+            i += 2
+            while i < n and sql[i] != "\n":
+                i += 1
+            continue
+        if i + 1 < n and sql[i : i + 2] == "/*":
+            depth = 1
+            out.append(" ")
+            i += 2
+            continue
+        if sql[i] == "'":
+            in_quote = True
+            escape_str = (
+                i >= 1
+                and sql[i - 1] in ("e", "E")
+                and (i == 1 or not (sql[i - 2].isalnum() or sql[i - 2] == "_"))
+            )
+            out.append("'")
+            i += 1
+            continue
+        if sql[i] == '"':
+            in_dquote = True
+            out.append('"')
+            i += 1
+            continue
+        out.append(sql[i])
+        i += 1
+    if depth > 0 or in_quote or in_dquote:
+        raise ValueError("Unclosed SQL comment or string literal")
+    return "".join(out)
 
 
 def _is_tautological_rls(policy: str) -> bool:
-    cleaned = _strip_nested_sql_comments(_strip_invisible(policy))
+    try:
+        cleaned = _strip_nested_sql_comments(_strip_invisible(policy))
+    except ValueError:
+        return True
     cleaned = re.sub(r"\s+", " ", cleaned.lower()).strip()
     return bool(_RLS_TAUTOLOGY_RE.search(cleaned))
 
