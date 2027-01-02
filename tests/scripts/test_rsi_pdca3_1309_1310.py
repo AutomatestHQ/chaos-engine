@@ -212,5 +212,8 @@ def test_1595_skill_doc_drift_and_readonly_ci_allowlist(tmp_path: Path) -> None:
  assert pa.is_readonly_ci_script_call(ROOT / "scripts/ci/validate_agent_setup.py", ["--skip-external"], ROOT) is True
  assert pa.is_readonly_ci_script_call(ROOT / "scripts/ci/check_always_loaded_budget.py", [], ROOT) is True
  assert pa.is_readonly_ci_script_call(ROOT / "scripts/ci/check_caliber_brand.py", [], ROOT) is True
+ assert pa.is_readonly_ci_script_call(ROOT / "scripts/ci/check_notices.py", [], ROOT) is True
+ assert pa.is_readonly_ci_script_call(ROOT / "scripts/maint/harness_self_review.py", ["--strict", "--json"], ROOT) is True
+ assert pa.is_readonly_ci_script_call(ROOT / "scripts/maint/harness_self_review.py", ["--root", "/tmp"], ROOT) is False
  assert pa.is_readonly_ci_script_call(ROOT / "scripts/ci/check_generator_drift.py", ["--write"], ROOT) is False
  assert pa.is_readonly_ci_script_call(ROOT / "scripts/ci/validate_agent_setup.py", ["--write"], ROOT) is False
