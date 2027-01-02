@@ -22,6 +22,11 @@ class TestWebShotFilmProtocolGovernor(unittest.TestCase):
         c2 = gov.ClipFragment("b", 2.1, 4.0, 30)
         gaps = gov.detect_timeline_gaps([c1, c2], 30)
         self.assertEqual(gaps, [("a", "b", 3)])
+        # Overlapping clips must not report false gaps
+        ov = [gov.ClipFragment("bg", 0.0, 10.0, 30), gov.ClipFragment("fg1", 1.0, 2.0, 30), gov.ClipFragment("fg2", 5.0, 6.0, 30)]
+        self.assertEqual(gov.detect_timeline_gaps(ov, 30), [])
+        with self.assertRaises(ValueError):
+            gov.snap_frame_index(1e308, 30)
 
     def test_spdx_firewall_blocks_all_restricted_tokens_and_evasion(self):
         res = gov.check_spdx_and_supply_chain([
@@ -66,6 +71,7 @@ class TestWebShotFilmProtocolGovernor(unittest.TestCase):
         bad = "color: #" + bytes((0x00, 0x55, 0x96)).hex() + ";"
         self.assertFalse(gov.validate_chaos_css_tokens(bad))
         self.assertFalse(gov.validate_chaos_css_tokens("color: #\u200b" + bytes((0x00, 0x55, 0x96)).hex() + ";"))
+        self.assertFalse(gov.validate_chaos_css_tokens("color: #\x07" + bytes((0x00, 0x55, 0x96)).hex() + ";"))
         self.assertTrue(gov.validate_chaos_css_tokens("color: #C4162A;"))
 
 

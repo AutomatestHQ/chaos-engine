@@ -124,6 +124,17 @@ class TestShotcraftRecipeWorkbenchAndDshGovernor(unittest.TestCase):
         self.assertIn("unisolated_pip_install_forbidden", bad["issues"])
         self.assertIn("missing_cordis_apply_ctx_boundary", bad["issues"])
         self.assertIn("l1_budget_exceeded:10083>9500", bad["issues"])
+        # R1 hardening: DocumentRef:LicenseRef, Cc in corpus/source_code, invisible in python path, segment count cap
+        dref = mod.evaluate_spdx_and_supply_chain_firewall({"name": "x", "spdx_license": "MIT OR DocumentRef-ext:LicenseRef-Prop"})
+        self.assertFalse(dref["allowed"])
+        ctrl_sc = mod.evaluate_spdx_and_supply_chain_firewall({"name": "x", "spdx_license": "MIT", "source_url": "https://mcp.hi\x07api.sh"})
+        self.assertFalse(ctrl_sc["allowed"])
+        ctrl_rec = mod.validate_shot_recipe({"id": "R1", "category": "Camera", "f_in": 0, "f_dur": 10, "source_code": "Math\x07.random()"})
+        self.assertFalse(ctrl_rec["ok"])
+        inv_py = mod.audit_dsh_host_package({"schema": "dsh-package-v1", "apply_ctx_scoped": True, "pinned_commit_sha": "a" * 40}, "C:\\Users\\x\\Microsoft\u200b\\WindowsApps\\python3.exe")
+        self.assertFalse(inv_py["healthy"])
+        too_many = mod.solve_speed_ramp_overrides([{"speed": 1.0}] * 10_001, samples_per_segment=2)
+        self.assertFalse(too_many["ok"])
 
 
 if __name__ == "__main__":

@@ -123,6 +123,15 @@ class TestLastKvCrossLayerGovernor(unittest.TestCase):
         )
         self.assertFalse(gated["allowed"])
         self.assertIn("GATED_OR_PRIVATE_CHECKPOINT_HTTP_401", gated["reasons"])
+        # R1 hardening: all 4 axes fail-closed + 3xx blocked + overflow/non-bool rejected
+        self.assertFalse(gov.audit_lastkv_provenance_and_supply_chain("m", "AGPL-3.0-only", "mit", "mit")["allowed"])
+        self.assertFalse(gov.audit_lastkv_provenance_and_supply_chain("m", "mit", "mit", "proprietary")["allowed"])
+        self.assertFalse(gov.audit_lastkv_provenance_and_supply_chain("m", "mit", "mit", "mit", perceptual_loss_spdx="CC-BY-NC-4.0")["allowed"])
+        self.assertFalse(gov.audit_lastkv_provenance_and_supply_chain("m", "mit", "mit", "mit", http_status=302)["allowed"])
+        with self.assertRaises(ValueError):
+            gov.merge_lse_zones([([1e308], 0.0, 2.0), ([-1e308], 0.0, 2.0)])
+        with self.assertRaises(ValueError):
+            gov.arbitrate_concurrency_crossover(1, 1024, 81920.0, 70000.0, 20.0, 2.0, prefix_cached="false")  # type: ignore[arg-type]
 
 
 if __name__ == "__main__":

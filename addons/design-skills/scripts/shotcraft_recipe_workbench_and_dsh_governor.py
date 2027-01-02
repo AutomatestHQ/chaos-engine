@@ -60,6 +60,8 @@ BASELINE_L1_BYTES = 7083
 WIN_STORE_STUB_EXIT_CODE = 9009
 WIN_STORE_PATH_MARKER = "microsoft/windowsapps/python"
 _MAX_SAMPLES_PER_SEGMENT = 10_000
+_MAX_SEGMENTS = 10_000
+_MAX_TOTAL_SAMPLES = 200_000
 _SPDX_EXPR_SPLIT_RE = re.compile(r"\s+(?:AND|OR|WITH)\s+|[()]", re.IGNORECASE)
 
 
@@ -68,8 +70,21 @@ def _strip_invisible(text: str) -> str:
     return "".join(ch for ch in nfkc if unicodedata.category(ch) not in {"Cf", "Mn"})
 
 
+def _strip_scan_noise(text: str) -> str:
+    nfkc = unicodedata.normalize("NFKC", text)
+    return "".join(
+        ch for ch in nfkc
+        if unicodedata.category(ch) not in {"Cf", "Mn"}
+        and (unicodedata.category(ch) != "Cc" or ch in "\t\n\r")
+    )
+
+
 def _has_control_chars(text: str) -> bool:
     return any(unicodedata.category(ch) == "Cc" for ch in text)
+
+
+def _has_nonws_ctrl(text: str) -> bool:
+    return any(unicodedata.category(ch) == "Cc" and ch not in "\t\n\r" for ch in text)
 
 
 def _is_strict_int(val: object) -> bool:
@@ -133,7 +148,10 @@ def validate_shot_recipe(recipe: Mapping[str, Any]) -> dict[str, Any]:
     else:
         f_in, f_dur = raw_f_in, raw_f_dur
 
-    source_code = _strip_invisible(str(recipe.get("source_code", "")))
+    raw_src = str(recipe.get("source_code", ""))
+    if _has_nonws_ctrl(raw_src):
+        errors.append("forbidden control character in source_code")
+    source_code = _strip_scan_noise(raw_src)
     for label, pat in FORBIDDEN_NONDETERMINISTIC_PATTERNS:
         if pat.search(source_code):
             errors.append(f"forbidden non-deterministic construct: {label}")
@@ -183,8 +201,12 @@ def solve_speed_ramp_overrides(
     """
     if not segments:
         return {"ok": False, "errors": ["segments list cannot be empty"], "tau_curve": []}
+    if len(segments) > _MAX_SEGMENTS:
+        return {"ok": False, "errors": [f"segments length exceeds cap ({_MAX_SEGMENTS})"], "tau_curve": []}
     if not _is_strict_int(samples_per_segment) or samples_per_segment < 2 or samples_per_segment > _MAX_SAMPLES_PER_SEGMENT:
         return {"ok": False, "errors": [f"samples_per_segment must be an int in [2, {_MAX_SAMPLES_PER_SEGMENT}]"], "tau_curve": []}
+    if len(segments) * samples_per_segment > _MAX_TOTAL_SAMPLES:
+        return {"ok": False, "errors": [f"total samples exceed cap ({_MAX_TOTAL_SAMPLES})"], "tau_curve": []}
 
     errors: list[str] = []
     speeds: list[float] = []
@@ -246,7 +268,7 @@ def evaluate_spdx_and_supply_chain_firewall(artifact: Mapping[str, Any]) -> dict
         if not tokens:
             violations.append("blocked_license:MISSING")
         for tok in tokens:
-            if tok in BLOCKED_LICENSES or tok.startswith("LICENSEREF-"):
+            if tok in BLOCKED_LICENSES or "LICENSEREF-" in tok or tok.startswith("DOCUMENTREF-"):
                 violations.append(f"blocked_license:{tok}")
 
     corpus_parts = [
@@ -255,7 +277,10 @@ def evaluate_spdx_and_supply_chain_firewall(artifact: Mapping[str, Any]) -> dict
         str(artifact.get("install_cmd", "")),
         str(artifact.get("attribution", "")),
     ]
-    corpus = _strip_invisible(" ".join(corpus_parts)).lower()
+    raw_corpus = " ".join(corpus_parts)
+    if _has_nonws_ctrl(raw_corpus):
+        violations.append("blocked_supply_chain:control_char")
+    corpus = _strip_scan_noise(raw_corpus).lower()
     for token in BLOCKED_SUPPLY_CHAIN_TOKENS:
         if token in corpus:
             violations.append(f"blocked_supply_chain:{token}")
@@ -288,9 +313,9 @@ def audit_dsh_host_package(
         issues.append("invalid_added_l1_bytes")
         added_l1_bytes = L1_ALWAYS_LOADED_BUDGET_BYTES + 1
 
-    if not isinstance(python_executable_path, str) or _has_control_chars(python_executable_path):
+    if not isinstance(python_executable_path, str) or _has_control_chars(python_executable_path) or any(unicodedata.category(ch) in {"Cf", "Mn"} for ch in python_executable_path):
         issues.append("invalid_python_executable_path")
-    elif exit_code_probe == WIN_STORE_STUB_EXIT_CODE or WIN_STORE_PATH_MARKER in python_executable_path.lower().replace("\\", "/"):
+    elif exit_code_probe == WIN_STORE_STUB_EXIT_CODE or WIN_STORE_PATH_MARKER in _strip_scan_noise(python_executable_path).lower().replace("\\", "/"):
         issues.append("windows_store_python_alias_detected")
 
     if isolated_venv is not True:

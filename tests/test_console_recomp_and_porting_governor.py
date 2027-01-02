@@ -58,6 +58,9 @@ class TestConsoleRecompGovernor(unittest.TestCase):
 
         colon_cnf = "BOOT2 = cdrom0:\\C:\\SLUS_203.12;1\n"
         self.assertIn("cwe22_drive_colon", gov.parse_ps2_system_cnf(colon_cnf)["errors"])
+        self.assertIn("invalid_cdrom_device_prefix", gov.parse_ps2_system_cnf("BOOT2 = /etc/SLUS_203.12;1\n")["errors"])
+        dup_cnf = "BOOT2 = cdrom0:\\..\\SLES_500.01;1\nBOOT2 = cdrom0:\\SLUS_203.12;1\n"
+        self.assertIn("duplicate_boot2_rejected", gov.parse_ps2_system_cnf(dup_cnf)["errors"])
 
     def test_validate_mips_elf32_header(self) -> None:
         ehdr = bytearray(52 + 32 + 16)
@@ -122,6 +125,11 @@ class TestConsoleRecompGovernor(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             gov.triage_recomp_logs_and_override(logs, good_cpp, strikes=True, canary_epoch="CE-EPOCH-2027-01")  # type: ignore[arg-type]
+        self.assertFalse(gov.evaluate_spdx_and_asset_firewall("MIT", "clean_room", [{"name": "game.iso ", "content": b"ok"}])["allowed"])
+        self.assertFalse(gov.evaluate_spdx_and_asset_firewall("MIT", "clean_room", [{"name": "ok.txt", "content": 123}])["allowed"])
+        ctrl_ov = gov.triage_recomp_logs_and_override(logs, '#include "Run\x07time.h"\n// --whole-archive\nPS2_REGISTER_GAME_OVERRIDE(x);', strikes=0, canary_epoch="CE-EPOCH-2027-01")
+        self.assertFalse(ctrl_ov["ok"])
+        self.assertIn("hallucinated_runtime_header", ctrl_ov["override_errors"])
 
 
 if __name__ == "__main__":

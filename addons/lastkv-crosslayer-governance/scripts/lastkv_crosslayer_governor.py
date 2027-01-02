@@ -104,7 +104,11 @@ def merge_lse_zones(
     if z_sum <= 0.0:
         return [0.0] * dim, -math.inf
     inv_z = 1.0 / z_sum
-    return [v * inv_z for v in acc], max_lse + math.log(z_sum)
+    merged_out = [v * inv_z for v in acc]
+    merged_lse = max_lse + math.log(z_sum)
+    if not math.isfinite(merged_lse) or any(not math.isfinite(v) for v in merged_out):
+        raise ValueError("LSE merge produced non-finite output")
+    return merged_out, merged_lse
 
 
 def plan_anchor_augmented_zones(
@@ -180,6 +184,8 @@ def arbitrate_concurrency_crossover(
     """Arbitrate full-KV vs 1L donor sharing across HBM walls, B=1 latency, and cold-prefill cliffs."""
     if not (_is_strict_int(batch_size) and _is_strict_int(seq_len)):
         raise ValueError("batch_size and seq_len must be strict integers")
+    if not isinstance(prefix_cached, bool):
+        raise ValueError("prefix_cached must be bool")
     nums = (
         free_vram_mib, model_weights_mib, full_kv_kib_per_tok, donor_kv_kib_per_tok,
         b1_decode_ratio, cold_prefill_ratio, cuda_reserve_mib,
@@ -291,8 +297,13 @@ def audit_lastkv_provenance_and_supply_chain(
     wt_norm = _strip_invisible(str(upstream_weights_spdx)).strip().lower()
     wt_perm = _all_permissive_spdx(str(upstream_weights_spdx))
     ds_norm = _strip_invisible(str(dataset_spdx)).strip().lower()
+    ds_perm = _all_permissive_spdx(str(dataset_spdx))
     pl_norm = _strip_invisible(str(perceptual_loss_spdx)).strip().lower()
+    pl_perm = pl_norm == "none" or _all_permissive_spdx(str(perceptual_loss_spdx))
     cid_norm = _strip_invisible(str(checkpoint_id)).strip().lower()
+
+    if not hf_perm:
+        reasons.append(f"DISALLOWED_DECLARED_HF_LICENSE:{declared_hf_license}")
 
     if any(tok in wt_norm for tok in RESTRICTED_WEIGHT_TOKENS) or ("lastkv-h3" in cid_norm and not wt_perm):
         if hf_perm:
@@ -305,15 +316,19 @@ def audit_lastkv_provenance_and_supply_chain(
         if hf_perm:
             reasons.append("HF_TAG_LAUNDERING_OVER_NC_DATASET")
         reasons.append("NONCOMMERCIAL_DATASET_TAINT")
+    elif not ds_perm:
+        reasons.append(f"DISALLOWED_DATASET_SPDX:{dataset_spdx}")
 
     if any(tok in pl_norm for tok in NONCOMMERCIAL_PERCEPTUAL_TOKENS):
         reasons.append("NONCOMMERCIAL_PERCEPTUAL_LOSS_TAINT")
+    elif not pl_perm:
+        reasons.append(f"DISALLOWED_PERCEPTUAL_LOSS_SPDX:{perceptual_loss_spdx}")
 
     if not _is_strict_int(http_status) or http_status < 100:
         reasons.append(f"INVALID_HTTP_STATUS:{http_status}")
     elif http_status in (401, 403):
         reasons.append(f"GATED_OR_PRIVATE_CHECKPOINT_HTTP_{http_status}")
-    elif http_status >= 400:
+    elif not (200 <= http_status < 300):
         reasons.append(f"UNVERIFIABLE_CHECKPOINT_HTTP_{http_status}")
 
     if vllm_monkey_patch:

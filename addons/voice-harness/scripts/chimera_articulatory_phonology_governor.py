@@ -14,7 +14,9 @@ _ALLOWED_SPDX_UPPER = frozenset(s.upper() for s in ALLOWED_SPDX)
 _SPDX_SPLIT_RE = re.compile(r"\s+(?:AND|OR|WITH)\s+|[()]", re.IGNORECASE)
 
 PHARYNGEALS = frozenset({"ħ", "ʕ", "ḥ", "H", "3"})
+_PHARYNGEALS_IPA = frozenset({"ħ", "ʕ", "ḥ"})
 UVULARS = frozenset({"q", "χ", "ʁ", "x", "gh"})
+_UVULARS_IPA = frozenset({"χ", "ʁ"})
 EMPHATICS = frozenset({"sˤ", "dˤ", "tˤ", "ðˤ", "ص", "ض", "ط", "ظ"})
 INTERDENTALS = frozenset({"θ", "ð", "ðˤ", "ث", "ذ", "ظ"})
 SHADDA_MARK = "ّ"
@@ -61,9 +63,14 @@ def verify_chimera_spdx_and_vst_firewall(
         reasons.append("gpl3_vst3_sys_blocked")
     if is_copyrighted_cover_melody:
         reasons.append("copyrighted_cover_melody_blocked")
+    if not isinstance(target_use, str) or any(unicodedata.category(ch) in {"Cc", "Cf", "Mn"} for ch in target_use):
+        reasons.append("invalid_target_use")
+        norm_target = ""
+    else:
+        norm_target = unicodedata.normalize("NFKC", target_use).strip().lower()
     if not _is_strict_num(tsp_jnd_cost) or float(tsp_jnd_cost) < 0.0:
         reasons.append("invalid_tsp_jnd_cost")
-    elif target_use == "voice_p_clone" and float(tsp_jnd_cost) > 0.50:
+    elif norm_target == "voice_p_clone" and float(tsp_jnd_cost) > 0.50:
         reasons.append(f"raw_fdtd_voice_p_clone_blocked:jnd={float(tsp_jnd_cost):.3f}")
     return FirewallVerdict(allowed=not reasons, reasons=tuple(reasons))
 
@@ -98,8 +105,10 @@ def compile_bilingual_syllable_ir(
         if lang in ("arz", "ar"):
             onset = _apply_egyptian_epenthesis(onset)
 
-        has_pharyngeal = any(p in text or p in onset or p in coda for p in PHARYNGEALS)
-        has_uvular = any(u in text or u in onset or u in coda for u in UVULARS)
+        ph_set = PHARYNGEALS if lang in ("arz", "ar") else _PHARYNGEALS_IPA
+        uv_set = UVULARS if lang in ("arz", "ar") else _UVULARS_IPA
+        has_pharyngeal = any(p in text or p in onset or p in coda for p in ph_set)
+        has_uvular = any(u in text or u in onset or u in coda for u in uv_set)
         has_emphatic = any(e in text or e in onset or e in coda for e in EMPHATICS)
         has_interdental = any(i in text or i in onset or i in coda for i in INTERDENTALS)
         has_shadda = (SHADDA_MARK in text) or bool(tok.get("shadda", False))

@@ -46,6 +46,7 @@ ALLOWED_FLEET_PROFILES: Dict[str, Dict[str, int]] = {
 
 LEGACY_SAPPHIRE_HEX = "#" + bytes((0x00, 0x55, 0x96)).hex()
 _MAX_BOUNDED_INT = 10_000_000
+_MAX_TIME_S = 1e9
 _SPDX_SPLIT_RE = re.compile(r"\s+(?:and|or|with)\s+|[()]", re.IGNORECASE)
 
 
@@ -56,6 +57,10 @@ def _strip_invisible(text: str) -> str:
 
 def _has_control_chars(text: str) -> bool:
     return any(unicodedata.category(ch) == "Cc" for ch in text)
+
+
+def _has_nonws_ctrl(text: str) -> bool:
+    return any(unicodedata.category(ch) == "Cc" and ch not in "\t\n\r" for ch in text)
 
 
 def _require_pos_int(value: object, name: str) -> int:
@@ -101,19 +106,28 @@ def snap_frame_index(time_s: float, fps: int) -> int:
     """Snap floating-point timestamp to nearest integer frame index (remediates defect #964)."""
     fps_i = _require_pos_int(fps, "fps")
     t = _require_nonneg_finite(time_s, "time_s")
+    if t > _MAX_TIME_S:
+        raise ValueError("time_s exceeds representable frame bound")
     return int(round(t * fps_i))
 
 
 def detect_timeline_gaps(clips: List[ClipFragment], fps: int) -> List[Tuple[str, str, int]]:
     """Return (prev_clip_id, next_clip_id, gap_frames) for any gap after integer frame snapping."""
     fps_i = _require_pos_int(fps, "fps")
+    if len(clips) < 2:
+        return []
     ordered = sorted(clips, key=lambda c: (snap_frame_index(c.start_s, fps_i), c.clip_id))
     gaps: List[Tuple[str, str, int]] = []
-    for prev, curr in zip(ordered, ordered[1:]):
-        prev_end = snap_frame_index(prev.end_s, fps_i)
+    high_end = snap_frame_index(ordered[0].end_s, fps_i)
+    high_id = ordered[0].clip_id
+    for curr in ordered[1:]:
         curr_start = snap_frame_index(curr.start_s, fps_i)
-        if curr_start > prev_end:
-            gaps.append((prev.clip_id, curr.clip_id, curr_start - prev_end))
+        curr_end = snap_frame_index(curr.end_s, fps_i)
+        if curr_start > high_end:
+            gaps.append((high_id, curr.clip_id, curr_start - high_end))
+        if curr_end >= high_end:
+            high_end = curr_end
+            high_id = curr.clip_id
     return gaps
 
 
@@ -174,7 +188,7 @@ def govern_worker_pool(
 
 def validate_chaos_css_tokens(css_text: str) -> bool:
     """Ensure Chaos-family stylesheets never embed the legacy Shaft Sapphire token."""
-    if not isinstance(css_text, str) or "\x00" in css_text:
+    if not isinstance(css_text, str) or _has_nonws_ctrl(css_text):
         return False
     norm = _strip_invisible(css_text).lower()
     return LEGACY_SAPPHIRE_HEX not in norm

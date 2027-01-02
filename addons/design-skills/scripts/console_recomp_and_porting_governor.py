@@ -115,8 +115,21 @@ def _strip_invisible(text: str) -> str:
     return "".join(ch for ch in nfkc if unicodedata.category(ch) not in {"Cf", "Mn"})
 
 
+def _strip_scan_noise(text: str) -> str:
+    nfkc = unicodedata.normalize("NFKC", text)
+    return "".join(
+        ch for ch in nfkc
+        if unicodedata.category(ch) not in {"Cf", "Mn"}
+        and (unicodedata.category(ch) != "Cc" or ch in "\t\n\r")
+    )
+
+
 def _has_control_chars(value: str) -> bool:
     return any(unicodedata.category(ch) in {"Cc", "Cf"} for ch in value)
+
+
+def _has_nonws_ctrl(value: str) -> bool:
+    return any(unicodedata.category(ch) == "Cc" and ch not in "\t\n\r" for ch in value)
 
 
 def compute_dual_crc(data: bytes) -> dict[str, Any]:
@@ -148,6 +161,7 @@ def parse_ps2_system_cnf(text: str) -> dict[str, Any]:
 
     errors: list[str] = []
     boot2_raw: str | None = None
+    boot2_count = 0
     has_boot1 = False
     kv: dict[str, str] = {}
 
@@ -162,9 +176,14 @@ def parse_ps2_system_cnf(text: str) -> dict[str, Any]:
         norm_val = val.strip()
         kv[norm_key] = norm_val
         if norm_key == "BOOT2":
-            boot2_raw = norm_val
+            boot2_count += 1
+            if boot2_raw is None:
+                boot2_raw = norm_val
         elif norm_key == "BOOT":
             has_boot1 = True
+
+    if boot2_count > 1:
+        errors.append("duplicate_boot2_rejected")
 
     if boot2_raw is None:
         if has_boot1:
@@ -184,8 +203,14 @@ def parse_ps2_system_cnf(text: str) -> dict[str, Any]:
         errors.append("cwe22_control_char")
 
     boot2_norm = unicodedata.normalize("NFKC", boot2_raw)
-    cleaned = re.sub(r"^cdrom0?:\\", "", boot2_norm, flags=re.IGNORECASE)
-    cleaned = re.sub(r"^cdrom0?:/", "", cleaned, flags=re.IGNORECASE)
+    cdrom_match = re.match(r"^cdrom0?:[\\/]", boot2_norm, flags=re.IGNORECASE)
+    if not cdrom_match:
+        errors.append("invalid_cdrom_device_prefix")
+        cleaned = boot2_norm
+    else:
+        cleaned = boot2_norm[cdrom_match.end():]
+        if cleaned.startswith(("/", "\\")):
+            errors.append("cwe22_leading_separator")
     cleaned_no_ver = re.sub(r";\d+$", "", cleaned)
 
     if ":" in cleaned_no_ver:
@@ -321,14 +346,16 @@ def evaluate_spdx_and_asset_firewall(
         if _has_control_chars(name):
             findings.append({"name": name, "rule": "control_char_filename"})
             reasons.append(f"blocked_ctrl:{name}")
-        lower_name = _strip_invisible(name).lower()
+        lower_name = _strip_invisible(name).strip().lower()
         raw = sample.get("content", b"")
         if isinstance(raw, str):
             payload = raw.encode("utf-8", errors="ignore")
         elif isinstance(raw, (bytes, bytearray)):
             payload = bytes(raw)
         else:
-            payload = b""
+            findings.append({"name": name, "rule": "invalid_sample_content"})
+            reasons.append(f"invalid_sample_content:{name}")
+            continue
 
         # Deliberately scan the entire sample with zero 256 KB truncation.
         bytes_scanned += len(payload)
@@ -387,8 +414,11 @@ def triage_recomp_logs_and_override(
     )
     action = "ESCALATE_ARCHITECT" if strikes >= 3 else "CONTINUE"
 
-    norm_cpp = _strip_invisible(str(cpp_override))
+    raw_cpp = str(cpp_override)
+    norm_cpp = _strip_scan_noise(raw_cpp)
     override_errors: list[str] = []
+    if _has_nonws_ctrl(raw_cpp):
+        override_errors.append("forbidden_control_char_in_override")
     if re.search(r'#\s*include\s*[<"]Runtime\.h[>"]', norm_cpp):
         override_errors.append("hallucinated_runtime_header")
     if "Runtime::OverrideFunction" in norm_cpp:

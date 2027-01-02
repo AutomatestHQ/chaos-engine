@@ -7,7 +7,7 @@ import hmac
 import re
 from typing import Any, Mapping, Sequence
 import unicodedata
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 MAX_ENVELOPE_BYTES = 2_097_152
 MAX_BATCH_TIMEOUT_MS = 300_000
@@ -41,19 +41,42 @@ def _strip_invisible(text: str) -> str:
     return "".join(ch for ch in nfkc if unicodedata.category(ch) not in {"Cf", "Mn"})
 
 
+def _strip_scan_noise(text: str) -> str:
+    nfkc = unicodedata.normalize("NFKC", text)
+    return "".join(
+        ch for ch in nfkc
+        if unicodedata.category(ch) not in {"Cf", "Mn"}
+        and (unicodedata.category(ch) != "Cc" or ch in "\t\n\r")
+    )
+
+
 def _has_forbidden_ctrl(text: str) -> bool:
     return any(unicodedata.category(ch) == "Cc" and ch not in "\t\n\r" for ch in text)
 
 
+def _has_invisible_or_ctrl(text: str) -> bool:
+    return any(unicodedata.category(ch) in {"Cc", "Cf", "Mn"} for ch in text)
+
+
 def _is_safe_local_file_uri(uri: str) -> bool:
-    if not isinstance(uri, str) or any(unicodedata.category(ch) in {"Cc", "Cf"} for ch in uri):
+    if not isinstance(uri, str) or _has_invisible_or_ctrl(uri):
         return False
     if not uri.startswith("file://"):
         return False
     parsed = urlsplit(uri)
     if parsed.scheme != "file" or parsed.netloc not in ("", "localhost"):
         return False
-    path = unicodedata.normalize("NFKC", parsed.path)
+    if parsed.query or parsed.fragment:
+        return False
+    decoded = parsed.path
+    for _ in range(2):
+        nxt = unquote(decoded)
+        if nxt == decoded:
+            break
+        decoded = nxt
+    if _has_invisible_or_ctrl(decoded):
+        return False
+    path = unicodedata.normalize("NFKC", decoded)
     parts = [p for p in re.split(r"[\\/]+", path) if p]
     return bool(parts) and not any(p == ".." for p in parts)
 
@@ -106,15 +129,21 @@ def audit_wave_envelope_preflight(
 ) -> AuditResult:
     """Validate 1-to-1 lease isolation, envelope/timeout budgets, and command-scoped lease rules."""
     errors: list[str] = []
-    session_id = str(envelope_meta.get("session_id") or "").strip()
-    campaign_id = str(envelope_meta.get("campaign_id") or "").strip()
+    raw_sid = str(envelope_meta.get("session_id") or "")
+    raw_cid = str(envelope_meta.get("campaign_id") or "")
+    if _has_invisible_or_ctrl(raw_sid) or _has_invisible_or_ctrl(raw_cid):
+        errors.append("INVALID_SESSION_OR_CAMPAIGN_ID_CHARS")
+    session_id = _strip_invisible(raw_sid).strip()
+    campaign_id = _strip_invisible(raw_cid).strip()
     if not session_id or not campaign_id:
         errors.append("MISSING_SESSION_OR_CAMPAIGN_ID")
     else:
         for prev_sid, prev_cid in seen_pairs:
-            if prev_sid == session_id and prev_cid != campaign_id:
+            p_sid = _strip_invisible(str(prev_sid)).strip()
+            p_cid = _strip_invisible(str(prev_cid)).strip()
+            if p_sid == session_id and p_cid != campaign_id:
                 errors.append(f"SESSION_REUSED_ACROSS_CAMPAIGNS:{session_id}")
-            if prev_cid == campaign_id and prev_sid != session_id:
+            if p_cid == campaign_id and p_sid != session_id:
                 errors.append(f"CAMPAIGN_SPLIT_ACROSS_SESSIONS:{campaign_id}")
 
     errors.extend(_find_forbidden_keys(inner_task))
@@ -147,8 +176,12 @@ def audit_wave_envelope_preflight(
             if not isinstance(step, Mapping):
                 errors.append(f"STEP_NOT_MAPPING:{idx}")
                 continue
-            cmd = str(step.get("cmd") or "").strip()
-            cap = str(step.get("capability") or "").strip()
+            raw_cmd = str(step.get("cmd") or "")
+            raw_cap = str(step.get("capability") or "")
+            if _has_invisible_or_ctrl(raw_cmd) or _has_invisible_or_ctrl(raw_cap):
+                errors.append(f"INVALID_STEP_CMD_OR_CAP_CHARS:{idx}")
+            cmd = _strip_scan_noise(raw_cmd).strip().lower()
+            cap = _strip_scan_noise(raw_cap).strip().lower()
             if cmd == GITHUB_BATCH_CMD:
                 github_batch_steps += 1
                 if cap in EXEC_3D_AUDIO_CMDS:
@@ -167,12 +200,12 @@ def audit_wave_envelope_preflight(
                                     errors.append(f"UPLOAD_NOT_FILE_URI:{idx}.{oidx}.{field}")
                                 else:
                                     file_uploads += 1
-                        if BASE64_INLINE_DATA_URI_RE.search(_strip_invisible(str(op))):
+                        if BASE64_INLINE_DATA_URI_RE.search(_strip_scan_noise(str(op))):
                             errors.append(f"INLINE_LLM_BASE64_UPLOAD:{idx}.{oidx}")
             elif cmd in EXEC_3D_AUDIO_CMDS or cap in EXEC_3D_AUDIO_CMDS:
                 exec_steps += 1
                 if lowered_markers:
-                    blob = _strip_invisible(str(step)).lower()
+                    blob = _strip_scan_noise(str(step)).lower()
                     for marker in lowered_markers:
                         if marker in blob:
                             errors.append(f"EXEC_STEP_DENY_MARKER:{idx}:{marker}")
@@ -225,7 +258,9 @@ def audit_receipt_redaction_integrity(
     for c in sorted(orig_codes - scrub_codes):
         errors.append(f"HTML_CODE_SUMMARY_SCRUBBED:{c}")
 
-    norm_scrubbed = _strip_invisible(scrubbed_text)
+    if _has_forbidden_ctrl(scrubbed_text):
+        errors.append("FORBIDDEN_CONTROL_CHAR_IN_SCRUBBED")
+    norm_scrubbed = _strip_scan_noise(scrubbed_text)
     for match in CANDIDATE_PAN_RE.finditer(norm_scrubbed):
         digits = match.group(0).replace(" ", "").replace("-", "")
         if _luhn_valid(digits):

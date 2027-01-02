@@ -94,6 +94,22 @@ class TestWavePreflightGovernor(unittest.TestCase):
         )
         self.assertFalse(trav.ok)
         self.assertTrue(any("UPLOAD_NOT_FILE_URI" in e for e in trav.errors))
+        for bad_uri in ("file:///tmp/%2e%2e/etc/passwd", "file:///tmp/a%00b", "file:///tmp/ok.patch?x=1"):
+            t2 = self._base_inner_task()
+            t2["steps"][0]["operations"][0]["upload_path"] = bad_uri
+            r2 = gov.audit_wave_envelope_preflight({"session_id": "s2c", "campaign_id": "c2c"}, t2, envelope_bytes=10_000)
+            self.assertFalse(r2.ok, bad_uri)
+        # Case/invisible cmd/session bypasses
+        t3 = self._base_inner_task()
+        t3["steps"][0]["cmd"] = "GITHUB.ISSUE_BATCH"
+        t3["steps"][0]["capability"] = "3d_mesh_gen"
+        r3 = gov.audit_wave_envelope_preflight({"session_id": "sess\u200b-1", "campaign_id": "camp-9"}, t3, envelope_bytes=10_000, seen_pairs=[("sess-1", "camp-1")])
+        self.assertFalse(r3.ok)
+        self.assertIn("SESSION_REUSED_ACROSS_CAMPAIGNS:sess-1", r3.errors)
+        self.assertTrue(any("COMMAND_SCOPE_LEAK" in e for e in r3.errors))
+        ctrl_otp = gov.audit_receipt_redaction_integrity("x", "otp: 482\x07910")
+        self.assertFalse(ctrl_otp.ok)
+        self.assertIn("UNSCRUBBED_OTP", ctrl_otp.errors)
 
     def test_preflight_flags_inline_base64_and_exec_deny_marker(self) -> None:
         task = self._base_inner_task()

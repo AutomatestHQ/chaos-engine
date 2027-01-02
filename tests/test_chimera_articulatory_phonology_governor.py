@@ -43,6 +43,8 @@ class TestChimeraGovernor(unittest.TestCase):
         v_nan = mod.verify_chimera_spdx_and_vst_firewall("MIT", target_use="voice_p_clone", tsp_jnd_cost=float("nan"))
         self.assertFalse(v_nan.allowed)
         self.assertIn("invalid_tsp_jnd_cost", v_nan.reasons)
+        v_upper = mod.verify_chimera_spdx_and_vst_firewall("Apache-2.0", target_use="VOICE_P_CLONE", tsp_jnd_cost=0.65)
+        self.assertFalse(v_upper.allowed)
 
     def test_bilingual_ir_emphatic_pharyngeal_shadda_and_latin(self):
         ir = mod.compile_bilingual_syllable_ir([
@@ -55,6 +57,12 @@ class TestChimeraGovernor(unittest.TestCase):
         self.assertTrue(ir[0]["anti_rounding_lock"])
         self.assertAlmostEqual(ir[0]["geminate_hold_mult"], 1.8)
         self.assertEqual(ir[1]["lang"], "en")
+        en_ir = mod.compile_bilingual_syllable_ir([
+            {"text": "GitHub", "lang": "arz", "onset": "g", "nucleus": "i", "coda": "b"},
+            {"text": "Linux", "lang": "arz", "onset": "l", "nucleus": "i", "coda": "x"},
+        ])
+        self.assertEqual(en_ir[0]["f1_shift_hz"], 0.0)
+        self.assertFalse(en_ir[1]["uvular_backing"])
 
     def test_egyptian_ccc_epenthesis(self):
         ir = mod.compile_bilingual_syllable_ir([

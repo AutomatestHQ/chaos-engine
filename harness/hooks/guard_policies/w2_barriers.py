@@ -222,14 +222,16 @@ def _is_git_rm_cached_only(seg,sl=None):
   if t.startswith("-") and t!="-":return False
  return cached
 def _is_gh_prose_cmd(seg,sl=None):
- if not seg or any(t in seg for t in (r'\"',"`","$(","<(",">(")):return False
- if sl is not None:
-  if sl.has_command_substitution(seg):return False
-  if re.search(r"(?:^|[^&])>(?!&)",sl.strip_shell_quotes(sl.strip_safe_null_redirections(seg))):return False
+ if not seg or sl is None or any(t in seg for t in (r'\"',"`","$(","<(",">(", "$'")):return False
+ if sl.has_command_substitution(seg):return False
+ if sl._UNQUOTED_REDIRECT_RE.search(sl.strip_shell_quotes(sl.strip_safe_null_redirections(seg))):return False
  try:parts=shlex.split(seg)
  except ValueError:return False
+ _bad_env={"PATH","BASH_ENV","ENV","GH_PAGER","PAGER","EDITOR","VISUAL","GH_EDITOR","BROWSER","GH_BROWSER","GH_CONFIG_DIR","GIT_SSH_COMMAND","GIT_PAGER","NODE_OPTIONS","IFS","CDPATH"}
  i=0
  while i<len(parts) and re.match(r"^[A-Za-z_]\w*=",parts[i]):
+  ek=parts[i].split("=",1)[0].upper()
+  if ek in _bad_env or ek.startswith(("LD_","DYLD_","PYTHON")):return False
   if _R["pay"].search(parts[i]) or _R["bad"].search(parts[i]) or _R["agpl"].search(parts[i]) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(parts[i])):return False
   i+=1
  if i>=len(parts):return False
@@ -254,25 +256,38 @@ def _unsafe_model_cmd_hit(raw_cmds):
  return False
 def _mask_defensive_py(src):
  """Mask provably non-executing defensive guard strings/comments/docstrings in pure Python (#1605)."""
+ if any(ch in src for ch in ("\x0b","\x0c","\x1c","\x1d","\x1e","\x85","\u2028","\u2029")):return src,False
  import ast,io,tokenize
  try:tree=ast.parse(src)
  except SyntaxError:return src,False
- fmods=frozenset({"subprocess","pty","socket","http","urllib","requests","httpx","aiohttp","transformers","vllm","llama_cpp","ctransformers","diffusers","accelerate","torch","huggingface_hub","ollama","openai","anthropic","uvicorn","gunicorn","fastapi","flask","starlette","gradio","streamlit","ray","sglang","mlx","onnxruntime","ctypes","cffi","importlib","runpy","multiprocessing","concurrent","asyncio","webbrowser","ftplib","smtplib","telnetlib","xmlrpc","shutil","tempfile","code","codeop","pdb","builtins"})
+ amods=frozenset({"__future__","abc","bisect","collections","copy","dataclasses","datetime","decimal","difflib","enum","fractions","functools","hashlib","heapq","hmac","ipaddress","itertools","json","math","numbers","operator","re","statistics","string","struct","textwrap","typing","unicodedata","uuid","zlib"})
  fnames=frozenset({"eval","exec","compile","__import__","getattr","setattr","delattr","globals","locals","vars","builtins","__builtins__","breakpoint","open"})
- fattrs=frozenset({"system","popen","popen2","popen3","popen4","fork","forkpty","startfile","from_pretrained","write_text","write_bytes","__doc__","__import__","__subclasses__","__class__","__bases__","__mro__","__globals__","__builtins__","__loader__","__spec__","__dict__"})
- fos=frozenset({"system","popen","fork","forkpty","startfile","putenv"})
+ fattrs=frozenset({"open","write","writelines","write_text","write_bytes","read_text","read_bytes","unlink","rmdir","rename","replace","chmod","mkdir","symlink_to","hardlink_to","touch","system","popen","fork","forkpty","startfile","from_pretrained"})
+ fdefs=frozenset({"__eq__","__ne__","__contains__","startswith","endswith"})
+ re_ok=False;re_shadow=False
  for n in ast.walk(tree):
   if isinstance(n,ast.Import):
-   if any(a.name.split(".",1)[0] in fmods for a in n.names):return src,False
+   for a in n.names:
+    top=a.name.split(".",1)[0]
+    if a.name=="*" or (top not in amods and a.name!="urllib.parse"):return src,False
+    if a.name=="re" and a.asname is None:re_ok=True
+    elif a.asname=="re":re_shadow=True
   elif isinstance(n,ast.ImportFrom):
-   top=(n.module or "").split(".",1)[0]
-   if top in fmods:return src,False
-   if top=="os" and any(a.name in fos or a.name.startswith(("exec","spawn","posix_spawn")) for a in n.names):return src,False
+   if n.level or not n.module:return src,False
+   top=n.module.split(".",1)[0]
+   if (top not in amods and n.module!="urllib.parse") or any(a.name=="*" for a in n.names):return src,False
+   if any((a.asname or a.name)=="re" for a in n.names):re_shadow=True
   elif isinstance(n,ast.Name) and n.id in fnames:return src,False
-  elif isinstance(n,ast.Attribute) and (n.attr in fattrs or n.attr.startswith(("exec","spawn","posix_spawn"))):return src,False
+  elif isinstance(n,ast.Attribute) and (n.attr in fattrs or n.attr.startswith(("__","exec","spawn","posix_spawn"))):return src,False
+  elif isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)):
+   if n.name in fdefs:return src,False
+   if n.name=="re" or any(arg.arg=="re" for arg in (*n.args.posonlyargs,*n.args.args,*n.args.kwonlyargs,*(x for x in (n.args.vararg,n.args.kwarg) if x))):re_shadow=True
+  elif isinstance(n,ast.ClassDef) and n.name=="re":re_shadow=True
+  elif isinstance(n,ast.Name) and isinstance(n.ctx,(ast.Store,ast.Del)) and n.id=="re":re_shadow=True
+ re_safe=re_ok and not re_shadow
  dn=re.compile(r"(?:^|_)(?:deny|denied|denylist|block|blocked|blocklist|forbid|forbidden|ban|banned|disallow|disallowed|reject|rejected|unsafe|prohibit|prohibited|quarantine|firewall|bad)(?:_|$)",re.I)
  def _is_re_flag(x):
-  if isinstance(x,ast.Attribute) and isinstance(x.value,ast.Name) and x.value.id=="re":return True
+  if re_safe and isinstance(x,ast.Attribute) and isinstance(x.value,ast.Name) and x.value.id=="re":return True
   if isinstance(x,ast.Constant) and type(x.value) is int:return True
   if isinstance(x,ast.BinOp) and isinstance(x.op,ast.BitOr):return _is_re_flag(x.left) and _is_re_flag(x.right)
   return False
@@ -282,16 +297,17 @@ def _mask_defensive_py(src):
   if isinstance(x,ast.Dict):return all(k is not None and _pure_str(k) and _pure_str(v) for k,v in zip(x.keys,x.values))
   if isinstance(x,ast.Call):
    if isinstance(x.func,ast.Name) and x.func.id in {"frozenset","set","tuple","list"} and not x.keywords and len(x.args)<=1:return not x.args or _pure_str(x.args[0])
-   if isinstance(x.func,ast.Attribute) and isinstance(x.func.value,ast.Name) and x.func.value.id=="re" and x.func.attr=="compile" and x.args and isinstance(x.args[0],ast.Constant) and isinstance(x.args[0].value,str):return all(_is_re_flag(a) for a in x.args[1:]) and all(kw.arg=="flags" and _is_re_flag(kw.value) for kw in x.keywords)
+   if re_safe and isinstance(x.func,ast.Attribute) and isinstance(x.func.value,ast.Name) and x.func.value.id=="re" and x.func.attr=="compile" and x.args and isinstance(x.args[0],ast.Constant) and isinstance(x.args[0].value,str):return all(_is_re_flag(a) for a in x.args[1:]) and all(kw.arg=="flags" and _is_re_flag(kw.value) for kw in x.keywords)
   return False
  def _str_box(x):
   if isinstance(x,ast.Constant) and isinstance(x.value,str):return True
   if isinstance(x,(ast.Tuple,ast.List,ast.Set)):return all(isinstance(e,ast.Constant) and isinstance(e.value,str) for e in x.elts)
   if isinstance(x,ast.Call) and isinstance(x.func,ast.Name) and x.func.id in {"frozenset","set","tuple","list"} and not x.keywords and len(x.args)==1:return _str_box(x.args[0])
   return False
- def _pure_cmp_elt(x):
-  if not (isinstance(x,ast.Compare) and all(isinstance(op,(ast.In,ast.NotIn,ast.Eq,ast.NotEq)) for op in x.ops)):return False
+ def _no_side_fx(x):
   return not any(isinstance(sub,(ast.Call,ast.NamedExpr,ast.Yield,ast.YieldFrom,ast.Await)) for sub in ast.walk(x))
+ def _pure_cmp_elt(x):
+  return isinstance(x,ast.Compare) and all(isinstance(op,(ast.In,ast.NotIn,ast.Eq,ast.NotEq)) for op in x.ops) and _no_side_fx(x)
  ast_spans,tok_spans=[],[]
  def _add_ast(n):
   if getattr(n,"lineno",None) is not None and getattr(n,"end_lineno",None) is not None:ast_spans.append((n.lineno,n.col_offset,n.end_lineno,n.end_col_offset))
@@ -309,22 +325,22 @@ def _mask_defensive_py(src):
   if isinstance(n,(ast.Module,ast.ClassDef,ast.FunctionDef,ast.AsyncFunctionDef)) and n.body and isinstance(n.body[0],ast.Expr) and isinstance(n.body[0].value,ast.Constant) and isinstance(n.body[0].value.value,str):_add_ast(n.body[0].value)
   elif isinstance(n,ast.Assign) and n.targets and all(isinstance(t,ast.Name) and dn.search(t.id) for t in n.targets) and _pure_str(n.value):_collect_strs(n.value)
   elif isinstance(n,ast.AnnAssign) and isinstance(n.target,ast.Name) and dn.search(n.target.id) and n.value is not None and _pure_str(n.value):_collect_strs(n.value)
-  elif isinstance(n,ast.Compare) and all(isinstance(op,(ast.In,ast.NotIn,ast.Eq,ast.NotEq)) for op in n.ops):
+  elif isinstance(n,ast.Compare) and all(isinstance(op,(ast.In,ast.NotIn,ast.Eq,ast.NotEq)) for op in n.ops) and all(_no_side_fx(side) or _str_box(side) for side in (n.left,*n.comparators)):
    for side in (n.left,*n.comparators):
     if _str_box(side):_collect_strs(side)
   elif isinstance(n,ast.GeneratorExp) and len(n.generators)==1 and not n.generators[0].is_async and _pure_cmp_elt(n.elt) and _str_box(n.generators[0].iter):_collect_strs(n.generators[0].iter)
   elif isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute):
-   if isinstance(n.func.value,ast.Name) and n.func.value.id=="re" and n.func.attr in {"compile","search","match","fullmatch","findall","finditer"}:
+   if re_safe and isinstance(n.func.value,ast.Name) and n.func.value.id=="re" and n.func.attr in {"compile","search","match","fullmatch","findall","finditer"}:
     if n.args and isinstance(n.args[0],ast.Constant) and isinstance(n.args[0].value,str):_add_ast(n.args[0])
     for kw in n.keywords:
      if kw.arg=="pattern" and isinstance(kw.value,ast.Constant) and isinstance(kw.value.value,str):_add_ast(kw.value)
-   elif n.func.attr in {"startswith","endswith"} and n.args and _str_box(n.args[0]):_collect_strs(n.args[0])
+   elif n.func.attr in {"startswith","endswith"} and n.args and _str_box(n.args[0]) and _no_side_fx(n.func.value):_collect_strs(n.args[0])
  try:
   for tk in tokenize.generate_tokens(io.StringIO(src).readline):
    if tk.type==tokenize.COMMENT:tok_spans.append((*tk.start,*tk.end))
  except (tokenize.TokenError,IndentationError):return src,False
  if not ast_spans and not tok_spans:return src,True
- lines=src.splitlines(keepends=True);c_offs=[0]
+ lines=[m.group(0) for m in re.finditer(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+",src)];c_offs=[0]
  for ln in lines:c_offs.append(c_offs[-1]+len(ln))
  b_lines=[ln.encode("utf-8") for ln in lines]
  def _b2c(lno,bcol):
@@ -1285,16 +1301,22 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
     secs=re.split(r"(?m)^\*\*\* Update File:\s*",pt)
     if len(secs)>1:
      ns=_sl(rp)
-     sec=next((re.split(r"(?m)^\*\*\* (?:Add|Delete|Move to|End Patch)",s)[0] for s in secs[1:] if (h:=_sl(s.splitlines()[0].strip()))==ns or ns.endswith("/"+h) or h.endswith("/"+ns)),"")
-     if not sec:return src
+     matched=[re.split(r"(?m)^\*\*\* (?:Add|Delete|Move to|End Patch)",s)[0] for s in secs[1:] if (h:=_sl(s.splitlines()[0].strip()))==ns or ns.endswith("/"+h) or h.endswith("/"+ns)]
+     if not matched:return src
+     if len(matched)>1:return None
+     sec=matched[0]
     else:sec=pt
     ls,off,hks=src.splitlines(keepends=True),0,re.split(r"(?m)^(@@[^\n]*\n)",sec)
     for i in range(1,len(hks),2):
      m=re.match(r"@@\s*-(\d+)",hks[i]);body=hks[i+1] if i+1<len(hks) else ""
      ol=[l[1:] for l in body.splitlines(keepends=True) if l.startswith(("-"," ")) and not l.startswith("---")]
      nl=[l[1:] for l in body.splitlines(keepends=True) if l.startswith(("+"," ")) and not l.startswith("+++")]
-     if not ol:continue
-     st=max(0,(int(m.group(1))-1+off) if m else 0);k=len(ol);on=[x.rstrip("\r\n") for x in ol]
+     st=max(0,(int(m.group(1))-1+off) if m else 0)
+     if not ol:
+      if nl:
+       ins=min(st,len(ls));ls[ins:ins]=nl;off+=len(nl)
+      continue
+     k=len(ol);on=[x.rstrip("\r\n") for x in ol]
      pos=next((j for j in (st,*range(st,len(ls)-k+1),*range(max(0,st-1),-1,-1)) if 0<=j<=len(ls)-k and [x.rstrip("\r\n") for x in ls[j:j+k]]==on),-1)
      if pos>=0:ls[pos:pos+k]=nl;off+=len(nl)-k
      elif k==1 and st<len(ls) and on[0] and on[0] in ls[st]:ls[st]=ls[st].replace(on[0],nl[0].rstrip("\r\n") if nl else "",1)
@@ -1306,14 +1328,18 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
     if (_eb:=_rb(Path(_rp) if Path(_rp).is_absolute() else cp/_rp,524288)) is None:_py_edit_all_ok=False;continue
     _old_src=_eb.decode("utf-8","replace");_post=_old_src
     for _old,_new,_all in _pairs:_post=_post.replace(_old,_new,-1 if _all else 1)
-    if _pt:_post=_ap_pt(_post,_pt,_rp)
+    if _pt:
+     _post=_ap_pt(_post,_pt,_rp)
+     if _post is None:_2s_hit=True;_py_edit_all_ok=False;break
     if _sl(_rp).casefold().endswith(".py"):
      _om,_ook=_mask_defensive_py(_old_src);_pm,_pok=_mask_defensive_py(_post)
      if not _pok:_py_edit_all_ok=False
      _ou,_pu=_unesc(_om if _ook else _old_src),_unesc(_pm if _pok else _post)
     else:_ou,_pu=_unesc(_old_src),_unesc(_post)
     _ov=[int(m.group(1)) for m in _R["vrm"].finditer(_ou)];_pv=[int(m.group(1)) for m in _R["vrm"].finditer(_pu)]
-    if (len(_R["bad"].findall(_pu))>len(_R["bad"].findall(_ou))) or (sum(v>4740 for v in _pv)>sum(v>4740 for v in _ov)) or (max(_pv,default=0)>max(4740,max(_ov,default=0))):_2s_hit=True;break
+    _p_bad=len(_R["bad"].findall(_pu));_o_bad=len(_R["bad"].findall(_ou))
+    if _p_bad>0 or any(v>4740 for v in _pv):_py_edit_all_ok=False
+    if (_p_bad>_o_bad) or (sum(v>4740 for v in _pv)>sum(v>4740 for v in _ov)) or (max(_pv,default=0)>max(4740,max(_ov,default=0))):_2s_hit=True;break
  _wr_model_hit=False
  if wr and add and (not ps or _svg_act or not all(_R["dt"].search(_sl(p)) for p in ps)):
   _scan_w=add
