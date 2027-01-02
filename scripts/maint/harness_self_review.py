@@ -236,12 +236,52 @@ def audit_brand_manifest(root: Path) -> list[str]:
   if not vb_match or vb_match.group(1) != expected_vb:
    findings.append(f"brand-manifest:{label}: viewBox mismatch for {rel}")
  return findings
+def audit_marketplace_parity(root: Path) -> list[str]:
+ """Verify .claude-plugin/marketplace.json matches live harness/skills and addons routers."""
+ findings: list[str] = []
+ mp_path = root / ".claude-plugin" / "marketplace.json"
+ if not mp_path.is_file():
+  return ["missing .claude-plugin/marketplace.json"]
+ try:
+  doc = json.loads(mp_path.read_text(encoding="utf-8"))
+ except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+  return [f".claude-plugin/marketplace.json invalid JSON: {exc}"]
+ if not isinstance(doc, dict) or not isinstance(doc.get("plugins"), list):
+  return [".claude-plugin/marketplace.json missing plugins list"]
+ by_name = {p.get("name"): p for p in doc["plugins"] if isinstance(p, dict) and isinstance(p.get("name"), str)}
+ for plugin_name, base_rel in (("chaos-engine-core", "harness/skills"), ("chaos-engine-addons", "addons")):
+  plugin = by_name.get(plugin_name)
+  if plugin is None or not isinstance(plugin.get("skills"), list):
+   findings.append(f"marketplace.json missing plugin '{plugin_name}' skills list")
+   continue
+  declared = [str(s) for s in plugin["skills"]]
+  if len(declared) != len(set(declared)):
+   seen: set[str] = set()
+   dups = sorted({s for s in declared if s in seen or seen.add(s)})
+   findings.append(f"marketplace.json '{plugin_name}' duplicate skills: {dups}")
+  base = root / base_rel
+  live = sorted(f"./{p.name}" for p in base.iterdir() if p.is_dir() and not p.name.startswith(".") and (p / "SKILL.md").is_file()) if base.is_dir() else []
+  missing = sorted(set(live) - set(declared))
+  extra = sorted(set(declared) - set(live))
+  if missing:
+   findings.append(f"marketplace.json '{plugin_name}' missing live routers: {missing}")
+  if extra:
+   findings.append(f"marketplace.json '{plugin_name}' lists stale routers: {extra}")
+  if not missing and not extra and declared != live:
+   findings.append(f"marketplace.json '{plugin_name}' skills list is not sorted")
+ addons_dir = root / "addons"
+ if addons_dir.is_dir():
+  for p in sorted(addons_dir.iterdir()):
+   if p.is_dir() and not p.name.startswith(".") and not (p / "SKILL.md").is_file():
+    findings.append(f"addons/{p.name} missing router SKILL.md (required for marketplace parity)")
+ return findings
 def run_self_review(root: Path = ROOT) -> dict[str, Any]:
  """Run all deterministic repository self-review invariants."""
  resolved = Path(root).resolve()
  checks = {
   "workflow_sha_pins": audit_workflow_sha_pins(resolved),
   "map_and_l1_catalog_parity": audit_map_and_l1_catalog_parity(resolved),
+  "marketplace_parity": audit_marketplace_parity(resolved),
   "skill_entrypoints_and_links": audit_skill_entrypoints_and_links(resolved),
   "skill_scripts_discoverability": audit_skill_scripts_discoverability(resolved),
   "shard_timings_compactness": audit_shard_timings_compactness(resolved),

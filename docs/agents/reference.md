@@ -5,7 +5,7 @@ description: ChaosEngine generated agent reference.
 
 # ChaosEngine agent reference
 
-Version 2.20270102.6.
+Version 2.20270102.7.
 
 ## Settings
 

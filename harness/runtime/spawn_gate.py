@@ -110,7 +110,7 @@ def probe_sensors(path=None):
  c,fr,pw=(_cp(),_fr(),_gv(_H+"pwm*_enable"))if l else(None,None,None)
  ld=getattr(os,"getloadavg",None);leg=os.name!="nt"and _dl()!="/tmp/ce-heavy-build.lock"and P("/tmp/ce-heavy-build.lock").exists()
  return dict(cpu_c=c,gpu_c=g,gpu_probe_error=e,loadavg_1m=_t(lambda:float(ld()[0]))if callable(ld)else None,mem_avail_gib=_mm(),disk_free_gib=_t(lambda:shutil.disk_usage("."if path is None else str(path)).free/_G),platform_profile=r.lower()if r else None,custom_fan_curve=_fn(pw)if l else None,fan_rpm=fr,firmware_auto_fans=_fa(fr,c,g,pw)if l else None,cpu_boost=_cb()if l else None,legacy_tmp_lock=leg,runner_worker_count=_rw(),docker_cache_reclaimable_gib=_dc(),identity_health_mb=_ih())
-def _norm_top_procs(rows,limit=5):
+def _norm_top_procs(rows,limit=5,*,sort_by="cpu"):
  cap=min(max(1,_t(lambda:int(limit),(TypeError,ValueError))or 5),5);out=[]
  if not isinstance(rows,(list,tuple)):return out
  for r in rows:
@@ -119,10 +119,10 @@ def _norm_top_procs(rows,limit=5):
   rss=_n(_t(lambda:float(r.get("rss_mib",0.0)),(TypeError,ValueError)));cpu=_n(_t(lambda:float(r.get("cpu_pct",0.0)),(TypeError,ValueError)))
   if not nm or pid is None or pid<0 or rss is None or cpu is None:continue
   out.append(dict(name=nm,pid=pid,rss_mib=round(rss,1),cpu_pct=round(cpu,1)))
- out.sort(key=lambda r:(-r["cpu_pct"],-r["rss_mib"],r["pid"]))
+ if sort_by=="rss":out.sort(key=lambda r:(-r["rss_mib"],-r["cpu_pct"],r["pid"]))
+ else:out.sort(key=lambda r:(-r["cpu_pct"],-r["rss_mib"],r["pid"]))
  return out[:cap]
-def collect_top_procs(limit:int=5):
- cap=min(max(1,_t(lambda:int(limit),(TypeError,ValueError))or 5),5)
+def _collect_proc_rows():
  if os.name!="posix"or not(ps:=shutil.which("ps")):return []
  def r():
   with S.Popen([ps,"-eo","pid=,comm=,rss=,%cpu="],stdin=S.DEVNULL,stdout=S.PIPE,stderr=S.PIPE,text=True,errors="replace",env={**os.environ,"LC_ALL":"C"}) as p:
@@ -139,8 +139,12 @@ def collect_top_procs(limit:int=5):
    if not nm or pid is None or pid<0 or pid==ps_pid or rss is None or cpu is None:continue
    if not(math.isfinite(rss)and rss>=0 and math.isfinite(cpu)and cpu>=0):continue
    rows.append(dict(name=nm,pid=pid,rss_mib=round(rss/1024.0,1),cpu_pct=round(cpu,1)))
-  return _norm_top_procs(rows,cap)
+  return rows
  return _t(r,_E)or[]
+def collect_top_procs(limit:int=5,*,sort_by:str="cpu"):
+ cap=min(max(1,_t(lambda:int(limit),(TypeError,ValueError))or 5),5)
+ return _norm_top_procs(_collect_proc_rows(),cap,sort_by=sort_by)
+_DEFAULT_COLLECT_TOP_PROCS=collect_top_procs
 def evaluate_spawn_gate(sensors=None,*,ok_max=4,require_gpu=False,lock_path=None,top_procs=False,procs_fn=None):
  s=probe_sensors()if sensors is None else sensors;p,t,a=[],[],[]
  for k,h,x,y in(("cpu_c",1,84,76),("gpu_c",1,80,72),("loadavg_1m",1,7,4),("mem_avail_gib",0,6,10),("disk_free_gib",0,15,30)):
@@ -180,8 +184,12 @@ def evaluate_spawn_gate(sensors=None,*,ok_max=4,require_gpu=False,lock_path=None
  if(ih:=_n(s.get("identity_health_mb")))is not None and ih>250.0:a.append(f"advisory:identity_health_mb={ih:.1f}>250")
  res=dict(status=st,max_concurrent=mc,cloud_max_concurrent=cmc,stagger_s=sg,heavy_build_mutex=dict(lock_path=lp,max_slots=1,nice=12,ionice_class=3,posix_prefix=["flock","-x",lp,"nice","-n","12","ionice","-c","3"]),reasons=p+t+a,sensors=dict(s))
  if top_procs and st in("PAUSE","THROTTLE"):
-  raw=_t(lambda:procs_fn()if callable(procs_fn)else collect_top_procs(5),Exception)
-  res["top_procs"]=_norm_top_procs(raw if raw is not None else[],5)
+  if callable(procs_fn):raw=_t(procs_fn,Exception)
+  elif collect_top_procs is _DEFAULT_COLLECT_TOP_PROCS:raw=_t(_collect_proc_rows,Exception)
+  else:raw=_t(lambda:collect_top_procs(5),Exception)
+  rows=raw if raw is not None else[]
+  res["top_procs"]=_norm_top_procs(rows,5,sort_by="cpu")
+  res["top_rss_procs"]=_norm_top_procs(rows,5,sort_by="rss")
  return res
 @C.contextmanager
 def heavy_build_mutex(lock_path=None):

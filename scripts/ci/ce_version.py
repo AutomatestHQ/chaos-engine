@@ -406,6 +406,36 @@ def latest_calver_tag(root: Path, *, tags: list[str] | tuple[str, ...] | None = 
    best = (key, tag)
  return best[1] if best is not None else None
 
+def _derive_plus_one(norm_tag: str) -> str:
+ m = COMMIT_VERSION_RE.fullmatch(norm_tag.strip())
+ if not m:
+  return norm_tag
+ return f"{int(m['major'])}.{m['date']}.{int(m['index']) + 1}"
+
+def same_day_tag_hint(
+ root: Path,
+ *,
+ value: str | None = None,
+ tags: list[str] | tuple[str, ...] | None = None,
+) -> str | None:
+ """Return a non-fatal derive+1 hint when a same-day CalVer tag published mid-PR exceeds VERSION."""
+ base = Path(root)
+ val = read_version(base / "VERSION") if value is None else str(value).strip()
+ val_key = version_key(val)
+ latest = latest_calver_tag(base, tags=tags)
+ if latest is None:
+  return None
+ norm = latest[1:] if latest.startswith("v") else latest
+ tag_key = version_key(norm)
+ if val_key[:2] == tag_key[:2] and val_key[2] < tag_key[2]:
+  nxt = _derive_plus_one(norm)
+  return (
+   f"same-day CalVer tag {latest!r} published mid-PR ahead of VERSION {val!r}; "
+   f"if syncing VERSION on this PR use derive+1 ({nxt}): "
+   f"python3 scripts/ci/ce_version.py sync --version {nxt} --all-mirrors"
+  )
+ return None
+
 def version_tag_parity_error(
  root: Path,
  *,
@@ -425,9 +455,11 @@ def version_tag_parity_error(
  norm = latest[1:] if latest.startswith("v") else latest
  # Per-merge tag-only workflow (#1511) advances same-day tags ahead of nightly VERSION sync.
  if val_key[:2] < version_key(norm)[:2]:
+  nxt = _derive_plus_one(norm)
   return (
    f"VERSION {val!r} lags latest published CalVer tag {latest!r}; "
-   f"run 'python3 scripts/ci/ce_version.py sync --version {norm} --all-mirrors'"
+   f"run 'python3 scripts/ci/ce_version.py sync --version {norm} --all-mirrors' "
+   f"(or derive+1 '{nxt}' if a daily tag published mid-PR)"
   )
  return None
 
@@ -515,8 +547,11 @@ def main(argv: list[str] | None = None) -> int:
    print(version if not changed else f"{version} ({', '.join(changed)})")
    return 0
   if args.command == "check":
+   hint: str | None = None
    if args.root is not None:
     value = check_tree(args.root, check_tags=args.check_tags, require_tags=args.require_tags)
+    if args.check_tags or args.require_tags:
+     hint = same_day_tag_hint(args.root, value=value)
    else:
     value = read_version(args.path)
     future = future_version_error(value)
@@ -524,11 +559,16 @@ def main(argv: list[str] | None = None) -> int:
      raise ValueError(future)
     if args.path is None:
      value = check_tree(ROOT, check_tags=args.check_tags, require_tags=args.require_tags)
+     if args.check_tags or args.require_tags:
+      hint = same_day_tag_hint(ROOT, value=value)
     elif args.check_tags or args.require_tags:
      tag_err = version_tag_parity_error(args.path.parent, value=value, require_tags=args.require_tags)
      if tag_err:
       raise ValueError(tag_err)
+     hint = same_day_tag_hint(args.path.parent, value=value)
    print(f"ce_version: pass {value}")
+   if hint:
+    print(f"ce_version: hint: {hint}")
    return 0
  except ValueError as exc:
   print(f"ce_version: {exc}", file=sys.stderr)

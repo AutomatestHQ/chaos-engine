@@ -398,3 +398,29 @@ def test_1594_top_procs_on_pause_throttle_and_omitted_on_ok(monkeypatch,capsys):
  with mock.patch.object(SG,"probe_sensors",return_value=OK):
   assert MN(["--help"])==0
  assert "--top-procs" in capsys.readouterr().out
+def test_ce3_top_rss_procs_surfaces_mid_cpu_memory_leakers(monkeypatch,capsys):
+ """CE-3 RSI: --top-procs surfaces top RSS leakers in top_rss_procs alongside CPU top_procs."""
+ ps_out="\n".join([
+  "101 cc1 128000 95.0",
+  "102 cc2 128000 90.0",
+  "103 cc3 128000 85.0",
+  "104 cc4 128000 80.0",
+  "105 cc5 128000 75.0",
+  "201 unittest_leak 4194304 2.5",
+  "202 browser_leak 2097152 1.0",
+ ])
+ monkeypatch.setattr(SG.os,"name","posix")
+ monkeypatch.setattr(SG.shutil,"which",lambda b:"/bin/ps" if b=="ps" else None)
+ class _FakePopen:
+  def __init__(self):self.pid,self.returncode=999,0
+  def __enter__(self):return self
+  def __exit__(self,*_):return False
+  def communicate(self,timeout=None):return ps_out,""
+ monkeypatch.setattr(SG.S,"Popen",lambda *a,**k:_FakePopen())
+ with mock.patch.object(SG,"probe_sensors",return_value={**OK,"mem_avail_gib":5.2}):
+  assert MN(["--top-procs"])==2
+ d=json.loads(capsys.readouterr().out)
+ assert [r["pid"] for r in d["top_procs"]]==[101,102,103,104,105]
+ assert [r["pid"] for r in d["top_rss_procs"][:2]]==[201,202]
+ assert d["top_rss_procs"][0]["name"]=="unittest_leak" and d["top_rss_procs"][0]["rss_mib"]==4096.0
+ assert "top_rss_procs" not in EV(OK,top_procs=True)
