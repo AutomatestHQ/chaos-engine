@@ -54,13 +54,13 @@ SUBSKILL_PACK_MAP: dict[str, tuple[str, ...]] = {
         "motion-sfx-transitions",
         "automatest-bgm-composer",
     ),
-    "mohab-voiceover-from-script": (
-        "mohab-voice-narration",
+    "presenter-voiceover-from-script": (
+        "presenter-voice-narration",
         "expressive-voice-recording-script",
         "meaning-first-dub-localization",
     ),
     "automatest-course-assistant": ("course-studio", "technical-presentations"),
-    "owned-channel-comms": ("match-my-writing-style", "mohab-speaking-style"),
+    "owned-channel-comms": ("match-my-writing-style", "presenter-speaking-style"),
     "chaosengine-arch-epic": ("chaosengine-mega-pr-prompt",),
     "skill-forge": ("eval-studio",),
     "ci-cd": ("github-pr-ci-triage",),
@@ -74,7 +74,7 @@ _ACTION_VERB_RE = re.compile(
     r"Draft|Edit|Enforce|Execute|Explore|Frame|Manage|Operate|Optimize|Pick|Plan|Probe|"
     r"Produce|Refresh|Remove|Render|Route|Run|Select|Synthesize|Turn)\b"
 )
-_BLOCK_SCALAR_RE = re.compile(r"^(?:>-|>|\|-|\|)(?:\s+|$)")
+_BLOCK_SCALAR_RE = re.compile(r"^[>|](?:[+-]\d?|\d[+-]?)?(?:\s+|$)")
 _INVISIBLE_RE = re.compile(
     r"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e"
     r"\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0100-\U000e01ef]"
@@ -93,7 +93,7 @@ def normalize_description(raw_desc: str) -> str:
         raise ValueError("raw_desc must not contain NUL bytes")
     s = _strip_invisible(raw_desc).strip()
     if _BLOCK_SCALAR_RE.match(s):
-        s = re.sub(r"^(?:>-|>|\|-|\|)\s*", "", s)
+        s = _BLOCK_SCALAR_RE.sub("", s, count=1).strip()
     if len(s) >= 2 and s[0] == s[-1] and s[0] in ('"', "'"):
         s = s[1:-1].strip()
     return re.sub(r"\s+", " ", s)
@@ -138,9 +138,11 @@ def audit_skill_frontmatter(
 
     issues: list[str] = []
     stripped = _strip_invisible(raw_description).strip()
-    if _BLOCK_SCALAR_RE.match(stripped):
+    is_block = bool(_BLOCK_SCALAR_RE.match(stripped))
+    has_multiline = "\n" in stripped or "\r" in stripped
+    if is_block or has_multiline:
         issues.append("SKH_FM_BLOCK_SCALAR")
-        after_block = re.sub(r"^(?:>-|>|\|-|\|)\s*", "", stripped)
+        after_block = _BLOCK_SCALAR_RE.sub("", stripped, count=1).strip() if is_block else stripped
         if len(after_block) >= 2 and after_block[0] == after_block[-1] and after_block[0] in ('"', "'"):
             issues.append("SKH_FM_OUTER_QUOTES")
     elif len(stripped) >= 2 and stripped[0] == stripped[-1] and stripped[0] in ('"', "'"):

@@ -63,6 +63,8 @@ ALLOWED: dict[str, str] = {
     "hubert@dba3bb02fda4": "ALLOW",
 }
 
+_A2F_V3_PREFIXES: tuple[str, ...] = ("a2f-v3", "audio2face-3d-v3", "audio2face-v3")
+
 _INVISIBLE_RE = re.compile(
     r"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e"
     r"\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0100-\U000e01ef]"
@@ -169,9 +171,16 @@ def audit_shared_vram_budget(
     try:
         comp_c, comp_slug = _normalize_component_id(a2f_component)
     except (TypeError, ValueError):
-        comp_c, comp_slug = "", ""
-    if comp_c == "a2f-v3@b74132732fd9" or comp_slug == "a2f-v3@b74132732fd9":
-        failures.append("FGS009_A2F_V3_BLOCKED_ON_SHARED_HOST")
+        failures.append("FGS009_INVALID_A2F_COMPONENT")
+    else:
+        if not comp_c:
+            failures.append("FGS009_INVALID_A2F_COMPONENT")
+        elif comp_c == "a2f-v3@b74132732fd9" or any(comp_slug.startswith(p) for p in _A2F_V3_PREFIXES):
+            failures.append("FGS009_A2F_V3_BLOCKED_ON_SHARED_HOST")
+        else:
+            spdx_res = eval_spdx(a2f_component, gpu_available=False)
+            if not spdx_res["ok"]:
+                failures.append(f"FGS009_DISALLOWED_A2F_COMPONENT:{spdx_res['code']}")
     return {
         "ok": not failures,
         "failures": failures,

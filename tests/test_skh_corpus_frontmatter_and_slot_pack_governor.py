@@ -74,6 +74,18 @@ class SkhCorpusGovernorTests(unittest.TestCase):
         )
         self.assertTrue(good["ok"], good)
         self.assertEqual(normalize_description("|- 'Run  checks\nnow'"), "Run checks now")
+        self.assertEqual(normalize_description(">+ Use when auditing."), "Use when auditing.")
+
+        # R1 P2 #11: >+ / |+ / multiline plain scalars flagged as SKH_FM_BLOCK_SCALAR
+        for raw_bad in (">+ Use when auditing.", "|+ Use when auditing.", "Use when auditing\nsecond line."):
+            res = audit_skill_frontmatter(
+                slug="s",
+                raw_description=raw_bad,
+                has_author_metadata=True,
+                has_tags_metadata=True,
+            )
+            self.assertFalse(res["ok"], raw_bad)
+            self.assertIn("SKH_FM_BLOCK_SCALAR", res["issues"], raw_bad)
 
         with self.assertRaises(ValueError):
             audit_skill_frontmatter(

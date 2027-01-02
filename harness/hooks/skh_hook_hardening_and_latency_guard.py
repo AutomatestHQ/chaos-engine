@@ -24,7 +24,10 @@ DEFAULT_HOOK_P95_BASELINES_MS: dict[str, float] = {
 
 _FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", re.DOTALL)
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
-_WIN_APPS_PYTHON_RE = re.compile(r"(?:^|\\)windowsapps\\python(?:w|3(?:\.\d+)?)?(?:\.exe)?$")
+_WIN_APPS_PYTHON_RE = re.compile(r"(?:^|\\)windowsapps\\pythonw?(?:3(?:\.\d+t?)?)?(?:\.exe)?$")
+_BLOCK_SCALAR_HDR_RE = re.compile(r"^[>|](?:[+-]\d?|\d[+-]?)?$")
+_BARE_CR_RE = re.compile(r"\r(?!\n)")
+_UNICODE_LINE_SEPS: tuple[str, ...] = ("\u0085", "\u2028", "\u2029")
 _INVISIBLE_RE = re.compile(
     r"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e"
     r"\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0100-\U000e01ef]"
@@ -48,10 +51,13 @@ def resolve_windows_python_fallback(candidate_path: str, probe_exit_code: int) -
         return ["py", "-3"]
     if not cleaned:
         raise ValueError("candidate_path must not be empty")
-    norm = re.sub(r"\\+", r"\\", cleaned.replace("/", "\\")).lower()
+    unquoted = cleaned
+    if len(unquoted) >= 2 and unquoted[0] == unquoted[-1] and unquoted[0] in ('"', "'"):
+        unquoted = unquoted[1:-1].strip()
+    norm = re.sub(r"\\+", r"\\", unquoted.replace("/", "\\")).rstrip(".").lower()
     if _WIN_APPS_PYTHON_RE.search(norm):
         return ["py", "-3"]
-    return [cleaned]
+    return [unquoted]
 
 
 def evaluate_stop_hook_recursion(stop_hook_active_depth: int) -> dict[str, Any]:
@@ -107,32 +113,66 @@ def verify_session_skill_receipt(
     return hmac.compare_digest(candidate, expected)
 
 
+def _unquote_yaml_scalar(val: str) -> str:
+    s = val.strip()
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in ('"', "'"):
+        return s[1:-1]
+    return s
+
+
 def parse_live_skill_frontmatter(markdown_text: str) -> dict[str, str]:
-    """Parse live SKILL.md YAML frontmatter fail-closed on missing block or duplicate keys."""
+    """Parse live SKILL.md YAML frontmatter fail-closed on missing block, smuggling, or duplicate keys."""
     if not isinstance(markdown_text, str):
         raise TypeError("markdown_text must be a str")
     if "\x00" in markdown_text:
         raise ValueError("markdown_text must not contain NUL bytes")
+    if _BARE_CR_RE.search(markdown_text) or any(sep in markdown_text for sep in _UNICODE_LINE_SEPS):
+        raise ValueError("Unsafe bare CR or Unicode line separator in frontmatter")
     text = markdown_text.removeprefix("\ufeff")
     m = _FRONTMATTER_RE.match(text)
     if not m:
         raise ValueError("Missing YAML frontmatter block")
+
+    lines = re.split(r"\r?\n", m.group(1))
     out: dict[str, str] = {}
-    for raw_line in m.group(1).splitlines():
-        if not raw_line.strip() or raw_line.startswith((" ", "\t", "#")):
+    i = 0
+    while i < len(lines):
+        raw_line = lines[i]
+        if not raw_line.strip() or raw_line.lstrip(" \t").startswith("#"):
+            i += 1
+            continue
+        if raw_line.startswith((" ", "\t")):
+            i += 1
             continue
         if ":" not in raw_line:
-            continue
+            raise ValueError(f"Malformed frontmatter line: {raw_line!r}")
         k, v = raw_line.split(":", 1)
-        key = k.strip()
+        key = _unquote_yaml_scalar(k).strip()
         if not key:
             raise ValueError("Empty frontmatter key")
         if key in out:
             raise ValueError(f"Duplicate frontmatter key: {key}")
         val = v.strip()
-        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
-            val = val[1:-1]
-        out[key] = val
+        if _BLOCK_SCALAR_HDR_RE.match(val):
+            block_kind = val[0]
+            block_lines: list[str] = []
+            i += 1
+            while i < len(lines):
+                nxt = lines[i]
+                if not nxt.strip():
+                    block_lines.append("")
+                    i += 1
+                    continue
+                if nxt.startswith((" ", "\t")):
+                    block_lines.append(nxt.strip())
+                    i += 1
+                    continue
+                break
+            non_empty = [ln for ln in block_lines if ln]
+            out[key] = ("\n" if block_kind == "|" else " ").join(non_empty)
+            continue
+        out[key] = _unquote_yaml_scalar(val)
+        i += 1
     return out
 
 
@@ -166,7 +206,10 @@ def check_hook_latency_p95(
     ):
         return {"ok": False, "reason": f"Missing baseline for {key}"}
     base_f = float(base)
-    ceiling = round(base_f * LATENCY_REGRESSION_RATIO, 3)
+    raw_ceiling = base_f * LATENCY_REGRESSION_RATIO
+    if not math.isfinite(raw_ceiling):
+        return {"ok": False, "reason": "Baseline overflow"}
+    ceiling = round(raw_ceiling, 3)
     return {
         "ok": float(observed_p95_ms) <= ceiling,
         "baseline_ms": base_f,

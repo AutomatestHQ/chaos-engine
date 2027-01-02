@@ -75,6 +75,26 @@ class SkhHookHardeningTests(unittest.TestCase):
         self.assertFalse(check_hook_latency_p95("linux", -1.0)["ok"])
         self.assertFalse(check_hook_latency_p95("linux", True)["ok"])  # type: ignore[arg-type]
         self.assertFalse(check_hook_latency_p95("plan9", 10.0)["ok"])
+        # R1 P2 #12: baseline overflow to inf fails closed
+        self.assertFalse(check_hook_latency_p95("linux", 10.0, {"linux": 1.7e308})["ok"])
+
+        # R1 P2 #10: quoted WindowsApps, pythonw3, free-threaded python3.14t
+        for win_stub in (
+            r'"C:\Users\John Doe\AppData\Local\Microsoft\WindowsApps\python3.exe"',
+            r"C:\Users\dev\AppData\Local\Microsoft\WindowsApps\pythonw3.exe",
+            r"C:\Users\dev\AppData\Local\Microsoft\WindowsApps\python3.14t.exe",
+        ):
+            self.assertEqual(resolve_windows_python_fallback(win_stub, 0), ["py", "-3"], win_stub)
+
+        # R1 P1 #7: quoted duplicate keys, bare CR smuggling, folded block scalars, malformed lines
+        with self.assertRaises(ValueError):
+            parse_live_skill_frontmatter('---\nname: safe\n"name": evil\n---\n')
+        with self.assertRaises(ValueError):
+            parse_live_skill_frontmatter("---\nname: safe\rdescription: evil\n---\n")
+        with self.assertRaises(ValueError):
+            parse_live_skill_frontmatter("---\nname: safe\ngarbage without colon\n---\n")
+        folded = parse_live_skill_frontmatter("---\nname: caveman\ndescription: >-\n  Use when brief.\n---\n")
+        self.assertEqual(folded["description"], "Use when brief.")
 
 
 if __name__ == "__main__":

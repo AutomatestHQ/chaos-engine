@@ -162,6 +162,87 @@ class TestDashboardTriadGovernor(unittest.TestCase):
             self.assertEqual(d.main(["--check", "firewall", str(p)]), 1)
             self.assertEqual(d.main(["--check", "unknown", str(p)]), 2)
 
+    def test_r1_adversarial_bypasses_remediated(self) -> None:
+        # R1 P0 #1: authority userinfo delimiters, backslash differential, UTS#46 dot, .git & SCP
+        for ep in (
+            "https://user%2f@uberdesigner.ai/api/mcp",
+            "https://user%3f@uberdesigner.ai/api/mcp",
+            "https://user%23@uberdesigner.ai/api/mcp",
+            "https://uberdesigner.ai\\@example.org/api/mcp",
+            "https://uberdesigner.ai%5c@example.org/api/mcp",
+            "https://uberdesigner\u3002ai/api/mcp",
+            "https://github.com/bogdan239/uberdesigner-studio.git",
+            "git@github.com:bogdan239/uberdesigner-studio",
+            "ssh://git@github.com/bogdan239/uberdesigner-studio.git",
+        ):
+            res = d.scan_prompt_and_spdx_firewall("", [ep], [])
+            self.assertFalse(res["ok"], f"expected block for {ep!r}: {res}")
+
+        # R1 P1 #4: PUA/Arabic-Cf ZWJ spoofing and Cf/filler watermarks
+        for txt in ("\U000f0000\u200d\U000f0000", "\u0600\u200d\u0600", "a\u180eb", "a\u3164b", "a\U0001bca0b"):
+            res = d.scan_prompt_and_spdx_firewall(txt, [], [])
+            self.assertFalse(res["ok"], f"expected watermark finding for {txt!r}")
+
+        # R1 P1 #5: URL/.git/underscore repo names & GPLv3 spelling in licenses
+        for lic in (
+            {"repo": "https://github.com/bogdan239/uberdesigner-studio", "spdx": "MIT"},
+            {"repo": "bogdan239/uberdesigner-studio.git", "spdx": "MIT"},
+            {"repo": "bogdan239/uberdesigner_studio", "spdx": "MIT"},
+            {"repo": "foo/bar", "spdx": "GPLv3"},
+        ):
+            res = d.scan_prompt_and_spdx_firewall("", [], [lic])
+            self.assertFalse(res["ok"], f"expected license block for {lic!r}")
+
+        # R1 P0 #2: SQL RLS tautologies & PostgreSQL nested /* /* */ */ comments
+        for pol in (
+            "USING (NOT FALSE)",
+            "WITH CHECK (NOT FALSE)",
+            "USING (true OR auth.uid() = owner_id)",
+            "USING (auth.uid() = owner_id OR true)",
+            "USING (2 = 2)",
+            "USING (0 = 0)",
+            "USING ('' = '')",
+            "USING (TRUE::boolean)",
+            "USING (/* a /* b */ c */ true)",
+        ):
+            res = d.audit_prelive_deploy_and_sources({"database": {"rls_enabled": True, "rls_policies": [pol]}})
+            self.assertFalse(res["ok"], f"expected RLS tautology block for {pol!r}")
+            self.assertTrue(any("tautological_rls" in x for x in res["gates"]["database_secured"]), pol)
+
+        # R1 P1 #6: path-parameter traversal `/..;/admin` and truthy string "false" booleans
+        path_res = d.audit_prelive_deploy_and_sources({"routes": [{"path": "/..;/admin"}], "database": {"rls_enabled": True}})
+        self.assertFalse(path_res["ok"])
+        self.assertTrue(any("cache_deception" in x for x in path_res["gates"]["cache_secured"]))
+
+        str_bool_deploy = d.audit_prelive_deploy_and_sources(
+            {"images": [{"path": "a", "resized": "false", "width": 10, "height": 10}], "database": {"rls_enabled": "false"}}
+        )
+        self.assertFalse(str_bool_deploy["ok"])
+        self.assertIn("a", str_bool_deploy["gates"]["images_resized"])
+        self.assertIn("rls_disabled", str_bool_deploy["gates"]["database_secured"])
+
+        str_bool_globe = d.evaluate_3d_globe_and_glass_spec(
+            {
+                "radius": 1,
+                "webgl_context_restore": "false",
+                "per_frame_head_css": False,
+                "scroll_offset_raycast": "false",
+                "procedural_land_dots": "false",
+                "sr_only_table": "false",
+                "reduced_motion_freeze": "false",
+                "cls": 0.0,
+            }
+        )
+        self.assertFalse(str_bool_globe["ok"])
+
+        # R1 P1 #8: 8-digit hex legacy sapphire, invisible prefix drift, nested DTCG, padded cycles
+        self.assertFalse(d.audit_cross_surface_brand_parity({}, {"accent": _SAPPHIRE + "FF"}, "chaos")["ok"])
+        self.assertFalse(d.audit_cross_surface_brand_parity({"bg": "\u200b#0B1020"}, {"bg": "#FF0000"}, "chaos")["ok"])
+        self.assertFalse(
+            d.audit_cross_surface_brand_parity({}, {"color": {"accent": {"$value": _SAPPHIRE}}}, "chaos")["ok"]
+        )
+        self.assertFalse(d.audit_cross_surface_brand_parity({"a": " {b} ", "b": " {a} "}, {}, "chaos")["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

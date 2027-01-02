@@ -69,6 +69,11 @@ class TestFgsCleanroom3dgsSpdxGovernor(unittest.TestCase):
         with self.assertRaises(ValueError):
             mod.audit_shared_vram_budget(torch_mib=True)  # type: ignore[arg-type]
 
+        # R1 P0 #3: fail-closed a2f_component validation (NUL, None, v3 alias, blocked component)
+        for bad_comp in ("a2f-v3@b74132732fd9\x00", None, "", "a2f-v3.0", "a2e-v2.2@ce1358310179"):
+            res = mod.audit_shared_vram_budget(a2f_component=bad_comp)  # type: ignore[arg-type]
+            self.assertFalse(res["ok"], f"expected failure for {bad_comp!r}: {res}")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -80,6 +80,11 @@ class TestFgsBiomechanical60HzInvariants(unittest.TestCase):
         with self.assertRaises(ValueError):
             mod.check_geometry_and_rig_contract(eff_jaw=math.nan)
 
+        # R1 P2 #9: exact tolerance endpoints (1.51 and 1.53) pass despite IEEE-754 rounding
+        self.assertTrue(mod.check_geometry_and_rig_contract(eff_jaw=0.2, glasses_ior=1.51)["ok"])
+        self.assertTrue(mod.check_geometry_and_rig_contract(eff_jaw=0.2, glasses_ior=1.53)["ok"])
+        self.assertFalse(mod.check_geometry_and_rig_contract(eff_jaw=0.2, glasses_ior=1.531)["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -27,31 +27,49 @@ MAX_IMAGE_BYTES: int = 350_000
 OKLCH_PARITY_MAX_DELTA_E: float = 0.02
 _BANNED_SAPPHIRE_HEX: str = "#" + "005596"
 
-_HEX_COLOR_RE = re.compile(r"^#?(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+_HEX_COLOR_RE = re.compile(r"^#?(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 _SLUG_SEP_RE = re.compile(r"[\s_-]+")
+_INVISIBLE_FILLERS: frozenset[int] = frozenset({
+    0x00AD, 0x034F, 0x061C, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180E, 0x3164, 0xFEFF, 0xFFA0,
+})
 _INVISIBLE_RE = re.compile(
     r"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e"
     r"\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0100-\U000e01ef]"
 )
+_UTS46_DOTS_TABLE = str.maketrans({"\u3002": ".", "\uff0e": ".", "\uff61": "."})
+_SCP_GIT_RE = re.compile(r"^(?:[^/@:\s]+@)?([^/:\s]+):([^/\s].*)$")
+_COPYLEFT_SPDX_RE = re.compile(r"agpl|\bgpl[-_v\s]*3\b", re.IGNORECASE)
 _SQL_LINE_COMMENT_RE = re.compile(r"--[^\n]*")
-_SQL_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
 _RLS_TAUTOLOGY_RE = re.compile(
-    r"(?:\busing\s*\(+\s*true\s*\)+|\bwith\s+check\s*\(+\s*true\s*\)+|\b1\s*=\s*1\b|'([^']+)'\s*=\s*'\1')"
+    r"(?:"
+    r"\b(?:using|with\s+check)\s*\(+\s*(?:true(?:\s*::\s*bool(?:ean)?)?|not\s*\(?\s*false(?:\s*::\s*bool(?:ean)?)?\s*\)?)\s*\)+"
+    r"|\bor\s+\(*\s*(?:true(?:\s*::\s*bool(?:ean)?)?|not\s*\(?\s*false(?:\s*::\s*bool(?:ean)?)?\s*\)?)\b"
+    r"|\b(?:true(?:\s*::\s*bool(?:ean)?)?|not\s*\(?\s*false(?:\s*::\s*bool(?:ean)?)?\s*\)?)\s*\)*\s+or\b"
+    r"|\b(\d+)\s*=\s*\1\b"
+    r"|\b(true|false)\s*=\s*\2\b"
+    r"|'([^']*)'\s*=\s*'\3'"
+    r")"
 )
 
 
-def _is_arabic(o: int) -> bool:
+def _is_arabic(c: str) -> bool:
+    o = ord(c)
+    if unicodedata.category(c) not in ("Lo", "Lm"):
+        return False
     return (0x600 <= o <= 0x6FF) or (0x750 <= o <= 0x77F) or (0x8A0 <= o <= 0x8FF)
 
 
-def _is_emoji(o: int) -> bool:
-    return o >= 0x1F000 or (0x2600 <= o <= 0x27BF)
+def _is_emoji(c: str) -> bool:
+    o = ord(c)
+    if unicodedata.category(c) == "Cf":
+        return False
+    return (0x2600 <= o <= 0x27BF) or (0x1F000 <= o <= 0x1FAFF)
 
 
 def _valid_zwj(t: str, i: int) -> bool:
     if not (0 < i < len(t) - 1):
         return False
-    a, b = ord(t[i - 1]), ord(t[i + 1])
+    a, b = t[i - 1], t[i + 1]
     return (_is_arabic(a) and _is_arabic(b)) or (_is_emoji(a) and _is_emoji(b))
 
 
@@ -106,6 +124,15 @@ def _ensure_seq(val: Any, name: str) -> Sequence[Any]:
     return val
 
 
+def _strict_bool(val: Any) -> bool | None:
+    """Accept only bool or exact integer 0/1; fail closed on strings like 'false'."""
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, int) and val in (0, 1):
+        return bool(val)
+    return None
+
+
 def _finite_float(val: Any) -> float | None:
     if isinstance(val, bool) or not isinstance(val, (int, float)):
         return None
@@ -114,6 +141,7 @@ def _finite_float(val: Any) -> float | None:
 
 
 def _normalize_hex(raw: str) -> str | None:
+    """Normalize 3/4/6/8-digit CSS hex to canonical 6-digit `#RRGGBB`."""
     if not isinstance(raw, str) or "\x00" in raw:
         return None
     s = _strip_invisible(raw).strip()
@@ -122,46 +150,106 @@ def _normalize_hex(raw: str) -> str | None:
     s = s.lstrip("#")
     if len(s) == 3:
         s = "".join(c * 2 for c in s)
+    elif len(s) == 4:
+        s = "".join(c * 2 for c in s[:3])
+    elif len(s) == 8:
+        s = s[:6]
     return f"#{s.upper()}"
 
 
-def _endpoint_host_and_segments(raw_ep: str) -> tuple[str, list[str]]:
-    """Parse normalized hostname and path segments across raw-split-then-unquoted & full-unquoted forms."""
+def _normalize_host(raw_host: str) -> set[str]:
+    """Normalize host with NFKC, UTS#46 dot folding, and IDNA ASCII/Unicode forms."""
+    out: set[str] = set()
+    folded = unicodedata.normalize("NFKC", _strip_invisible(raw_host)).translate(_UTS46_DOTS_TABLE).strip().lower().rstrip(".")
+    if not folded:
+        return out
+    out.add(folded)
+    try:
+        ascii_host = folded.encode("idna").decode("ascii").lower().rstrip(".")
+        if ascii_host:
+            out.add(ascii_host)
+            decoded = ascii_host.encode("ascii").decode("idna").lower().rstrip(".")
+            if decoded:
+                out.add(decoded)
+    except UnicodeError:
+        pass
+    return out
+
+
+def _extract_repo_pairs(path_text: str) -> set[str]:
+    """Extract normalized `owner/repo` pairs (stripping `.git` and folding `_` -> `-`)."""
+    out: set[str] = set()
+    cleaned = path_text.replace("\\", "/")
+    for candidate in (cleaned, posixpath.normpath(cleaned)):
+        parts = [seg.strip().lower() for seg in candidate.split("/") if seg.strip()]
+        for idx in range(len(parts)):
+            cur = parts[idx]
+            cur_nogit = cur[:-4] if cur.endswith(".git") else cur
+            out.add(cur_nogit)
+            out.add(cur_nogit.replace("_", "-"))
+            if idx + 1 < len(parts):
+                nxt = parts[idx + 1]
+                nxt_nogit = nxt[:-4] if nxt.endswith(".git") else nxt
+                out.add(f"{cur}/{nxt_nogit}")
+                out.add(f"{cur.replace('_', '-')}/{nxt_nogit.replace('_', '-')}")
+    return out
+
+
+def _normalize_scp_to_url(s: str) -> str:
+    """Convert git SCP syntax (`user@host:owner/repo`) into URL form."""
+    if "://" in s:
+        return s
+    m = _SCP_GIT_RE.match(s.strip())
+    if m:
+        return f"ssh://{m.group(1)}/{m.group(2)}"
+    return f"https://{s.lstrip('/')}"
+
+
+def _endpoint_hosts_and_segments(raw_ep: str) -> tuple[set[str], set[str]]:
+    """Collect ALL candidate hosts and repo segments across raw, backslash-folded, and unquoted forms."""
+    if "\x00" in raw_ep:
+        raise ValueError("endpoint must not contain NUL bytes")
+    raw_clean = _strip_invisible(raw_ep).strip()
     raw_head = re.split(r"[?#]", raw_ep, maxsplit=1)[0]
     clean_head = _unquote_and_scrub(raw_head, field_name="endpoint")
     clean_full = _unquote_and_scrub(raw_ep, field_name="endpoint")
-    parsed_target = clean_head if "://" in clean_head else f"https://{clean_head.lstrip('/')}"
-    parsed = urllib.parse.urlsplit(parsed_target)
-    host = (parsed.hostname or "").strip().lower().rstrip(".")
 
-    variants: list[str] = []
-    for cand in (clean_head, clean_full):
-        c_head = re.split(r"[?#]", cand, maxsplit=1)[0]
-        p = urllib.parse.urlsplit(c_head if "://" in c_head else f"https://{c_head.lstrip('/')}")
-        if p.hostname and not host:
-            host = p.hostname.strip().lower().rstrip(".")
-        for part in (p.path, c_head):
-            slashed = part.replace("\\", "/")
-            if slashed:
-                variants.append(slashed)
-    segs: list[str] = []
-    for v in variants:
-        parts = [seg.strip().lower() for seg in v.split("/") if seg.strip()]
-        for idx in range(len(parts)):
-            segs.append(parts[idx])
-            if idx + 1 < len(parts):
-                segs.append(f"{parts[idx]}/{parts[idx + 1]}")
-        normed = posixpath.normpath(v)
-        nparts = [seg.strip().lower() for seg in normed.split("/") if seg.strip()]
-        for idx in range(len(nparts)):
-            segs.append(nparts[idx])
-            if idx + 1 < len(nparts):
-                segs.append(f"{nparts[idx]}/{nparts[idx + 1]}")
-    return host, segs
+    parse_candidates: list[str] = []
+    for base in (raw_clean, raw_head, clean_head, clean_full):
+        b = base.strip()
+        if not b:
+            continue
+        parse_candidates.append(b)
+        parse_candidates.append(b.replace("\\", "/"))
+        parse_candidates.append(re.split(r"[?#]", b, maxsplit=1)[0])
+        parse_candidates.append(re.split(r"[?#]", b.replace("\\", "/"), maxsplit=1)[0])
+
+    hosts: set[str] = set()
+    segs: set[str] = set()
+    for cand in parse_candidates:
+        url_form = _normalize_scp_to_url(cand)
+        try:
+            parsed = urllib.parse.urlsplit(url_form)
+        except ValueError as exc:
+            raise ValueError(f"endpoint has invalid URL syntax: {exc}") from exc
+        if parsed.hostname:
+            hosts.update(_normalize_host(parsed.hostname))
+            try:
+                uq_host = _unquote_and_scrub(parsed.hostname, field_name="endpoint.host")
+                hosts.update(_normalize_host(uq_host))
+            except ValueError:
+                pass
+        if parsed.netloc and "@" in parsed.netloc:
+            after_at = parsed.netloc.rsplit("@", 1)[1].split(":", 1)[0]
+            hosts.update(_normalize_host(after_at))
+        if parsed.path:
+            segs.update(_extract_repo_pairs(parsed.path))
+        segs.update(_extract_repo_pairs(cand))
+    return hosts, segs
 
 
 def _path_has_traversal(raw_path: str) -> tuple[bool, str | None]:
-    """Detect path traversal / cache deception across raw-split-then-unquoted & full-unquoted forms."""
+    """Detect path traversal / cache deception (including `;` path params) across unquoted forms."""
     raw_head = re.split(r"[?#]", raw_path, maxsplit=1)[0]
     try:
         clean_head = _unquote_and_scrub(raw_head, field_name="route.path")
@@ -172,7 +260,8 @@ def _path_has_traversal(raw_path: str) -> tuple[bool, str | None]:
         for chunk in (variant, re.split(r"[?#]", variant, maxsplit=1)[0]):
             slashed = chunk.replace("\\", "/")
             for seg in slashed.split("/"):
-                if seg.strip() == "..":
+                base_seg = seg.split(";", 1)[0].strip()
+                if base_seg == "..":
                     return True, "dotdot_segment"
     return False, None
 
@@ -193,26 +282,34 @@ def scan_prompt_and_spdx_firewall(
         o = ord(c)
         if o == 0:
             out.append({"code": "WATERMARK_NUL", "index": i, "cp": "U+0000"})
-        elif 0x200B <= o <= 0x200F and not (o == 0x200D and _valid_zwj(text, i)):
-            out.append({"code": "WATERMARK_BIDI_ZW", "index": i, "cp": f"U+{o:04X}"})
-        elif 0x202A <= o <= 0x202E or 0x2060 <= o <= 0x206F or o in (0x00AD, 0x034F, 0x061C, 0xFEFF):
-            out.append({"code": "WATERMARK_BIDI_ZW", "index": i, "cp": f"U+{o:04X}"})
-        elif 0xFE00 <= o <= 0xFE0F:
-            out.append({"code": "WATERMARK_VS", "index": i, "cp": f"U+{o:04X}"})
         elif 0xE0000 <= o <= 0xE01EF:
             out.append({"code": "WATERMARK_TAG", "index": i, "cp": f"U+{o:05X}"})
+        elif 0xFE00 <= o <= 0xFE0F:
+            out.append({"code": "WATERMARK_VS", "index": i, "cp": f"U+{o:04X}"})
+        elif o == 0x200D:
+            if not _valid_zwj(text, i):
+                out.append({"code": "WATERMARK_BIDI_ZW", "index": i, "cp": "U+200D"})
+        elif (
+            unicodedata.category(c) == "Cf"
+            or 0x200B <= o <= 0x200F
+            or 0x202A <= o <= 0x202E
+            or 0x2060 <= o <= 0x206F
+            or o in _INVISIBLE_FILLERS
+        ):
+            cp = f"U+{o:05X}" if o > 0xFFFF else f"U+{o:04X}"
+            out.append({"code": "WATERMARK_BIDI_ZW", "index": i, "cp": cp})
 
     for ep in eps:
         if not isinstance(ep, str):
             out.append({"code": "MALFORMED_ENDPOINT", "target": str(ep), "reason": "NON_STRING"})
             continue
         try:
-            host, segs = _endpoint_host_and_segments(ep)
+            hosts, segs = _endpoint_hosts_and_segments(ep)
         except ValueError as exc:
             out.append({"code": "MALFORMED_ENDPOINT", "target": ep, "reason": str(exc)})
             continue
         for dom, reason in FIREWALLED_DOMAINS.items():
-            if host == dom or host.endswith(f".{dom}"):
+            if any(h == dom or h.endswith(f".{dom}") for h in hosts):
                 out.append({"code": "BLOCKED_DOMAIN", "target": ep, "reason": reason})
         for rp, spdx in FIREWALLED_REPOS.items():
             if rp in segs:
@@ -227,15 +324,22 @@ def scan_prompt_and_spdx_firewall(
         if "\x00" in raw_repo or "\x00" in raw_spdx:
             out.append({"code": "MALFORMED_LICENSE_ENTRY", "target": raw_repo or raw_spdx, "reason": "NUL_BYTE"})
             continue
-        rp = _strip_invisible(raw_repo).strip().lower()
-        sp = _strip_invisible(raw_spdx).strip().upper()
-        sp_slug = _SLUG_SEP_RE.sub("-", sp.lower())
-        if rp in FIREWALLED_REPOS or "agpl" in sp_slug or "gpl-3" in sp_slug:
-            out.append({"code": "BLOCKED_LICENSE_AGPL", "target": rp or sp, "reason": "AGPL-3.0"})
-        if "anthropics/skills" in rp and e.get("subdir") and e.get("has_license_txt") is not True:
+        rp_clean = _strip_invisible(raw_repo).strip().lower()
+        repo_pairs = _extract_repo_pairs(_normalize_scp_to_url(rp_clean)) if rp_clean else set()
+        sp_clean = _strip_invisible(raw_spdx).strip()
+        sp_slug = _SLUG_SEP_RE.sub("-", sp_clean.lower())
+        if (
+            rp_clean in FIREWALLED_REPOS
+            or any(rp in repo_pairs for rp in FIREWALLED_REPOS)
+            or bool(_COPYLEFT_SPDX_RE.search(sp_clean))
+            or "agpl" in sp_slug
+            or "gpl-3" in sp_slug
+        ):
+            out.append({"code": "BLOCKED_LICENSE_AGPL", "target": rp_clean or sp_clean, "reason": "AGPL-3.0"})
+        if ("anthropics/skills" in rp_clean or "anthropics/skills" in repo_pairs) and e.get("subdir") and e.get("has_license_txt") is not True:
             out.append({
                 "code": "UNLICENSED_SUBDIR",
-                "target": f"{rp}/{e['subdir']}",
+                "target": f"{rp_clean}/{e['subdir']}",
                 "reason": "MISSING_LICENSE_TXT",
             })
     return {"ok": not out, "findings": out}
@@ -278,7 +382,8 @@ def evaluate_3d_globe_and_glass_spec(spec: Mapping[str, Any]) -> dict[str, Any]:
     if r is None or r <= 0.0:
         iss.append("invalid_radius")
     for k, expected, code in req:
-        if bool(spec.get(k)) != expected:
+        val = _strict_bool(spec.get(k)) if k in spec else (False if not expected else None)
+        if val is None or val != expected:
             iss.append(code)
     cv = _finite_float(spec.get("cls", 1.0))
     if cv is None or cv != 0.0:
@@ -326,15 +431,27 @@ def delta_e_ok(hex_a: str, hex_b: str) -> float:
     return math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b)))
 
 
-def _extract_token_val(raw: Any) -> Any:
-    if isinstance(raw, Mapping) and "$value" in raw:
-        return raw["$value"]
-    return raw
+def _flatten_dtcg(tokens: Mapping[str, Any], prefix: str = "") -> dict[str, Any]:
+    """Flatten nested W3C DTCG token groups into dotted keys."""
+    out: dict[str, Any] = {}
+    for k, v in tokens.items():
+        if not isinstance(k, str) or k.startswith("$"):
+            continue
+        full_key = f"{prefix}.{k}" if prefix else k
+        if isinstance(v, Mapping):
+            if "$value" in v:
+                out[full_key] = v["$value"]
+            else:
+                out.update(_flatten_dtcg(v, full_key))
+        else:
+            out[full_key] = v
+    return out
 
 
 def _cycles(tk: Mapping[str, Any]) -> list[str]:
+    flat = _flatten_dtcg(tk)
     out: list[str] = []
-    for k in tk:
+    for k in flat:
         seen: set[str] = set()
         cur: str | None = k
         while cur is not None:
@@ -342,8 +459,12 @@ def _cycles(tk: Mapping[str, Any]) -> list[str]:
                 out.append(k)
                 break
             seen.add(cur)
-            v = _extract_token_val(tk.get(cur))
-            cur = v[1:-1] if isinstance(v, str) and len(v) >= 3 and v[0] == "{" and v[-1] == "}" else None
+            v = flat.get(cur)
+            if isinstance(v, str):
+                vs = _strip_invisible(v).strip()
+                cur = vs[1:-1].strip() if len(vs) >= 3 and vs[0] == "{" and vs[-1] == "}" else None
+            else:
+                cur = None
     return out
 
 
@@ -360,44 +481,80 @@ def audit_cross_surface_brand_parity(
     if not isinstance(surface_family, str):
         raise TypeError("surface_family must be a str")
 
+    wt_flat = _flatten_dtcg(wt)
+    dt_flat = _flatten_dtcg(dt)
     iss = [
         f"dtcg_cycle:{lb}:{c}"
         for lb, tk in (("website", wt), ("dashboard", dt))
         for c in _cycles(tk)
     ]
     dr: dict[str, float] = {}
-    for k, w_raw in wt.items():
-        wv = _extract_token_val(w_raw)
-        dv = _extract_token_val(dt.get(k))
-        if isinstance(wv, str) and isinstance(dv, str) and wv.strip().startswith("#") and dv.strip().startswith("#"):
-            try:
-                de = dr[k] = round(delta_e_ok(wv, dv), 5)
-            except ValueError:
-                iss.append(f"invalid_hex:{k}")
-                continue
-            if not math.isfinite(de) or de > OKLCH_PARITY_MAX_DELTA_E:
-                iss.append(f"oklch_drift:{k}:{de}")
+    for k, wv in wt_flat.items():
+        dv = dt_flat.get(k)
+        if isinstance(wv, str) and isinstance(dv, str):
+            w_clean = _strip_invisible(wv).strip()
+            d_clean = _strip_invisible(dv).strip()
+            if w_clean.startswith("#") and d_clean.startswith("#"):
+                try:
+                    de = dr[k] = round(delta_e_ok(w_clean, d_clean), 5)
+                except ValueError:
+                    iss.append(f"invalid_hex:{k}")
+                    continue
+                if not math.isfinite(de) or de > OKLCH_PARITY_MAX_DELTA_E:
+                    iss.append(f"oklch_drift:{k}:{de}")
 
     fam = _strip_invisible(surface_family).lower().strip()
     all_norm_hexes = {
         nh
-        for raw_val in (*wt.values(), *dt.values())
-        if isinstance((ev := _extract_token_val(raw_val)), str)
-        and (nh := _normalize_hex(ev)) is not None
+        for ev in (*wt_flat.values(), *dt_flat.values())
+        if isinstance(ev, str) and (nh := _normalize_hex(ev)) is not None
     }
     if fam == "chaos" and _BANNED_SAPPHIRE_HEX in all_norm_hexes:
         iss.append("sapphire_005596_banned_on_chaos")
     if fam == "automatest":
-        plate_hex = _normalize_hex(str(_extract_token_val(dt.get("wordmark_plate", ""))))
-        plate_h = _finite_float(_extract_token_val(dt.get("wordmark_plate_height_h", 0)))
+        plate_hex = _normalize_hex(str(dt_flat.get("wordmark_plate", "")))
+        plate_h = _finite_float(dt_flat.get("wordmark_plate_height_h", 0))
         if plate_hex != "#FFFFFF" or plate_h is None or plate_h < 1.0:
             iss.append("automatest_white_plate_lock_failed")
     return {"ok": not iss, "issues": iss, "drifts": dr}
 
 
+def _strip_nested_sql_comments(sql: str) -> str:
+    """Strip PostgreSQL nested /* ... */ block comments and -- line comments."""
+    out: list[str] = []
+    i = 0
+    n = len(sql)
+    depth = 0
+    in_quote = False
+    while i < n:
+        if depth == 0:
+            if sql[i] == "'":
+                in_quote = not in_quote
+                out.append(sql[i])
+                i += 1
+                continue
+            if not in_quote and i + 1 < n and sql[i : i + 2] == "/*":
+                depth = 1
+                out.append(" ")
+                i += 2
+                continue
+            out.append(sql[i])
+            i += 1
+        else:
+            if i + 1 < n and sql[i : i + 2] == "/*":
+                depth += 1
+                i += 2
+            elif i + 1 < n and sql[i : i + 2] == "*/":
+                depth -= 1
+                i += 2
+            else:
+                i += 1
+    no_block = "".join(out)
+    return _SQL_LINE_COMMENT_RE.sub(" ", no_block)
+
+
 def _is_tautological_rls(policy: str) -> bool:
-    cleaned = _SQL_BLOCK_COMMENT_RE.sub(" ", policy)
-    cleaned = _SQL_LINE_COMMENT_RE.sub(" ", cleaned)
+    cleaned = _strip_nested_sql_comments(_strip_invisible(policy))
     cleaned = re.sub(r"\s+", " ", cleaned.lower()).strip()
     return bool(_RLS_TAUTOLOGY_RE.search(cleaned))
 
@@ -432,7 +589,7 @@ def audit_prelive_deploy_and_sources(bundle: Mapping[str, Any]) -> dict[str, Any
         p = str(im.get("path") or "unknown")
         w = _finite_float(im.get("width"))
         h = _finite_float(im.get("height"))
-        if not (bool(im.get("resized")) and w is not None and w > 0 and h is not None and h > 0):
+        if not (_strict_bool(im.get("resized")) is True and w is not None and w > 0 and h is not None and h > 0):
             g["images_resized"].append(p)
         if "bytes" in im and im["bytes"] is not None:
             b = _finite_float(im["bytes"])
@@ -457,7 +614,7 @@ def audit_prelive_deploy_and_sources(bundle: Mapping[str, Any]) -> dict[str, Any
 
     if db.get("client_service_role_exposed"):
         g["database_secured"].append("client_service_role_exposed")
-    if not db.get("rls_enabled"):
+    if _strict_bool(db.get("rls_enabled")) is not True:
         g["database_secured"].append("rls_disabled")
     rls_policies = _ensure_seq(db.get("rls_policies"), "bundle.database.rls_policies")
     for pol in rls_policies:
@@ -469,9 +626,9 @@ def audit_prelive_deploy_and_sources(bundle: Mapping[str, Any]) -> dict[str, Any
             g["readonly_sources_bound"].append(f"malformed_source:{idx}")
             continue
         nm = str(sr.get("name") or "unknown")
-        if sr.get("read_only") is not True and sr.get("read_only") != 1:
+        if _strict_bool(sr.get("read_only")) is not True:
             g["readonly_sources_bound"].append(f"not_readonly:{nm}")
-        if sr.get("project_scoped") is not True and sr.get("project_scoped") != 1:
+        if _strict_bool(sr.get("project_scoped")) is not True:
             g["readonly_sources_bound"].append(f"not_project_scoped:{nm}")
 
     blob = _strip_invisible(json.dumps(kpis, ensure_ascii=False))

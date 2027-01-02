@@ -101,7 +101,7 @@ def check_geometry_and_rig_contract(
     clamped_jaw = 0.0 if jaw <= EFF_JAW_DEADZONE else jaw
     if not (ORAL_SOCKET_MIN_MM <= socket <= ORAL_SOCKET_MAX_MM):
         failures.append("ORAL_SOCKET_BOUNDS")
-    if abs(ior - GLASSES_IOR_TARGET) > GLASSES_IOR_TOLERANCE:
+    if abs(ior - GLASSES_IOR_TARGET) > GLASSES_IOR_TOLERANCE + 1e-12:
         failures.append("GLASSES_IOR")
     if not v1_unfeathered_equals_h:
         failures.append("UNFEATHERED_V1_BOUNDARY")
