@@ -1749,7 +1749,9 @@ def _remote_default_rev(top: Path) -> str | None:
  if proc.returncode != 0:
   return None
  ref = proc.stdout.strip()
- return ref or None
+ if not ref or _git(top, "rev-parse", "--verify", "--quiet", ref).returncode != 0:
+  return None
+ return ref
 def _recreatable_untracked(path: Path, top: Path, rev: str | None) -> bool:
  revs = ["HEAD"]
  if rev and rev not in revs:

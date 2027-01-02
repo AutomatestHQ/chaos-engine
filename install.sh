@@ -13,7 +13,7 @@ for _ce_arg in "$@"; do
   case "$_ce_arg" in --quiet|-q|--json) _ce_dep_quiet="1"; break ;; esac
 done
 if [ "$_ce_dep_quiet" != "1" ]; then
-  printf 'Chaos Engine: install.sh sunsets 2027-01-23.\nMigrate to:\n  https://docs.automatest.org/install\n' >&2
+  printf 'ChaosEngine: install.sh sunsets 2027-01-23.\nMigrate to:\n  https://docs.automatest.org/install\n' >&2
 fi
 
 # Homebrew PATH prepend (#627): brewed tools win over system stubs.
@@ -963,6 +963,13 @@ _ce_stage0_status() {
   _ce_can_stage0_tty || return 0
   printf '%s\n' "$1" >&2
 }
+_ce_term_cols() {
+  _c="${COLUMNS:-}"
+  case "$_c" in ''|*[!0-9]*|0) _sz="$(stty size 0<&2 2>/dev/null || true)"; case "$_sz" in *" "*) _c="${_sz#* }";; esac;; esac
+  case "$_c" in ''|*[!0-9]*|0) _sz="$(stty size </dev/tty 2>/dev/null || true)"; case "$_sz" in *" "*) _c="${_sz#* }";; esac;; esac
+  case "$_c" in ''|*[!0-9]*|0) _sz="$(stty size 0<&1 2>/dev/null || true)"; case "$_sz" in *" "*) _c="${_sz#* }";; esac;; esac
+  case "$_c" in ''|*[!0-9]*|0) printf '' ;; *) printf '%s' "$_c" ;; esac
+}
 
 if command -v curl >/dev/null 2>&1; then
   _fetch_bytes() {
@@ -981,7 +988,14 @@ if command -v curl >/dev/null 2>&1; then
       set -- "$@" --cacert "$ca"
     fi
     if _ce_can_stage0_tty; then
-      curl -fL --progress-bar --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --speed-time 20 --speed-limit 10240 "$@" -o "$dest" "$url"
+      _ce_cols="$(_ce_term_cols)"
+      if [ -n "$_ce_cols" ] && [ "$_ce_cols" -lt 45 ]; then
+        curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --speed-time 20 --speed-limit 10240 "$@" -o "$dest" "$url"
+      elif [ -n "$_ce_cols" ]; then
+        COLUMNS="$_ce_cols" curl -fL --progress-bar --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --speed-time 20 --speed-limit 10240 "$@" -o "$dest" "$url"
+      else
+        curl -fL --progress-bar --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --speed-time 20 --speed-limit 10240 "$@" -o "$dest" "$url"
+      fi
     else
       curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 120 --speed-time 20 --speed-limit 10240 "$@" -o "$dest" "$url"
     fi
@@ -1152,8 +1166,8 @@ esac
 _ce_resolve_effective_scope "$project"
 _ce_check_project_target "$project"
 assert_maven_tools_jdk_preflight "$maven_tools_mode" "$with_maven_tools"
-_ce_stage0_status "Chaos Engine: starting ${_ce_effective_scope}-scoped installation (${repository}@${branch})..."
-_ce_stage0_status "Chaos Engine: resolving ${repository}@${branch}..."
+_ce_stage0_status "ChaosEngine: starting ${_ce_effective_scope}-scoped installation (${repository}@${branch})..."
+_ce_stage0_status "ChaosEngine: resolving ${repository}@${branch}..."
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/chaos-engine-bootstrap-XXXXXX")"
 trap on_interrupt INT TERM
@@ -1174,7 +1188,7 @@ if [ -n "$python" ]; then
   _ce_stage0_status "  Set up Python   found ${_py_ver:-3.14+}"
 else
   _ce_stage0_status "  Set up Python   download uv · verify uv · install Python 3.14"
-  _ce_stage0_status "Chaos Engine: downloading uv & Python 3.14 runtime..."
+  _ce_stage0_status "ChaosEngine: downloading uv & Python 3.14 runtime..."
   shim_dir="${CHAOS_ENGINE_USER_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/chaos-engine}/bin"
   if [ -x "$shim_dir/uv" ] && "$shim_dir/uv" --version >/dev/null 2>&1; then
     managed_uv="$shim_dir/uv"
@@ -1205,7 +1219,7 @@ else
       exit "$status"
     }
     [ "$actual" = "$uv_sha" ] || fail "uv download checksum verification failed"
-    _ce_stage0_status "Chaos Engine: extracting uv runtime..."
+    _ce_stage0_status "ChaosEngine: extracting uv runtime..."
     run_or_stage0 extract_tar "$uv_archive" "$work"
     managed_uv="$work/uv-${uv_target}/uv"
     clear_quarantine "$managed_uv"
@@ -1346,18 +1360,18 @@ case "$script_path" in
       elif [ -f "$script_dir/bootstrap.py" ] && is_chaos_engine_source_tree "$script_dir"; then
         cp "$script_dir/bootstrap.py" "$bootstrap"
       else
-        _ce_stage0_status "Chaos Engine: downloading installer bootstrap..."
+        _ce_stage0_status "ChaosEngine: downloading installer bootstrap..."
         fetch_remote_bootstrap "$bootstrap" "$bootstrap_url"
         fetch_remote_bootstrap_sibling "$bootstrap" "$bootstrap_url"
       fi
     else
-      _ce_stage0_status "Chaos Engine: downloading installer bootstrap..."
+      _ce_stage0_status "ChaosEngine: downloading installer bootstrap..."
       fetch_remote_bootstrap "$bootstrap" "$bootstrap_url"
       fetch_remote_bootstrap_sibling "$bootstrap" "$bootstrap_url"
     fi
     ;;
   *)
-    _ce_stage0_status "Chaos Engine: downloading installer bootstrap..."
+    _ce_stage0_status "ChaosEngine: downloading installer bootstrap..."
     fetch_remote_bootstrap "$bootstrap" "$bootstrap_url"
     fetch_remote_bootstrap_sibling "$bootstrap" "$bootstrap_url"
     ;;
@@ -1384,7 +1398,7 @@ esac
 if [ -n "$forwarded_flags" ]; then
   eval "set -- \"\$@\" $forwarded_flags"
 fi
-_ce_stage0_status "Chaos Engine: launching installer..."
+_ce_stage0_status "ChaosEngine: launching installer..."
 set +e
 "$@"
 status=$?

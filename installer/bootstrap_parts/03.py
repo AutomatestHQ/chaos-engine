@@ -862,6 +862,73 @@ def _pinned_local_head() -> str | None:
  return commit
 
 
+def _resolve_from_stage_meta(repository: str, branch: str | None) -> tuple[str, str] | None:
+ stage_env = (os.environ.get("CHAOS_ENGINE_STAGE_DIR") or "").strip()
+ if not stage_env or (os.environ.get("CHAOS_ENGINE_VERSION") or "").strip():
+  return None
+ env_branch = (os.environ.get("CHAOS_ENGINE_BRANCH") or "").strip() or None
+ req_branch = branch or env_branch
+ stage_root = Path(stage_env)
+ try:
+  import stat as _stat
+  parents_unsafe = any(
+   p.is_symlink() or bool(getattr(p, "is_junction", lambda: False)())
+   for p in (stage_root, *stage_root.parents)
+  )
+  meta_path = stage_root / ".ce-stage-meta.json"
+  tgz_path = stage_root / "src.tgz"
+  if (
+   parents_unsafe
+   or not stage_root.is_dir()
+   or not meta_path.is_file()
+   or meta_path.is_symlink()
+   or not tgz_path.is_file()
+   or tgz_path.is_symlink()
+  ):
+   return None
+  flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+  meta_fd = os.open(str(meta_path), flags)
+  try:
+   if not _stat.S_ISREG(os.fstat(meta_fd).st_mode):
+    return None
+   with os.fdopen(meta_fd, "rb", closefd=False) as mfh:
+    meta = json.loads(mfh.read(65536).decode("utf-8"))
+  finally:
+   os.close(meta_fd)
+  if not isinstance(meta, dict):
+   return None
+  meta_repo = str(meta.get("repo") or "").strip()
+  meta_ref = str(meta.get("ref") or "").strip()
+  meta_commit = str(meta.get("commit") or "").strip().lower()
+  meta_sha = str(meta.get("sha256") or "").strip().lower()
+  if (
+   normalize_repository(meta_repo) != repository
+   or len(meta_commit) != 40
+   or any(c not in "0123456789abcdef" for c in meta_commit)
+   or len(meta_sha) != 64
+   or any(c not in "0123456789abcdef" for c in meta_sha)
+  ):
+   return None
+  if req_branch is not None and req_branch not in {meta_ref, meta_commit}:
+   return None
+  tgz_fd = os.open(str(tgz_path), flags)
+  try:
+   st = os.fstat(tgz_fd)
+   if not _stat.S_ISREG(st.st_mode) or st.st_size <= 0 or st.st_size > 67108864:
+    return None
+   h = hashlib.sha256()
+   with os.fdopen(tgz_fd, "rb", closefd=False) as tfh:
+    while chunk := tfh.read(262144):
+     h.update(chunk)
+  finally:
+   os.close(tgz_fd)
+  if h.hexdigest() != meta_sha:
+   return None
+  return meta_commit, (meta_ref or req_branch or "main")
+ except Exception:
+  return None
+
+
 def resolve_latest(repository: str, branch: str | None, opener=urllib.request.urlopen) -> tuple[str, str]:
  repository = normalize_repository(repository)
  components = repository.split("/")
@@ -871,6 +938,9 @@ def resolve_latest(repository: str, branch: str | None, opener=urllib.request.ur
  or any(component in {".", ".."} for component in components)
  ):
   raise ValueError("repository must be an explicit GitHub owner/repository")
+ staged_resolved = _resolve_from_stage_meta(repository, branch)
+ if staged_resolved is not None:
+  return staged_resolved
  if branch is None:
   try:
    repository_document = read_response(

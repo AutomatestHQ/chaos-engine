@@ -549,7 +549,14 @@ def _bootstrap_scope_mode(installer, install_args, project: Path, commit: str, *
   user_install = getattr(installer, "_install_user_scope", None)
   if not callable(user_install):
    raise RuntimeError("CE_SCOPE_USER_UNSUPPORTED")
-  progress_cb = (lambda msg: reporter.note_substep("Install core", msg)) if reporter is not None else None
+  _hook_summary: list[str] = []
+  def _on_core_progress(msg: str) -> None:
+   m = re.search(r"\((\d+/\d+),\s*(\d+ms)\)", str(msg))
+   if m and " ok " in f" {msg} ":
+    _hook_summary[:] = [f"{m.group(1)} hooks ok ({m.group(2)})"]
+   if reporter is not None:
+    reporter.note_substep("Install core", msg)
+  progress_cb = _on_core_progress if reporter is not None else None
   import inspect
   sig_params = inspect.signature(user_install).parameters
   has_varkw = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in sig_params.values())
@@ -559,6 +566,11 @@ def _bootstrap_scope_mode(installer, install_args, project: Path, commit: str, *
   if has_varkw or "progress_cb" in sig_params:
    call_kwargs["progress_cb"] = progress_cb
   install_args._user_layer_result = user_install(install_args, **call_kwargs)
+  if reporter is not None:
+   if _hook_summary:
+    reporter.step_details["Install core"] = _hook_summary[-1]
+   elif str(reporter.step_details.get("Install core") or "").startswith("probing hooks:"):
+    reporter.step_details["Install core"] = "core installed"
   return "user"
  return None
 
@@ -580,7 +592,12 @@ def _resolve_announced_version(repository: str, branch: str | None, opener, inst
  or getattr(install_args, "from_bundle", None) is not None
  ):
   return
- version = derive_remote_commit_version(repository, branch or "main", fetcher=opener)
+ ref = branch or "main"
+ if "_resolve_from_stage_meta" in globals():
+  staged = _resolve_from_stage_meta(normalize_repository(repository), branch)
+  if staged is not None:
+   ref = staged[0]
+ version = derive_remote_commit_version(repository, ref, fetcher=opener)
  if version is not None:
   os.environ[_DERIVED_VERSION_ENV] = version
 
@@ -1466,8 +1483,13 @@ def install_latest(
  reporter.user_scope = guard_scope == "user"
  allow_non_project = bool((install_args is not None and getattr(install_args, "allow_non_project", False)) or os.environ.get("CHAOS_ENGINE_ALLOW_NON_PROJECT") == "1")
  warn_msg = _pre_download_check_project(project, scope=guard_scope, allow_non_project=allow_non_project, enforce_markers=check_project)
- reporter.announce(project, repository, branch or "default")
  _resolve_announced_version(repository, branch, opener, install_args)
+ _ann_ref = branch
+ if not _ann_ref:
+  _st_res = _resolve_from_stage_meta(normalize_repository(repository), None) if "_resolve_from_stage_meta" in globals() else None
+  if _st_res is not None:
+   _ann_ref = _st_res[1]
+ reporter.announce(project, repository, _ann_ref or "default")
  terminal_context, terminal_input = _open_install_terminal(interactive, terminal_factory)
  if terminal_input is not None:
   completion_targets = run_first_run_wizard(

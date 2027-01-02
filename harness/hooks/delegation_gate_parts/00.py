@@ -112,10 +112,13 @@ _FREE_COMMAND = re.compile(
 )
 _REVIEW_TEXT = re.compile(r"adversarial review", re.IGNORECASE)
 _REVIEW_VERDICT_REQ = re.compile(r"\b(?:emit|return|give|output)\b[^.;,\n]{0,30}\bverdict\b", re.IGNORECASE)
+_LEAD_TYPE = re.compile(r"(?:^|[-_\s])(?:delivery[-\s]?lead|implementer)(?:$|[-_\s])", re.IGNORECASE)
 _REVIEW_META_MENTION = re.compile(
     r"\b(?:prepare|build|draft|assemble|package)\s+(?:(?:a|the)\s+)?(?:packet|handoff|brief|bundle|summary|context|evidence|manifest|checklist)\s+for\s+(?:\d+x?\s+)?(?:sequential\s+)?(?:fresh-context\s+)?adversarial review\b"
     r"|\b(?:await|wait for)\s+(?:(?:a|the)\s+)?(?:\d+x?\s+)?(?:sequential\s+)?(?:fresh-context\s+)?adversarial review\b"
-    r"|\b(?:dispatch|schedule|trigger)\s+(?:(?:a|the)\s+)?(?:\d+x?\s+)?(?:sequential\s+)?(?:fresh-context\s+)?adversarial review\s+(?:after|once|when|next|later)\b",
+    r"|\b(?:dispatch|schedule|trigger)\s+(?:(?:a|the)\s+)?(?:\d+x?\s+)?(?:sequential\s+)?(?:fresh-context\s+)?adversarial review\s+(?:after|once|when|next|later)\b"
+    r"|\b(?:delegate|coordinate|orchestrate)\s+(?:(?:a|the)\s+)?(?:\d+x?\s+)?(?:sequential\s+)?(?:fresh-context\s+)?adversarial reviews?\b"
+    r"|\brun\s+(?:\d+x?\s+(?:sequential\s+)?(?:fresh-context\s+)?|sequential\s+(?:fresh-context\s+)?|fresh-context\s+)adversarial reviews?\b",
     re.IGNORECASE,
 )
 def _raw_strings(obj: object) -> str:
@@ -807,6 +810,7 @@ def classify(tool_name: str, tool_input: object, commands: tuple[str, ...]) -> s
         reviewer = _REVIEW_TYPE.search(kind_all) is not None
         adversarial = _REVIEW_TEXT.search(raw_text) is not None or _REVIEW_TEXT.search(text) is not None
         is_worker = _WORKER_TYPE.search(kind_all) is not None or _MICRO_WORKER.search(kind_all) is not None
+        is_lead_role = not reviewer and _LEAD_TYPE.search(kind_all) is not None and not _REVIEW_VERDICT_REQ.search(raw_text)
         if _hard_readonly_boundary(tool_input) and not is_worker:
             if reviewer or (adversarial and not _is_non_review_meta_mention(raw_text)):
                 return "review"
@@ -822,7 +826,7 @@ def classify(tool_name: str, tool_input: object, commands: tuple[str, ...]) -> s
             return "review"
         if reviewer and not _review_instruction(_prompt_only(tool_input, text)):
             return "review"
-        if adversarial and not _is_non_review_meta_mention(raw_text) and not _review_instruction(_prompt_only(tool_input, text)):
+        if adversarial and not is_lead_role and not _is_non_review_meta_mention(raw_text) and not _review_instruction(_prompt_only(tool_input, text)):
             return "review"
         if readonly_consult and not _review_instruction(_prompt_only(tool_input, text)):
             return None

@@ -313,3 +313,63 @@ def test_1562_discover_llama_user_units_non_path_and_vram(monkeypatch):
   assert not any(e["name"]=="opencode"for e in res_r2["environments"])
   ol2=next(e for e in res_r2["environments"]if e["name"]=="ollama")
   assert ol2["boot_enabled"]is True and ol2["rollback_hint"]=="systemctl --user enable ollama.service"
+def test_1594_top_procs_on_pause_throttle_and_omitted_on_ok(monkeypatch,capsys):
+ """#1594: --top-procs / top_procs=True attaches capped sorted process summary only on PAUSE/THROTTLE."""
+ snap=[
+  {"name":"low_cpu_small","pid":10,"rss_mib":100.2,"cpu_pct":1.0},
+  {"name":"mid_cpu_big","pid":20,"rss_mib":2048.5,"cpu_pct":45.0},
+  {"name":"mid_cpu_small","pid":30,"rss_mib":512.0,"cpu_pct":45.0},
+  {"name":"hot_cpu","pid":40,"rss_mib":300.0,"cpu_pct":98.7},
+  {"name":"idle_big","pid":50,"rss_mib":4096.0,"cpu_pct":0.0},
+  {"name":"tie_a","pid":60,"rss_mib":1024.0,"cpu_pct":12.5},
+  {"name":"tie_b","pid":70,"rss_mib":1024.0,"cpu_pct":12.5},
+ ]
+ boom=mock.Mock(side_effect=AssertionError("must not invoke procs_fn"))
+ assert "top_procs" not in EV(OK,top_procs=True,procs_fn=boom)
+ assert "top_procs" not in EV({**OK,"cpu_c":77.0},top_procs=False,procs_fn=boom)
+ assert "top_procs" not in EV({**OK,"cpu_c":86.0},top_procs=False,procs_fn=boom)
+ assert boom.call_count==0
+ for sens,exp_st in(({**OK,"cpu_c":77.0},"THROTTLE"),({**OK,"cpu_c":86.0},"PAUSE")):
+  calls=[]
+  r=EV(sens,top_procs=True,procs_fn=lambda c=calls:(c.append(1) or list(snap)))
+  assert r[_ST]==exp_st and calls==[1]
+  tp=r["top_procs"]
+  assert len(tp)==5
+  assert all(set(row)=={"name","pid","rss_mib","cpu_pct"} for row in tp)
+  assert [row["pid"] for row in tp]==[40,20,30,60,70]
+ # CLI --top-procs on OK / THROTTLE / PAUSE
+ with mock.patch.object(SG,"collect_top_procs",return_value=snap[:5]) as mcp:
+  with mock.patch.object(SG,"probe_sensors",return_value=OK):
+   assert MN(["--top-procs"])==0
+  d_ok=json.loads(capsys.readouterr().out)
+  assert "top_procs" not in d_ok and mcp.call_count==0
+  for sens,ec in(({**OK,"cpu_c":77.0},1),({**OK,"cpu_c":86.0},2)):
+   with mock.patch.object(SG,"probe_sensors",return_value=sens):
+    assert MN(["--top-procs"])==ec
+   d=json.loads(capsys.readouterr().out)
+   assert "top_procs" in d and len(d["top_procs"])==5
+  assert mcp.call_count==2
+ # collect_top_procs parses ps output safely & caps at 5
+ ps_out="\n".join([
+  "101 python3 204800 55.2",
+  "102 my helper 102400 88.4",
+  "103 chrome 512000 12.1",
+  "104 rustc 307200 12.1",
+  "105 node 10240 2.0",
+  "106 sleep 1024 0.0",
+  "badline",
+ ])
+ monkeypatch.setattr(SG.os,"name","posix")
+ monkeypatch.setattr(SG.shutil,"which",lambda b:"/bin/ps" if b=="ps" else None)
+ monkeypatch.setattr(SG.S,"run",lambda *a,**k:mock.Mock(returncode=0,stdout=ps_out))
+ parsed=SG.collect_top_procs(10)
+ assert len(parsed)==5
+ assert parsed[0]=={"name":"my helper","pid":102,"rss_mib":100.0,"cpu_pct":88.4}
+ assert [p["pid"] for p in parsed]==[102,101,103,104,105]
+ monkeypatch.setattr(SG.S,"run",mock.Mock(side_effect=SG.S.TimeoutExpired(["ps"],3)))
+ assert SG.collect_top_procs()==[]
+ monkeypatch.setattr(SG.os,"name","nt")
+ assert SG.collect_top_procs()==[]
+ with mock.patch.object(SG,"probe_sensors",return_value=OK):
+  assert MN(["--help"])==0
+ assert "--top-procs" in capsys.readouterr().out

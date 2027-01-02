@@ -155,13 +155,21 @@ def test_1427_calver_release_and_stale_worktree_pruner_real_bare_repo(tmp_path: 
  _wt(wt_unmerged / "new.txt", "wip\n")
  _git(wt_unmerged, "add", "new.txt")
  _git(wt_unmerged, "commit", "-m", "unmerged")
+ wt_internal = clone / ".git" / "chaos-engine" / "store-snapshot"
+ wt_internal.parent.mkdir(parents=True, exist_ok=True)
+ _git(clone, "worktree", "add", "--detach", str(wt_internal), "origin/main")
  rep_pfx = WL.prune_stale_merged_worktrees(wt_dirty, "origin/main", include_prefixes=(str(wt_clean),))
- assert rep_pfx["ok"] and len(rep_pfx["pruned"]) == 1 and not wt_clean.exists() and wt_sibling.is_dir() and clone.is_dir()
+ assert rep_pfx["ok"] and len(rep_pfx["pruned"]) == 1 and not wt_clean.exists() and wt_sibling.is_dir() and wt_internal.is_dir() and clone.is_dir()
+ rep_parent = WL.prune_stale_merged_worktrees(clone, "origin/main", dry_run=True, include_prefixes=(str(clone),))
+ assert {Path(x["path"]).resolve(): x["reason"] for x in rep_parent["skipped"]}[wt_internal.resolve()] == "internal-chaos-engine-worktree"
  rep = WL.prune_stale_merged_worktrees(clone, "origin/main")
- assert rep["ok"] and len(rep["pruned"]) == 1 and not wt_sibling.exists()
+ assert rep["ok"] and len(rep["pruned"]) == 1 and not wt_sibling.exists() and wt_internal.is_dir()
  by_path = {Path(x["path"]).resolve(): x["reason"] for x in rep["skipped"]}
+ assert by_path[wt_internal.resolve()] == "internal-chaos-engine-worktree"
  assert by_path[wt_dirty.resolve()] == "dirty-worktree" and (wt_dirty / "user.txt").is_file()
  assert by_path[wt_unmerged.resolve()] == "unmerged-head" and (wt_unmerged / "new.txt").is_file()
+ rep_int = WL.prune_stale_merged_worktrees(clone, "origin/main", include_prefixes=(str(clone / ".git" / "chaos-engine"),))
+ assert rep_int["ok"] and len(rep_int["pruned"]) == 1 and not wt_internal.exists()
  assert clone.is_dir()
 def test_1428_asr_qa_fallback_and_pillars_template() -> None:
  silent = (

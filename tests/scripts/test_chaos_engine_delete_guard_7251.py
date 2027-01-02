@@ -1749,5 +1749,30 @@ class TestIssue735MergedWorktreeIgnoredCacheCleanup(unittest.TestCase):
      insp, _ = gm._inspect_command_text((bad_hd,), repo_hd)
      self.assertNotEqual("", gm.delete_guard_reason(insp, repo_hd), bad_hd)
      self.assertNotEqual("", G.block_reason(bad_hd, repo_hd, repo_hd), bad_hd)
+ def test_1593_remote_default_origin_head_and_dangling_fallback(self):
+  """#1593: origin/HEAD prefers valid origin/main over stale origin/master, and dangling origin/HEAD falls back to live origin/main."""
+  with _TD() as td:
+   base = Path(td).resolve()
+   repo = _origin_repo(base, "docs", {"README.md": "v1\n"}, sym_head=True)
+   old_sha = subprocess.check_output([GIT, "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+   _w(repo / "README.md", "v2\n")
+   git(repo, "add", "README.md")
+   git(repo, "commit", "-qm", "v2")
+   git(repo, "push", "-q", "origin", "main")
+   git(repo, "update-ref", "refs/remotes/origin/master", old_sha)
+   wt = base / "wt-docs-clean"
+   _wt_add(repo, "wt-main", wt, "origin/main")
+   # Case A: valid origin/HEAD -> origin/main wins even when stale origin/master exists
+   self.assertEqual("refs/remotes/origin/main", G._remote_default_rev(repo))
+   self.assertEqual("refs/remotes/origin/main", G._remote_default_branch_ref(repo))
+   self.assertTrue(G._linked_worktree_merged_or_pushed(wt))
+   self.assertEqual("", G._branch_force_delete_reason(repo, "wt-main"))
+   # Case B: dangling origin/HEAD -> deleted origin/master falls back to live refs/remotes/origin/main
+   git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master")
+   git(repo, "update-ref", "-d", "refs/remotes/origin/master")
+   self.assertIsNone(G._remote_default_rev(repo))
+   self.assertEqual("refs/remotes/origin/main", G._remote_default_branch_ref(repo))
+   self.assertTrue(G._linked_worktree_merged_or_pushed(wt))
+   self.assertEqual("", G._branch_force_delete_reason(repo, "wt-main"))
 if __name__=="__main__":
  unittest.main()

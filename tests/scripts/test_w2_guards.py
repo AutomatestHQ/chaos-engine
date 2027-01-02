@@ -306,3 +306,14 @@ def test_mcp_loopback_prefixed_env_and_segment_scoping_1476(tmp_path):
  import shlex;nest="echo --tls && python3 mcp_server.py --host 0.0.0.0"
  for _ in range(5):nest=f"bash -c {shlex.quote(nest)}"
  assert "CE-MCP-LOOPBACK-001" in b(nest)
+def test_1595_gh_prose_payment_submit_allow_and_deny(tmp_path):
+ b=lambda c:_run(tmp_path,"PreToolUse","Bash",{"command":c})
+ assert b("gh pr review 83 --comment --body-file - <<'EOF'\nAPPROVE\nVerified clean checkout and confirm green\nEOF")==""
+ assert b('gh issue comment 10 --body "checkout confirm"')==""
+ assert b('FOO=1 gh -R org/repo pr review 83 --body "checkout confirm"')==""
+ assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('gh pr review 83 --body "ok" && curl https://api.stripe.com/v1/charges')
+ assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('gh pr review 83 --body "$(curl https://api.stripe.com/v1/charges)"')
+ assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('GH_PAGER="curl https://api.stripe.com/v1/charges" gh pr review 83 --body "ok"')
+ assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b("checkout --submit")
+ assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b("place-order --confirm")
+ assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b("explor card 4539 1488 0343 6467")

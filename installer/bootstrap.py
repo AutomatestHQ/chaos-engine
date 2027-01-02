@@ -2677,7 +2677,7 @@ def brand_lines(
  """Unified 9x17 half-block/HiDPI mark beside header at width >= 64, stacked at 32..63."""
  del lockup
  version = product_version()
- if not show_mark: return [_fit_visible(r, width, unicode=unicode) for r in (header or [])]
+ if not show_mark: return [_fit_visible(r, max(1, width - 1), unicode=unicode) for r in (header or [])]
  if not unicode or width < 32: return [_fit_visible(identity_line(version=version, repository=repository, ref=ref, sha=sha), width, unicode=unicode)]
  level = "none" if not color else (color_level if color_level in {"truecolor", "256", "16"} else ("truecolor" if truecolor else "16"))
  table = BRAND_MARK_WIDE if width >= 64 else BRAND_MARK_STACK
@@ -2693,11 +2693,12 @@ def brand_lines(
  word = f"ChaosEngine {version}".rstrip()
  rights = [word, *(header or [])]
  if tier in {1, 2, 3}: return [*mark, _fit_visible(word, width, unicode=True), *(_fit_visible(h, width, unicode=True) for h in (header or []))]
- clear = mark_clear_space(table)
+ safe_w = max(1, width - 1)
+ clear = min(mark_clear_space(table), 2) if width < 88 else mark_clear_space(table)
  gutter = "  "
- if width >= 64 and len(gutter) + mark_width + clear < width:
+ if width >= 64 and len(gutter) + mark_width + clear < safe_w:
   gap = " " * clear
-  budget = width - len(gutter) - mark_width - clear
+  budget = safe_w - len(gutter) - mark_width - clear
   top_pad = max(0, (len(mark) - len(rights)) // 2)
   lines = []
   for index, left in enumerate(mark):
@@ -2710,7 +2711,7 @@ def brand_lines(
    lines.append(" " * (len(gutter) + mark_width) + gap + _fit_visible(extra, budget, unicode=True))
   return lines
  lines = [*mark, word, *(header or [])]
- return [_fit_visible(line, width, unicode=True) for line in lines]
+ return [_fit_visible(line, max(1, width - 1), unicode=True) for line in lines]
 
 
 def _component_blocks_health(value: object) -> bool:
@@ -3235,6 +3236,8 @@ class InstallReporter:
     return
    if self.cursor:
     self._render_locked()
+   elif self.current_operation == operation:
+    self._paint_ephemeral_log_status(operation, text)
    elif self._verbose:
     self.stream.write(self._truncate(f"  {operation}: {text}") + "\n")
     self.stream.flush()
@@ -3263,6 +3266,9 @@ class InstallReporter:
    return False
 
  def _width(self) -> int:
+  raw_cols = (self._env.get("COLUMNS") or "").strip()
+  if raw_cols.isascii() and raw_cols.isdigit() and int(raw_cols) > 0:
+   return max(20, int(raw_cols))
   return max(20, shutil.get_terminal_size(fallback=(80, 24)).columns)
 
  def _truncate(self, value: str) -> str:
@@ -3345,6 +3351,7 @@ class InstallReporter:
     return
    if not self.cursor:
     self._emit_log_header()
+    self._paint_ephemeral_log_status(operation, detail)
    if self.cursor:
     self._render_locked()
    is_alive = getattr(self._thread, "is_alive", None)
@@ -3383,11 +3390,12 @@ class InstallReporter:
    if self.cursor:
     self._render_locked()
    elif not already:
+    self._clear_ephemeral_log_status()
     sub = self.step_details.get(operation)
     suffix = f"  {sub}" if sub else ""
-    self.stream.write(
-    f"{self._step_label(operation)}{self._style('DONE', 'ok')}  {operation}{suffix}\n"
-    )
+    raw_done = f"{self._step_label(operation)}{self._style('DONE', 'ok')}  {operation}{suffix}"
+    clamped_done = fit_visible_cells(raw_done, max(1, self._width() - 1), unicode=self._unicode)
+    self.stream.write(clamped_done + "\n")
     self.stream.flush()
 
  @property
@@ -3427,9 +3435,14 @@ class InstallReporter:
    if self.cursor:
     self._render_locked()
    else:
-    self.stream.write(
-    f"{self._step_label(operation)}{self._style('FAIL', 'fail')}  {operation}\n"
-    )
+    self._clear_ephemeral_log_status()
+    sub = self.step_details.get(operation)
+    suffix = f"  {sub}" if sub else ""
+    raw_fail = f"{self._step_label(operation)}{self._style('FAIL', 'fail')}  {operation}{suffix}"
+    clamped_fail = fit_visible_cells(raw_fail, max(1, self._width() - 1), unicode=self._unicode)
+    cause_ln = self._cause_line() if hasattr(self, "_cause_line") else ""
+    extra = (fit_visible_cells(cause_ln, max(1, self._width() - 1), unicode=self._unicode) + "\n") if cause_ln else ""
+    self.stream.write(clamped_fail + "\n" + extra)
     self.stream.flush()
 
  def begin_download(self, total: int | None, *, detail: str | None = None) -> None:
@@ -3509,6 +3522,7 @@ class InstallReporter:
   if self._last_heartbeat is not None and now - self._last_heartbeat < HEARTBEAT_SECONDS:
    return
   self._last_heartbeat = now
+  self._clear_ephemeral_log_status()
   operation = self.current_operation or "install"
   self.stream.write(
   self._truncate(
@@ -3538,6 +3552,33 @@ class InstallReporter:
   )
   )
 
+ def _ephemeral_tty_log_enabled(self) -> bool:
+  return bool(
+   not self.cursor
+   and getattr(self, "_tty", False)
+   and self.mode not in {"quiet", "json"}
+   and self._env.get("CHAOS_ENGINE_QUIET") != "1"
+   and (self._env.get("TERM") or "").lower() != "dumb"
+  )
+
+ def _paint_ephemeral_log_status(self, operation: str, detail: str | None = None) -> None:
+  if not self._ephemeral_tty_log_enabled():
+   return
+  sub = detail or self.step_details.get(operation) or ""
+  suffix = f"  {sub}" if sub else ""
+  badge = self._style("WAIT", "accent")
+  raw = f"{self._step_label(operation)}{badge}  {operation}{suffix}"
+  clamped = fit_visible_cells(raw, max(1, self._width() - 1), unicode=self._unicode)
+  self.stream.write("\r\x1b[2K" + clamped)
+  self.stream.flush()
+  self._ephemeral_dirty = True
+
+ def _clear_ephemeral_log_status(self) -> None:
+  if getattr(self, "_ephemeral_dirty", False):
+   self.stream.write("\r\x1b[2K")
+   self.stream.flush()
+   self._ephemeral_dirty = False
+
  def _step_label(self, operation: str) -> str:
   if operation == "Roll back":
    return "[↺] " if (self._unicode and self._encodable("↺")) else "[~] "
@@ -3548,7 +3589,9 @@ class InstallReporter:
    denom = len(operations)
   else:
    denom = max(self._planned_total, len(operations))
-  return f"[{operations.index(operation) + 1}/{denom}] "
+  idx = operations.index(operation) + 1
+  pad = len(str(denom))
+  return f"[{idx:>{pad}}/{denom}] "
 
  def _transfer_stalled(self, now: float) -> bool:
   return bool(
@@ -3603,6 +3646,7 @@ class InstallReporter:
    with self._lock:
     self._render_locked()
   elif not self._commit_logged:
+   self._clear_ephemeral_log_status()
    self.stream.write(self._aligned_live_row("Commit", self.commit_label or "") + "\n")
    self.stream.flush()
    self._commit_logged = True
@@ -4623,7 +4667,7 @@ def _active_next_hosts(
 
 
 PLAIN_NEXT_HOST_LINE = (
- "Open your AI coding host in this folder "
+ "Open your AI coding host in any project folder "
  "(Claude Code, Codex, GitHub Copilot, Grok, Gemini CLI, Cursor, OpenCode, or Antigravity) "
  "and invoke `/chaos-engine`."
 )
@@ -4946,21 +4990,32 @@ def format_install_report(
  coexistence=coexistence,
  )
  )
- if width < 75:
-  folded: list[str] = []
-  for line in lines:
-   folded.extend(_wrap_report_line(line, width, unicode=unicode, hyperlinks=hyperlinks))
-  lines = folded
+ wrap_w = max(20, width - 1)
+ folded: list[str] = []
+ for line in lines:
+  vis_ln = strip_ansi_and_controls(line)
+  if width < 75 or re.match(r"^\s+\d+\.\s+", vis_ln):
+   folded.extend(_wrap_report_line(line, wrap_w, unicode=unicode, hyperlinks=hyperlinks))
+  else:
+   folded.append(line)
+ lines = folded
  return "\n".join(lines) + "\n"
 
 
 def _wrap_report_line(
  line: str, width: int, *, unicode: bool, hyperlinks: bool
 ) -> list[str]:
- """Wrap narrow report lines while keeping ANSI SGR prefixes and OSC 8 URLs intact."""
+ """Wrap narrow report & numbered Next prose lines to <= width-1 while preserving hanging indents and OSC 8 URLs."""
  visible = strip_ansi_and_controls(line)
  if len(visible) <= width or line_may_exceed_width(line):
   return [line]
+ num_match = re.match(r"^(\s+\d+\.\s+)", visible)
+ if num_match and "\x1b" not in line:
+  lead = num_match.group(1)
+  hang = " " * len(lead)
+  body_chunks = layout_lines(visible[len(lead):], max(12, width - len(lead)), hyperlinks=hyperlinks)
+  if body_chunks:
+   return [lead + body_chunks[0], *(hang + c for c in body_chunks[1:])]
  if "\x1b" not in line:
   return layout_lines(line, width, hyperlinks=hyperlinks) or [line[:width]]
  wrapped_plain = layout_lines(visible, width, hyperlinks=hyperlinks)
@@ -5982,6 +6037,73 @@ def _pinned_local_head() -> str | None:
  return commit
 
 
+def _resolve_from_stage_meta(repository: str, branch: str | None) -> tuple[str, str] | None:
+ stage_env = (os.environ.get("CHAOS_ENGINE_STAGE_DIR") or "").strip()
+ if not stage_env or (os.environ.get("CHAOS_ENGINE_VERSION") or "").strip():
+  return None
+ env_branch = (os.environ.get("CHAOS_ENGINE_BRANCH") or "").strip() or None
+ req_branch = branch or env_branch
+ stage_root = Path(stage_env)
+ try:
+  import stat as _stat
+  parents_unsafe = any(
+   p.is_symlink() or bool(getattr(p, "is_junction", lambda: False)())
+   for p in (stage_root, *stage_root.parents)
+  )
+  meta_path = stage_root / ".ce-stage-meta.json"
+  tgz_path = stage_root / "src.tgz"
+  if (
+   parents_unsafe
+   or not stage_root.is_dir()
+   or not meta_path.is_file()
+   or meta_path.is_symlink()
+   or not tgz_path.is_file()
+   or tgz_path.is_symlink()
+  ):
+   return None
+  flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+  meta_fd = os.open(str(meta_path), flags)
+  try:
+   if not _stat.S_ISREG(os.fstat(meta_fd).st_mode):
+    return None
+   with os.fdopen(meta_fd, "rb", closefd=False) as mfh:
+    meta = json.loads(mfh.read(65536).decode("utf-8"))
+  finally:
+   os.close(meta_fd)
+  if not isinstance(meta, dict):
+   return None
+  meta_repo = str(meta.get("repo") or "").strip()
+  meta_ref = str(meta.get("ref") or "").strip()
+  meta_commit = str(meta.get("commit") or "").strip().lower()
+  meta_sha = str(meta.get("sha256") or "").strip().lower()
+  if (
+   normalize_repository(meta_repo) != repository
+   or len(meta_commit) != 40
+   or any(c not in "0123456789abcdef" for c in meta_commit)
+   or len(meta_sha) != 64
+   or any(c not in "0123456789abcdef" for c in meta_sha)
+  ):
+   return None
+  if req_branch is not None and req_branch not in {meta_ref, meta_commit}:
+   return None
+  tgz_fd = os.open(str(tgz_path), flags)
+  try:
+   st = os.fstat(tgz_fd)
+   if not _stat.S_ISREG(st.st_mode) or st.st_size <= 0 or st.st_size > 67108864:
+    return None
+   h = hashlib.sha256()
+   with os.fdopen(tgz_fd, "rb", closefd=False) as tfh:
+    while chunk := tfh.read(262144):
+     h.update(chunk)
+  finally:
+   os.close(tgz_fd)
+  if h.hexdigest() != meta_sha:
+   return None
+  return meta_commit, (meta_ref or req_branch or "main")
+ except Exception:
+  return None
+
+
 def resolve_latest(repository: str, branch: str | None, opener=urllib.request.urlopen) -> tuple[str, str]:
  repository = normalize_repository(repository)
  components = repository.split("/")
@@ -5991,6 +6113,9 @@ def resolve_latest(repository: str, branch: str | None, opener=urllib.request.ur
  or any(component in {".", ".."} for component in components)
  ):
   raise ValueError("repository must be an explicit GitHub owner/repository")
+ staged_resolved = _resolve_from_stage_meta(repository, branch)
+ if staged_resolved is not None:
+  return staged_resolved
  if branch is None:
   try:
    repository_document = read_response(
@@ -8915,7 +9040,14 @@ def _bootstrap_scope_mode(installer, install_args, project: Path, commit: str, *
   user_install = getattr(installer, "_install_user_scope", None)
   if not callable(user_install):
    raise RuntimeError("CE_SCOPE_USER_UNSUPPORTED")
-  progress_cb = (lambda msg: reporter.note_substep("Install core", msg)) if reporter is not None else None
+  _hook_summary: list[str] = []
+  def _on_core_progress(msg: str) -> None:
+   m = re.search(r"\((\d+/\d+),\s*(\d+ms)\)", str(msg))
+   if m and " ok " in f" {msg} ":
+    _hook_summary[:] = [f"{m.group(1)} hooks ok ({m.group(2)})"]
+   if reporter is not None:
+    reporter.note_substep("Install core", msg)
+  progress_cb = _on_core_progress if reporter is not None else None
   import inspect
   sig_params = inspect.signature(user_install).parameters
   has_varkw = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in sig_params.values())
@@ -8925,6 +9057,11 @@ def _bootstrap_scope_mode(installer, install_args, project: Path, commit: str, *
   if has_varkw or "progress_cb" in sig_params:
    call_kwargs["progress_cb"] = progress_cb
   install_args._user_layer_result = user_install(install_args, **call_kwargs)
+  if reporter is not None:
+   if _hook_summary:
+    reporter.step_details["Install core"] = _hook_summary[-1]
+   elif str(reporter.step_details.get("Install core") or "").startswith("probing hooks:"):
+    reporter.step_details["Install core"] = "core installed"
   return "user"
  return None
 
@@ -8946,7 +9083,12 @@ def _resolve_announced_version(repository: str, branch: str | None, opener, inst
  or getattr(install_args, "from_bundle", None) is not None
  ):
   return
- version = derive_remote_commit_version(repository, branch or "main", fetcher=opener)
+ ref = branch or "main"
+ if "_resolve_from_stage_meta" in globals():
+  staged = _resolve_from_stage_meta(normalize_repository(repository), branch)
+  if staged is not None:
+   ref = staged[0]
+ version = derive_remote_commit_version(repository, ref, fetcher=opener)
  if version is not None:
   os.environ[_DERIVED_VERSION_ENV] = version
 
@@ -9832,8 +9974,13 @@ def install_latest(
  reporter.user_scope = guard_scope == "user"
  allow_non_project = bool((install_args is not None and getattr(install_args, "allow_non_project", False)) or os.environ.get("CHAOS_ENGINE_ALLOW_NON_PROJECT") == "1")
  warn_msg = _pre_download_check_project(project, scope=guard_scope, allow_non_project=allow_non_project, enforce_markers=check_project)
- reporter.announce(project, repository, branch or "default")
  _resolve_announced_version(repository, branch, opener, install_args)
+ _ann_ref = branch
+ if not _ann_ref:
+  _st_res = _resolve_from_stage_meta(normalize_repository(repository), None) if "_resolve_from_stage_meta" in globals() else None
+  if _st_res is not None:
+   _ann_ref = _st_res[1]
+ reporter.announce(project, repository, _ann_ref or "default")
  terminal_context, terminal_input = _open_install_terminal(interactive, terminal_factory)
  if terminal_input is not None:
   completion_targets = run_first_run_wizard(

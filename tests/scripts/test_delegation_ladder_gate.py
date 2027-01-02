@@ -1571,3 +1571,20 @@ def test_1389_owner_mandated_worktree_guard_review_cap_and_subject_parser(tmp_pa
  from runtime import session_identity as si
  with mock.patch.dict(os.environ,{"CHAOS_ENGINE_PARENT_SESSION_ID":"p1","CHAOS_ENGINE_AGENT_ID":"a2"},clear=True):
   assert si.resolve_strong_session_id()=="p1:agent:a2"
+def test_1595_review_subject_lead_separation(tmp_path:Path)->None:
+ repo=tmp_path/"r1595";(repo/".git").mkdir(parents=True)
+ lead_ti={"TypeName":"self","Role":"Delivery Lead","Prompt":"Coordinate PR #1.\nreview-subject: foo-pr1\nRun 2x sequential fresh-context adversarial reviews and merge when green. Do not edit directly.\n"+GATE.ESSENTIAL_SUBAGENT_PILLARS}
+ impl_ti={"subagent_type":"implementer","Role":"Implementer","Prompt":"review-subject: foo-pr1\nDelegate fresh-context adversarial review after tests pass.\n"+GATE.ESSENTIAL_SUBAGENT_PILLARS}
+ for ti in(lead_ti,impl_ti):
+  assert GATE.classify("invoke_subagent",ti,())!="review",ti
+ assert not (repo/".chaos-engine-state"/"review-rounds.json").exists()
+ r1={"TypeName":"self","Role":"Adversarial Reviewer","Prompt":"Read-only adversarial review.\nreview-subject: foo-pr1\nEmit verdict.\n"+GATE.ESSENTIAL_SUBAGENT_PILLARS}
+ r2={**r1,"Prompt":"Read-only adversarial review R2.\nreview-subject: foo-pr1\nEmit verdict.\n"+GATE.ESSENTIAL_SUBAGENT_PILLARS}
+ r3={**r1,"Prompt":"Read-only adversarial review R3.\nreview-subject: foo-pr1\nEmit verdict.\n"+GATE.ESSENTIAL_SUBAGENT_PILLARS}
+ assert GATE.classify("invoke_subagent",r1,())=="review"
+ assert GATE.record_review_round(r1,repo,tool_call_id="c1595-1",session_id="s1595") is None
+ assert GATE._review_subjects(repo)["foo-pr1"]==1
+ assert GATE.record_review_round(r2,repo,tool_call_id="c1595-2",session_id="s1595") is None
+ assert GATE._review_subjects(repo)["foo-pr1"]==2
+ blocked=GATE.record_review_round(r3,repo,tool_call_id="c1595-3",session_id="s1595")
+ assert isinstance(blocked,str) and "(2/2)" in blocked and GATE._review_subjects(repo)["foo-pr1"]==2

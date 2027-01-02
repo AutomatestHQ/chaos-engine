@@ -185,3 +185,32 @@ def test_p3_governor_mcpfs_and_bot_router(tmp_path: Path) -> None:
   mcp._sanitize_json_strings(deep, [])
  bot = _rt(HARNESS / "runtime" / "ce-bot-router" / "SKILL.md")
  assert "chaos_bootstrap" not in bot and ".chaos-engine/" not in bot and "confirmation" in bot
+def test_1595_skill_doc_drift_and_readonly_ci_allowlist(tmp_path: Path) -> None:
+ import shutil
+ from scripts.ci import check_generator_drift as gd
+ live = {r["name"]: r for r in gd.run_checks(ROOT, offline=True)}
+ assert live["skill_doc"]["status"] == "pass" and live["skill_doc"]["replay"] == "python3 scripts/ci/overlay_pre_push.py --skill-doc"
+ copy = tmp_path / "ce"
+ shutil.copytree(ROOT / "harness", copy / "harness")
+ shutil.copytree(ROOT / "scripts", copy / "scripts")
+ for rel in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", "VERSION", "bootstrap.py"):
+  shutil.copy2(ROOT / rel, copy / rel)
+ (copy / "installer").mkdir()
+ for rel in ("installer/bootstrap.py",):
+  shutil.copy2(ROOT / rel, copy / rel)
+ if (ROOT / "docs").is_dir():
+  shutil.copytree(ROOT / "docs", copy / "docs")
+ if (ROOT / ".github").is_dir():
+  shutil.copytree(ROOT / ".github", copy / ".github")
+ sk = next((copy / "harness" / "skills").glob("*/SKILL.md"))
+ sk.write_text(sk.read_text(encoding="utf-8").replace("description:", "description: DRIFTED ", 1), encoding="utf-8")
+ drifted = {r["name"]: r for r in gd.run_checks(copy, offline=True)}
+ assert drifted["skill_doc"]["status"] == "fail"
+ pa = GATE._prompt_ast()
+ assert pa.is_readonly_ci_script_call(ROOT / "scripts/ci/check_generator_drift.py", ["--offline"], ROOT) is True
+ assert pa.is_readonly_ci_script_call(ROOT / "scripts/ci/check_generator_drift.py", ["--offline", "--json"], ROOT) is True
+ assert pa.is_readonly_ci_script_call(ROOT / "scripts/ci/validate_agent_setup.py", ["--skip-external"], ROOT) is True
+ assert pa.is_readonly_ci_script_call(ROOT / "scripts/ci/check_always_loaded_budget.py", [], ROOT) is True
+ assert pa.is_readonly_ci_script_call(ROOT / "scripts/ci/check_caliber_brand.py", [], ROOT) is True
+ assert pa.is_readonly_ci_script_call(ROOT / "scripts/ci/check_generator_drift.py", ["--write"], ROOT) is False
+ assert pa.is_readonly_ci_script_call(ROOT / "scripts/ci/validate_agent_setup.py", ["--write"], ROOT) is False

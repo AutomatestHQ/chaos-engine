@@ -60,7 +60,7 @@ class TestIgnCalInstallerAndVersionSync(unittest.TestCase):
   self.assertTrue(ce_ui_ignition.has_sixel_raster(ce_ui_ignition.encode_sixel_stub(raster_band="#0!32~")))
  def test_install_sh_notice_wraps_under_52_cols_title_case(self) -> None:
   txt = _rt(ROOT / "install.sh")
-  self.assertIn("Chaos Engine: install.sh sunsets 2027-01-23.", txt)
+  self.assertIn("ChaosEngine: install.sh sunsets 2027-01-23.", txt)
   self.assertIn("\\nMigrate to:\\n  https://docs.automatest.org/install", txt)
  def test_force_tty_suppressed_on_quiet_or_json(self) -> None:
   base = {"TERM": "xterm-256color", "COLORTERM": "truecolor", "CHAOS_ENGINE_FORCE_TTY": "1"}

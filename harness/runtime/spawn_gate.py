@@ -110,7 +110,35 @@ def probe_sensors(path=None):
  c,fr,pw=(_cp(),_fr(),_gv(_H+"pwm*_enable"))if l else(None,None,None)
  ld=getattr(os,"getloadavg",None);leg=os.name!="nt"and _dl()!="/tmp/ce-heavy-build.lock"and P("/tmp/ce-heavy-build.lock").exists()
  return dict(cpu_c=c,gpu_c=g,gpu_probe_error=e,loadavg_1m=_t(lambda:float(ld()[0]))if callable(ld)else None,mem_avail_gib=_mm(),disk_free_gib=_t(lambda:shutil.disk_usage("."if path is None else str(path)).free/_G),platform_profile=r.lower()if r else None,custom_fan_curve=_fn(pw)if l else None,fan_rpm=fr,firmware_auto_fans=_fa(fr,c,g,pw)if l else None,cpu_boost=_cb()if l else None,legacy_tmp_lock=leg,runner_worker_count=_rw(),docker_cache_reclaimable_gib=_dc(),identity_health_mb=_ih())
-def evaluate_spawn_gate(sensors=None,*,ok_max=4,require_gpu=False,lock_path=None):
+def _norm_top_procs(rows,limit=5):
+ cap=min(max(1,_t(lambda:int(limit),(TypeError,ValueError))or 5),5);out=[]
+ if not isinstance(rows,(list,tuple)):return out
+ for r in rows:
+  if not isinstance(r,dict):continue
+  nm=str(r.get("name")or"").strip();pid=_t(lambda:int(r["pid"]),(KeyError,TypeError,ValueError))
+  rss=_n(_t(lambda:float(r.get("rss_mib",0.0)),(TypeError,ValueError)));cpu=_n(_t(lambda:float(r.get("cpu_pct",0.0)),(TypeError,ValueError)))
+  if not nm or pid is None or pid<0 or rss is None or cpu is None:continue
+  out.append(dict(name=nm,pid=pid,rss_mib=round(rss,1),cpu_pct=round(cpu,1)))
+ out.sort(key=lambda r:(-r["cpu_pct"],-r["rss_mib"],r["pid"]))
+ return out[:cap]
+def collect_top_procs(limit:int=5):
+ cap=min(max(1,_t(lambda:int(limit),(TypeError,ValueError))or 5),5)
+ if os.name!="posix"or not(ps:=shutil.which("ps")):return []
+ def r():
+  o=S.run([ps,"-eo","pid=,comm=,rss=,%cpu="],stdin=S.DEVNULL,capture_output=True,text=True,timeout=3,check=False)
+  if o.returncode!=0:return []
+  rows=[]
+  for ln in o.stdout.splitlines():
+   pts=ln.split()
+   if len(pts)<4:continue
+   pid=_t(lambda:int(pts[0]),ValueError);rss=_t(lambda:float(pts[-2]),ValueError);cpu=_t(lambda:float(pts[-1]),ValueError)
+   nm=" ".join(pts[1:-2]).strip()
+   if not nm or pid is None or pid<0 or rss is None or cpu is None:continue
+   if not(math.isfinite(rss)and rss>=0 and math.isfinite(cpu)and cpu>=0):continue
+   rows.append(dict(name=nm,pid=pid,rss_mib=round(rss/1024.0,1),cpu_pct=round(cpu,1)))
+  return _norm_top_procs(rows,cap)
+ return _t(r,_E)or[]
+def evaluate_spawn_gate(sensors=None,*,ok_max=4,require_gpu=False,lock_path=None,top_procs=False,procs_fn=None):
  s=probe_sensors()if sensors is None else sensors;p,t,a=[],[],[]
  for k,h,x,y in(("cpu_c",1,84,76),("gpu_c",1,80,72),("loadavg_1m",1,7,4),("mem_avail_gib",0,6,10),("disk_free_gib",0,15,30)):
   v=_n(s.get(k))
@@ -147,7 +175,11 @@ def evaluate_spawn_gate(sensors=None,*,ok_max=4,require_gpu=False,lock_path=None
  if(rwc:=_n(s.get("runner_worker_count")))is not None and rwc>=1:a.append(f"advisory:runner_worker_count={int(rwc)}(ci_contention)")
  if(dc:=_n(s.get("docker_cache_reclaimable_gib")))is not None and dc>=20.0:a.append(f"advisory:docker_buildkit_cache_reclaimable_gib={dc:.1f}>=20")
  if(ih:=_n(s.get("identity_health_mb")))is not None and ih>250.0:a.append(f"advisory:identity_health_mb={ih:.1f}>250")
- return dict(status=st,max_concurrent=mc,cloud_max_concurrent=cmc,stagger_s=sg,heavy_build_mutex=dict(lock_path=lp,max_slots=1,nice=12,ionice_class=3,posix_prefix=["flock","-x",lp,"nice","-n","12","ionice","-c","3"]),reasons=p+t+a,sensors=dict(s))
+ res=dict(status=st,max_concurrent=mc,cloud_max_concurrent=cmc,stagger_s=sg,heavy_build_mutex=dict(lock_path=lp,max_slots=1,nice=12,ionice_class=3,posix_prefix=["flock","-x",lp,"nice","-n","12","ionice","-c","3"]),reasons=p+t+a,sensors=dict(s))
+ if top_procs and st in("PAUSE","THROTTLE"):
+  raw=_t(lambda:procs_fn()if callable(procs_fn)else collect_top_procs(5),Exception)
+  res["top_procs"]=_norm_top_procs(raw if raw is not None else[],5)
+ return res
 @C.contextmanager
 def heavy_build_mutex(lock_path=None):
  p=P(lock_path or _dl());nt=os.name=="nt"
@@ -310,14 +342,15 @@ def discover_local_coding_envs(fixture_rows=None,*,policy=None,sensors=None):
 def main(argv=None):
  raw=list(sys.argv[1:]if argv is None else argv);cmd=[]
  if"--"in raw:i=raw.index("--");raw,cmd=raw[:i],raw[i+1:]
- o={"--ok-max":"4","--path":None,"--lock-path":None,"--envs-fixture":None,"--policy-file":None,"--for":None};rg=ex=de=ca=az=False;i=0
+ o={"--ok-max":"4","--path":None,"--lock-path":None,"--envs-fixture":None,"--policy-file":None,"--for":None};rg=ex=de=ca=az=tp=False;i=0
  while i<len(raw):
   x=raw[i]
-  if x in("-h","--help"):print("usage: spawn-gate [--ok-max N] [--path P] [--require-gpu] [--cloud-agents] [--for local|cloud] [--advisory-exit-zero] [--lock-path [L]] [--print-lock-path] [--discover-envs [--envs-fixture F] [--policy-file F]] [--exec -- CMD]");return 0
+  if x in("-h","--help"):print("usage: spawn-gate [--ok-max N] [--path P] [--require-gpu] [--cloud-agents] [--for local|cloud] [--advisory-exit-zero] [--top-procs] [--lock-path [L]] [--print-lock-path] [--discover-envs [--envs-fixture F] [--policy-file F]] [--exec -- CMD]");return 0
   if x=="--print-lock-path"or(x=="--lock-path"and not ex and not cmd and i+1>=len(raw)):print(_dl());return 0
   if x=="--require-gpu":rg=True
   elif x=="--cloud-agents":ca=True
   elif x=="--advisory-exit-zero":az=True
+  elif x=="--top-procs":tp=True
   elif x.startswith("--for="):o["--for"]=x.split("=",1)[1]
   elif x=="--exec":ex=True
   elif x=="--discover-envs":de=True
@@ -346,7 +379,7 @@ def main(argv=None):
   with heavy_build_mutex(o["--lock-path"]):
    try:return S.run(run_cmd,check=False,preexec_fn=_nice12 if hasattr(os,"nice")else None).returncode
    except(OSError,S.SubprocessError)as e:print(f"exec failed: {e}",file=sys.stderr);return 127 if isinstance(e,FileNotFoundError)else 126
- r=evaluate_spawn_gate(probe_sensors(o["--path"]),ok_max=om,require_gpu=rg,lock_path=o["--lock-path"])
+ r=evaluate_spawn_gate(probe_sensors(o["--path"]),ok_max=om,require_gpu=rg,lock_path=o["--lock-path"],top_procs=tp)
  print(json.dumps(r,sort_keys=True))
  if ca:
   if r["cloud_max_concurrent"]==0:return 2
