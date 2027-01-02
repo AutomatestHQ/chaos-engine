@@ -1,6 +1,6 @@
 # Compatibility
 
-This package is chaos-engine 2.20270101.9.
+This package is chaos-engine 2.20270102.0.
 
 `bin/chaos-engine.pyz` bundles `tool.py` and the portable `runtimeFiles` from `distributions.json`. It needs the `python` command on CPython 3.10+. It does not bundle SHAFT `scripts/agents` modules. Native client load is not claimed; validate in the client first.
 
