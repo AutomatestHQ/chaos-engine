@@ -72,6 +72,10 @@ class Issue1612OperationBoundaryProseTests(unittest.TestCase):
                 '`which curl` --password=FAKE_PASS_123 https://example.com',
                 'echo `token=FAKE_XYZ123456`',
                 '`true` && export PASSWORD=' + 'FAKE_PROD_PASS_9',
+                'echo // && curl --password=FAKE_PASS_123 https://example.com',
+                "sh -c 'export PASSWORD=FAKE_PASS_123'",
+                'true; `token=FAKE_PASS_123`',
+                "echo \\' && `token=FAKE_PASS_123`",
             )
             for cmd in must_block_password:
                 hits = BOUNDARY.command_blocks(root, cmd)
@@ -99,7 +103,10 @@ class Issue1613DeleteGuardTrackedScriptsAndGitignoredFileTests(unittest.TestCase
         self.repo.mkdir()
         _git(self.repo, "init", "-q", "-b", "main")
         (self.repo / ".gitignore").write_text(
-            ".tool-state/\nsecrets.properties\n.env\napi_token.json\nprivate.key\ncredentials.json\n"
+            ".tool-state/\nsecrets.properties\n.env\n.envrc\n.pgpass\n.my.cnf\n"
+            "api_token.json\napi_key.json\napikey.json\nprivate.key\ncredentials.json\n"
+            "keystore.properties\ngoogle-services.json\nfirebase-adminsdk-abc.json\n"
+            "terraform.tfvars\nclient.p8\nvpn.ovpn\nsession.db\nauthorized_keys\n.aws/\n"
             "auth.json\n.netrc\n.npmrc\nterraform.tfstate\nservice-account.json\ncookies.txt\n",
             encoding="utf-8",
         )
@@ -252,9 +259,23 @@ class Issue1613DeleteGuardTrackedScriptsAndGitignoredFileTests(unittest.TestCase
         for secret_name in (
             "secrets.properties",
             ".env",
+            ".envrc",
+            ".pgpass",
+            ".my.cnf",
             "api_token.json",
+            "api_key.json",
+            "apikey.json",
             "private.key",
             "credentials.json",
+            "keystore.properties",
+            "google-services.json",
+            "firebase-adminsdk-abc.json",
+            "terraform.tfvars",
+            "client.p8",
+            "vpn.ovpn",
+            "session.db",
+            "authorized_keys",
+            ".aws/config",
             "auth.json",
             ".netrc",
             ".npmrc",
@@ -263,12 +284,21 @@ class Issue1613DeleteGuardTrackedScriptsAndGitignoredFileTests(unittest.TestCase
             "cookies.txt",
         ):
             sec = self.repo / secret_name
+            sec.parent.mkdir(parents=True, exist_ok=True)
             sec.write_text("SECRET=1\n", encoding="utf-8")
             self.assertNotEqual(
                 "",
                 DELETE_GUARD.block_reason(f"rm -f {sec}", cwd=self.repo, project=self.repo),
                 secret_name,
             )
+
+        # Hardlink inside gitignored dir MUST still block.
+        hard = state_dir / "hardlink.json"
+        os.link(self.repo / "src" / "app.py", hard)
+        self.assertNotEqual(
+            "",
+            DELETE_GUARD.block_reason(f"rm -f {hard}", cwd=self.repo, project=self.repo),
+        )
 
         # Symlink inside gitignored dir MUST still block (follow-link or link check).
         sym = state_dir / "link.json"

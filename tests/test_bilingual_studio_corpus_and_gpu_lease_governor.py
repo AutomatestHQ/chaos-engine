@@ -36,9 +36,18 @@ class BilingualStudioCorpusAndGpuLeaseGovernorTests(unittest.TestCase):
             "vsr__v10_qwen_zeroshot_icl",
             "vsr.v10.qwen.zeroshot.icl",
             "vsr_v10_qwen_zeroshot_icl.",
+            "vsr_v10_qwen_zeroshot_icl.tar.gz",
+            "vsr_v10_qwen_zeroshot_icl.wav.bak",
+            "vsr_v10_qwen_zeroshot_icl:latest",
+            "vsr_v10_qwen_zeroshot_icl@v1",
+            "vsr_v10_qwen_zeroshot_icl?cache=1",
+            "vsr_v10_qwen_zeroshot_icl#frag",
             "presets/vsr_v10_qwen_zeroshot_icl",
             "sha256:2bec751e0000",
             "sha256: 2bec:751e:0000",
+            "0x2bec751e0000",
+            "2bec751e.tar.gz",
+            "2bec751e_take1.wav",
             "2bec751e" + "0" * 57,
             "33941281deadbeef",
             "bd76713a11223344",
@@ -78,6 +87,11 @@ class BilingualStudioCorpusAndGpuLeaseGovernorTests(unittest.TestCase):
                 "candidate_az_lora_epoch09",
                 fallback_mode="unsupported_mode",
             )
+        with self.assertRaises(ValueError):
+            gov.resolve_bilingual_production_voice(
+                "candidate_az_lora_epoch09",
+                fallback_mode="real_presenter_\u200bstudio_voice",
+            )
 
     def test_owner_ear_approved_lora_unlocks_bilingual_clone(self) -> None:
         d = gov.resolve_bilingual_production_voice(
@@ -104,6 +118,7 @@ class BilingualStudioCorpusAndGpuLeaseGovernorTests(unittest.TestCase):
             {"owner_gpu_approved": 1},
             {"backend": "pty"},
             {"backend": "t\u200bmux"},
+            {"backend": "tmux\n"},
             {"estimated_peak_vram_mib": 0},
             {"estimated_peak_vram_mib": 4900},
             {"estimated_peak_vram_mib": True},
@@ -111,6 +126,8 @@ class BilingualStudioCorpusAndGpuLeaseGovernorTests(unittest.TestCase):
             {"post_restore_hook_armed": False},
             {"resident_service": "   "},
             {"resident_service": "llama-server:18080\n"},
+            {"resident_service": "llama-server\x1b[31m:18080"},
+            {"resident_service": "llama-server\t18080"},
             {"session_id": "default"},
             {"session_id": "sess-.hidden"},
             {"session_id": "sess-../../etc"},
@@ -138,6 +155,8 @@ class BilingualStudioCorpusAndGpuLeaseGovernorTests(unittest.TestCase):
             gov.validate_tmux_inline_command_and_cpu_asr([])
         with self.assertRaises(ValueError):
             gov.validate_tmux_inline_command_and_cpu_asr(["/usr/bin/python3", "-c", "A" * 1600])
+        with self.assertRaises(ValueError):
+            gov.validate_tmux_inline_command_and_cpu_asr(["a"] * 1500)
         with self.assertRaises(ValueError):
             gov.validate_tmux_inline_command_and_cpu_asr(["/usr/bin/python3", "a\x00b"])
         with self.assertRaises(ValueError):

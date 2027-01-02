@@ -823,11 +823,13 @@ _VAR_OR_EMPTY_DEFAULT_RE = re.compile(
  r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?::-)?\}|([A-Za-z_][A-Za-z0-9_]*))"
 )
 _GITIGNORED_SECRET_FILE_RE = re.compile(
- r"(?i)(?:^\.env(?:\.|$)|^secrets\.properties$|^browserstack\.yml$|^login\.json$"
- r"|^auth\.json$|^\.(?:netrc|npmrc|pypirc|dockercfg|kube)$|^kubeconfig$"
- r"|(?:^|[-_])service[-_]?account|cookies?\.(?:txt|json|sqlite3?|db)$"
- r"|credential|secret|token|password|oauth|keychain|wallet|htpasswd"
- r"|\.(?:pem|key|p12|pfx|jks|keystore|kdbx|tfstate|asc|gpg|pgp)(?:\.backup)?$"
+ r"(?i)(?:^\.env(?:\.|$|rc$)|^secrets\.properties$|^browserstack\.yml$|^login\.json$"
+ r"|^auth\.json$|^google-services\.json$|^kubeconfig$|^authorized_keys$"
+ r"|^\.(?:pgpass|my\.cnf|netrc|npmrc|pypirc|dockercfg|kube|aws|gnupg|ssh|htpasswd|gem)$"
+ r"|(?:^|[-_])service[-_]?account|firebase[-_]?adminsdk|api[-_]?key|keystore"
+ r"|cookies?\.(?:txt|json|sqlite3?|db)$|session\.(?:db|sqlite3?)$"
+ r"|credential|secret|token|password|oauth|keychain|wallet|htpasswd|private[-_]?key"
+ r"|\.(?:pem|key|p8|p12|pfx|jks|keystore|kdbx|tfstate|tfvars|ovpn|asc|gpg|pgp)(?:\.backup)?$"
  r"|^id_(?:rsa|ed25519|ecdsa|dsa)(?:\.|$))"
 )
 
@@ -918,7 +920,7 @@ def _is_single_literal_gitignored_file(path: Path, top: Path, dirty_lines: list[
   st = os.lstat(path)
  except OSError:
   return False
- if not stat.S_ISREG(st.st_mode):
+ if not stat.S_ISREG(st.st_mode) or st.st_nlink > 1:
   return False
  try:
   top_real = top.resolve()

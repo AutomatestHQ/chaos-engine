@@ -17,6 +17,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import math
 import re
+import shlex
 from types import MappingProxyType
 import unicodedata
 
@@ -107,6 +108,11 @@ def _canonical_variant_key(raw: str) -> str:
     return _NON_ALNUM_RE.sub("_", cleaned).strip("_")
 
 
+def _has_disallowed_control_or_format(text: str) -> bool:
+    """True when text contains Unicode Cf or ASCII C0/DEL control characters."""
+    return any(ord(ch) < 0x20 or ord(ch) == 0x7F or unicodedata.category(ch) == "Cf" for ch in text)
+
+
 def _match_tombstoned_token(token: str) -> tuple[str, str] | None:
     """Return (canonical_variant_name, reason) if token matches a tombstoned preset or SHA-256 digest."""
     canonical = _canonical_variant_key(token)
@@ -117,33 +123,66 @@ def _match_tombstoned_token(token: str) -> tuple[str, str] | None:
         vname = _TOMBSTONED_ALNUM_MAP[alnum]
         return vname, TOMBSTONED_VOICE_VARIANTS[vname]
     digest_candidate = _normalize_text(token).strip().lower()
-    for prefix_tag in ("sha256:", "sha-256:", "sha_256:"):
+    for prefix_tag in ("sha256:", "sha-256:", "sha_256:", "0x"):
         if digest_candidate.startswith(prefix_tag):
             digest_candidate = digest_candidate[len(prefix_tag) :].strip()
             break
+    if digest_candidate.startswith("0x"):
+        digest_candidate = digest_candidate[2:].strip()
     digest_compact = _HEX_SEP_RE.sub("", digest_candidate)
     if _HEX_RE.fullmatch(digest_compact):
         for prefix, variant_name in TOMBSTONED_AUDIO_SHA256_PREFIXES.items():
             if digest_compact.startswith(prefix):
                 return variant_name, TOMBSTONED_VOICE_VARIANTS[variant_name]
+    head_token = re.split(r"[\s_\-.]+", digest_candidate, maxsplit=1)[0]
+    if _HEX_RE.fullmatch(head_token):
+        for prefix, variant_name in TOMBSTONED_AUDIO_SHA256_PREFIXES.items():
+            if head_token.startswith(prefix):
+                return variant_name, TOMBSTONED_VOICE_VARIANTS[variant_name]
     return None
 
 
+def _expand_tombstone_candidates(normalized: str) -> list[str]:
+    """Expand URI/query/fragment, path segments, tag suffixes, and stacked extensions."""
+    seeds = [normalized]
+    no_qf = re.split(r"[?#]", normalized, maxsplit=1)[0]
+    if no_qf and no_qf not in seeds:
+        seeds.append(no_qf)
+    candidates: list[str] = []
+    seen: set[str] = set()
+
+    def _add(item: str) -> None:
+        cleaned = item.strip()
+        if cleaned and cleaned not in seen:
+            seen.add(cleaned)
+            candidates.append(cleaned)
+
+    for seed in seeds:
+        _add(seed)
+        parts = [seg for seg in re.split(r"[/\\]+", seed) if seg]
+        for seg in parts:
+            _add(seg)
+            # Split container/tag/version suffixes like ':latest' or '@v1' (preserve sha256: prefix too).
+            sub_tokens = [seg]
+            if not seg.lower().startswith(("sha256:", "sha-256:", "sha_256:")):
+                for delim in (":", "@"):
+                    if delim in seg:
+                        sub_tokens.append(seg.split(delim, 1)[0])
+            for tok in sub_tokens:
+                _add(tok)
+                cur = tok
+                while "." in cur:
+                    cur = cur.rsplit(".", 1)[0]
+                    _add(cur)
+    return candidates
+
+
 def _check_not_tombstoned(raw: str, *, label: str = "voice variant") -> str:
-    """Raise TombstonedVoiceVariantError if raw or any path segment matches a tombstoned preset or digest."""
+    """Raise TombstonedVoiceVariantError if raw or any normalized component matches a tombstoned preset or digest."""
     if not isinstance(raw, str):
         raise TypeError(f"{label} must be str, got {type(raw).__name__}")
     normalized = _normalize_text(raw).strip()
-    candidates = [normalized]
-    if "/" in normalized or "\\" in normalized:
-        segments = [seg for seg in re.split(r"[/\\]+", normalized) if seg]
-        candidates.extend(segments)
-        for seg in segments:
-            if "." in seg:
-                candidates.append(seg.rsplit(".", 1)[0])
-    elif "." in normalized:
-        candidates.append(normalized.rsplit(".", 1)[0])
-    for cand in candidates:
+    for cand in _expand_tombstone_candidates(normalized):
         hit = _match_tombstoned_token(cand)
         if hit is not None:
             variant_name, detail = hit
@@ -180,9 +219,9 @@ def resolve_bilingual_production_voice(
                 reason="Owner ear-approved studio bilingual LoRA preset verified.",
             )
 
-    if not isinstance(fallback_mode, str):
+    if not isinstance(fallback_mode, str) or _has_disallowed_control_or_format(fallback_mode):
         raise ValueError(f"Unsupported interim fallback_mode: {fallback_mode!r}")
-    clean_fallback = _strip_format_chars(fallback_mode).strip()
+    clean_fallback = fallback_mode.strip()
     if clean_fallback not in APPROVED_INTERIM_FALLBACK_MODES:
         raise ValueError(f"Unsupported interim fallback_mode: {fallback_mode!r}")
     return BilingualVoiceRoutingDecision(
@@ -205,7 +244,7 @@ def validate_workstation_gpu_training_lease(lease: WorkstationGpuSessionLease) -
         )
     if (
         not isinstance(lease.backend, str)
-        or _strip_format_chars(lease.backend) != lease.backend
+        or _has_disallowed_control_or_format(lease.backend)
         or lease.backend.strip().lower() != "tmux"
     ):
         raise WorkstationGpuLeaseError(
@@ -222,8 +261,7 @@ def validate_workstation_gpu_training_lease(lease: WorkstationGpuSessionLease) -
         )
     if (
         not isinstance(lease.resident_service, str)
-        or _strip_format_chars(lease.resident_service) != lease.resident_service
-        or any(ch in lease.resident_service for ch in ("\n", "\r", "\x00"))
+        or _has_disallowed_control_or_format(lease.resident_service)
         or not lease.resident_service.strip()
     ):
         raise WorkstationGpuLeaseError(
@@ -256,15 +294,16 @@ def validate_tmux_inline_command_and_cpu_asr(
         raise TypeError("argv must be a non-empty sequence of str tokens, not str/bytes")
     if not argv:
         raise ValueError("argv must be non-empty")
-    total_bytes = 0
+    raw_bytes = 0
     for token in argv:
         if not isinstance(token, str):
             raise TypeError(f"argv elements must be str, got {type(token).__name__}")
         if any(ch in token for ch in ("\x00", "\n", "\r")):
             raise ValueError("argv elements must not contain NUL or newline characters")
-        total_bytes += len(token.encode("utf-8"))
-    if total_bytes == 0 or not any(tok.strip() for tok in argv):
+        raw_bytes += len(token.encode("utf-8"))
+    if raw_bytes == 0 or not any(tok.strip() for tok in argv):
         raise ValueError("argv must contain non-empty command tokens")
+    total_bytes = len(" ".join(shlex.quote(tok) for tok in argv).encode("utf-8"))
     if total_bytes > MAX_TMUX_INLINE_ARGV_BYTES:
         raise ValueError(
             f"Inline tmux argv payload ({total_bytes} B) exceeds {MAX_TMUX_INLINE_ARGV_BYTES} B safe limit; "

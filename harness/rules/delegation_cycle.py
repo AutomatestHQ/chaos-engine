@@ -53,9 +53,14 @@ _PROSE_FAKE_PLACEHOLDER = _LazyPattern(
  r"""^(?:FAKE_[A-Z0-9_]{1,40}|'FAKE_[A-Z0-9_]{1,40}'|"FAKE_[A-Z0-9_]{1,40}")$"""
 )
 _SHELL_BEFORE_BACKTICK = _LazyPattern(
- r"(?:^|[;&|()]\s*|\s)(?:echo|printf|eval|export|declare|local|readonly|typeset|env|curl|wget|bash|sh|zsh|dash|ksh|python\d*|ruby|perl|node|git)\s*$",
+ r"(?:[;&|()$]|(?:^|\s)(?:echo|printf|eval|export|declare|local|readonly|typeset|env|curl|wget|bash|sh|zsh|dash|ksh|python\d*|ruby|perl|node|git|sudo|ssh|true|false|test|\[|[A-Za-z_][A-Za-z0-9_]*=\S*)\s*$)",
  re.I,
 )
+_SHELL_EXEC_QUOTE_CTX = _LazyPattern(
+ r"(?:^|[;&|()]\s*|\s)(?:(?:ba|z|da|k)?sh|eval|python\d*|ruby|perl|node)\s+(?:-[A-Za-z]*[ce]\s+|-[A-Za-z]+\s+)*$",
+ re.I,
+)
+_SHELL_ASSIGN_IN_QUOTE = _LazyPattern(r"(?:^|[;&|]\s*|\s)(?:export|declare|local|readonly|typeset|curl|wget)\b", re.I)
 _BACKTICK_PLACEHOLDER_TAIL = _LazyPattern(r"^`[.,;:)\]!?]*(?:\s|$)")
 def _unquoted_backtick_prefix(prefix: str) -> tuple[bool, int]:
  """Return ``(in_unquoted_backtick, last_unquoted_backtick_idx)`` for *prefix*."""
@@ -63,7 +68,10 @@ def _unquoted_backtick_prefix(prefix: str) -> tuple[bool, int]:
  escaped = False
  count = 0
  last_bt = -1
- for idx, ch in enumerate(prefix):
+ idx = 0
+ n = len(prefix)
+ while idx < n:
+  ch = prefix[idx]
   if quote:
    if escaped:
     escaped = False
@@ -71,36 +79,56 @@ def _unquoted_backtick_prefix(prefix: str) -> tuple[bool, int]:
     escaped = True
    elif ch == quote:
     quote = ""
+   idx += 1
+   continue
+  if ch == "\\" and idx + 1 < n:
+   idx += 2
    continue
   if ch in ("'", '"'):
    quote = ch
   elif ch == "`":
    count += 1
    last_bt = idx
+  idx += 1
  return (quote == "" and count % 2 == 1), last_bt
 def _in_safe_fake_prose(text: str, kw_start: int, *, inside_quote: bool) -> bool:
- """True only for quoted strings, `#`/`//` comments, or pure markdown key=val backtick spans."""
- if inside_quote:
-  return True
+ """True only for non-shell quoted prose, line-leading `#`/`//` comments, or pure markdown key=val backtick spans."""
  line_start = max(text.rfind("\n", 0, kw_start), text.rfind("\r", 0, kw_start)) + 1
  prefix = text[line_start:kw_start]
- quote = ""
- escaped = False
- for idx, ch in enumerate(prefix):
-  if quote:
-   if escaped:
-    escaped = False
-   elif quote == '"' and ch == "\\":
-    escaped = True
-   elif ch == quote:
-    quote = ""
-   continue
-  if ch in ("'", '"'):
-   quote = ch
-  elif ch == "#" and (idx == 0 or prefix[idx - 1].isspace()):
+ if inside_quote:
+  # Find the opening quote for this quoted span and reject shell -c / export contexts.
+  q = ""
+  q_start = -1
+  esc = False
+  i = 0
+  while i < len(prefix):
+   ch = prefix[i]
+   if q:
+    if esc:
+     esc = False
+    elif q == '"' and ch == "\\":
+     esc = True
+    elif ch == q:
+     q = ""
+     q_start = -1
+    i += 1
+    continue
+   if ch == "\\" and i + 1 < len(prefix):
+    i += 2
+    continue
+   if ch in ("'", '"'):
+    q = ch
+    q_start = i
+   i += 1
+  if q_start >= 0:
+   before_q = prefix[:q_start]
+   inside_q = prefix[q_start + 1 :]
+   if _SHELL_EXEC_QUOTE_CTX.search(before_q) or _SHELL_ASSIGN_IN_QUOTE.search(inside_q):
+    return False
    return True
-  elif prefix.startswith("//", idx) and (idx == 0 or prefix[idx - 1] != ":"):
-   return True
+ stripped = prefix.lstrip()
+ if stripped.startswith(("#", "//")):
+  return True
  in_bt, last_bt = _unquoted_backtick_prefix(prefix)
  if not in_bt or last_bt < 0:
   return False
@@ -1124,7 +1152,7 @@ def _is_safe_value(value: str, op: str = "=", *, inside_quote: bool = False, in_
   return True
  if _PLACEHOLDER_VALUE.match(candidate) or _QUOTE_CLOSING.match(candidate):
   return True
- if (inside_quote or in_prose) and _PROSE_FAKE_PLACEHOLDER.match(candidate):
+ if in_prose and _PROSE_FAKE_PLACEHOLDER.match(candidate):
   return True
  if _is_safe_template_expr(candidate) or _is_safe_fstring(candidate) or _is_safe_single_brace(candidate, inside_quote=inside_quote):
   return True
