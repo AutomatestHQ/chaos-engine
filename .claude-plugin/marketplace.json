@@ -64,6 +64,7 @@
         "./ontology-observability",
         "./owned-channel-comms",
         "./reel-style-task",
+        "./release-shield",
         "./secure-by-design",
         "./skill-curator",
         "./voice-asr-skills"
