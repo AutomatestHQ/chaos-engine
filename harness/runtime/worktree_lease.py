@@ -145,6 +145,9 @@ def _status_non_state_lines(stdout: str) -> tuple[list[str], list[str]]:
   rel = raw[3:].strip().strip('"').replace("\\", "/")
   (s if rel == ".chaos-engine-state" or rel.startswith(".chaos-engine-state/") else u).append(raw)
  return u, s
+def _is_internal_ce_worktree(path: Path) -> bool:
+ parts = path.parts
+ return any(parts[i] == ".git" and parts[i + 1] == "chaos-engine" for i in range(len(parts) - 1))
 def _check_delete_guard_safe(repo: Path, wt: Path) -> tuple[bool, str]:
  try:
   from runtime import delete_guard as dg
@@ -166,6 +169,7 @@ def prune_stale_merged_worktrees(repo: Path, target_branch: str = "origin/main",
   if primary is None: primary = res
   if res == rp or res == primary: continue
   if pfx and not any(res.is_relative_to(px) for px in pfx): skipped.append({"path": str(wt), "reason": "outside-prefix"}); continue
+  if _is_internal_ce_worktree(res) and not any(_is_internal_ce_worktree(px) and res.is_relative_to(px) for px in pfx): skipped.append({"path": str(wt), "reason": "internal-chaos-engine-worktree"}); continue
   dg_ok, dg_r = _check_delete_guard_safe(rp, res)
   if not dg_ok: skipped.append({"path": str(wt), "reason": dg_r}); continue
   if wt.is_symlink() or not wt.is_dir(): skipped.append({"path": str(wt), "reason": "worktree-missing-or-symlink"}); continue

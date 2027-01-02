@@ -129,15 +129,15 @@ class InstallStubProgress1574Tests(unittest.TestCase):
    self.assertEqual(0, rc, err + out)
    self.assertIn("BOOTSTRAP_OK::True", out)
    for phase in (
-    "Chaos Engine: resolving ",
-    "Chaos Engine: downloading ",
-    "Chaos Engine: extracting installer payload",
-    "Chaos Engine: launching installer",
+    "ChaosEngine: resolving ",
+    "ChaosEngine: downloading ",
+    "ChaosEngine: extracting installer payload",
+    "ChaosEngine: launching installer",
    ):
     self.assertIn(phase, err, err)
-   self.assertLess(err.index("Chaos Engine: resolving "), err.index("Chaos Engine: downloading "))
-   self.assertLess(err.index("Chaos Engine: downloading "), err.index("Chaos Engine: extracting installer payload"))
-   self.assertLess(err.index("Chaos Engine: extracting installer payload"), err.index("Chaos Engine: launching installer"))
+   self.assertLess(err.index("ChaosEngine: resolving "), err.index("ChaosEngine: downloading "))
+   self.assertLess(err.index("ChaosEngine: downloading "), err.index("ChaosEngine: extracting installer payload"))
+   self.assertLess(err.index("ChaosEngine: extracting installer payload"), err.index("ChaosEngine: launching installer"))
    calls = _rt(log).splitlines()
    self.assertEqual(3, len(calls), calls)
    self.assertIn("/commits/main", calls[0])
@@ -197,8 +197,8 @@ class InstallStubProgress1574Tests(unittest.TestCase):
    rc, out, err = _run_pty_stderr(["sh", str(INSTALL)], root, env)
    self.assertEqual(0, rc, err + out)
    self.assertIn("LEGACY_OK", out)
-   self.assertIn("Chaos Engine: downloading ", err)
-   self.assertIn("Chaos Engine: launching installer", err)
+   self.assertIn("ChaosEngine: downloading ", err)
+   self.assertIn("ChaosEngine: launching installer", err)
    call = _rt(log).splitlines()[0]
    self.assertIn("-fL --progress-bar", call)
    self.assertIn("--connect-timeout 15 --speed-time 20 --speed-limit 10240", call)
@@ -229,10 +229,10 @@ class InstallStubProgress1574Tests(unittest.TestCase):
    rc, _out, err = _run_pty_stderr(["sh", str(wrapper)], proj, env)
    self.assertEqual(0, rc, err)
    for phase in (
-    "Chaos Engine: starting user-scoped installation",
-    "Chaos Engine: resolving ",
-    "Chaos Engine: downloading installer bootstrap...",
-    "Chaos Engine: launching installer...",
+    "ChaosEngine: starting user-scoped installation",
+    "ChaosEngine: resolving ",
+    "ChaosEngine: downloading installer bootstrap...",
+    "ChaosEngine: launching installer...",
    ):
     self.assertIn(phase, err, err)
    call_tty = _rt(log).splitlines()[0]
@@ -253,8 +253,8 @@ class InstallStubProgress1574Tests(unittest.TestCase):
     check=False,
    )
    self.assertEqual(0, res_pipe.returncode, res_pipe.stderr + res_pipe.stdout)
-   self.assertNotIn("Chaos Engine: resolving ", res_pipe.stderr)
-   self.assertNotIn("Chaos Engine: launching installer...", res_pipe.stderr)
+   self.assertNotIn("ChaosEngine: resolving ", res_pipe.stderr)
+   self.assertNotIn("ChaosEngine: launching installer...", res_pipe.stderr)
    call_pipe = _rt(log).splitlines()[0]
    self.assertIn("-fsSL", call_pipe)
    self.assertNotIn("--progress-bar", call_pipe)
@@ -387,9 +387,9 @@ class InstallStubProgress1574Tests(unittest.TestCase):
     rc_tty, out_tty, err_tty = _run_pty_stderr([*ps_base, str(d2), str(INSTALL)], root, clean_ps_env)
     self.assertEqual(0, rc_tty, err_tty + out_tty)
     self.assertIn("PS_STUB_LAUNCHED", out_tty)
-    self.assertIn("Chaos Engine: resolving ", err_tty)
-    self.assertIn("Chaos Engine: downloading ", err_tty)
-    self.assertIn("Chaos Engine: launching installer", err_tty)
+    self.assertIn("ChaosEngine: resolving ", err_tty)
+    self.assertIn("ChaosEngine: downloading ", err_tty)
+    self.assertIn("ChaosEngine: launching installer", err_tty)
     for ps_flags, ps_env in (
      (["-q"], {}),
      (["-Quiet"], {}),
@@ -403,5 +403,127 @@ class InstallStubProgress1574Tests(unittest.TestCase):
      self.assertEqual(0, rc_q, f"{ps_flags}/{ps_env}: {err_q}{out_q}")
      self.assertIn("PS_STUB_LAUNCHED", out_q)
      self.assertEqual("", err_q, f"{ps_flags}/{ps_env}: {err_q!r}")
+
+ def test_narrow_69col_piped_pty_exports_columns_and_forwards_default_main_branch(self) -> None:
+  """T1-01/T1-02/T1-04: piped `install | sh` at 69 cols never wraps curl progress or drops `--branch main`."""
+  if os.name == "nt":
+   self.skipTest("POSIX PTY test")
+  import fcntl, pty, select, struct, tarfile as _tf, tempfile as _tmpf, termios
+  repo_root = Path(__file__).resolve().parents[2]
+  with _tmpf.TemporaryDirectory() as td:
+   tmp = Path(td)
+   bin_dir = tmp / "bin"
+   bin_dir.mkdir()
+   cols_log = tmp / "curl_cols.log"
+   args_log = tmp / "bootstrap_args.log"
+   fake_tgz = tmp / "payload.tgz"
+   stage_src = tmp / "src_tree" / "chaos-engine-main"
+   (stage_src / "installer").mkdir(parents=True)
+   (stage_src / "installer" / "bootstrap.py").write_text(
+    "import pathlib, sys\n"
+    f"pathlib.Path({str(args_log)!r}).write_text(' '.join(sys.argv[1:]), encoding='utf-8')\n",
+    encoding="utf-8",
+   )
+   with _tf.open(fake_tgz, "w:gz") as tf:
+    tf.add(stage_src, arcname="chaos-engine-main")
+   fake_curl = bin_dir / "curl"
+   fake_curl.write_text(
+    "#!/bin/sh\n"
+    f"printf '%s|%s\\n' \"${{COLUMNS:-UNSET}}\" \"$*\" >> {str(cols_log)!r}\n"
+    "out=''\n"
+    "while [ $# -gt 0 ]; do\n"
+    "  if [ \"$1\" = '-o' ]; then out=\"$2\"; shift 2; continue; fi\n"
+    "  url=\"$1\"; shift\n"
+    "done\n"
+    "case \"$url\" in\n"
+    "  *api.github.com*) printf '{\"sha\":\"bd400ddd8552f2f292d144d6a94429365a999f5f\"}\\n' ;;\n"
+    f"  *) cp {str(fake_tgz)!r} \"$out\" ;;\n"
+    "esac\n",
+    encoding="utf-8",
+   )
+   fake_curl.chmod(0o755)
+   master_fd, slave_fd = pty.openpty()
+   try:
+    fcntl.ioctl(slave_fd, termios.TIOCSWINSZ, struct.pack("HHHH", 38, 69, 0, 0))
+    env = {k: v for k, v in os.environ.items() if k not in {"COLUMNS", "CHAOS_ENGINE_REF", "CHAOS_ENGINE_BRANCH"}}
+    env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
+    env["CHAOS_ENGINE_NO_NATIVE"] = "1"
+    env["TERM"] = "tmux-256color"
+    proc = subprocess.Popen(
+     ["sh", "-s", "--", "--scope", "user"],
+     stdin=subprocess.PIPE,
+     stdout=slave_fd,
+     stderr=slave_fd,
+     env=env,
+     close_fds=True,
+    )
+    os.close(slave_fd)
+    slave_fd = -1
+    assert proc.stdin is not None
+    proc.stdin.write((repo_root / "install").read_bytes())
+    proc.stdin.close()
+    captured = bytearray()
+    while True:
+     rlist, _, _ = select.select([master_fd], [], [], 5.0)
+     if not rlist:
+      break
+     try:
+      chunk = os.read(master_fd, 4096)
+     except OSError:
+      break
+     if not chunk:
+      break
+     captured.extend(chunk)
+    rc = proc.wait(timeout=10)
+   finally:
+    if slave_fd >= 0:
+     os.close(slave_fd)
+    os.close(master_fd)
+   self.assertEqual(rc, 0, captured.decode("utf-8", "replace"))
+   out_lines = [ln.rstrip("\r") for ln in captured.decode("utf-8", "replace").splitlines() if ln.strip()]
+   for ln in out_lines:
+    self.assertLessEqual(len(ln), 68, f"Stage-0 line exceeded width-1 (68) on 69-col PTY: {ln!r}")
+   curl_invocations = cols_log.read_text(encoding="utf-8")
+   self.assertIn("69|", curl_invocations)
+   self.assertIn("--progress-bar", curl_invocations)
+   forwarded = args_log.read_text(encoding="utf-8")
+   self.assertIn("--branch main", forwarded)
+
+ def test_stage1_resolve_latest_reuses_verified_stage_meta_with_zero_http(self) -> None:
+  """T1-03: Stage-1 resolve_latest() reuses verified .ce-stage-meta.json with 0 GitHub API calls."""
+  import hashlib as _hl, importlib.util as _ilu, json as _json, tempfile as _tmpf
+  repo_root = Path(__file__).resolve().parents[2]
+  spec = _ilu.spec_from_file_location("ce_bootstrap_t103", repo_root / "installer" / "bootstrap.py")
+  assert spec and spec.loader
+  mod = _ilu.module_from_spec(spec)
+  spec.loader.exec_module(mod)
+  with _tmpf.TemporaryDirectory() as td:
+   stage = Path(td)
+   payload = b"verified-stage0-tarball-bytes"
+   sha = _hl.sha256(payload).hexdigest()
+   (stage / "src.tgz").write_bytes(payload)
+   commit = "bd400ddd8552f2f292d144d6a94429365a999f5f"
+   (stage / ".ce-stage-meta.json").write_text(
+    _json.dumps({"repo": "AutomatestHQ/chaos-engine", "ref": "main", "commit": commit, "sha256": sha}),
+    encoding="utf-8",
+   )
+   def _forbidden_opener(*_a, **_kw):
+    raise AssertionError("resolve_latest made redundant HTTP call despite verified .ce-stage-meta.json")
+   old_stage = os.environ.get("CHAOS_ENGINE_STAGE_DIR")
+   os.environ["CHAOS_ENGINE_STAGE_DIR"] = str(stage)
+   try:
+    got_commit, got_ref = mod.resolve_latest("AutomatestHQ/chaos-engine", "main", opener=_forbidden_opener)
+    self.assertEqual(got_commit, commit)
+    self.assertEqual(got_ref, "main")
+    got_commit2, got_ref2 = mod.resolve_latest("AutomatestHQ/chaos-engine", None, opener=_forbidden_opener)
+    self.assertEqual(got_commit2, commit)
+    self.assertEqual(got_ref2, "main")
+   finally:
+    if old_stage is None:
+     os.environ.pop("CHAOS_ENGINE_STAGE_DIR", None)
+    else:
+     os.environ["CHAOS_ENGINE_STAGE_DIR"] = old_stage
+
+
 if __name__ == "__main__":
  unittest.main()

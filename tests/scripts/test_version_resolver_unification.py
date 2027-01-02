@@ -146,5 +146,71 @@ class CeVersionReadTest(unittest.TestCase):
     os.environ.pop("CHAOS_ENGINE_OFFLINE",None)
     ce_version.resolve_effective_version(ROOT)
    self.assertTrue(rv.call_args.kwargs["allow_remote"])
+class InstallerHeaderParity1596Test(unittest.TestCase):
+ def test_installer_header_matches_ce_version_read_when_version_file_lags_or_leads(self):
+  """#1596: header banner resolves commit version BEFORE reporter.announce() so banner == ce-version read."""
+  bootstrap=_load("ce_bootstrap_1596",installer_entry(ROOT,"bootstrap.py"))
+  ce_version=_load("ce_version_1596",ROOT/"scripts"/"ci"/"ce_version.py")
+  with _TD()as temporary:
+   root=Path(temporary)
+   _wt(root/"VERSION","2.20270101.9\n")
+   derived="2.20270101.8"
+   commit="f"*40
+   _wt(root/"RELEASE_META.json",json.dumps({"version":derived,"commit":commit}))
+   stream=io.StringIO()
+   reporter=bootstrap.InstallReporter(stream=stream,clock=lambda:1.0,environ={"TERM":"xterm-256color","COLUMNS":"69"})
+   def fake_derive(repo,ref,fetcher=None):
+    return derived
+   import urllib.request as _ur
+   with (
+    mock.patch.object(bootstrap,"_EXTERNAL_DERIVED_VERSION",None),
+    mock.patch.object(bootstrap,"_EMBEDDED_VERSION","2.20270101.9"),
+    mock.patch.object(bootstrap,"startup_commit_version",return_value=None),
+    mock.patch.object(bootstrap,"derive_remote_commit_version",side_effect=fake_derive)as drv,
+    mock.patch.object(bootstrap,"resolve_latest",return_value=(commit,"main")),
+    mock.patch.object(bootstrap,"_run_core_install",side_effect=bootstrap.DryRunDone([],commit)),
+    mock.patch.dict(os.environ,{"CHAOS_ENGINE_OFFLINE":"","CHAOS_ENGINE_DERIVED_VERSION":"","CHAOS_ENGINE_SKIP_TOOLS":"1"},clear=False),
+   ):
+    bootstrap.install_latest(
+     root,
+     repository="AutomatestHQ/chaos-engine",
+     branch="main",
+     skip_tools=True,
+     opener=_ur.urlopen,
+     reporter=reporter,
+     install_args=type("Args",(),{"_resolved_scope":"user","_user_scope":True})(),
+    )
+    self.assertTrue(drv.called)
+   banner=stream.getvalue()
+   self.assertIn(derived,banner)
+   self.assertNotIn("2.20270101.9",banner)
+   buf=io.StringIO()
+   with mock.patch.dict(os.environ,{"CHAOS_ENGINE_OFFLINE":"1"},clear=False):
+    os.environ.pop("CHAOS_ENGINE_DERIVED_VERSION",None)
+    with mock.patch("sys.stdout",buf):
+     rc=ce_version.main(["read","--path",str(root/"VERSION")])
+   self.assertEqual(0,rc)
+   self.assertEqual(derived,buf.getvalue().strip())
+ def test_resolve_announced_version_prefers_verified_stage_meta_commit(self):
+  """#1596: _resolve_announced_version derives version from verified .ce-stage-meta.json commit."""
+  import hashlib as _hl
+  bootstrap=_load("ce_bootstrap_1596b",installer_entry(ROOT,"bootstrap.py"))
+  with _TD()as temporary:
+   stage=Path(temporary)
+   payload=b"verified-tarball-1596"
+   sha=_hl.sha256(payload).hexdigest()
+   commit="e"*40
+   (stage/"src.tgz").write_bytes(payload)
+   (stage/".ce-stage-meta.json").write_text(json.dumps({"repo":"AutomatestHQ/chaos-engine","ref":"main","commit":commit,"sha256":sha}),encoding="utf-8")
+   with (
+    mock.patch.object(bootstrap,"_EXTERNAL_DERIVED_VERSION",None),
+    mock.patch.object(bootstrap,"startup_commit_version",return_value=None),
+    mock.patch.object(bootstrap,"derive_remote_commit_version",return_value="2.20270101.8")as drv,
+    mock.patch.dict(os.environ,{"CHAOS_ENGINE_STAGE_DIR":str(stage),"CHAOS_ENGINE_OFFLINE":"","CHAOS_ENGINE_DERIVED_VERSION":""},clear=False),
+   ):
+    import urllib.request as _ur
+    bootstrap._resolve_announced_version("AutomatestHQ/chaos-engine","main",_ur.urlopen,type("Args",(),{})())
+    drv.assert_called_once_with("AutomatestHQ/chaos-engine",commit,fetcher=_ur.urlopen)
+    self.assertEqual("2.20270101.8",os.environ.get("CHAOS_ENGINE_DERIVED_VERSION"))
 if __name__=="__main__":
  unittest.main()

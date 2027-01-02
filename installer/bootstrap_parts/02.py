@@ -125,6 +125,8 @@ class InstallReporter:
     return
    if self.cursor:
     self._render_locked()
+   elif self._ephemeral_tty_log_enabled() and self.current_operation == operation:
+    self._paint_ephemeral_log_status(operation, text)
    elif self._verbose:
     self.stream.write(self._truncate(f"  {operation}: {text}") + "\n")
     self.stream.flush()
@@ -139,6 +141,7 @@ class InstallReporter:
    if self.cursor:
     self._render_locked()
    elif self._verbose:
+    self._clear_ephemeral_log_status()
     self.stream.write(self._truncate(f"  {message}") + "\n")
     self.stream.flush()
 
@@ -153,6 +156,9 @@ class InstallReporter:
    return False
 
  def _width(self) -> int:
+  raw_cols = (self._env.get("COLUMNS") or "").strip()
+  if raw_cols.isascii() and raw_cols.isdigit() and int(raw_cols) > 0:
+   return max(20, int(raw_cols))
   return max(20, shutil.get_terminal_size(fallback=(80, 24)).columns)
 
  def _truncate(self, value: str) -> str:
@@ -235,6 +241,7 @@ class InstallReporter:
     return
    if not self.cursor:
     self._emit_log_header()
+    self._paint_ephemeral_log_status(operation, detail)
    if self.cursor:
     self._render_locked()
    is_alive = getattr(self._thread, "is_alive", None)
@@ -273,11 +280,12 @@ class InstallReporter:
    if self.cursor:
     self._render_locked()
    elif not already:
+    self._clear_ephemeral_log_status()
     sub = self.step_details.get(operation)
     suffix = f"  {sub}" if sub else ""
-    self.stream.write(
-    f"{self._step_label(operation)}{self._style('DONE', 'ok')}  {operation}{suffix}\n"
-    )
+    raw_done = f"{self._step_label(operation)}{self._style('DONE', 'ok')}  {operation}{suffix}"
+    clamped_done = fit_visible_cells(raw_done, max(1, self._width() - 1), unicode=self._unicode)
+    self.stream.write(clamped_done + "\n")
     self.stream.flush()
 
  @property
@@ -317,9 +325,14 @@ class InstallReporter:
    if self.cursor:
     self._render_locked()
    else:
-    self.stream.write(
-    f"{self._step_label(operation)}{self._style('FAIL', 'fail')}  {operation}\n"
-    )
+    self._clear_ephemeral_log_status()
+    sub = self.step_details.get(operation)
+    suffix = f"  {sub}" if sub else ""
+    raw_fail = f"{self._step_label(operation)}{self._style('FAIL', 'fail')}  {operation}{suffix}"
+    clamped_fail = fit_visible_cells(raw_fail, max(1, self._width() - 1), unicode=self._unicode)
+    cause_ln = self._cause_line() if hasattr(self, "_cause_line") else ""
+    extra = (fit_visible_cells(cause_ln, max(1, self._width() - 1), unicode=self._unicode) + "\n") if cause_ln else ""
+    self.stream.write(clamped_fail + "\n" + extra)
     self.stream.flush()
 
  def begin_download(self, total: int | None, *, detail: str | None = None) -> None:
@@ -339,6 +352,7 @@ class InstallReporter:
    and self._env.get("CHAOS_ENGINE_QUIET") != "1"
    ):
    # A pipe has no live frame. One line, not a tick per chunk (#67).
+    self._clear_ephemeral_log_status()
     self.stream.write(
     self._truncate(f"  ... download {self._byte_size(self._download_total, compact=self._width() < 64)}") + "\n"
     )
@@ -399,6 +413,7 @@ class InstallReporter:
   if self._last_heartbeat is not None and now - self._last_heartbeat < HEARTBEAT_SECONDS:
    return
   self._last_heartbeat = now
+  self._clear_ephemeral_log_status()
   operation = self.current_operation or "install"
   self.stream.write(
   self._truncate(
@@ -428,6 +443,34 @@ class InstallReporter:
   )
   )
 
+ def _ephemeral_tty_log_enabled(self) -> bool:
+  return bool(
+   not self.cursor
+   and getattr(self, "_tty", False)
+   and not (getattr(self._caps, "tty", False) and not getattr(self._caps, "cursor", True))
+   and self.mode not in {"quiet", "json"}
+   and self._env.get("CHAOS_ENGINE_QUIET") != "1"
+   and (self._env.get("TERM") or "").lower() != "dumb"
+  )
+
+ def _paint_ephemeral_log_status(self, operation: str, detail: str | None = None) -> None:
+  if not self._ephemeral_tty_log_enabled():
+   return
+  sub = detail or self.step_details.get(operation) or ""
+  suffix = f"  {sub}" if sub else ""
+  badge = self._style("WAIT", "accent")
+  raw = f"{self._step_label(operation)}{badge}  {operation}{suffix}"
+  clamped = fit_visible_cells(raw, max(1, self._width() - 1), unicode=self._unicode)
+  self.stream.write("\r\x1b[2K" + clamped)
+  self.stream.flush()
+  self._ephemeral_dirty = True
+
+ def _clear_ephemeral_log_status(self) -> None:
+  if getattr(self, "_ephemeral_dirty", False):
+   self.stream.write("\r\x1b[2K")
+   self.stream.flush()
+   self._ephemeral_dirty = False
+
  def _step_label(self, operation: str) -> str:
   if operation == "Roll back":
    return "[↺] " if (self._unicode and self._encodable("↺")) else "[~] "
@@ -438,7 +481,9 @@ class InstallReporter:
    denom = len(operations)
   else:
    denom = max(self._planned_total, len(operations))
-  return f"[{operations.index(operation) + 1}/{denom}] "
+  idx = operations.index(operation) + 1
+  pad = len(str(denom))
+  return f"[{idx:>{pad}}/{denom}] "
 
  def _transfer_stalled(self, now: float) -> bool:
   return bool(
@@ -493,6 +538,7 @@ class InstallReporter:
    with self._lock:
     self._render_locked()
   elif not self._commit_logged:
+   self._clear_ephemeral_log_status()
    self.stream.write(self._aligned_live_row("Commit", self.commit_label or "") + "\n")
    self.stream.flush()
    self._commit_logged = True
@@ -710,6 +756,7 @@ class InstallReporter:
   with self._lock:
    self._last_progress_at = self.clock()
    if not self.cursor or self._lines <= 0:
+    self._clear_ephemeral_log_status()
     self.stream.write(message + "\n")
     self.stream.flush()
     return
@@ -726,6 +773,7 @@ class InstallReporter:
  def _render_locked(self) -> None:
   if self._env.get("CHAOS_ENGINE_QUIET") == "1" or self.mode == "quiet":
    return
+  self._clear_ephemeral_log_status()
   operations = self._operations()
   now = self.clock()
   elapsed = max(0.0, now - self.started)
@@ -1082,6 +1130,8 @@ class InstallReporter:
    if self.cursor and self._lines:
     self.stream.write(f"\x1b[{self._lines}F\x1b[J")
     self.stream.flush()
+   else:
+    self._clear_ephemeral_log_status()
    self._lines = 0
    self._restore_cursor()
    self._remove_stderr_proxy()
@@ -1513,7 +1563,7 @@ def _active_next_hosts(
 
 
 PLAIN_NEXT_HOST_LINE = (
- "Open your AI coding host in this folder "
+ "Open your AI coding host in any project folder "
  "(Claude Code, Codex, GitHub Copilot, Grok, Gemini CLI, Cursor, OpenCode, or Antigravity) "
  "and invoke `/chaos-engine`."
 )
@@ -1836,21 +1886,32 @@ def format_install_report(
  coexistence=coexistence,
  )
  )
- if width < 75:
-  folded: list[str] = []
-  for line in lines:
-   folded.extend(_wrap_report_line(line, width, unicode=unicode, hyperlinks=hyperlinks))
-  lines = folded
+ wrap_w = max(20, width - 1)
+ folded: list[str] = []
+ for line in lines:
+  vis_ln = strip_ansi_and_controls(line)
+  if width < 75 or re.match(r"^\s+\d+\.\s+", vis_ln):
+   folded.extend(_wrap_report_line(line, wrap_w, unicode=unicode, hyperlinks=hyperlinks))
+  else:
+   folded.append(line)
+ lines = folded
  return "\n".join(lines) + "\n"
 
 
 def _wrap_report_line(
  line: str, width: int, *, unicode: bool, hyperlinks: bool
 ) -> list[str]:
- """Wrap narrow report lines while keeping ANSI SGR prefixes and OSC 8 URLs intact."""
+ """Wrap narrow report & numbered Next prose lines to <= width-1 while preserving hanging indents and OSC 8 URLs."""
  visible = strip_ansi_and_controls(line)
  if len(visible) <= width or line_may_exceed_width(line):
   return [line]
+ num_match = re.match(r"^(\s+\d+\.\s+)", visible)
+ if num_match and "\x1b" not in line:
+  lead = num_match.group(1)
+  hang = " " * len(lead)
+  body_chunks = layout_lines(visible[len(lead):], max(12, width - len(lead)), hyperlinks=hyperlinks)
+  if body_chunks:
+   return [lead + body_chunks[0], *(hang + c for c in body_chunks[1:])]
  if "\x1b" not in line:
   return layout_lines(line, width, hyperlinks=hyperlinks) or [line[:width]]
  wrapped_plain = layout_lines(visible, width, hyperlinks=hyperlinks)

@@ -932,7 +932,7 @@ def brand_lines(
  """Unified 9x17 half-block/HiDPI mark beside header at width >= 64, stacked at 32..63."""
  del lockup
  version = product_version()
- if not show_mark: return [_fit_visible(r, width, unicode=unicode) for r in (header or [])]
+ if not show_mark: return [_fit_visible(r, max(1, width - 1), unicode=unicode) for r in (header or [])]
  if not unicode or width < 32: return [_fit_visible(identity_line(version=version, repository=repository, ref=ref, sha=sha), width, unicode=unicode)]
  level = "none" if not color else (color_level if color_level in {"truecolor", "256", "16"} else ("truecolor" if truecolor else "16"))
  table = BRAND_MARK_WIDE if width >= 64 else BRAND_MARK_STACK
@@ -948,11 +948,12 @@ def brand_lines(
  word = f"ChaosEngine {version}".rstrip()
  rights = [word, *(header or [])]
  if tier in {1, 2, 3}: return [*mark, _fit_visible(word, width, unicode=True), *(_fit_visible(h, width, unicode=True) for h in (header or []))]
- clear = mark_clear_space(table)
+ safe_w = max(1, width - 1)
+ clear = min(mark_clear_space(table), 2) if width < 80 else mark_clear_space(table)
  gutter = "  "
- if width >= 64 and len(gutter) + mark_width + clear < width:
+ if width >= 64 and len(gutter) + mark_width + clear < safe_w:
   gap = " " * clear
-  budget = width - len(gutter) - mark_width - clear
+  budget = safe_w - len(gutter) - mark_width - clear
   top_pad = max(0, (len(mark) - len(rights)) // 2)
   lines = []
   for index, left in enumerate(mark):
@@ -965,7 +966,7 @@ def brand_lines(
    lines.append(" " * (len(gutter) + mark_width) + gap + _fit_visible(extra, budget, unicode=True))
   return lines
  lines = [*mark, word, *(header or [])]
- return [_fit_visible(line, width, unicode=True) for line in lines]
+ return [_fit_visible(line, max(1, width - 1), unicode=True) for line in lines]
 
 
 def _component_blocks_health(value: object) -> bool:

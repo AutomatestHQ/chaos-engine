@@ -1842,10 +1842,27 @@ def _verify_user_scope_install(project,pay,data,source,*,skip_tools,provisioner,
  env["CHAOS_ENGINE_USER_PAYLOAD"]=str(pay)
  env["PYTHONDONTWRITEBYTECODE"]="1"
  cwd=project if project.exists()else data
- with tempfile.TemporaryDirectory(prefix="ce-probe-") as tmp_state:
-  probe_env={**env,"CHAOS_ENGINE_STATE_DIR":tmp_state}
-  probe=json.dumps({"hook_event_name":"PreToolUse","session_id":"ce-probe-sess","tool_name":"Read","tool_input":{"file_path":"README.md"}})
-  _proc([sys.executable,str(launch),"claude","PreToolUse","--layer","user"],cwd,probe_env,probe,"user hook probe failed")
+ _claude_verified=False
+ try:
+  if not receipt.is_symlink():
+   _rcpt_doc=json.loads(receipt.read_text(encoding='utf-8'))
+   _hp=_rcpt_doc.get('hooksProbe') if isinstance(_rcpt_doc,dict) and _rcpt_doc.get('commit')==pay.name else None
+   _hosts=_hp.get('hosts') if isinstance(_hp,dict) else None
+   _claude_host=_hosts.get('claude') if isinstance(_hosts,dict) else None
+   _claude_verified=bool(
+    isinstance(_hp,dict)
+    and _hp.get('passed') is True
+    and _hp.get('commit')==pay.name
+    and isinstance(_claude_host,dict)
+    and _claude_host.get('passed') is True
+   )
+ except Exception:
+  _claude_verified=False
+ if not _claude_verified:
+  with tempfile.TemporaryDirectory(prefix="ce-probe-") as tmp_state:
+   probe_env={**env,"CHAOS_ENGINE_STATE_DIR":tmp_state}
+   probe=json.dumps({"hook_event_name":"PreToolUse","session_id":"ce-probe-sess","tool_name":"Read","tool_input":{"file_path":"README.md"}})
+   _proc([sys.executable,str(launch),"claude","PreToolUse","--layer","user"],cwd,probe_env,probe,"user hook probe failed")
  if(pay/"install.py").is_file():
   _packs(pay,source)
   argv=["cmd","/d","/c","call",str(shim),"--help"]if os.name=="nt"else[str(shim),"--help"]

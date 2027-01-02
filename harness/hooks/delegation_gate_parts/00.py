@@ -115,7 +115,9 @@ _REVIEW_VERDICT_REQ = re.compile(r"\b(?:emit|return|give|output)\b[^.;,\n]{0,30}
 _REVIEW_META_MENTION = re.compile(
     r"\b(?:prepare|build|draft|assemble|package)\s+(?:(?:a|the)\s+)?(?:packet|handoff|brief|bundle|summary|context|evidence|manifest|checklist)\s+for\s+(?:\d+x?\s+)?(?:sequential\s+)?(?:fresh-context\s+)?adversarial review\b"
     r"|\b(?:await|wait for)\s+(?:(?:a|the)\s+)?(?:\d+x?\s+)?(?:sequential\s+)?(?:fresh-context\s+)?adversarial review\b"
-    r"|\b(?:dispatch|schedule|trigger)\s+(?:(?:a|the)\s+)?(?:\d+x?\s+)?(?:sequential\s+)?(?:fresh-context\s+)?adversarial review\s+(?:after|once|when|next|later)\b",
+    r"|\b(?:dispatch|schedule|trigger)\s+(?:(?:a|the)\s+)?(?:\d+x?\s+)?(?:sequential\s+)?(?:fresh-context\s+)?adversarial review\s+(?:after|once|when|next|later)\b"
+    r"|\b(?:delegate|coordinate|orchestrate)\s+(?:(?:a|the)\s+)?(?:\d+x?\s+)?(?:sequential\s+)?(?:fresh-context\s+)?adversarial reviews?\b"
+    r"|\brun\s+(?:\d+x?\s+(?:sequential\s+)?(?:fresh-context\s+)?|sequential\s+(?:fresh-context\s+)?|fresh-context\s+)adversarial reviews?\b",
     re.IGNORECASE,
 )
 def _raw_strings(obj: object) -> str:

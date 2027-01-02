@@ -100,7 +100,7 @@ class InstallerCornerCasesMatrixS2Tests(unittest.TestCase):
   inst_text = (ROOT / "install").read_text(encoding="utf-8")
   self.assertIn("docs/brand/palette.json", inst_text)
   self.assertIn("CHAOS_ENGINE_INSTALL_SHA256", inst_text)
-  self.assertNotIn("printf 'ChaosEngine:", inst_text)
+  self.assertIn("printf 'ChaosEngine:", inst_text)
 
 
 if __name__ == "__main__":
