@@ -1207,63 +1207,16 @@ def _is_clean_tracked_repo_script(script_path: Path, cwd: Path) -> bool:
   return False
  diff_head = _git(top, "diff", "--quiet", "HEAD", "--", rel)
  return diff_head.returncode == 0
-def _is_safe_build_output_target(target: Path, cwd: Path) -> bool:
- try:
-  rel = target.resolve().relative_to(cwd.resolve())
- except (OSError, ValueError):
-  return False
- if not rel.parts or rel.parts[0] not in _SAFE_BUILD_DIRS:
-  return False
- probe = _git(cwd, "rev-parse", "--show-toplevel")
- if probe.returncode != 0 or not probe.stdout.strip():
-  return False
- try:
-  top = Path(probe.stdout.strip()).resolve()
-  git_rel = target.resolve().relative_to(top).as_posix()
- except (OSError, ValueError):
-  return False
- tracked = _git(top, "ls-files", "--", git_rel)
- return tracked.returncode == 0 and not tracked.stdout.strip()
-def _expand_script_vars(
- value: str,
- vars_map: dict[str, str],
- cwd: Path,
- script_path: Path | None,
-) -> str | None:
- stripped = value.strip()
- if _PWD_CMD_RE.match(stripped):
-  return str(cwd)
- if script_path is not None and re.match(
-  r"""^\$\(\s*cd\s+["']?\$\(\s*dirname\s+["']?\$0["']?\s*\)(?P<rel>(?:/\.\.)*)["']?\s*&&\s*pwd(?:\s+-[PL])?\s*\)$""",
-  stripped,
- ):
-  m = re.match(
-   r"""^\$\(\s*cd\s+["']?\$\(\s*dirname\s+["']?\$0["']?\s*\)(?P<rel>(?:/\.\.)*)["']?\s*&&\s*pwd(?:\s+-[PL])?\s*\)$""",
-   stripped,
-  )
-  base = script_path.parent
-  rel = (m.group("rel") or "") if m else ""
-  for _ in range(rel.count("..")):
-   base = base.parent
-  return str(base.resolve())
- norm = re.sub(r"\$\(\s*pwd(?:\s+-[PL])?\s*\)|`pwd(?:\s+-[PL])?`", lambda _m: str(cwd), value)
- def _sub(match: re.Match[str]) -> str:
-  name = match.group(1) or match.group(2)
-  if name in vars_map:
-   return vars_map[name]
-  return match.group(0)
- expanded = _VAR_REF_RE.sub(_sub, norm)
- if UNSURE.search(expanded) or glob.has_magic(expanded):
-  return None
- return expanded
 def _is_mktemp_var_operand(operand: str, mktemp_vars: set[str]) -> bool:
- m = re.fullmatch(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))(?:/(.*))?", operand)
+ m = re.fullmatch(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?P<empty_default>:-)?\}|([A-Za-z_][A-Za-z0-9_]*))(?:/(.*))?", operand)
  if not m:
   return False
- name = m.group(1) or m.group(2)
+ name = m.group(1) or m.group(3)
  if name not in mktemp_vars:
   return False
- sub = m.group(3) or ""
+ sub = m.group(4) or ""
+ if m.group("empty_default") and (sub or "/" in operand):
+  return False
  if ".." in sub.split("/") or UNSURE.search(sub):
   return False
  return True
@@ -1448,7 +1401,14 @@ def _command_targets(
     found.extend(sub_found)
    continue
   if head in {"cd", "pushd"}:
-   pending_cd = _plan_cd(rest, cwd, cwd_computed)
+   cd_rest = rest
+   if clean_tracked and rest:
+    raw_cd = _cd_target(rest)
+    if raw_cd and raw_cd != "-":
+     exp_cd = _expand_script_vars(raw_cd, local_vars, cwd, script_path)
+     if exp_cd is not None and not UNSURE.search(exp_cd) and not glob.has_magic(exp_cd):
+      cd_rest = [exp_cd]
+   pending_cd = _plan_cd(cd_rest, cwd, cwd_computed)
    continue
   if _is_python(head):
    py_sources: list[str] = []
@@ -1610,7 +1570,7 @@ def _command_targets(
    found.extend(
     (p, follow)
     for p, follow in seg_found
-    if not _is_safe_build_output_target(p, cwd)
+    if not _is_safe_build_output_target(p, cwd, script_path=script_path)
    )
    continue
   found.extend(_segment_targets(cmd.words, cwd, cwd_computed=cwd_computed, quote_masks=cmd.word_masks, clean_tracked=clean_tracked))
@@ -1656,8 +1616,21 @@ def _expand(raw: str, cwd: Path, quote_mask: str | None = None) -> list[Path]:
  expanded = os.path.expanduser(raw)
  base = expanded if os.path.isabs(expanded) else str(cwd / expanded)
  if glob.has_magic(base):
-  return [Path(item).resolve() for item in glob.glob(base, recursive=True)]
- return [Path(os.path.normpath(base))]
+  matched = [Path(item).resolve() for item in glob.glob(base, recursive=True)]
+  nonlit = _NONLITERAL_TARGETS.get()
+  if nonlit is not None:
+   nonlit.update(str(p) for p in matched)
+  return matched
+ result = Path(os.path.normpath(base))
+ if ".." in re.split(r"[/\\]", raw):
+  nonlit = _NONLITERAL_TARGETS.get()
+  if nonlit is not None:
+   nonlit.add(str(result))
+   try:
+    nonlit.add(str(result.resolve()))
+   except OSError:
+    pass
+ return [result]
 def command_targets(command: str, cwd: Path | None = None) -> list[Path]:
  """Paths a command would delete; tree ops resolve symlink operands to their realpath."""
  entries, _ = _command_targets(command, (cwd or Path.cwd()).resolve())
@@ -2173,6 +2146,8 @@ def _git_reason(path: Path, top: Path, rev: str | None = None) -> str:
  dirty = [line for line in status.stdout.splitlines() if line.strip()]
  if dirty:
   if _is_gitignored_recreatable_cache(path, top, dirty):
+   return ""
+  if _is_single_literal_gitignored_file(path, top, dirty):
    return ""
   if linked_top:
    remaining = _remaining_non_ce_dirty(top, lines=dirty)

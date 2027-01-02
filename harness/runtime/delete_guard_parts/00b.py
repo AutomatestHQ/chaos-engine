@@ -808,3 +808,154 @@ def _worktree_head_merged_status(wt_path: Path) -> tuple[str | None, bool]:
  if branch_name and _branch_squash_merged_ok(wt_path, branch_name, remote_ref):
   return remote_ref, True
  return remote_ref, False
+
+
+_SCRIPT_DIRNAME_SUB_RE = re.compile(
+ r"""\$\(\s*dirname(?:\s+--)?\s+["']?(?:\$0|\$\{0\}|\$\{BASH_SOURCE(?:\[0\])?\}|\$BASH_SOURCE)["']?\s*\)"""
+)
+_CD_PWD_SUB_RE = re.compile(
+ r"""^\$\(\s*cd(?:\s+(?:-[PL]|--))*\s+(?P<target>.+?)\s*&&\s*pwd(?:\s+-[PL])?\s*\)$"""
+)
+_GIT_TOPLEVEL_SUB_RE = re.compile(
+ r"""^\$\(\s*git(?:\s+-C\s+(?P<dir>\S+))?\s+rev-parse\s+--show-toplevel\s*\)$"""
+)
+_VAR_OR_EMPTY_DEFAULT_RE = re.compile(
+ r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?::-)?\}|([A-Za-z_][A-Za-z0-9_]*))"
+)
+_GITIGNORED_SECRET_FILE_RE = re.compile(
+ r"(?i)(?:^\.env(?:\.|$|rc$)|^secrets\.properties$|^browserstack\.yml$|^login\.json$"
+ r"|^auth\.json$|^google-services\.json$|^kubeconfig$|^authorized_keys$"
+ r"|^\.(?:pgpass|my\.cnf|netrc|npmrc|pypirc|dockercfg|kube|aws|gnupg|ssh|htpasswd|gem)$"
+ r"|(?:^|[-_])service[-_]?account|firebase[-_]?adminsdk|api[-_]?key|keystore"
+ r"|cookies?\.(?:txt|json|sqlite3?|db)$|session\.(?:db|sqlite3?)$"
+ r"|credential|secret|token|password|oauth|keychain|wallet|htpasswd|private[-_]?key"
+ r"|\.(?:pem|key|p8|p12|pfx|jks|keystore|kdbx|tfstate|tfvars|ovpn|asc|gpg|pgp)(?:\.backup)?$"
+ r"|^id_(?:rsa|ed25519|ecdsa|dsa)(?:\.|$))"
+)
+
+
+def _is_safe_build_output_target(target: Path, cwd: Path, *, script_path: Path | None = None) -> bool:
+ probe_root = script_path.parent if script_path is not None else cwd
+ probe = _git(probe_root, "rev-parse", "--show-toplevel")
+ if probe.returncode != 0 or not probe.stdout.strip():
+  return False
+ try:
+  top = Path(probe.stdout.strip()).resolve()
+  resolved_target = target.resolve()
+  rel = resolved_target.relative_to(top)
+ except (OSError, ValueError):
+  return False
+ if not rel.parts or rel.parts[0] not in _SAFE_BUILD_DIRS:
+  return False
+ if target.exists() and _has_symlink_below(top, target if target.is_absolute() else (cwd / target)):
+  return False
+ tracked = _git(top, "ls-files", "--", rel.as_posix())
+ return tracked.returncode == 0 and not tracked.stdout.strip()
+
+
+def _expand_script_vars(
+ value: str,
+ vars_map: dict[str, str],
+ cwd: Path,
+ script_path: Path | None,
+ *,
+ _depth: int = 0,
+) -> str | None:
+ if _depth > 6:
+  return None
+ stripped = value.strip()
+ if _PWD_CMD_RE.match(stripped):
+  if "rev-parse" in stripped and script_path is not None:
+   probe = _git(script_path.parent, "rev-parse", "--show-toplevel")
+   if probe.returncode == 0 and probe.stdout.strip():
+    return str(Path(probe.stdout.strip()).resolve())
+  return str(cwd)
+ if script_path is not None:
+  git_m = _GIT_TOPLEVEL_SUB_RE.match(stripped)
+  if git_m:
+   raw_dir = _strip_outer_quotes(git_m.group("dir") or "")
+   if raw_dir:
+    exp_dir = _expand_script_vars(raw_dir, vars_map, cwd, script_path, _depth=_depth + 1)
+    if exp_dir:
+     cand_dir = Path(exp_dir)
+     base_dir = cand_dir if cand_dir.is_absolute() else (cwd / cand_dir)
+    else:
+     base_dir = None
+   else:
+    base_dir = script_path.parent
+   if base_dir is not None:
+    probe = _git(base_dir, "rev-parse", "--show-toplevel")
+    if probe.returncode == 0 and probe.stdout.strip():
+     return str(Path(probe.stdout.strip()).resolve())
+  cd_m = _CD_PWD_SUB_RE.match(stripped)
+  if cd_m:
+   raw_target = _strip_outer_quotes(cd_m.group("target").strip())
+   replaced = _SCRIPT_DIRNAME_SUB_RE.sub(lambda _m: str(script_path.parent.resolve()), raw_target)
+   exp_target = _expand_script_vars(replaced, vars_map, cwd, script_path, _depth=_depth + 1)
+   if exp_target is not None and not UNSURE.search(exp_target) and not glob.has_magic(exp_target):
+    cand = Path(exp_target)
+    return str((cand if cand.is_absolute() else (cwd / cand)).resolve())
+ norm = re.sub(r"\$\(\s*pwd(?:\s+-[PL])?\s*\)|`pwd(?:\s+-[PL])?`", lambda _m: str(cwd), value)
+ def _sub(match: re.Match[str]) -> str:
+  name = match.group(1) or match.group(2)
+  if name in vars_map:
+   return vars_map[name]
+  return match.group(0)
+ expanded = _VAR_OR_EMPTY_DEFAULT_RE.sub(_sub, norm)
+ if UNSURE.search(expanded) or glob.has_magic(expanded):
+  return None
+ return expanded
+
+
+def _is_single_literal_gitignored_file(path: Path, top: Path, dirty_lines: list[str]) -> bool:
+ """True for a single explicitly named literal non-secret gitignored regular file inside *top* (#1613)."""
+ if len(dirty_lines) != 1 or not dirty_lines[0].startswith("!! "):
+  return False
+ if ".." in path.parts or path.is_symlink():
+  return False
+ nonlit = _NONLITERAL_TARGETS.get()
+ if nonlit is not None and str(path) in nonlit:
+  return False
+ try:
+  st = os.lstat(path)
+ except OSError:
+  return False
+ if not stat.S_ISREG(st.st_mode) or st.st_nlink > 1:
+  return False
+ try:
+  top_real = top.resolve()
+  path_real = path.resolve()
+  rel = path_real.relative_to(top_real)
+ except (OSError, ValueError):
+  return False
+ if nonlit is not None and str(path_real) in nonlit:
+  return False
+ if not rel.parts or ".git" in rel.parts:
+  return False
+ raw_abs = Path(os.path.abspath(path))
+ try:
+  raw_rel = raw_abs.relative_to(top)
+ except ValueError:
+  try:
+   raw_rel = raw_abs.relative_to(top_real)
+  except ValueError:
+   return False
+ if ".." in raw_rel.parts:
+  return False
+ cur = top_real
+ for part in raw_rel.parts:
+  cur = cur / part
+  if cur.is_symlink() or getattr(cur, "is_junction", lambda: False)():
+   return False
+ if cur != path_real:
+  return False
+ if never_touch(path) or never_touch(path_real):
+  return False
+ if any(_GITIGNORED_SECRET_FILE_RE.search(part) for part in rel.parts):
+  return False
+ rel_posix = rel.as_posix()
+ tracked = _git(top, "ls-files", "--", rel_posix)
+ if tracked.returncode != 0 or tracked.stdout.strip():
+  return False
+ ignored = _git(top, "check-ignore", "-q", "--", rel_posix)
+ return ignored.returncode == 0

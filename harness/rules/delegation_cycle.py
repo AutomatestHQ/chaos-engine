@@ -46,9 +46,99 @@ _PASSWORD = _LazyPattern(
  re.I,
 )
 _PLACEHOLDER_VALUE = _LazyPattern(
- r"^(?:#.*|//.*|\$\w+|<[^>]*>|changeme|placeholder|todo|\*+|x{3,}|your_token|''|\"\")$",
+ r"""^(?:#.*|//.*|\$\w+|<[^>]*>|'<[^<>'"\n]{1,64}>'|"<[^<>'"\n]{1,64}>"|\.{3,}|'\.{3,}'|"\.{3,}"|\u2026|'\u2026'|"\u2026"|changeme|placeholder|todo|\*+|x{3,}|your_token|''|"")$""",
  re.I,
 )
+_PROSE_FAKE_PLACEHOLDER = _LazyPattern(
+ r"""^(?:FAKE_[A-Z0-9_]{1,40}|'FAKE_[A-Z0-9_]{1,40}'|"FAKE_[A-Z0-9_]{1,40}")$"""
+)
+_SHELL_BEFORE_BACKTICK = _LazyPattern(
+ r"(?:[;&|$]\s*$|(?:^|\s)(?:echo|printf|eval|export|declare|local|readonly|typeset|env|curl|wget|bash|sh|zsh|dash|ksh|python\d*|ruby|perl|node|git|sudo|ssh|true|false|test|\[|[A-Za-z_][A-Za-z0-9_]*=\S*)\s*$)",
+ re.I,
+)
+_SHELL_EXEC_QUOTE_CTX = _LazyPattern(
+ r"(?:^|[;&|()\s])(?:(?:ba|z|da|k)?sh|eval|python\d*|ruby|perl|node)(?:\s+-[A-Za-z]+)*\s+$",
+ re.I,
+)
+_SHELL_ASSIGN_IN_QUOTE = _LazyPattern(r"(?:^|[;&|]\s*|\s)(?:export|declare|local|readonly|typeset|curl|wget)\b", re.I)
+_BACKTICK_PLACEHOLDER_TAIL = _LazyPattern(r"^`[.,;:)\]!?]*(?:\s|$)")
+def _unquoted_backtick_prefix(prefix: str) -> tuple[bool, int]:
+ """Return ``(in_unquoted_backtick, last_unquoted_backtick_idx)`` for *prefix*."""
+ quote = ""
+ escaped = False
+ count = 0
+ last_bt = -1
+ idx = 0
+ n = len(prefix)
+ while idx < n:
+  ch = prefix[idx]
+  if quote:
+   if escaped:
+    escaped = False
+   elif quote == '"' and ch == "\\":
+    escaped = True
+   elif ch == quote:
+    quote = ""
+   idx += 1
+   continue
+  if ch == "\\" and idx + 1 < n:
+   idx += 2
+   continue
+  if ch in ("'", '"'):
+   quote = ch
+  elif ch == "`":
+   count += 1
+   last_bt = idx
+  idx += 1
+ return (quote == "" and count % 2 == 1), last_bt
+def _in_safe_fake_prose(text: str, kw_start: int, *, inside_quote: bool) -> bool:
+ """True only for non-shell quoted prose, line-leading `#`/`//` comments, or pure markdown key=val backtick spans."""
+ line_start = max(text.rfind("\n", 0, kw_start), text.rfind("\r", 0, kw_start)) + 1
+ prefix = text[line_start:kw_start]
+ if inside_quote:
+  # Find the opening quote for this quoted span and reject shell -c / export contexts.
+  q = ""
+  q_start = -1
+  esc = False
+  i = 0
+  while i < len(prefix):
+   ch = prefix[i]
+   if q:
+    if esc:
+     esc = False
+    elif q == '"' and ch == "\\":
+     esc = True
+    elif ch == q:
+     q = ""
+     q_start = -1
+    i += 1
+    continue
+   if ch == "\\" and i + 1 < len(prefix):
+    i += 2
+    continue
+   if ch in ("'", '"'):
+    q = ch
+    q_start = i
+   i += 1
+  if q_start >= 0:
+   before_q = prefix[:q_start]
+   inside_q = prefix[q_start + 1 :]
+   if _SHELL_EXEC_QUOTE_CTX.search(before_q) or _SHELL_ASSIGN_IN_QUOTE.search(inside_q):
+    return False
+   return True
+ stripped = prefix.lstrip()
+ if stripped.startswith(("#", "//")):
+  return True
+ in_bt, last_bt = _unquoted_backtick_prefix(prefix)
+ if not in_bt or last_bt < 0:
+  return False
+ inside_bt = prefix[last_bt + 1 :]
+ if inside_bt.strip():
+  return False
+ before_bt = prefix[:last_bt].rstrip()
+ if not before_bt or _SHELL_BEFORE_BACKTICK.search(before_bt):
+  return False
+ return True
 _QUOTE_CLOSING = _LazyPattern(r"^['\"][)\]},;:\s]*$")
 _BARE_NAME = _LazyPattern(r"^[A-Za-z_][\w]*$")
 _JWT = _LazyPattern(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")
@@ -182,6 +272,8 @@ def _extract_rhs(text: str, start: int) -> str:
  tail = text[start:max_scan]
  prose = _in_prose_context(text, start)
  enclosing_quote = _keyword_open_quote(text, start)
+ line_start = max(text.rfind("\n", 0, start), text.rfind("\r", 0, start)) + 1
+ in_backtick, _ = _unquoted_backtick_prefix(text[line_start:start])
  quote = ""
  escaped = False
  depth = 0
@@ -255,6 +347,15 @@ def _extract_rhs(text: str, start: int) -> str:
     break
   idx += 1
  rhs = tail[:stop].rstrip()
+ if in_backtick and "`" in rhs:
+  bt_pos = rhs.find("`")
+  head_bt = rhs[:bt_pos].rstrip()
+  tail_bt = rhs[bt_pos:]
+  if (
+   _BACKTICK_PLACEHOLDER_TAIL.match(tail_bt)
+   and (_PLACEHOLDER_VALUE.match(head_bt) or _PROSE_FAKE_PLACEHOLDER.match(head_bt))
+  ):
+   rhs = head_bt
  if rhs.endswith("`") and rhs.count("`") % 2 == 1:
   rhs = rhs[:-1].rstrip()
  ts_match = _TS_TYPE_SUFFIX.search(rhs)
@@ -1042,7 +1143,7 @@ def _is_safe_comprehension(expr: str) -> bool:
  if not elt or not iter_expr:
   return False
  return _is_safe_value(elt, "=") and _is_safe_value(iter_expr, "=")
-def _is_safe_value(value: str, op: str = "=", *, inside_quote: bool = False) -> bool:
+def _is_safe_value(value: str, op: str = "=", *, inside_quote: bool = False, in_prose: bool = False) -> bool:
  """True when an extracted RHS is a placeholder, template, type, or safe code expression."""
  candidate = _split_type_annotation(op, value).strip()
  if not candidate:
@@ -1050,6 +1151,8 @@ def _is_safe_value(value: str, op: str = "=", *, inside_quote: bool = False) -> 
  if candidate.endswith("?") and op == ":" and _valid_type_words(candidate[:-1]):
   return True
  if _PLACEHOLDER_VALUE.match(candidate) or _QUOTE_CLOSING.match(candidate):
+  return True
+ if in_prose and _PROSE_FAKE_PLACEHOLDER.match(candidate):
   return True
  if _is_safe_template_expr(candidate) or _is_safe_fstring(candidate) or _is_safe_single_brace(candidate, inside_quote=inside_quote):
   return True
@@ -1085,8 +1188,9 @@ def _password_hit(text: str) -> bool:
    continue
   op = match.group("op")
   in_quote = bool(_keyword_open_quote(source, match.start()))
+  in_prose = _in_safe_fake_prose(source, match.start(), inside_quote=in_quote)
   rhs = _extract_rhs(source, match.end())
-  if not rhs or _is_safe_value(rhs, op, inside_quote=in_quote):
+  if not rhs or _is_safe_value(rhs, op, inside_quote=in_quote, in_prose=in_prose):
    continue
   return True
  return False

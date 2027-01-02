@@ -155,6 +155,7 @@ BUNDLE_CAP = 9500
 # 2027-01-02 (ce4-ui-addons): Measured census 23060516, 4202460 B slack; pruning: none (+0 B L1).
 # 2027-01-02 (ce5-addons): Measured census 23239055, 4023921 B slack; pruning: none (+0 B L1).
 # 2027-01-02 (ce6-final): Measured census 23338560, 3924416 B slack; pruning: none (+0 B L1).
+# 2027-01-02 (ce7-vsr-hooks): Measured census 23389314, 3873662 B slack; pruning: none (+0 B L1).
 SIZE_CAP = 13 * 1024 * 1024 + 8 * 1024 * 1024 + 3 * 1024 * 1024 + 2 * 1024 * 1024
 _BASELINE_SIZE_CAP = 15 * 1024 * 1024 + 264 * 1024
 SCOPED_SIZE_CAPS = {

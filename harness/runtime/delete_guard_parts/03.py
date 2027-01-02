@@ -1232,6 +1232,7 @@ consume: bool = True,
  command_token = _COMMAND.set(command)
  cwd_token = _CWD.set(resolved_cwd)
  span_token = _SPAN.set("")
+ nonlit_token = _NONLITERAL_TARGETS.set(set())
  try:
   git_cleanup_reason = _git_session_cleanup_reason(command, cwd or project)
   if git_cleanup_reason:
@@ -1286,6 +1287,7 @@ consume: bool = True,
   _COMMAND.reset(command_token)
   _CWD.reset(cwd_token)
   _SPAN.reset(span_token)
+  _NONLITERAL_TARGETS.reset(nonlit_token)
 TOOL_REPAIR_COMMAND = "python3 .chaos-engine/install.py repair --project ."
 def _overlay_dir(start: Path) -> Path | None:
  """The installed overlay at ``start`` or the nearest parent that has one."""

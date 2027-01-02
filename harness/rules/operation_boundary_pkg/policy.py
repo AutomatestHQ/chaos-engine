@@ -281,7 +281,9 @@ def force_push_hint(command: str) -> str:
  lease = re.search(r"--force-with-lease=\S+:[0-9a-fA-F]{7,}", text) is not None
  form = "--force-with-lease=<ref>:<sha>" if lease else "bare --force"
  return (
-  f"{form}. Ask the user to run `python3 .chaos-engine/tool.py force-push-approve -- {text}`"
+  f"{form}. If the target branch ruleset does not enforce `required_linear_history`, "
+  "prefer `git fetch origin main && git merge origin/main && git push` (2-parent merge, no force-push). "
+  f"Otherwise ask the user to run `python3 .chaos-engine/tool.py force-push-approve -- {text}`"
  )
 def _shell_tokens(text: str) -> list[str]:
  """Split one statement on whitespace. An empty quoted argument stays empty."""
@@ -1290,6 +1292,31 @@ def write_blocks(
  sm = _self_modify()
  hit = sm.chaosskills_write_guard(tool_name, tool_input, commands, root=root)
  return [hit] if hit else []
+def _is_gh_issue_or_pr_body_command(command: str) -> bool:
+ """True when a shell statement executes `gh issue|pr create|comment|edit|close|review`."""
+ for stmt in _shell_statements(command or ""):
+  words = _command_words(stmt)
+  idx = 0
+  while idx < len(words) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", words[idx]):
+   idx += 1
+  if idx >= len(words):
+   continue
+  head = _command_basename(words[idx]).casefold().removesuffix(".exe")
+  if head != "gh":
+   continue
+  pos = [tok for tok in words[idx + 1 :] if not tok.startswith("-")]
+  if len(pos) >= 2 and pos[0] in {"issue", "pr"} and pos[1] in {"create", "comment", "edit", "close", "review"}:
+   return True
+ return False
+def secret_command_hint(hit: str, command: str) -> str:
+ """Actionable explanation for password-in-command / secret-in-command denials (#1612)."""
+ base = (
+  f"operation boundary: {hit}; "
+  "run `tool.py operation-boundary --explain` to inspect redacted matches"
+ )
+ if _is_gh_issue_or_pr_body_command(command):
+  return base + "; for GitHub issue/PR prose, write the body to a file and pass `--body-file <path>`"
+ return base
 def command_blocks(root: Path, command: str, *, attempt_token: str = "") -> list[str]:
  """Guards that read the command about to run and the files already on disk."""
  hits: list[str] = []

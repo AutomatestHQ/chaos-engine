@@ -370,6 +370,7 @@ _INDIRECT_LAUNCHERS = frozenset({"sh", "bash", "zsh", "dash", "ash", "ksh", "mks
 _SPAN: contextvars.ContextVar[str] = contextvars.ContextVar("ce_delete_span", default="")
 _COMMAND: contextvars.ContextVar[str] = contextvars.ContextVar("ce_delete_command", default="")
 _CWD: contextvars.ContextVar[Path | None] = contextvars.ContextVar("ce_delete_cwd", default=None)
+_NONLITERAL_TARGETS: contextvars.ContextVar[set[str] | None] = contextvars.ContextVar("ce_delete_nonliteral", default=None)
 _PY_RE = re.compile(r"python(?:3(?:\.\d+)?)?(?:\.exe)?")
 _PY_FLAGS = frozenset({"-B", "-E", "-I", "-O", "-OO", "-q", "-s", "-S", "-u"})
 def _note_span(words: list[str]) -> None:

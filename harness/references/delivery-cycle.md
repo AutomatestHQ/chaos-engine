@@ -39,7 +39,7 @@ Sequence:
 ### Orchestrator rules (#1283)
 
 1. `H-PR-SCOPE`: run standalone `gh pr edit` for `## Scope` before pushing new files.
-2. Zero-force-push sync: `git fetch origin && git merge --no-edit origin/main && git push`.
+2. Zero-force-push sync (`#1614`): check branch rulesets for `required_linear_history`; when absent (including `merge_queue` repos), sync with `git fetch origin main && git merge --no-edit origin/main && git push` (2-parent merge, no rebase or `--force-with-lease`; `secret_guard` stays strict on unapproved force-pushes).
 3. Post-R2 fixes: route as delta re-checks to R2 (`2/2` fresh cap).
 4. Heavy-build mutex & pre-spawn gate (`#1363`, `#1388`, `#1501`): run `tool.py spawn-gate --cloud-agents` (or `--for cloud`) before staggered cloud subagent spawns (`>=30s` OK / `>=60s` throttle), keeping bare `tool.py spawn-gate` (`--for local`) strict for heavy local builds, and serialize heavy builds via `$(tool.py spawn-gate --lock-path)` (never mix with legacy `/tmp/ce-heavy-build.lock`) with `flock -x <lock_path> nice -n 12 ionice -c 3` (`MAVEN_OPTS="-XX:ActiveProcessorCount=4"`); `performance` + `boost=0` + full/custom fans is calibrated `OK` when sensors are cool, and watch host contention from self-hosted CI runners (`pytest -n 4`) or Android emulators (`~5 GiB` RAM).
 5. `gh` bodies: use `--body-file` or single-quoted heredoc for backticks; include `retrieve: <store> used`.

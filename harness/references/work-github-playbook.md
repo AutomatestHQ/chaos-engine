@@ -187,6 +187,8 @@ pull request is still a draft or the head is red. A pending check is not
 success. `gh pr merge` is refused until then, including when `--auto` is
 present. Bundled `pr-babysit` forbids merge; do not copy that rule into ChaosEngine and do not edit the bundled skill in place.
 
+When an open PR branch falls behind `origin/<default>`, check branch rulesets for `required_linear_history` (`gh api repos/<owner>/<repo>/rules/branches/<default> --jq '[.[] | select(.type=="required_linear_history")] | length'`). When absent (including `merge_queue` repos), sync with a clean 2-parent merge and regular push (`git fetch origin <default> && git merge --no-edit origin/<default> && git push`) instead of `git rebase` + `--force-with-lease`; `secret_guard` stays strict on unapproved force-pushes.
+
 When the base branch ruleset includes a `merge_queue` rule, enqueue with
 `gh pr merge <literal-number> --repo <owner/repo>` (one literal PR number per call — never a shell loop variable like `gh pr merge "$pr"`, which the PreToolUse merge guard rejects before shell expansion) and pass neither a strategy flag (`--merge`, `--squash`, or `--rebase`) nor `-d` / `--delete-branch` (GitHub CLI rejects `--delete-branch` on merge-queue branches);
 the merge queue owns the method. Query live merge-queue entries via `gh api graphql -f query='query { repository(owner: "<owner>", name: "<repo>") { mergeQueue(branch: "main") { entries(first: 20) { nodes { position state headCommit { oid } pullRequest { number } } } } } }'` (do not use `gh pr view --json mergeQueueEntry`, which `gh` rejects as an unknown JSON field). Otherwise merge with `gh pr merge <literal-number> --merge`

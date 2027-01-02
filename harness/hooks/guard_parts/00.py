@@ -1814,6 +1814,9 @@ def _operation_boundary_block(commands: tuple[str, ...], project: Path) -> str:
             if hit == "relayed-delete-code":
                 return "operation boundary: relayed-delete-code: " + module.relayed_delete_hint(command)
             if hit in {"password-in-command", "secret-in-command"}:
+                hint_fn = getattr(module, "secret_command_hint", None)
+                if callable(hint_fn):
+                    return hint_fn(hit, command)
                 return (
                     f"operation boundary: {hit}; "
                     "run `tool.py operation-boundary --explain` to inspect redacted matches"

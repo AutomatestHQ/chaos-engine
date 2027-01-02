@@ -227,7 +227,7 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CHAOSHUB_URL` | user | str | `unset` | https:// URL (or loopback http:// with opt-in) | opt-in | Base URL enabling opt-in detached ChaosHub FinOps ledger sync. | [owner](../../harness/runtime/chaoshub_sync.py#L14) |
 | `CHAOS_ALLOW_MAIN_PUSH` | user | str | `unset` | 1, true, yes, on | opt-in | Allows a direct push to main or master while secret scanning still runs. | [owner](../../harness/runtime/secret_guard.py#L13) |
 | `CHAOS_CONTROL_HTTP_URL` | user | str | `unset` |  | value | Optional loopback HTTP (or SPKI-pinned HTTPS) ChaosControl MCP URL overriding stdio default. | [owner](../../addons/chaos-control-playbooks/scripts/chaos_ctl.py#L39) |
-| `CHAOS_DELETE_SHELL_TIMEOUT_S` | user | int | `60` | 1..3600 | value | Timeout in seconds for delete-guard pre-delete shell checks (#1232). | [owner](../../harness/runtime/delete_guard_parts/03.py#L1529) |
+| `CHAOS_DELETE_SHELL_TIMEOUT_S` | user | int | `60` | 1..3600 | value | Timeout in seconds for delete-guard pre-delete shell checks (#1232). | [owner](../../harness/runtime/delete_guard_parts/03.py#L1531) |
 | `CHAOS_ENGINE_ADDON_PATHS` | user | str | `unset` |  | value | Search path list for local optional add-on packs. | [owner](../../harness/runtime/addon_catalog.py#L25) |
 | `CHAOS_ENGINE_ALLOW_DOWNGRADE` | user | bool | `0` | 0\|1 | opt-in | Allow installing an older ChaosEngine version over a newer installed version. | [owner](../../installer/bootstrap_parts/05.py#L841) |
 | `CHAOS_ENGINE_ALLOW_LINKED_WORKTREE` | user | str | `unset` |  | value | Set to 1 to allow install inside a linked git worktree. | [owner](../../installer/install_parts/06.py#L63) |
@@ -315,7 +315,7 @@ Names read by code and not declared as a catalog env. Class `user`, then `maint`
 | `CE_NEUTRAL_TERMS_FILE` | maint | str | `unset` |  | value | Path to neutral-terms JSON override for abstraction check. | [owner](../../addons/job-search/scripts/check_abstraction.py#L6) |
 | `CE_WORKSTATION_HOST_HINT` | maint | str | `unset` | hostname substring | value | Hostname substring matched by local-agency workstation bind gate. | [owner](../../harness/skills/local-agency/scripts/require_host_freetoken.py#L16) |
 | `CHAOS_BACKUPS_WATCH_PATH` | maint | str | `unset` |  | value | Override root path scanned by backups_watch.py. | [owner](../../harness/runtime/backups_watch.py#L5) |
-| `CHAOS_BACKUP_WORKSPACES` | maint | str | `unset` |  | value | Extra workspace roots allowed by delete_guard backup checks. | [owner](../../harness/runtime/delete_guard_parts/03.py#L1358) |
+| `CHAOS_BACKUP_WORKSPACES` | maint | str | `unset` |  | value | Extra workspace roots allowed by delete_guard backup checks. | [owner](../../harness/runtime/delete_guard_parts/03.py#L1360) |
 | `CHAOS_CHECKPOINTS_DIR` | maint | str | `unset` |  | value | Override directory storing progress_log checkpoints. | [owner](../../harness/runtime/progress_log.py#L21) |
 | `CHAOS_CONTROL_HEALTH_URL` | maint | str | `unset` | http(s) loopback URL | value | Optional Chaos Control daemon loopback health URL probed by tool.py doctor --ecosystem (#1459). | [owner](../../scripts/ci/env_doctor.py#L1247) |
 | `CHAOS_CUT_HEALTH_URL` | maint | str | `unset` | http(s) loopback URL | value | Optional Chaos Cut loopback health URL probed by tool.py doctor --ecosystem (#1483). | [owner](../../scripts/ci/env_doctor.py#L1252) |

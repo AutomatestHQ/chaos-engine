@@ -30,7 +30,14 @@ expanding globs. Each target is checked:
 - Inside git: refused when `git status --porcelain --ignored` lists any
   untracked, modified or ignored file under it, when the branch has no
   upstream, or when HEAD is ahead of it. Deleting a whole clone also needs
-  every local branch pushed and an empty stash.
+  every local branch pushed and an empty stash. Single explicitly named literal
+  non-secret gitignored regular files inside the active repo (verified via
+  `git check-ignore`, not directories, globs, symlinks, parent traversals, or
+  secret/credential/never-touch paths) pass literal-path `delete-check`
+  validation cleanly. Clean tracked repo test scripts invoked directly
+  (`bash /abs/path/to/script.sh`) may resolve `SCRIPT_DIR`/`REPO_ROOT` and
+  clean untracked build/temp directories inside `EXIT` traps while computed
+  caller `cd "$VAR" && rm -rf .` deletes remain blocked.
 - Outside git: refused unless it is on the scratch allow-list.
 - Unsure parse (`$VAR`, command substitution, `xargs rm`, non-literal Python
   paths): refused. Rewrite with literal paths.
