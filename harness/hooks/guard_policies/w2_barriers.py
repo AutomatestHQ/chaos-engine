@@ -1380,11 +1380,11 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
      if _2s_hit:break
    if _pairs and not _2s_hit:
     _lb_ps=[p for p in _pairs if p[5] and not p[2]];_other_ps=[p for p in _pairs if not (p[5] and not p[2])]
-    _lb_ok=all(p[3] is not None and p[3]>=1 and (p[4] is None or p[4]>=p[3]) for p in _lb_ps)
+    _lb_ok=(not _other_ps) and all(p[3] is not None and p[3]>=1 and (p[4] is None or p[4]>=p[3]) for p in _lb_ps)
     if _lb_ok and len(_lb_ps)>1:
      _sr=sorted(((p[3],p[4] if p[4] is not None else float("inf")) for p in _lb_ps),key=lambda x:x[0])
      if any(_sr[i][1]>=_sr[i+1][0] for i in range(len(_sr)-1)):_lb_ok=False
-    _ordered=(sorted(_lb_ps,key=lambda p:p[3],reverse=True) if (_lb_ok and not _other_ps) else _pairs)
+    _ordered=(sorted(_lb_ps,key=lambda p:p[3],reverse=True) if _lb_ok else _pairs)
     for _rp in ps:
      if (_eb:=_rb(Path(_rp) if Path(_rp).is_absolute() else cp/_rp,524288)) is None:continue
      _old_src=_eb.decode("utf-8","replace");_post=_old_src
