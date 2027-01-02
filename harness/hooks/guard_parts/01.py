@@ -868,7 +868,7 @@ def _advance_shell_quote_state(line: str, quote: str, ansic: bool) -> tuple[str,
     return quote, ansic
 def _is_safe_gh_body_file_opener(prefix: str) -> bool:
     """Strictly match standalone ``gh [-R repo] pr|issue comment|create|edit|merge ... --body-file -``."""
-    if not prefix or prefix.rstrip().endswith("\\") or "$'" in prefix:
+    if not prefix or prefix.rstrip().endswith("\\") or "$'" in prefix or r'\"' in prefix:
         return False
     q, a = _advance_shell_quote_state(prefix, "", False)
     if q or a:
@@ -898,8 +898,7 @@ def _is_safe_gh_body_file_opener(prefix: str) -> bool:
             i += 1
             continue
         if ch == "\\" and i + 1 < n:
-            i += 2
-            continue
+            return False
         if ch in {"'", '"'}:
             sl_q = ch
             i += 1
@@ -912,7 +911,7 @@ def _is_safe_gh_body_file_opener(prefix: str) -> bool:
     toks = shell_tokens(prefix)
     if len(toks) < 4:
         return False
-    if Path(toks[0]).name.casefold() not in {"gh", "gh.exe"}:
+    if "/" in toks[0] or "\\" in toks[0] or toks[0].casefold() != "gh":
         return False
     idx = 1
     while idx < len(toks):
@@ -966,6 +965,9 @@ def _strip_safe_gh_data_heredocs(command: str) -> str:
             index = close_idx + 1
             continue
         if any(tok in line for tok in ("$(", "`", "<(", ">(")):
+            return command
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#"):
             return command
         q, a = _advance_shell_quote_state(line, "", False)
         if q or a:

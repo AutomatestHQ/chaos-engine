@@ -651,7 +651,7 @@ _NEW_TEXT_KEYS = (
     "Content",
 )
 _CHUNK_KEYS = ("ReplacementChunks", "replacementChunks", "replacements")
-_PATCH_BODY_KEYS = ("input", "patch", "diff")
+_PATCH_BODY_KEYS = ("input", "patch", "Patch", "diff")
 @dataclass(frozen=True)
 class FileChunk:
     old_text: str | None
