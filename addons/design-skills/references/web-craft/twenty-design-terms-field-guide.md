@@ -1,0 +1,22 @@
+# DT01-DT20 Field Guide
+Caliber: `#C4162A` `#00335C` `#526378` `#0F172A` `#3C8527` `#FFFFFF`.
+- DT01 Kerning: normal display; off on tabular nums.
+- DT02 Optical centre: `(cap-x)/4` trim; `text-box-trim: trim-both`.
+- DT03 Tabular numbers: `tabular-nums lining-nums`.
+- DT04 Layout shift: `size-adjust=rx_w/rx_l`, `ascent-override`.
+- DT05 Tracking: `clamp(-0.035,0.015-0.011*ln(px/16),0.08)` em; Arabic `0`.
+- DT06 Optimistic update: rollback+idempotency; ban security/lease/destructive.
+- DT07 x-height: `rx=x/upm` in `[0.45,0.58]`.
+- DT08 Touch target: >=48dp/44pt/40px/24px WCAG 2.5.8, >=8px gap.
+- DT09 Leading: size+measure; `+0.10` Arabic headroom.
+- DT10 Origin-aware: trigger rect vs popup rect.
+- DT11 OKLCH: binary-search sRGB chroma clamp.
+- DT12 Widow: `\u00A0` tail binder, ban <18% measure.
+- DT13 Safe area: `env(safe-area-inset-*)`; Reels `x<948,y<=1581`.
+- DT14 Stagger: `min(step,180/max(1,n-1))`.
+- DT15 Line length: 45-75ch prose, <=38ch banner.
+- DT16 Affordance: ban static button pills.
+- DT17 Combobox: ARIA 1.2 + IME guard.
+- DT18 Interruptible: C1 spring preserves `(x,v)`.
+- DT19 Progressive: L0 <=5 groups, <=1 CTA.
+- DT20 Shared element: unique name, `radius/scale`.
