@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 2.20270102.6 - 2027-01-02
+
+- Plugin version follows the harness commit-date stamp `2.20270102.6`.
+- Remove retired bot names from docs, skills, references and comments; Coach is the only bot (`#1603`).
+
 ## 2.20270102.5 - 2027-01-02
 
 - Plugin version follows the harness commit-date stamp `2.20270102.5`.

@@ -15,6 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Retrospective distillation and stale store refresh (`#968`).
 - Guard, retrieve, and store isolation fixes (`#969`).
 
+## 2.20270102.6 - 2027-01-02
+
+- Sync tree `VERSION` and mirrors to CalVer stamp `2.20270102.6`.
+- Remove retired bot names from docs, skills, references and comments; Coach is the only bot (`#1603`).
+
 ## 2.20270102.5 - 2027-01-02
 
 - Sync tree `VERSION` and mirrors to CalVer stamp `2.20270102.5`.
