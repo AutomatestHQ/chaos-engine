@@ -264,6 +264,8 @@ _READONLY_CI_SCRIPTS = frozenset({
     ("scripts", "ci", "check_always_loaded_budget.py"),
     ("scripts", "ci", "check_caliber_brand.py"),
     ("scripts", "ci", "check_mobile_narrow_pty_and_trampolines.py"),
+    ("scripts", "ci", "check_notices.py"),
+    ("scripts", "maint", "harness_self_review.py"),
 })
 _FLAG_CHECK_CI_SCRIPTS = frozenset({
     ("scripts", "ci", "build_bootstrap.py"),
@@ -281,7 +283,7 @@ _SAFE_READONLY_FLAGS = frozenset({
     "--help", "-h", "--schedule-core", "--single-agent",
     "--include-untracked", "--host-parity", "--markdown", "--links",
     "--mermaid", "--render",
-    "--skip-external", "--offline", "--strict-wave-mob-ins", "--emit-manifest",
+    "--skip-external", "--offline", "--strict", "--strict-wave-mob-ins", "--emit-manifest",
 })
 def antigravity_parent_session_id(session_id: str = "", event: dict | None = None) -> str:
     """Return Antigravity rootConversationId when event or env proves subagent lineage (#1021, #1033)."""

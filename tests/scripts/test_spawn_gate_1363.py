@@ -349,33 +349,50 @@ def test_1594_top_procs_on_pause_throttle_and_omitted_on_ok(monkeypatch,capsys):
    d=json.loads(capsys.readouterr().out)
    assert "top_procs" in d and len(d["top_procs"])==5
   assert mcp.call_count==2
- # collect_top_procs parses ps output safely & caps at 5
+ # collect_top_procs parses ps output safely, filters self ps PID & caps at 5
  ps_out="\n".join([
+  "999 ps 1024 99.9",
   "101 python3 204800 55.2",
   "102 my helper 102400 88.4",
   "103 chrome 512000 12.1",
   "104 rustc 307200 12.1",
-  "105 node 10240 2.0",
+  "105 ps 2048 2.0",
   "106 sleep 1024 0.0",
   "badline",
  ])
  monkeypatch.setattr(SG.os,"name","posix")
  monkeypatch.setattr(SG.shutil,"which",lambda b:"/bin/ps" if b=="ps" else None)
+ class _FakePopen:
+  def __init__(self,stdout="",rc=0,pid=999,timeout=False):
+   self.pid,self.returncode,self._out,self._timeout,self.killed,self.comms,self.timeouts=pid,rc,stdout,timeout,False,0,[]
+  def __enter__(self):return self
+  def __exit__(self,*_):return False
+  def kill(self):self.killed=True;self._timeout=False
+  def communicate(self,timeout=None):
+   self.comms+=1;self.timeouts.append(timeout)
+   if self._timeout:raise SG.S.TimeoutExpired(["ps"],timeout)
+   return self._out,""
  seen_env=[]
- def _fake_ps(*a,**k):
+ seen_kwargs=[]
+ def _fake_popen(*a,**k):
   seen_env.append(k.get("env"))
-  return mock.Mock(returncode=0,stdout=ps_out)
- monkeypatch.setattr(SG.S,"run",_fake_ps)
+  seen_kwargs.append(k)
+  return _FakePopen(ps_out,pid=999)
+ monkeypatch.setattr(SG.S,"Popen",_fake_popen)
  parsed=SG.collect_top_procs(10)
  assert seen_env and seen_env[0]["LC_ALL"]=="C"
+ assert seen_kwargs and seen_kwargs[0].get("errors")=="replace"
  assert len(parsed)==5
  assert parsed[0]=={"name":"my helper","pid":102,"rss_mib":100.0,"cpu_pct":88.4}
  assert [p["pid"] for p in parsed]==[102,101,103,104,105]
- monkeypatch.setattr(SG.S,"run",lambda *a,**k:mock.Mock(returncode=0,stdout="107 locale_proc 20480 42,7\n108 ok_proc 10240 1,5\n"))
+ assert parsed[4]=={"name":"ps","pid":105,"rss_mib":2.0,"cpu_pct":2.0}
+ monkeypatch.setattr(SG.S,"Popen",lambda *a,**k:_FakePopen("107 locale_proc 20480 42,7\n108 ok_proc 10240 1,5\n",pid=999))
  loc_parsed=SG.collect_top_procs(5)
  assert loc_parsed==[{"name":"locale_proc","pid":107,"rss_mib":20.0,"cpu_pct":42.7},{"name":"ok_proc","pid":108,"rss_mib":10.0,"cpu_pct":1.5}]
- monkeypatch.setattr(SG.S,"run",mock.Mock(side_effect=SG.S.TimeoutExpired(["ps"],3)))
+ timed=_FakePopen(timeout=True,pid=999)
+ monkeypatch.setattr(SG.S,"Popen",lambda *a,**k:timed)
  assert SG.collect_top_procs()==[]
+ assert timed.killed and timed.comms==2 and timed.timeouts==[3,2]
  monkeypatch.setattr(SG.os,"name","nt")
  assert SG.collect_top_procs()==[]
  with mock.patch.object(SG,"probe_sensors",return_value=OK):
