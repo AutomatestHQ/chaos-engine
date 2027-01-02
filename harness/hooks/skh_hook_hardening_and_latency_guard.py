@@ -148,6 +148,8 @@ def parse_live_skill_frontmatter(markdown_text: str) -> dict[str, str]:
             i += 1
             continue
         if raw_line.startswith((" ", "\t")):
+            if not out:
+                raise ValueError(f"Indented frontmatter line without parent key: {raw_line!r}")
             i += 1
             continue
         if ":" not in raw_line:

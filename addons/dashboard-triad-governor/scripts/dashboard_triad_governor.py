@@ -37,9 +37,11 @@ _INVISIBLE_RE = re.compile(
     r"\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0100-\U000e01ef]"
 )
 _UTS46_DOTS_TABLE = str.maketrans({"\u3002": ".", "\uff0e": ".", "\uff61": "."})
-_SPECIAL_SCHEME_RE = re.compile(r"^(https?|wss?|ftp|ssh|git|git\+https?):[/\\]*", re.IGNORECASE)
+_WHATWG_STRIP_RE = re.compile(r"[\t\r\n]+")
+_SPECIAL_SCHEME_RE = re.compile(r"^(https?|wss?|ftp|ssh|git|git\+[a-z0-9.+-]+):[/\\]*", re.IGNORECASE)
 _SCP_GIT_RE = re.compile(r"^(?:[^/@:\s]+@)?([^/:\s]+):([^/\s].*)$")
 _NON_PORT_COLON_RE = re.compile(r":(?![0-9]+(?:/|$))")
+_PG_DOLLAR_TAG_RE = re.compile(r"\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$")
 _COPYLEFT_SPDX_RE = re.compile(r"agpl|\bgpl[-_v\s]*3\b", re.IGNORECASE)
 _RLS_TAUTOLOGY_RE = re.compile(
     r"(?:"
@@ -221,7 +223,9 @@ def _extract_repo_pairs(path_text: str) -> set[str]:
 
 def _normalize_scp_to_url(s: str) -> str:
     """Normalize WHATWG special schemes and git SCP syntax (`user@host:owner/repo`) into URL form."""
-    st = s.strip()
+    if "\x00" in s:
+        raise ValueError("endpoint must not contain NUL bytes")
+    st = _WHATWG_STRIP_RE.sub("", s).strip()
     sm = _SPECIAL_SCHEME_RE.match(st)
     if sm:
         rest = st[sm.end() :].lstrip("/\\")
@@ -605,7 +609,7 @@ def _strip_nested_sql_comments(sql: str) -> str:
         if i + 1 < n and sql[i : i + 2] == "--":
             out.append(" ")
             i += 2
-            while i < n and sql[i] != "\n":
+            while i < n and sql[i] not in ("\n", "\r"):
                 i += 1
             continue
         if i + 1 < n and sql[i : i + 2] == "/*":
@@ -613,6 +617,16 @@ def _strip_nested_sql_comments(sql: str) -> str:
             out.append(" ")
             i += 2
             continue
+        if sql[i] == "$":
+            dm = _PG_DOLLAR_TAG_RE.match(sql, i)
+            if dm:
+                tag = dm.group(0)
+                end_idx = sql.find(tag, dm.end())
+                if end_idx == -1:
+                    raise ValueError("Unclosed PostgreSQL dollar-quoted string")
+                out.append(sql[i : end_idx + len(tag)])
+                i = end_idx + len(tag)
+                continue
         if sql[i] == "'":
             in_quote = True
             escape_str = (

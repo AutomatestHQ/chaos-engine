@@ -112,6 +112,12 @@ class SkhHookHardeningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_live_skill_frontmatter("---\n{name: evil, description: bad}\n---\n")
 
+        # Delta-review P2-1: indented top-level frontmatter lines rejected fail-closed
+        with self.assertRaises(ValueError):
+            parse_live_skill_frontmatter("---\n  {name: evil, description: bad}\n---\n")
+        with self.assertRaises(ValueError):
+            parse_live_skill_frontmatter("---\n  name: safe\n  name: evil\n---\n")
+
 
 if __name__ == "__main__":
     unittest.main()

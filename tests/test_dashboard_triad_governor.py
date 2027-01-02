@@ -291,6 +291,37 @@ class TestDashboardTriadGovernor(unittest.TestCase):
             )
             self.assertTrue(res["ok"], f"expected pass for opaque plate {opaque}: {res}")
 
+        # Delta-review P0-1: CR-terminated -- comments, PG dollar quotes, double-quoted identifiers, unclosed fail-closed
+        for pol in (
+            "USING (role = 'x' -- comment\r OR true)",
+            "USING (role = $$--$$ OR true)",
+            "USING (role = $t$--$t$ OR true)",
+            "USING (role = $$/*$$ OR true OR role = $$*/$$)",
+            'USING (role = "--" OR true)',
+            "USING (role = $$unclosed",
+            'USING (role = "unclosed',
+        ):
+            res = d.audit_prelive_deploy_and_sources({"database": {"rls_enabled": True, "rls_policies": [pol]}})
+            self.assertFalse(res["ok"], f"expected RLS block for {pol!r}")
+            self.assertTrue(any("tautological_rls" in x for x in res["gates"]["database_secured"]), pol)
+
+        legit_pg = d.audit_prelive_deploy_and_sources(
+            {"database": {"rls_enabled": True, "rls_policies": ["USING (role = $$viewer$$ AND owner = $1)"]}}
+        )
+        self.assertTrue(legit_pg["ok"], legit_pg)
+
+        # Delta-review P0-2: WHATWG ASCII tab/CR/LF stripping & git+ssh special scheme
+        for ep in (
+            "https://\t/uberdesigner.ai/api/mcp",
+            "https:\t/uberdesigner.ai/api/mcp",
+            "https://\n/uberdesigner.ai/api/mcp",
+            "https://\r/uberdesigner.ai/api/mcp",
+            "ht\ttps:/uberdesigner.ai/api/mcp",
+            "git+ssh:///uberdesigner.ai/x",
+        ):
+            res = d.scan_prompt_and_spdx_firewall("", [ep], [])
+            self.assertFalse(res["ok"], f"expected block for {ep!r}: {res}")
+
 
 if __name__ == "__main__":
     unittest.main()
