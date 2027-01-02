@@ -53,11 +53,11 @@ _PROSE_FAKE_PLACEHOLDER = _LazyPattern(
  r"""^(?:FAKE_[A-Z0-9_]{1,40}|'FAKE_[A-Z0-9_]{1,40}'|"FAKE_[A-Z0-9_]{1,40}")$"""
 )
 _SHELL_BEFORE_BACKTICK = _LazyPattern(
- r"(?:[;&|()$]|(?:^|\s)(?:echo|printf|eval|export|declare|local|readonly|typeset|env|curl|wget|bash|sh|zsh|dash|ksh|python\d*|ruby|perl|node|git|sudo|ssh|true|false|test|\[|[A-Za-z_][A-Za-z0-9_]*=\S*)\s*$)",
+ r"(?:[;&|$]\s*$|(?:^|\s)(?:echo|printf|eval|export|declare|local|readonly|typeset|env|curl|wget|bash|sh|zsh|dash|ksh|python\d*|ruby|perl|node|git|sudo|ssh|true|false|test|\[|[A-Za-z_][A-Za-z0-9_]*=\S*)\s*$)",
  re.I,
 )
 _SHELL_EXEC_QUOTE_CTX = _LazyPattern(
- r"(?:^|[;&|()]\s*|\s)(?:(?:ba|z|da|k)?sh|eval|python\d*|ruby|perl|node)\s+(?:-[A-Za-z]*[ce]\s+|-[A-Za-z]+\s+)*$",
+ r"(?:^|[;&|()\s])(?:(?:ba|z|da|k)?sh|eval|python\d*|ruby|perl|node)(?:\s+-[A-Za-z]+)*\s+$",
  re.I,
 )
 _SHELL_ASSIGN_IN_QUOTE = _LazyPattern(r"(?:^|[;&|]\s*|\s)(?:export|declare|local|readonly|typeset|curl|wget)\b", re.I)
