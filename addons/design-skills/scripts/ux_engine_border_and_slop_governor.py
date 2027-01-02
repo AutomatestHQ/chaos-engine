@@ -52,9 +52,13 @@ def audit_border_free_surface_hierarchy(panel: Mapping[str, Any]) -> dict[str, A
     violations: list[str] = []
     intra = float(panel.get("intra_group_gap_px", 12.0))
     inter = float(panel.get("inter_group_gap_px", 40.0))
-    prox_ratio = round(inter / max(intra, 1.0), 4)
-    if prox_ratio < 2.5:
+    if not (math.isfinite(intra) and math.isfinite(inter) and intra > 0.0 and inter >= 0.0):
+        prox_ratio = 0.0
         violations.append("R1_PROXIMITY_RATIO_BELOW_2_5X")
+    else:
+        prox_ratio = round(inter / intra, 4)
+        if prox_ratio < 2.5:
+            violations.append("R1_PROXIMITY_RATIO_BELOW_2_5X")
     if int(panel.get("nested_bordered_card_depth", 0)) >= 2:
         violations.append("R2_NESTED_BORDERED_CARD_IN_CARD")
     bg_parent = str(panel.get("parent_surface_hex", "#0F172A"))
@@ -68,12 +72,17 @@ def audit_border_free_surface_hierarchy(panel: Mapping[str, Any]) -> dict[str, A
         violations.append("R3_MULTIPLE_DIVIDERS_PER_HIERARCHY_LEVEL")
     alphas: Sequence[float] = panel.get("residual_divider_alphas", ())
     for a in alphas:
-        if not (0.06 <= float(a) <= 0.08):
+        val_a = float(a)
+        if not (math.isfinite(val_a) and 0.06 <= val_a <= 0.08):
             violations.append("R4_HAIRLINE_ALPHA_OUTSIDE_0_06_TO_0_08")
             break
     leading_slot = float(panel.get("row_leading_slot_px", 0.0))
     inset_start = float(panel.get("divider_inset_inline_start_px", leading_slot))
-    if leading_slot > 0 and (inset_start < leading_slot or bool(panel.get("uses_physical_margin_left", False))):
+    if (
+        not (math.isfinite(leading_slot) and math.isfinite(inset_start))
+        or leading_slot < 0.0
+        or (leading_slot > 0 and (inset_start < leading_slot or bool(panel.get("uses_physical_margin_left", False))))
+    ):
         violations.append("R5_DIVIDER_NOT_LOGICAL_TEXT_INSET")
     if int(panel.get("table_vertical_border_count", 0)) > 0:
         violations.append("R6_TABLE_VERTICAL_GRID_LINES_FORBIDDEN")
@@ -152,13 +161,16 @@ def validate_motion_curve(
 ) -> dict[str, Any]:
     """Enforce 100/300/500ms tiers, <= 0.75x asymmetric exit, and y <= 1.0 anti-bounce in product UI."""
     issues: list[str] = []
+    reg = str(register).strip().lower()
     if enter_ms < 0 or exit_ms < 0:
         issues.append("NEGATIVE_DURATION_FORBIDDEN")
     if enter_ms not in DURATION_TIERS_MS and enter_ms > 500:
         issues.append("ENTER_DURATION_EXCEEDS_500MS_CEILING")
     if enter_ms > 0 and exit_ms > math.ceil(enter_ms * 0.75):
         issues.append("EXIT_DURATION_EXCEEDS_0_75X_ENTER")
-    if register == "product" and (p1y > 1.0 or p2y > 1.0):
+    if not (math.isfinite(p1y) and math.isfinite(p2y)):
+        issues.append("NON_FINITE_MOTION_CURVE")
+    elif reg == "product" and (p1y > 1.0 or p2y > 1.0):
         issues.append("BOUNCE_OVERSHOOT_FORBIDDEN_IN_PRODUCT_UI")
     if not reduced_motion_instant:
         issues.append("PREFERS_REDUCED_MOTION_BYPASS_MISSING")
@@ -181,7 +193,9 @@ def evaluate_slop_and_waiver_gate(
             "gitlab_emit_empty": False,
             "reason": "SCAN_EXECUTION_FAILED",
         }
-    blind_isolated = bool(executor_session_id and judge_session_id and executor_session_id != judge_session_id)
+    exec_id = str(executor_session_id or "").strip()
+    judge_id = str(judge_session_id or "").strip()
+    blind_isolated = bool(exec_id and judge_id and exec_id != judge_id)
     unanchored: list[str] = []
     active_keys: set[tuple[str, str]] = set()
     active_findings: list[dict[str, Any]] = []

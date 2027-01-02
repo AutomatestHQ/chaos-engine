@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+import re
 import unicodedata
 
 EFFECTS: dict[str, tuple[str, str, bool, bool, bool]] = {
@@ -139,8 +140,9 @@ def validate_case_shift(text: str, effect_id: str) -> str:
     if effect_id != "TX19":
         return text
     for brand in BRAND_TITLE_CASE:
-        if brand.lower() == text.lower() and text != brand:
-            raise ValueError(f"BRAND_CASE_IMMUTABLE:{brand}")
+        for match in re.finditer(rf"\b{re.escape(brand)}\b", text, re.IGNORECASE):
+            if match.group(0) != brand:
+                raise ValueError(f"BRAND_CASE_IMMUTABLE:{brand}")
     return text
 
 

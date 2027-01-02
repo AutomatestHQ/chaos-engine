@@ -29,8 +29,10 @@ BLOCKED = ("cc-by-4.0 charles-unslop", "paper shaders", "cc-by-nc-nd", "$249")
 
 
 def solve_font_fallback_overrides(rx_web: float, rx_local: float, asc: float = 0.8) -> dict[str, float]:
-    if rx_web <= 0 or rx_local <= 0:
-        raise ValueError("x-height ratios must be positive")
+    if not (math.isfinite(rx_web) and math.isfinite(rx_local) and math.isfinite(asc)):
+        raise ValueError("font fallback metrics must be finite")
+    if rx_web <= 0 or rx_local <= 0 or asc <= 0:
+        raise ValueError("x-height ratios and ascent must be positive")
     sa = rx_web / rx_local
     return {
         "size_adjust_pct": round(sa * 100, 3),
@@ -62,6 +64,10 @@ def _ok(L: float, C: float, H: float) -> bool:
 
 
 def clamp_oklch_chroma_srgb(L: float, C: float, H: float, steps: int = 24) -> tuple[float, float, float]:
+    if not (math.isfinite(L) and math.isfinite(C) and math.isfinite(H)):
+        raise ValueError("OKLCH coordinates must be finite")
+    if not (0.0 <= L <= 1.0) or C < 0.0:
+        raise ValueError("OKLCH L must be in [0, 1] and C >= 0")
     if _ok(L, C, H):
         return (L, C, H)
     lo, hi = 0.0, max(0.0, C)
@@ -88,15 +94,15 @@ def compute_origin_aware_transform(
 def retarget_spring_c1(
     x: float, v: float, target: float, k: float = 180.0, c: float = 26.0, dt: float = 1 / 60
 ) -> tuple[float, float]:
-    if dt <= 0:
-        raise ValueError("dt must be positive")
+    if not all(math.isfinite(val) for val in (x, v, target, k, c, dt)) or dt <= 0:
+        raise ValueError("spring parameters must be finite and dt positive")
     nv = v + (-k * (x - target) - c * v) * dt
     return (round(x + nv * dt, 6), round(nv, 6))
 
 
 def compute_capped_stagger_ms(n: int, step_ms: float = 30.0, max_cascade_ms: float = 180.0) -> float:
-    if n < 0 or step_ms < 0 or max_cascade_ms < 0:
-        raise ValueError("stagger parameters must be non-negative")
+    if not (math.isfinite(step_ms) and math.isfinite(max_cascade_ms)) or n < 0 or step_ms < 0 or max_cascade_ms < 0:
+        raise ValueError("stagger parameters must be finite and non-negative")
     return round(min(step_ms, max_cascade_ms / max(1, n - 1)), 3)
 
 

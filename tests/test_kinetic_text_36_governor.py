@@ -39,8 +39,13 @@ class TestKineticText36Governor(unittest.TestCase):
 
     def test_brand_case_sr_only_and_stream_coalescing(self) -> None:
         self.assertEqual(g.validate_case_shift("Chaos Engine", "TX19"), "Chaos Engine")
+        self.assertEqual(g.validate_case_shift("Welcome to Chaos Engine v2", "TX19"), "Welcome to Chaos Engine v2")
         with self.assertRaises(ValueError):
             g.validate_case_shift("chaos engine", "TX19")
+        with self.assertRaises(ValueError):
+            g.validate_case_shift("Welcome to chaos engine", "TX19")
+        with self.assertRaises(ValueError):
+            g.validate_case_shift("CHAOS ENGINE v2", "TX19")
         self.assertTrue(g.validate_split_dom_sr_only(True, True))
         self.assertFalse(g.validate_split_dom_sr_only(False, True))
         self.assertEqual(g.coalesce_ai_stream([(0, "HE"), (120, "RE"), (460, "!")]), ["HERE", "!"])

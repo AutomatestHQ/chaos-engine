@@ -116,6 +116,8 @@ def decode_blurhash(bh: str, w: int = 8, h: int = 6, punch: float = 1.0):
         raise ValueError("bad")
     if w < 1 or h < 1:
         raise ValueError("invalid dimensions")
+    if not (math.isfinite(punch) and punch > 0.0):
+        raise ValueError("invalid punch")
     s = b83_decode(bh[0])
     nx, ny = s % 9 + 1, s // 9 + 1
     mv = ((b83_decode(bh[1]) + 1) / 166) * punch
@@ -220,6 +222,7 @@ def _ink(bg: str, h: float, c: float, cr: float) -> str:
         x = oklch_to_srgb_hex(i / 100, min(c, 0.18), h)
         if contrast_ratio(x, bg) >= cr:
             best = x
+            break
     return best if contrast_ratio(best, bg) >= cr else fb
 
 
@@ -262,7 +265,10 @@ def audit_uiux101_surface(sp: dict) -> dict:
     hd = str(sp.get("heading", "")).lower()
     css = str(sp.get("component_css", ""))
     cw, nw = int(sp.get("client_w", 0)), int(sp.get("natural_w", 0))
+    dpr = float(sp.get("dpr", 1))
     res_px = float(sp.get("residual_px", 9))
+    focus_c = float(sp.get("focus_ring_contrast", 0))
+    cls_val = float(sp.get("cls", 1))
     ck = {
         "OG01": (
             sp.get("og_width") == 1200
@@ -278,19 +284,22 @@ def audit_uiux101_surface(sp: dict) -> dict:
                 bool(sp.get("srcset"))
                 and bool(sp.get("sizes"))
                 and cw > 0
-                and nw >= cw * min(float(sp.get("dpr", 1)), 2)
+                and math.isfinite(dpr)
+                and dpr > 0.0
+                and nw >= cw * min(dpr, 2.0)
             )
         ),
         "MC04": len(cta.split()) >= 2 and not any(b in cta.lower() for b in _BAN_CTA),
-        "OC05": 0.0 <= res_px <= 0.5 and bool(sp.get("asymmetric_icon_pill_padding")),
+        "OC05": math.isfinite(res_px) and 0.0 <= res_px <= 0.5 and bool(sp.get("asymmetric_icon_pill_padding")),
         "AF06": (
             int(sp.get("state_count", 0)) >= 8
-            and float(sp.get("focus_ring_contrast", 0)) >= 3
+            and math.isfinite(focus_c)
+            and focus_c >= 3
             and int(sp.get("min_hit_px", 0)) >= 40
         ),
         "FL07": bool(hd) and not any(hd.startswith(p) for p in _BAN_PRE),
         "BH08": validate_blurhash(sp.get("blurhash", "")) and bool(sp.get("aspect_locked")),
-        "LS09": float(sp.get("cls", 1)) == 0 and bool(sp.get("tabular_nums")) and bool(sp.get("intrinsic_media_dims")),
+        "LS09": math.isfinite(cls_val) and cls_val == 0 and bool(sp.get("tabular_nums")) and bool(sp.get("intrinsic_media_dims")),
         "ST10": bool(css) and not _LEAK.search(css) and bool(sp.get("dtcg_tokens")),
     }
     p = [k for k, v in ck.items() if v]

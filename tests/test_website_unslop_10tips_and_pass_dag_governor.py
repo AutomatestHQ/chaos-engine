@@ -66,6 +66,10 @@ class TestWebsiteUnslopGovernor(unittest.TestCase):
         self.assertTrue(all(seq[i]["delay_ms"] <= seq[i + 1]["delay_ms"] for i in range(9)))
         rm = GOV.compute_log_harmonic_stagger_ms(4, reduced_motion=True)
         self.assertTrue(all(x["delay_ms"] == 0.0 and x["duration_ms"] <= 120.0 for x in rm))
+        with self.assertRaises(ValueError):
+            GOV.compute_log_harmonic_stagger_ms(4, tau_ms=float("nan"))
+        with self.assertRaises(ValueError):
+            GOV.compute_log_harmonic_stagger_ms(4, max_total_ms=-10.0)
 
     def test_audit_hero_spec_pass_and_fail(self) -> None:
         good = {
@@ -92,6 +96,11 @@ class TestWebsiteUnslopGovernor(unittest.TestCase):
         res = GOV.audit_hero_spec(bad)
         self.assertFalse(res["ok"])
         self.assertGreaterEqual(len(res["findings"]), 4)
+        nan_spec = dict(good, max_card_nesting_depth=float("nan"), primary_to_secondary_cta_ratio=float("nan"))
+        nan_res = GOV.audit_hero_spec(nan_spec)
+        self.assertFalse(nan_res["ok"])
+        self.assertIn("US02:card_nesting_gt_2", nan_res["findings"])
+        self.assertIn("US04:cta_weight_ratio_lt_2.2", nan_res["findings"])
 
 
 if __name__ == "__main__":

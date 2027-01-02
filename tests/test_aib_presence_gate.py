@@ -31,6 +31,8 @@ class TestAibPresenceGate(unittest.TestCase):
             g.ctx(-0.1)
         for b in g.BAD:
             self.assertFalse(g.spdx_ok(b))
+        for bypass in ("bencho-pro", "cc-by-nc-4.0", "libraries.dev-model-1.8", "MIT OR Commons-Clause", "unverified_license"):
+            self.assertFalse(g.spdx_ok(bypass))
         self.assertFalse(g.spdx_ok("   "))
         self.assertTrue(g.spdx_ok("Apache-2.0"))
         self.assertTrue(g.audio_peak_ok(-1.5, 27525))

@@ -216,6 +216,10 @@ def compute_log_harmonic_stagger_ms(
 ) -> list[dict[str, float]]:
     if count < 0:
         raise ValueError("count_must_be_non_negative")
+    if not (math.isfinite(tau_ms) and tau_ms >= 0.0):
+        raise ValueError("tau_ms_must_be_finite_non_negative")
+    if not (math.isfinite(max_total_ms) and max_total_ms >= 0.0):
+        raise ValueError("max_total_ms_must_be_finite_non_negative")
     if reduced_motion:
         return [{"index": float(k), "delay_ms": 0.0, "duration_ms": min(120.0, max_total_ms)} for k in range(count)]
     return [
@@ -226,17 +230,19 @@ def compute_log_harmonic_stagger_ms(
 
 def audit_hero_spec(spec: dict[str, Any]) -> dict[str, Any]:
     findings: list[str] = []
-    if spec.get("max_card_nesting_depth", 0) > 2:
+    depth = float(spec.get("max_card_nesting_depth", 0))
+    if not (math.isfinite(depth) and 0.0 <= depth <= 2.0):
         findings.append("US02:card_nesting_gt_2")
     eyebrow = str(spec.get("eyebrow", ""))
     if spec.get("has_emoji_eyebrow_badge", False) or _EMOJI_SPARKLE_RE.search(eyebrow):
         findings.append("US03:emoji_eyebrow_badge")
-    if float(spec.get("primary_to_secondary_cta_ratio", 0.0)) < 2.2:
+    cta_ratio = float(spec.get("primary_to_secondary_cta_ratio", 0.0))
+    if not (math.isfinite(cta_ratio) and cta_ratio >= 2.2):
         findings.append("US04:cta_weight_ratio_lt_2.2")
     if spec.get("twin_filled_ctas", False):
         findings.append("US04:twin_filled_ctas")
     trk = float(spec.get("display_tracking_em", 0.0))
-    if not (-0.035 <= trk <= -0.02):
+    if not (math.isfinite(trk) and -0.035 <= trk <= -0.02):
         findings.append("US05:display_tracking_out_of_band")
     copy_blob = " ".join(str(spec.get(k, "")) for k in ("title", "subtitle", "telemetry_text", "eyebrow")).lower()
     for bad in FORBIDDEN_SLOP_MARKERS:
@@ -244,6 +250,7 @@ def audit_hero_spec(spec: dict[str, Any]) -> dict[str, Any]:
             findings.append(f"US08:forbidden_marker:{bad}")
     if not spec.get("has_tabular_nums", False):
         findings.append("US08:missing_tabular_nums")
-    if spec.get("ungrounded_floating_cards", False) or float(spec.get("cls_score", 0.0)) != 0.0:
+    cls_val = float(spec.get("cls_score", 0.0))
+    if spec.get("ungrounded_floating_cards", False) or not math.isfinite(cls_val) or cls_val != 0.0:
         findings.append("US10:ungrounded_or_nonzero_cls")
     return {"ok": not findings, "findings": findings, "tips_checked": len(UNSLOP_10_TIPS)}

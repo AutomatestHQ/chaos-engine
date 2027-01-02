@@ -26,6 +26,8 @@ class TestUiUx101DictionaryAndBentoGovernor(unittest.TestCase):
         self.assertEqual(len(u), 286)
         with self.assertRaises(ValueError):
             g.encode_blurhash([(0, 0, 0)], 2, 2)
+        with self.assertRaises(ValueError):
+            g.decode_blurhash(h, 8, 6, punch=float("nan"))
 
     def test_oc(self) -> None:
         dx, dy = g.polygon_optical_offset([(0, 0), (0, 100), (50, 50)])
@@ -78,6 +80,8 @@ class TestUiUx101DictionaryAndBentoGovernor(unittest.TestCase):
             "dtcg_tokens": 1,
         }
         self.assertEqual(g.audit_uiux101_surface(ok)["score"], 10)
+        bad_dpr = dict(ok, dpr=0, natural_w=0)
+        self.assertFalse(g.audit_uiux101_surface(bad_dpr)["checks"]["HD03"])
         bad = {
             "cta_text": "Submit",
             "heading": "Welcome to x",

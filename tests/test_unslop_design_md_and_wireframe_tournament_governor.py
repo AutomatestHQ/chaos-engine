@@ -50,9 +50,37 @@ class TestUnslopGovernor(unittest.TestCase):
             )["ok"]
         )
 
+        self.assertFalse(
+            gov.verify_greyscale_wireframe_stage(
+                {
+                    "max_oklch_chroma": float("nan"),
+                    "luminance_tiers": [0.1, float("nan"), 0.9],
+                    "primary_focal_ratio": 0.32,
+                    "grid_px": 8,
+                    "start_aligned_ratio": float("nan"),
+                    "jakob_score": float("nan"),
+                }
+            )["ok"]
+        )
+        self.assertFalse(
+            gov.verify_greyscale_wireframe_stage(
+                {
+                    "max_oklch_chroma": -0.01,
+                    "luminance_tiers": [0.16, 0.34, 0.62],
+                    "primary_focal_ratio": 0.32,
+                    "grid_px": 8,
+                    "start_aligned_ratio": 0.88,
+                    "jakob_score": 0.85,
+                }
+            )["ok"]
+        )
+
     def test_oklch_and_wcag(self) -> None:
         self.assertTrue(gov.in_srgb_gamut_oklch(0.65, 0.12, 145.0))
         self.assertFalse(gov.in_srgb_gamut_oklch(0.85, 0.38, 150.0))
+        self.assertFalse(gov.in_srgb_gamut_oklch(float("nan"), 0.1, 100.0))
+        with self.assertRaises(ValueError):
+            gov.audit_oklch_and_contrast(float("nan"), 0.0, 0.0, "#FFFFFF")
         r = gov.audit_oklch_and_contrast(0.95, 0.005, 0.0, "#0F172A")
         self.assertTrue(r["in_srgb_gamut"] and r["aa_pass"] and r["polarity_delta"] > 0.5)
 
@@ -72,6 +100,12 @@ class TestUnslopGovernor(unittest.TestCase):
             and r["recombined"]["layout_winner_id"] == "v9"
             and r["recombined"]["typography_winner_id"] == "v0"
         )
+        empty_tags = [dict(v, layout_tags=[]) for v in vs]
+        with self.assertRaises(ValueError):
+            gov.run_ten_variation_trait_tournament(empty_tags)
+        dup_ids = [dict(v, id="v0") for v in vs]
+        with self.assertRaises(ValueError):
+            gov.run_ten_variation_trait_tournament(dup_ids)
 
     def test_linear_scanner(self) -> None:
         self.assertTrue(gov.scan_slop_linear("/* linear-gradient(purple) */ .a{padding:8px}", "Clear readout")["ok"])

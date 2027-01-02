@@ -43,8 +43,8 @@ INLINE_PNG_MAX_BYTES: int = 49152
 def spdx_ok(x: object) -> bool:
     if not isinstance(x, str):
         return False
-    val = x.strip()
-    return bool(val) and val not in BAD
+    low = x.strip().lower()
+    return bool(low) and not any(b.lower() in low for b in BAD)
 
 
 def beam(k: str, r: bool = False) -> dict[str, object]:

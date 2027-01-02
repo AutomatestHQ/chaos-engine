@@ -70,6 +70,20 @@ class TestUxEngineBorderAndSlopGovernor(unittest.TestCase):
         self.assertFalse(cluttered["ok"])
         self.assertGreaterEqual(len(cluttered["violations"]), 8)
 
+        nan_panel = gov.audit_border_free_surface_hierarchy(
+            {
+                "intra_group_gap_px": float("nan"),
+                "inter_group_gap_px": 40,
+                "row_leading_slot_px": 40,
+                "divider_inset_inline_start_px": float("nan"),
+            }
+        )
+        self.assertFalse(nan_panel["ok"])
+        self.assertIn("R1_PROXIMITY_RATIO_BELOW_2_5X", nan_panel["violations"])
+        self.assertIn("R5_DIVIDER_NOT_LOGICAL_TEXT_INSET", nan_panel["violations"])
+        zero_intra = gov.audit_border_free_surface_hierarchy({"intra_group_gap_px": 0, "inter_group_gap_px": 10})
+        self.assertIn("R1_PROXIMITY_RATIO_BELOW_2_5X", zero_intra["violations"])
+
     def test_concentric_radius_restyle_motion_and_slop_waiver_exit_codes(self) -> None:
         self.assertEqual(gov.compute_concentric_inner_radius(16.0, 1.0, 7.0), 8.0)
         self.assertEqual(gov.compute_concentric_inner_radius(12.0, 1.0, 28.0), 12.0)
@@ -88,6 +102,8 @@ class TestUxEngineBorderAndSlopGovernor(unittest.TestCase):
         self.assertEqual(len(bad_restyle["defaulted_axes"]), 4)
 
         self.assertFalse(gov.validate_motion_curve(1.25, 1.0, 300, 260, register="product")["ok"])
+        self.assertFalse(gov.validate_motion_curve(1.25, 1.0, 300, 200, register="Product")["ok"])
+        self.assertFalse(gov.validate_motion_curve(float("nan"), 1.0, 300, 200, register="product")["ok"])
         self.assertFalse(gov.validate_motion_curve(0.2, 1.0, -10, 0, register="product")["ok"])
         self.assertTrue(gov.validate_motion_curve(0.2, 1.0, 300, 200, register="product")["ok"])
 
@@ -111,6 +127,16 @@ class TestUxEngineBorderAndSlopGovernor(unittest.TestCase):
             judge_session_id="judge-b",
         )
         self.assertEqual(clean_gate["exit_code"], 0)
+
+        same_padded = gov.evaluate_slop_and_waiver_gate(
+            findings=[],
+            waivers=[],
+            scan_succeeded=True,
+            executor_session_id="exec-a",
+            judge_session_id=" exec-a ",
+        )
+        self.assertEqual(same_padded["exit_code"], 2)
+        self.assertFalse(same_padded["blind_judge_isolated"])
 
 
 if __name__ == "__main__":

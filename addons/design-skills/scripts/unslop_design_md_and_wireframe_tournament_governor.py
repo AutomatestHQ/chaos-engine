@@ -79,21 +79,26 @@ def compile_design_md_constraints(md_text: str, profile: str) -> dict[str, Any]:
 def verify_greyscale_wireframe_stage(spec: dict[str, Any]) -> dict[str, Any]:
     err: list[str] = []
     mc = float(spec.get("max_oklch_chroma", 1.0))
-    ts = sorted(float(x) for x in spec.get("luminance_tiers", ()))
+    raw_ts = [float(x) for x in spec.get("luminance_tiers", ())]
     fc, gx = float(spec.get("primary_focal_ratio", 0.0)), int(spec.get("grid_px", -1))
     al, jk = float(spec.get("start_aligned_ratio", 0.0)), float(spec.get("jakob_score", 0.0))
-    if mc > 0.008:
+    if not (math.isfinite(mc) and 0.0 <= mc <= 0.008):
         err.append("chroma")
-    dl = min(b - a for a, b in zip(ts, ts[1:])) if len(ts) >= 3 else 0.0
-    if len(ts) < 3 or dl < 0.14:
+    if len(raw_ts) < 3 or any(not (math.isfinite(x) and 0.0 <= x <= 1.0) for x in raw_ts):
+        dl = 0.0
         err.append("tiers")
-    if not (0.18 <= fc <= 0.46):
+    else:
+        ts = sorted(raw_ts)
+        dl = min(b - a for a, b in zip(ts, ts[1:]))
+        if not math.isfinite(dl) or dl < 0.14:
+            err.append("tiers")
+    if not (math.isfinite(fc) and 0.18 <= fc <= 0.46):
         err.append("focal")
     if gx <= 0 or gx % 4 != 0:
         err.append("grid")
-    if al < 0.75:
+    if not (math.isfinite(al) and 0.75 <= al <= 1.0):
         err.append("align")
-    if jk < 0.75:
+    if not (math.isfinite(jk) and 0.75 <= jk <= 1.0):
         err.append("jakob")
     return {"ok": not err, "min_delta_L": round(dl, 4), "reasons": err}
 
@@ -113,10 +118,14 @@ def _oklch_rgb(L: float, C: float, h: float) -> tuple[float, float, float]:
 
 
 def in_srgb_gamut_oklch(L: float, C: float, h: float) -> bool:
+    if not (math.isfinite(L) and math.isfinite(C) and math.isfinite(h)):
+        return False
     return 0.0 <= L <= 1.0 and C >= 0.0 and all(-1e-6 <= c <= 1.0 + 1e-6 for c in _oklch_rgb(L, C, h))
 
 
 def audit_oklch_and_contrast(L: float, C: float, h: float, bg_hex: str) -> dict[str, Any]:
+    if not (math.isfinite(L) and math.isfinite(C) and math.isfinite(h)):
+        raise ValueError("non-finite OKLCH coordinates")
     r, g, b = (min(1.0, max(0.0, c)) for c in _oklch_rgb(L, C, h))
     fg = 0.2126 * r + 0.7152 * g + 0.0722 * b
     hx = bg_hex.strip().lstrip("#")
@@ -141,14 +150,22 @@ def run_ten_variation_trait_tournament(variants: list[dict[str, Any]], full_tok_
         raise ValueError("Need 10 variants")
     tot = 0
     sets = []
+    seen_ids: set[str] = set()
     for v in variants:
+        vid = str(v.get("id", "")).strip()
+        if not vid or vid in seen_ids:
+            raise ValueError("Need 10 distinct non-empty variant IDs")
+        seen_ids.add(vid)
         est = int(v.get("est_tokens", 0))
         if not (0 < est <= 140):
             raise ValueError("Token cap 140")
         tot += est
-        sets.append(set(v.get("layout_tags", ())))
+        tags = {str(t).strip() for t in v.get("layout_tags", ()) if str(t).strip()}
+        if not tags:
+            raise ValueError("layout_tags must be non-empty")
+        sets.append(tags)
     md = min(
-        1.0 - (len(sets[i] & sets[j]) / max(1, len(sets[i] | sets[j])))
+        1.0 - (len(sets[i] & sets[j]) / len(sets[i] | sets[j]))
         for i in range(10)
         for j in range(i + 1, 10)
     )
