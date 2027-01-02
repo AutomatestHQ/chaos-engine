@@ -231,6 +231,16 @@ class ProgressiveRagGovernorTests(unittest.TestCase):
             plan_progressive_rag_escalation(dirty_graph_files="a.py")  # type: ignore[arg-type]
         with self.assertRaises(ValueError):
             plan_progressive_rag_escalation(dirty_graph_files=["a.py"], total_graph_files=-1)
+        with self.assertRaises(ValueError):
+            plan_graphrag_delta(dirty_files="src/module.py", total_files=20, existing_edges=100, dirty_edges=2)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            reciprocal_rank_fusion(["d1", "d2"])  # type: ignore[list-item]
+        with self.assertRaises(ValueError):
+            run_bounded_multihop(
+                start_doc="d1",
+                adjacency={"d1": "d2"},  # type: ignore[dict-item]
+                doc_metadata={"d1": {"repo": "r", "commit_sha": "c", "locale": "l", "state": "s"}},
+            )
 
 
 if __name__ == "__main__":

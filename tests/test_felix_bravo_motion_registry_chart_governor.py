@@ -177,5 +177,24 @@ class TestFelixBravoGovernor(unittest.TestCase):
   self.assertFalse(hard_ex["ok"])
   self.assertIn("FB08_BLOCKED_LICENSE:LICENSE-STUDIO.MD", hard_ex["findings"])
 
+  self.assertTrue(math.isfinite(gov.solve_spring_displacement(0.25, mass=1e-200, stiffness=1e-200, damping=1.0)))
+  self.assertTrue(math.isfinite(gov.solve_spring_displacement(0.25, mass=1e300, stiffness=1e-300, damping=0.0)))
+  underflow_res = gov.evaluate_fbm({"FB01": {"mass": 1e-320, "stiffness": 1e-320, "damping": 1.0}})
+  self.assertIn("FB01_INVALID_SPRING_PARAMETERS", underflow_res["findings"])
+  with self.assertRaises(ValueError):
+   gov.solve_spring_displacement(0.25, mass=1e-320, stiffness=1e308, damping=0.0)
+  with self.assertRaises(ValueError):
+   gov.solve_spring_displacement(1e308, mass=1.0, stiffness=100.0, damping=20.0)
+  with self.assertRaises(ValueError):
+   gov.solve_spring_displacement(10.0, mass=1.0, stiffness=100.0, damping=20.0, velocity=1e308)
+  self.assertEqual(gov.compute_rubber_band_offset(0.0, friction=0.1, speed=10.0), 0.0)
+  asym = gov.compute_rubber_band_offset(1e308, friction=0.1, speed=10.0)
+  self.assertTrue(math.isfinite(asym))
+  self.assertAlmostEqual(asym, 600.0, places=6)
+
+  null_sec = gov.evaluate_fbm({"FB01": None, "FB08": {"dependencies": None, "license_spdx": "MIT"}})  # type: ignore[dict-item]
+  self.assertFalse(null_sec["ok"])
+  self.assertEqual(null_sec["primitives"]["FB08"], [])
+
 if __name__ == "__main__":
  unittest.main()

@@ -23,6 +23,7 @@ import math
 import posixpath
 import re
 from typing import Mapping, Sequence
+import urllib.parse
 
 ACTIVE_RATE_USD_PER_SEC: float = 0.00065
 STANDBY_RATE_USD_PER_SEC: float = 0.000325
@@ -66,6 +67,35 @@ CALIBER_V21_PALETTE: dict[str, str] = {
 }
 
 _SSML_TAG_RE = re.compile(r"<[^>]+>")
+_INVISIBLE_RE = re.compile(
+    r"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f\u034f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff]"
+)
+
+
+def _unquote_and_scrub(text: str, *, field_name: str) -> str:
+    """Fail-closed NUL/UTF-8 check, invisible-char strip, and up to 3-pass URL unquote."""
+    cur = text
+    for _ in range(3):
+        if "\x00" in cur:
+            raise ValueError(f"{field_name} must not contain NUL bytes")
+        try:
+            cur.encode("utf-8", errors="strict")
+        except UnicodeEncodeError as exc:
+            raise ValueError(f"{field_name} contains invalid Unicode surrogates") from exc
+        scrubbed = _INVISIBLE_RE.sub("", cur)
+        try:
+            unquoted = urllib.parse.unquote(scrubbed, errors="strict")
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"{field_name} contains invalid percent-encoded UTF-8") from exc
+        if "\x00" in unquoted:
+            raise ValueError(f"{field_name} must not contain NUL bytes")
+        cleaned = _INVISIBLE_RE.sub("", unquoted)
+        if cleaned == scrubbed:
+            return cleaned
+        cur = cleaned
+    if "\x00" in cur:
+        raise ValueError(f"{field_name} must not contain NUL bytes")
+    return _INVISIBLE_RE.sub("", cur)
 
 
 class HarnessState(str, Enum):
@@ -275,10 +305,14 @@ def evaluate_voice_sovereignty_firewall(
     """Enforce look-alike, ZDR, biometric Voice P, regional, SPDX, and ROG VRAM rules."""
     if isinstance(requested_vram_mib, bool) or not isinstance(requested_vram_mib, int) or requested_vram_mib < 0:
         raise ValueError("requested_vram_mib must be a non-negative integer")
-    if voice_ref_path is not None and "\x00" in voice_ref_path:
-        raise ValueError("voice_ref_path must not contain NUL bytes")
+    clean_host = _unquote_and_scrub(endpoint_host, field_name="endpoint_host")
+    clean_ref_path = (
+        _unquote_and_scrub(voice_ref_path, field_name="voice_ref_path")
+        if voice_ref_path is not None
+        else None
+    )
 
-    host_low = "".join(endpoint_host.lower().split())
+    host_low = "".join(clean_host.lower().split())
     for bad in BLOCKED_WRAPPER_HOST_TOKENS:
         if bad in host_low:
             return FirewallVerdict(
@@ -308,7 +342,7 @@ def evaluate_voice_sovereignty_firewall(
     if requested_vram_mib > ROG_SHARED_VRAM_CAP_MIB:
         reasons.append(f"rog_vram_clamped:{ROG_SHARED_VRAM_CAP_MIB}")
 
-    raw_ref = (voice_ref_path or "").strip()
+    raw_ref = (clean_ref_path or "").strip()
     ref_no_query = re.split(r"[?#]", raw_ref, maxsplit=1)[0].replace("\\", "/")
     ref_segments = [seg.strip().lower() for seg in ref_no_query.split("/") if seg.strip()]
     norm_ref = posixpath.normpath(ref_no_query) if ref_no_query else ""

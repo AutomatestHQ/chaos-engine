@@ -46,10 +46,11 @@ def evaluate_split_spdx(
         ("dataset_spdx", dataset_clean),
     ):
         norm = val.lower()
+        norm_slug = re.sub(r"[\s_-]+", "-", norm)
         if not norm or norm in {"unknown", "noassertion", "none"}:
             reasons.append(f"MISSING_{field_name.upper()}")
         blocked_tokens = BLOCKED_SPDX_TOKENS if commercial_target else ALWAYS_BLOCKED_SPDX_TOKENS
-        if any(tok in norm for tok in blocked_tokens):
+        if any(tok in norm or tok in norm_slug for tok in blocked_tokens):
             reasons.append(f"BLOCKED_{field_name.upper()}:{val}")
     if code_clean not in ALLOWED_CODE_SPDX:
         reasons.append(f"DISALLOWED_CODE_SPDX:{code_clean}")

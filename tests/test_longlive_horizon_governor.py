@@ -73,10 +73,13 @@ class TestLongLiveHorizonGovernor(unittest.TestCase):
             MOD.plan_balanced_halo_shards(16, 4, 1, max_halo_cost_ratio=float("inf"))
         with self.assertRaises(ValueError):
             MOD.plan_balanced_halo_shards(2, 4, 0)
-        non_comm = MOD.evaluate_split_spdx(
-            "MIT", "minimax-h3-community-license-agreement", "CC0-1.0", "a" * 40, commercial_target=False
-        )
-        self.assertFalse(non_comm.allowed)
+        for minimax_lic in (
+            "minimax-h3-community-license-agreement",
+            "MiniMax H3 Community License Agreement",
+            "minimax_h3_community_license_agreement",
+        ):
+            non_comm = MOD.evaluate_split_spdx("MIT", minimax_lic, "CC0-1.0", "a" * 40, commercial_target=False)
+            self.assertFalse(non_comm.allowed, msg=minimax_lic)
         clamped = MOD.plan_balanced_halo_shards(10, 2, halo_frames=20)
         self.assertEqual(clamped["total_halo_frames"], 10)
         mutated = MOD.audit_checkpoint_and_config_parity(

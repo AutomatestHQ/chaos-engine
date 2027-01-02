@@ -216,8 +216,12 @@ def reciprocal_rank_fusion(
     """Cormack Reciprocal Rank Fusion: sum(1 / (k + rank)) with per-list dedup."""
     if isinstance(k, bool) or not isinstance(k, int) or k < 0:
         raise ValueError("k must be a non-negative integer")
+    if isinstance(ranked_lists, (str, bytes)):
+        raise ValueError("ranked_lists must be a sequence of rankings, not str or bytes")
     scores: dict[str, float] = {}
     for ranking in ranked_lists:
+        if isinstance(ranking, (str, bytes)):
+            raise ValueError("each ranking must be a sequence of doc IDs, not str or bytes")
         seen_in_list: set[str] = set()
         rank_idx = 0
         for doc_id in ranking:
@@ -355,6 +359,8 @@ def plan_graphrag_delta(
     dirty_edges: int,
 ) -> dict[str, object]:
     """Choose O(delta_E) incremental edge update vs full Leiden rebuild."""
+    if isinstance(dirty_files, (str, bytes)):
+        raise ValueError("dirty_files must be a sequence of paths, not str or bytes")
     if isinstance(total_files, bool) or not isinstance(total_files, int) or total_files <= 0:
         raise ValueError("total_files must be a positive integer")
     if isinstance(existing_edges, bool) or not isinstance(existing_edges, int) or existing_edges < 0:
@@ -403,6 +409,8 @@ def run_bounded_multihop(
                 missing_fields.add(f"{current}:{key}")
 
         neighbors = adjacency.get(current, ())
+        if isinstance(neighbors, (str, bytes)):
+            raise ValueError("adjacency neighbors must be a sequence of doc IDs, not str or bytes")
         if not neighbors:
             break
         if hop == cap:

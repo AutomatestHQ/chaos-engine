@@ -198,11 +198,13 @@ def sanitize_gguf_tool_call_xml(rendered_prompt: str) -> dict[str, Any]:
         if stripped.startswith(("{", "[")) and re.search(r"\b(?:True|False|None)\b|'", stripped):
             try:
                 parsed = ast.literal_eval(stripped)
-            except (SyntaxError, ValueError):
+                if not isinstance(parsed, (dict, list)):
+                    return match.group(0)
+                dumped = json.dumps(parsed, ensure_ascii=False)
+            except (SyntaxError, ValueError, TypeError, RecursionError):
                 return match.group(0)
-            if isinstance(parsed, (dict, list)):
-                hits += 1
-                return f"<parameter={name}>{json.dumps(parsed, ensure_ascii=False)}</parameter>"
+            hits += 1
+            return f"<parameter={name}>{dumped}</parameter>"
         return match.group(0)
 
     fixed = _PY_PARAM_RE.sub(_replace_param, rendered_prompt)
@@ -226,7 +228,9 @@ def verify_depth_distillation_and_spdx(scores_by_k: Mapping[int, float], *, mode
             errs.append(f"GATED_DATASET:{ds}")
     if not sibling_binary_isolated:
         errs.append("SIBLING_BINARY_REQUIRED")
-    if palette_hex.strip().lower() == _LEGACY_BLUE or has_invalid_num:
+    raw_gain = 0.0 if has_invalid_num else (vals[3] - vals[0])
+    gain_non_finite = not math.isfinite(raw_gain)
+    if palette_hex.strip().lower() == _LEGACY_BLUE or has_invalid_num or gain_non_finite:
         errs.append("PALETTE_OR_NUMERIC_VIOLATION")
-    gain = 0.0 if has_invalid_num else round(vals[3] - vals[0], 2)
+    gain = 0.0 if (has_invalid_num or gain_non_finite) else round(raw_gain, 2)
     return {"ok": not errs, "errors": errs, "k4_minus_k1_gain": gain}

@@ -78,6 +78,12 @@ class TestDory2ElasticLoopGovernor(unittest.TestCase):
         self.assertIn('"b": null', fix_nested["sanitized"])
         with self.assertRaises(ValueError):
             gov.compute_loop_keyed_oecp_sha256(model_sha="", probe_token_ids=(), loops=1, conditioning_max_loops=4, kv_mode="last_loop")
+        non_json = gov.sanitize_gguf_tool_call_xml("<parameter=x>{'s': {1, 2}}</parameter>")
+        self.assertEqual((non_json["had_python_literals"], non_json["remediated_count"]), (False, 0))
+        inf_gain = gov.verify_depth_distillation_and_spdx({1: -1e308, 2: 0.0, 3: 0.0, 4: 1e308}, model_spdx="MIT")
+        self.assertFalse(inf_gain["ok"])
+        self.assertIn("PALETTE_OR_NUMERIC_VIOLATION", inf_gain["errors"])
+        self.assertEqual(inf_gain["k4_minus_k1_gain"], 0.0)
 
 
 if __name__ == "__main__":

@@ -87,31 +87,58 @@ def solve_spring_displacement(
   raise ValueError("mass and stiffness must be > 0 and damping must be >= 0")
  if t_sec < 0.0:
   raise ValueError("t_sec must be >= 0")
- omega_n = math.sqrt(stiffness / mass)
- zeta = damping / (2.0 * math.sqrt(stiffness * mass))
+ sqrt_s = math.sqrt(stiffness)
+ sqrt_m = math.sqrt(mass)
+ if sqrt_m <= 0.0 or sqrt_s <= 0.0:
+  raise ValueError("spring sqrt parameters underflowed")
+ omega_n = sqrt_s / sqrt_m
+ denom = 2.0 * sqrt_s * sqrt_m
+ if not (math.isfinite(omega_n) and omega_n > 0.0 and math.isfinite(denom) and denom > 0.0):
+  raise ValueError("spring natural frequency or damping denominator out of finite range")
+ zeta = damping / denom
+ if not math.isfinite(zeta):
+  raise ValueError("spring damping ratio overflowed")
  x0 = 1.0
  v0 = velocity
  if math.isclose(zeta, 1.0, rel_tol=1e-9, abs_tol=1e-9):
-  return (x0 + (v0 + omega_n * x0) * t_sec) * math.exp(-omega_n * t_sec)
+  lin = x0 + (v0 + omega_n * x0) * t_sec
+  exp_term = math.exp(-omega_n * t_sec)
+  res = lin * exp_term
+  if not (math.isfinite(lin) and math.isfinite(exp_term) and math.isfinite(res)):
+   raise ValueError("critically damped spring displacement overflowed")
+  return res
  if zeta < 1.0:
   omega_d = omega_n * math.sqrt(1.0 - zeta * zeta)
+  if not (math.isfinite(omega_d) and omega_d > 0.0):
+   raise ValueError("underdamped spring frequency out of finite range")
+  phase = omega_d * t_sec
   decay = math.exp(-zeta * omega_n * t_sec)
   a_coeff = x0
   b_coeff = (v0 + zeta * omega_n * x0) / omega_d
-  res = decay * (a_coeff * math.cos(omega_d * t_sec) + b_coeff * math.sin(omega_d * t_sec))
+  if not (math.isfinite(phase) and math.isfinite(decay) and math.isfinite(b_coeff)):
+   raise ValueError("underdamped spring intermediate overflowed")
+  res = decay * (a_coeff * math.cos(phase) + b_coeff * math.sin(phase))
   if not math.isfinite(res):
    raise ValueError("spring displacement overflowed to non-finite value")
   return res
  s_root = math.sqrt((zeta - 1.0) * (zeta + 1.0)) if zeta < 1e150 else zeta
  zeta_plus = zeta + s_root
+ if not (math.isfinite(zeta_plus) and zeta_plus > 0.0):
+  raise ValueError("overdamped damping factor out of finite range")
  r1 = -omega_n / zeta_plus
  r2 = -omega_n * zeta_plus
- if not (math.isfinite(r1) and math.isfinite(r2)) or r1 == r2:
-  res = x0 * math.exp(r1 * t_sec) if math.isfinite(r1) else 0.0
+ if not math.isfinite(r1):
+  raise ValueError("overdamped root r1 out of finite range")
+ if not math.isfinite(r2) or r1 == r2:
+  res = x0 * math.exp(r1 * t_sec)
  else:
   c1 = (v0 - r2 * x0) / (r1 - r2)
   c2 = x0 - c1
-  res = c1 * math.exp(r1 * t_sec) + c2 * math.exp(r2 * t_sec)
+  t1 = c1 * math.exp(r1 * t_sec)
+  t2 = c2 * math.exp(r2 * t_sec)
+  if not (math.isfinite(c1) and math.isfinite(c2) and math.isfinite(t1) and math.isfinite(t2)):
+   raise ValueError("overdamped spring term overflowed")
+  res = t1 + t2
  if not math.isfinite(res):
   raise ValueError("spring displacement overflowed to non-finite value")
  return res
@@ -149,8 +176,13 @@ def compute_rubber_band_offset(
   raise ValueError("speed must be > 0")
  sign = 1.0 if delta_px >= 0.0 else -1.0
  mag = abs(delta_px)
+ if mag == 0.0:
+  return 0.0
  scale = (1.0 - friction) * speed
- return sign * (mag * scale) / (1.0 + mag * 0.015)
+ res = sign * scale / ((1.0 / mag) + 0.015)
+ if not math.isfinite(res):
+  raise ValueError("rubber-band offset overflowed to non-finite value")
+ return res
 
 def _check_fb01(spec: dict[str, Any]) -> list[str]:
  findings: list[str] = []
@@ -280,7 +312,15 @@ def _check_fb07(spec: dict[str, Any]) -> list[str]:
 def _check_fb08(spec: dict[str, Any]) -> list[str]:
  findings: list[str] = []
  raw_deps = spec.get("dependencies", [])
- deps = [" ".join(str(d).lower().split()) for d in ([raw_deps] if isinstance(raw_deps, str) else raw_deps)]
+ if raw_deps is None:
+  deps: list[str] = []
+ elif isinstance(raw_deps, str):
+  deps = [" ".join(raw_deps.lower().split())]
+ elif isinstance(raw_deps, (list, tuple, set, frozenset)):
+  deps = [" ".join(str(d).lower().split()) for d in raw_deps]
+ else:
+  findings.append("FB08_INVALID_DEPENDENCIES_TYPE")
+  deps = []
  for dep in deps:
   for blocked in _BLOCKED_PACKAGES:
    if blocked in dep:
@@ -294,15 +334,19 @@ def _check_fb08(spec: dict[str, Any]) -> list[str]:
 
 def evaluate_fbm(payload: dict[str, Any]) -> dict[str, Any]:
  """Evaluate all eight primitives FB01..FB08 under contract fbm-ce-v1."""
+ root = payload if isinstance(payload, dict) else {}
+ def _sec(key: str) -> dict[str, Any]:
+  val = root.get(key)
+  return val if isinstance(val, dict) else {}
  checks = {
-  "FB01": _check_fb01(payload.get("FB01", {})),
-  "FB02": _check_fb02(payload.get("FB02", {})),
-  "FB03": _check_fb03(payload.get("FB03", {})),
-  "FB04": _check_fb04(payload.get("FB04", {})),
-  "FB05": _check_fb05(payload.get("FB05", {})),
-  "FB06": _check_fb06(payload.get("FB06", {})),
-  "FB07": _check_fb07(payload.get("FB07", {})),
-  "FB08": _check_fb08(payload.get("FB08", {})),
+  "FB01": _check_fb01(_sec("FB01")),
+  "FB02": _check_fb02(_sec("FB02")),
+  "FB03": _check_fb03(_sec("FB03")),
+  "FB04": _check_fb04(_sec("FB04")),
+  "FB05": _check_fb05(_sec("FB05")),
+  "FB06": _check_fb06(_sec("FB06")),
+  "FB07": _check_fb07(_sec("FB07")),
+  "FB08": _check_fb08(_sec("FB08")),
  }
  all_findings = [item for code in PRIMITIVE_IDS for item in checks[code]]
  return {
