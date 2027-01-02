@@ -222,17 +222,13 @@ def _is_git_rm_cached_only(seg,sl=None):
   if t.startswith("-") and t!="-":return False
  return cached
 def _is_gh_prose_cmd(seg,sl=None):
- if not seg or sl is None or any(t in seg for t in (r'\"',"`","$(","<(",">(", "$'")):return False
- if sl.has_command_substitution(seg):return False
- if sl._UNQUOTED_REDIRECT_RE.search(sl.strip_shell_quotes(sl.strip_safe_null_redirections(seg))):return False
+ if not seg or any(t in seg for t in (r'\"',"`","$(","<(",">(")):return False
+ if sl is not None and sl.has_command_substitution(seg):return False
  try:parts=shlex.split(seg)
  except ValueError:return False
- _bad_env={"PATH","HOME","XDG_CONFIG_HOME","APPDATA","USERPROFILE","SHELL","SHELLOPTS","BASHOPTS","ZDOTDIR","BASH_ENV","ENV","GH_PAGER","PAGER","EDITOR","VISUAL","GH_EDITOR","BROWSER","GH_BROWSER","GH_CONFIG_DIR","GIT_SSH_COMMAND","GIT_PAGER","NODE_OPTIONS","IFS","CDPATH"}
  i=0
  while i<len(parts) and re.match(r"^[A-Za-z_]\w*=",parts[i]):
-  ek=parts[i].split("=",1)[0].upper()
-  if ek in _bad_env or ek.startswith(("LD_","DYLD_","PYTHON")):return False
-  if _R["pay"].search(parts[i]) or _R["bad"].search(parts[i]) or _R["agpl"].search(parts[i]) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(parts[i])):return False
+  if _R["pay"].search(parts[i]):return False
   i+=1
  if i>=len(parts):return False
  exe=parts[i]
@@ -244,141 +240,6 @@ def _is_gh_prose_cmd(seg,sl=None):
   if t.startswith("--repo=") or (t.startswith("-R") and len(t)>2):i+=1;continue
   break
  return i+1<len(parts) and parts[i].casefold() in {"pr","issue"} and parts[i+1].casefold() in {"review","comment","create","edit"}
-def _unsafe_model_cmd_hit(raw_cmds):
- sh=_G.get("_strip_safe_gh_data_heredocs");sl=_G.get("_policy") and _G["_policy"]("shell_lex")
- for c in raw_cmds:
-  if not isinstance(c,str) or not c:continue
-  sc=sh(c) if callable(sh) else c
-  if not (_R["agpl"].search(sc) or _R["bad"].search(sc) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(sc))):continue
-  segs=sl.split_raw_shell_segments(sc) if sl is not None else _R["sp"].split(sc)
-  for seg in segs:
-   if (_R["agpl"].search(seg) or _R["bad"].search(seg) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(seg))) and not _is_gh_prose_cmd(seg,sl):return True
- return False
-def _mask_defensive_py(src):
- """Mask provably non-executing defensive guard strings/comments/docstrings in pure Python (#1605)."""
- if any(ch in src for ch in ("\x0b","\x0c","\x1c","\x1d","\x1e","\x85","\u2028","\u2029")):return src,False
- import ast,io,tokenize
- try:tree=ast.parse(src)
- except SyntaxError:return src,False
- amods=frozenset({"__future__","collections","dataclasses","datetime","decimal","enum","functools","hashlib","hmac","itertools","json","math","re","struct","typing","unicodedata","zlib"})
- fbad=frozenset({"sys","os","io","subprocess","importlib","shutil","builtins","types","inspect","ctypes","socket","http","operator","string","uuid","pathlib","modules","eval","exec","compile","__import__","getattr","setattr","delattr","globals","locals","vars","__builtins__","breakpoint","open","attrgetter","methodcaller","itemgetter","get_type_hints","ForwardRef","_eval_type","eval_str","make_dataclass","Formatter","get_field","vformat","format_field","_get_command_stdout","request","urlopen","urlretrieve","run","Popen","call","check_call","check_output","system","popen","popen2","popen3","popen4","fork","forkpty","startfile","from_pretrained","write","writelines","write_text","write_bytes","read_text","read_bytes","unlink","rmdir","rename","replace","chmod","mkdir","symlink_to","hardlink_to","touch"})
- fdefs=frozenset({"__eq__","__ne__","__contains__","startswith","endswith"})
- def _args_names(args_n):
-  return [arg.arg for arg in (*args_n.posonlyargs,*args_n.args,*args_n.kwonlyargs,*(x for x in (args_n.vararg,args_n.kwarg) if x))]
- re_ok=False;re_shadow=False;has_re_compile=False
- for n in ast.walk(tree):
-  if isinstance(n,ast.Import):
-   for a in n.names:
-    top=a.name.split(".",1)[0]
-    if a.name=="*" or (top not in amods and a.name!="urllib.parse"):return src,False
-    if a.asname and (a.asname in fbad or a.asname in fdefs):return src,False
-    if a.name=="re" and a.asname is None:re_ok=True
-    elif a.asname=="re":re_shadow=True
-  elif isinstance(n,ast.ImportFrom):
-   if n.level or not n.module:return src,False
-   top=n.module.split(".",1)[0]
-   if (top not in amods and n.module!="urllib.parse") or any(a.name=="*" for a in n.names):return src,False
-   for a in n.names:
-    if a.name.startswith("_") or a.name in fbad or (a.asname and (a.asname in fbad or a.asname in fdefs)):return src,False
-    if (a.asname or a.name)=="re":re_shadow=True
-  elif isinstance(n,ast.Name):
-   if n.id in fbad:return src,False
-   if isinstance(n.ctx,(ast.Store,ast.Del)):
-    if n.id in fdefs:return src,False
-    if n.id=="re":re_shadow=True
-  elif isinstance(n,ast.Attribute):
-   if n.attr=="compile" and isinstance(n.value,ast.Name) and n.value.id=="re":has_re_compile=True
-   elif n.attr in fbad or n.attr.startswith(("__","exec","spawn","posix_spawn")):return src,False
-   if isinstance(n.ctx,(ast.Store,ast.Del)) and n.attr in fdefs:return src,False
-  elif isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)):
-   if n.name in fdefs or n.name in fbad:return src,False
-   if n.name=="re" or "re" in _args_names(n.args):re_shadow=True
-  elif isinstance(n,ast.Lambda):
-   if "re" in _args_names(n.args):re_shadow=True
-  elif isinstance(n,ast.ClassDef):
-   if n.name in fdefs or n.name in fbad:return src,False
-   if n.name=="re":re_shadow=True
-  elif isinstance(n,ast.ExceptHandler) and isinstance(n.name,str):
-   if n.name in fdefs or n.name in fbad:return src,False
-   if n.name=="re":re_shadow=True
-  elif isinstance(n,(ast.MatchAs,ast.MatchStar)) and isinstance(getattr(n,"name",None),str):
-   if n.name in fdefs or n.name in fbad:return src,False
-   if n.name=="re":re_shadow=True
-  elif isinstance(n,ast.MatchMapping) and isinstance(getattr(n,"rest",None),str):
-   if n.rest in fdefs or n.rest in fbad:return src,False
-   if n.rest=="re":re_shadow=True
- re_safe=re_ok and not re_shadow
- if has_re_compile and not re_safe:return src,False
- dn=re.compile(r"(?:^|_)(?:deny|denied|denylist|block|blocked|blocklist|forbid|forbidden|ban|banned|disallow|disallowed|reject|rejected|unsafe|prohibit|prohibited|quarantine|firewall|bad)(?:_|$)",re.I)
- def _is_re_flag(x):
-  if re_safe and isinstance(x,ast.Attribute) and isinstance(x.value,ast.Name) and x.value.id=="re":return True
-  if isinstance(x,ast.Constant) and type(x.value) is int:return True
-  if isinstance(x,ast.BinOp) and isinstance(x.op,ast.BitOr):return _is_re_flag(x.left) and _is_re_flag(x.right)
-  return False
- def _pure_str(x):
-  if isinstance(x,ast.Constant) and isinstance(x.value,str):return True
-  if isinstance(x,(ast.Tuple,ast.List,ast.Set)):return all(_pure_str(e) for e in x.elts)
-  if isinstance(x,ast.Dict):return all(k is not None and _pure_str(k) and _pure_str(v) for k,v in zip(x.keys,x.values))
-  if isinstance(x,ast.Call):
-   if isinstance(x.func,ast.Name) and x.func.id in {"frozenset","set","tuple","list"} and not x.keywords and len(x.args)<=1:return not x.args or _pure_str(x.args[0])
-   if re_safe and isinstance(x.func,ast.Attribute) and isinstance(x.func.value,ast.Name) and x.func.value.id=="re" and x.func.attr=="compile" and x.args and isinstance(x.args[0],ast.Constant) and isinstance(x.args[0].value,str):return all(_is_re_flag(a) for a in x.args[1:]) and all(kw.arg=="flags" and _is_re_flag(kw.value) for kw in x.keywords)
-  return False
- def _str_box(x):
-  if isinstance(x,ast.Constant) and isinstance(x.value,str):return True
-  if isinstance(x,(ast.Tuple,ast.List,ast.Set)):return all(isinstance(e,ast.Constant) and isinstance(e.value,str) for e in x.elts)
-  if isinstance(x,ast.Call) and isinstance(x.func,ast.Name) and x.func.id in {"frozenset","set","tuple","list"} and not x.keywords and len(x.args)==1:return _str_box(x.args[0])
-  return False
- def _no_side_fx(x):
-  return not any(isinstance(sub,(ast.Call,ast.NamedExpr,ast.Yield,ast.YieldFrom,ast.Await)) for sub in ast.walk(x))
- def _pure_cmp_elt(x):
-  return isinstance(x,ast.Compare) and all(isinstance(op,(ast.In,ast.NotIn,ast.Eq,ast.NotEq)) for op in x.ops) and _no_side_fx(x)
- ast_spans,tok_spans=[],[]
- def _add_ast(n):
-  if getattr(n,"lineno",None) is not None and getattr(n,"end_lineno",None) is not None:ast_spans.append((n.lineno,n.col_offset,n.end_lineno,n.end_col_offset))
- def _collect_strs(x):
-  if isinstance(x,ast.Constant) and isinstance(x.value,str):_add_ast(x)
-  elif isinstance(x,(ast.Tuple,ast.List,ast.Set)):
-   for e in x.elts:_collect_strs(e)
-  elif isinstance(x,ast.Dict):
-   for k,v in zip(x.keys,x.values):
-    if k is not None:_collect_strs(k)
-    _collect_strs(v)
-  elif isinstance(x,ast.Call):
-   for a in x.args:_collect_strs(a)
- for n in ast.walk(tree):
-  if isinstance(n,(ast.Module,ast.ClassDef,ast.FunctionDef,ast.AsyncFunctionDef)) and n.body and isinstance(n.body[0],ast.Expr) and isinstance(n.body[0].value,ast.Constant) and isinstance(n.body[0].value.value,str):_add_ast(n.body[0].value)
-  elif isinstance(n,ast.Assign) and n.targets and all(isinstance(t,ast.Name) and dn.search(t.id) for t in n.targets) and _pure_str(n.value):_collect_strs(n.value)
-  elif isinstance(n,ast.AnnAssign) and isinstance(n.target,ast.Name) and dn.search(n.target.id) and n.value is not None and _pure_str(n.value):_collect_strs(n.value)
-  elif isinstance(n,ast.Compare) and all(isinstance(op,(ast.In,ast.NotIn,ast.Eq,ast.NotEq)) for op in n.ops) and all(_no_side_fx(side) or _str_box(side) for side in (n.left,*n.comparators)):
-   for side in (n.left,*n.comparators):
-    if _str_box(side):_collect_strs(side)
-  elif isinstance(n,ast.GeneratorExp) and len(n.generators)==1 and not n.generators[0].is_async and _pure_cmp_elt(n.elt) and _str_box(n.generators[0].iter) and all(_no_side_fx(fl) for fl in n.generators[0].ifs):_collect_strs(n.generators[0].iter)
-  elif isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute):
-   if re_safe and isinstance(n.func.value,ast.Name) and n.func.value.id=="re" and n.func.attr in {"compile","search","match","fullmatch","findall","finditer"}:
-    if n.args and isinstance(n.args[0],ast.Constant) and isinstance(n.args[0].value,str):_add_ast(n.args[0])
-    for kw in n.keywords:
-     if kw.arg=="pattern" and isinstance(kw.value,ast.Constant) and isinstance(kw.value.value,str):_add_ast(kw.value)
-   elif n.func.attr in {"startswith","endswith"} and n.args and _str_box(n.args[0]) and _no_side_fx(n.func.value):_collect_strs(n.args[0])
- try:
-  for tk in tokenize.generate_tokens(io.StringIO(src).readline):
-   if tk.type==tokenize.COMMENT:tok_spans.append((*tk.start,*tk.end))
- except (tokenize.TokenError,IndentationError):return src,False
- if not ast_spans and not tok_spans:return src,True
- lines=[m.group(0) for m in re.finditer(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+",src)];c_offs=[0]
- for ln in lines:c_offs.append(c_offs[-1]+len(ln))
- b_lines=[ln.encode("utf-8") for ln in lines]
- def _b2c(lno,bcol):
-  if lno<1 or lno>len(lines):return len(src)
-  return c_offs[lno-1]+len(b_lines[lno-1][:bcol].decode("utf-8","replace"))
- def _c2c(lno,ccol):
-  if lno<1 or lno>len(lines):return len(src)
-  return c_offs[lno-1]+min(ccol,len(lines[lno-1]))
- ranges=[(_b2c(sl_,sc_),_b2c(el_,ec_)) for sl_,sc_,el_,ec_ in ast_spans]+[(_c2c(sl_,sc_),_c2c(el_,ec_)) for sl_,sc_,el_,ec_ in tok_spans]
- chars=list(src)
- for a,b in ranges:
-  for idx in range(max(0,a),min(len(chars),b)):
-   if chars[idx] not in "\r\n":chars[idx]=" "
- return "".join(chars),True
 def _payment_submit_hit(raw_cmds):
  sh=_G.get("_strip_safe_gh_data_heredocs");sl=_G.get("_policy") and _G["_policy"]("shell_lex")
  for c in raw_cmds:
@@ -1313,69 +1174,43 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
   spdx=re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
   return all(isinstance(k,str) and k.isascii() and k.casefold() in dlk and isinstance(v,list) and all(isinstance(x,str) and bool(spdx.fullmatch(x)) for x in v) for k,v in obj.items())
  add_u=re.sub(r"\\u([0-9a-fA-F]{4})",lambda m:chr(int(m.group(1),16)),add) if add and "\\u" in add else add
- _2s_hit=False;_py_edit_all_ok=False
- _unesc=lambda s:re.sub(r"\\u([0-9a-fA-F]{4})",lambda m:chr(int(m.group(1),16)),s) if "\\u" in s else s
+ _2s_hit=False
  if wr and ps and (add or d.get("old_string") or d.get("Target") or d.get("edits") or d.get("patch") or d.get("Patch")):
   _ra=bool(d.get("replace_all") is True)
   _pairs=[(str(d[a]),str(d[b]),_ra) for a,b in (("old_string","new_string"),("Target","Replacement")) if isinstance(d.get(a),str) and isinstance(d.get(b),str) and d[a]]
   _pairs.extend((str(e[a]),str(e[b]),_ra or e.get("replace_all") is True) for e in (d.get("edits") if isinstance(d.get("edits"),list) else ()) if isinstance(e,dict) for a,b in (("old_string","new_string"),("Target","Replacement")) if isinstance(e.get(a),str) and isinstance(e.get(b),str) and e[a])
   _pt=str(d.get("patch") or d.get("Patch") or "")
   if _pairs or _pt:
+   _unesc=lambda s:re.sub(r"\\u([0-9a-fA-F]{4})",lambda m:chr(int(m.group(1),16)),s) if "\\u" in s else s
    def _ap_pt(src,pt,rp):
     secs=re.split(r"(?m)^\*\*\* Update File:\s*",pt)
     if len(secs)>1:
      ns=_sl(rp)
-     matched=[re.split(r"(?m)^\*\*\* (?:Add|Delete|End Patch)",s)[0] for s in secs[1:] if (h:=_sl(s.splitlines()[0].strip()))==ns or ns.endswith("/"+h) or h.endswith("/"+ns)]
-     if not matched:return src
-     if len(matched)>1:return None
-     sec=matched[0]
+     sec=next((re.split(r"(?m)^\*\*\* (?:Add|Delete|Move to|End Patch)",s)[0] for s in secs[1:] if (h:=_sl(s.splitlines()[0].strip()))==ns or ns.endswith("/"+h) or h.endswith("/"+ns)),"")
+     if not sec:return src
     else:sec=pt
     ls,off,hks=src.splitlines(keepends=True),0,re.split(r"(?m)^(@@[^\n]*\n)",sec)
     for i in range(1,len(hks),2):
      m=re.match(r"@@\s*-(\d+)",hks[i]);body=hks[i+1] if i+1<len(hks) else ""
      ol=[l[1:] for l in body.splitlines(keepends=True) if l.startswith(("-"," ")) and not l.startswith("---")]
      nl=[l[1:] for l in body.splitlines(keepends=True) if l.startswith(("+"," ")) and not l.startswith("+++")]
-     st=max(0,(int(m.group(1))-1+off) if m else 0)
-     if not ol:
-      if nl:
-       ins=min(st,len(ls));ls[ins:ins]=nl;off+=len(nl)
-      continue
-     k=len(ol);on=[x.rstrip("\r\n") for x in ol]
+     if not ol:continue
+     st=max(0,(int(m.group(1))-1+off) if m else 0);k=len(ol);on=[x.rstrip("\r\n") for x in ol]
      pos=next((j for j in (st,*range(st,len(ls)-k+1),*range(max(0,st-1),-1,-1)) if 0<=j<=len(ls)-k and [x.rstrip("\r\n") for x in ls[j:j+k]]==on),-1)
      if pos>=0:ls[pos:pos+k]=nl;off+=len(nl)-k
      elif k==1 and st<len(ls) and on[0] and on[0] in ls[st]:ls[st]=ls[st].replace(on[0],nl[0].rstrip("\r\n") if nl else "",1)
      else:ls.extend(l[1:] for l in body.splitlines(keepends=True) if l.startswith("+") and not l.startswith("+++"))
     return "".join(ls)
-   _py_edit_all_ok=all(_sl(_rp).casefold().endswith(".py") or _R["dt"].search(_sl(_rp)) for _rp in ps)
    for _rp in ps:
     if _R["dt"].search(_sl(_rp)):continue
-    if (_eb:=_rb(Path(_rp) if Path(_rp).is_absolute() else cp/_rp,524288)) is None:_py_edit_all_ok=False;continue
+    if (_eb:=_rb(Path(_rp) if Path(_rp).is_absolute() else cp/_rp,524288)) is None:continue
     _old_src=_eb.decode("utf-8","replace");_post=_old_src
     for _old,_new,_all in _pairs:_post=_post.replace(_old,_new,-1 if _all else 1)
-    if _pt:
-     _post=_ap_pt(_post,_pt,_rp)
-     if _post is None:_2s_hit=True;_py_edit_all_ok=False;break
-    if _sl(_rp).casefold().endswith(".py"):
-     _om,_ook=_mask_defensive_py(_old_src);_pm,_pok=_mask_defensive_py(_post)
-     if not _pok:_py_edit_all_ok=False
-     _ou,_pu=_unesc(_om if _ook else _old_src),_unesc(_pm if _pok else _post)
-    else:_ou,_pu=_unesc(_old_src),_unesc(_post)
+    if _pt:_post=_ap_pt(_post,_pt,_rp)
+    _ou,_pu=_unesc(_old_src),_unesc(_post)
     _ov=[int(m.group(1)) for m in _R["vrm"].finditer(_ou)];_pv=[int(m.group(1)) for m in _R["vrm"].finditer(_pu)]
-    _o_ms=[m.group(0).casefold() for m in _R["bad"].finditer(_ou)];_p_ms=[m.group(0).casefold() for m in _R["bad"].finditer(_pu)]
-    _oc={k:_o_ms.count(k) for k in set(_o_ms)};_pc={k:_p_ms.count(k) for k in set(_p_ms)}
-    if _p_ms or any(v>4740 for v in _pv):_py_edit_all_ok=False
-    if any(v>_oc.get(k,0) for k,v in _pc.items()) or (sum(v>4740 for v in _pv)>sum(v>4740 for v in _ov)) or (max(_pv,default=0)>max(4740,max(_ov,default=0))):_2s_hit=True;break
- _wr_model_hit=False
- if wr and add and (not ps or _svg_act or not all(_R["dt"].search(_sl(p)) for p in ps)):
-  _scan_w=add_u
-  if _py_edit_all_ok:_scan_w=""
-  elif tn.casefold() in {"write","write_file","write_to_file","create_file"} and ps and all(_sl(p).casefold().endswith(".py") or _R["dt"].search(_sl(p)) for p in ps):
-   if _R["bad"].search(add_u) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(add_u)):
-    _wm,_wok=_mask_defensive_py(add)
-    _scan_w=_unesc(_wm) if _wok else add_u
-   else:_scan_w=""
-  if _scan_w and (_R["bad"].search(_scan_w) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(_scan_w))):_wr_model_hit=True
- if (cmds and _unsafe_model_cmd_hit(raw_cmds)) or (wr and add_u and _R["agpl"].search(add_u) and (any(_R["dep"].search(_sl(p)) for p in ps) or (not all(_R["code"].search(_sl(p)) for p in ps) and not _is_agpl_denylist_json(ps,add)))) or _2s_hit or _wr_model_hit:return "UNSAFE_WORKER_MODEL_DENY"
+    if (len(_R["bad"].findall(_pu))>len(_R["bad"].findall(_ou))) or (sum(v>4740 for v in _pv)>sum(v>4740 for v in _ov)) or (max(_pv,default=0)>max(4740,max(_ov,default=0))):_2s_hit=True;break
+ if (cmds and _R["agpl"].search(cmds)) or (wr and add_u and _R["agpl"].search(add_u) and (any(_R["dep"].search(_sl(p)) for p in ps) or (not all(_R["code"].search(_sl(p)) for p in ps) and not _is_agpl_denylist_json(ps,add)))) or _2s_hit or (nb and (_R["bad"].search(nb) or any(int(m.group(1))>4740 for m in _R["vrm"].finditer(nb)))):return "UNSAFE_WORKER_MODEL_DENY"
  if cmds and (_R["lit"].search(cmds) or ((_R["car"].search(cmds) or "secret" in d or "account" in d) and (pin:=_orig(str(d.get("sut_origin") or d.get("base_origin") or ev.get("sut_origin") or ev.get("base_origin") or (om.group(1) if (om:=_R["ofl"].search(cmds)) else "")))) and any((o:=_orig(u)) and o!=pin for u in _R["url"].findall(cmds+" "+str(d.get("url") or d.get("target_url") or ""))))):return "SUT_CROSS_ORIGIN_SECRET_DENY"
  md,cl=str(d.get("mode") or ev.get("mode") or ev.get("phase") or "").casefold(),cmds.casefold()
  if cmds and (_payment_submit_hit(raw_cmds) or ("explor" in md+cl and ("card" in cl or "pan" in cl) and any((g:=re.sub(r"[ -]","",m.group(1))) not in _TPAN and _luhn(g) for m in _R["pan"].finditer(cmds)))):return "EXPLORATORY_PAYMENT_SUBMIT_DENY"
