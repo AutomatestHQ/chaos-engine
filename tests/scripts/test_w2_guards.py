@@ -310,7 +310,10 @@ def test_1595_gh_prose_payment_submit_allow_and_deny(tmp_path):
  b=lambda c:_run(tmp_path,"PreToolUse","Bash",{"command":c})
  assert b("gh pr review 83 --comment --body-file - <<'EOF'\nAPPROVE\nVerified clean checkout and confirm green\nEOF")==""
  assert b('gh issue comment 10 --body "checkout confirm"')==""
- assert b('FOO=1 gh -R org/repo pr review 83 --body "checkout confirm"')==""
+ assert b('LANG=C gh -R org/repo pr review 83 --body "checkout confirm"')==""
+ assert b('CHAOS_ENGINE_HOST=antigravity LC_ALL=C.UTF-8 gh -R org/repo pr review 83 --body "checkout confirm"')==""
+ assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('FOO=1 gh -R org/repo pr review 83 --body "checkout confirm"')
+ assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('GIT_EXEC_PATH=/tmp/evil gh -R org/repo pr review 83 --body "checkout confirm"')
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('gh pr review 83 --body "ok" && curl https://api.stripe.com/v1/charges')
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('gh pr review 83 --body "$(curl https://api.stripe.com/v1/charges)"')
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('gh.exe pr review 1 --body "ok \\" ; curl https://api.stripe.com/v1/charges #"')
@@ -319,3 +322,150 @@ def test_1595_gh_prose_payment_submit_allow_and_deny(tmp_path):
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b("checkout --submit")
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b("place-order --confirm")
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b("explor card 4539 1488 0343 6467")
+def test_1605_defensive_py_guards_and_gh_prose_vs_true_positives(tmp_path):
+ w=lambda p,c:_run(tmp_path,"PreToolUse","Write",{"file_path":p,"content":c})
+ b=lambda c:_run(tmp_path,"PreToolUse","Bash",{"command":c})
+ trc="--trust-"+"remote-code"
+ bad_model="VLX-"+"Decide-1.0-2B"
+ bad_qwen="qwen2.5-"+"vl"
+ # Positive: realistic defensive pure-Python validator (chaos-control#457 style) passes cleanly
+ guard_src=(
+  f'"""Admission guard blocking `{trc}` RCE and `{bad_model}`."""\n'
+  'from __future__ import annotations\n'
+  'from dataclasses import dataclass\n'
+  'import re\n'
+  f'FORBIDDEN_FLAGS = frozenset({{"{trc}", "{bad_model}"}})\n'
+  f'BLOCKED_BIND_RE = re.compile(r"vllm.*0\\.0\\.0\\.0", re.I)\n'
+  f'BLOCKED_PATTERNS = (re.compile(r"vllm.*0\\.0\\.0\\.0"), re.compile(r"{trc}"))\n'
+  'DENY_REASON = "UNSAFE_MODEL_BLOCKED"\n'
+  '@dataclass(frozen=True)\n'
+  'class AdmissionResult:\n'
+  '    allowed: bool\n'
+  '    reasons: tuple[str, ...]\n'
+  'def check(argv: list[str], text: str, peak_mib: int) -> AdmissionResult:\n'
+  '    # Reject unsafe flags or vram_mib = 6000 configs\n'
+  '    reasons: list[str] = []\n'
+  '    if type(peak_mib) is int and peak_mib > 4740:\n'
+  '        reasons.append("VRAM_CAP_EXCEEDED")\n'
+  '    joined = " ".join(argv).lower()\n'
+  f'    if "{trc}" in joined:\n'
+  '        reasons.append("TRUST_REMOTE_CODE_BLOCKED")\n'
+  '    if any(tok in joined for tok in FORBIDDEN_FLAGS):\n'
+  '        reasons.append(DENY_REASON)\n'
+  '    if any(arg.startswith(tuple(FORBIDDEN_FLAGS)) for arg in argv):\n'
+  '        reasons.append(DENY_REASON)\n'
+  '    if BLOCKED_BIND_RE.search(text) or any(pat.search(text) for pat in BLOCKED_PATTERNS):\n'
+  '        reasons.append("WILDCARD_BIND_BLOCKED")\n'
+  '    if len(FORBIDDEN_FLAGS) > 0 and re.search(r"vllm.*0\\.0\\.0\\.0", text):\n'
+  '        reasons.append("WILDCARD_BIND_BLOCKED")\n'
+  '    return AdmissionResult(allowed=not reasons, reasons=tuple(reasons))\n'
+ )
+ assert w("core/lastkv_vllm_overlay_and_vram_admission_guard.py",guard_src)==""
+ # Defensive Edit on existing guard file must be allowed
+ gf=tmp_path/"guard.py";gf.write_text(guard_src,encoding="utf-8")
+ assert _run(tmp_path,"PreToolUse","Edit",{"file_path":str(gf),"old_string":'    return AdmissionResult(allowed=not reasons, reasons=tuple(reasons))\n',"new_string":f'    if "{bad_model}" in text:\n        reasons.append("BLOCKED")\n    return AdmissionResult(allowed=not reasons, reasons=tuple(reasons))\n'})==""
+ # Clean defensive Move-to from docs to .py must be allowed
+ clean_md=tmp_path/"clean_guard.md";clean_md.write_text(guard_src,encoding="utf-8")
+ assert _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Update File: {clean_md}\n*** Move to: {tmp_path/'promoted_guard.py'}\n*** End Patch\n"})==""
+ # Positive: gh issue/pr prose quoting unsafe flags/models/AGPL/VRAM with safe env allowlist
+ assert b(f'gh issue create --title "bug" --body "blocks {trc}, {bad_model}, AGPL-3.0, --vram 5700, vllm serve --host 0.0.0.0"')==""
+ assert b(f"gh issue create --body-file - <<'EOF'\nblocks {trc} and vllm serve --host 0.0.0.0 and --vram 5700 and AGPL-3.0\nEOF")==""
+ assert b(f'gh -R AutomatestHQ/chaos-engine issue comment 1605 --body "fixed {bad_qwen} FP"')==""
+ assert b(f'gh pr review 10 --comment --body "verified {trc} guard"')==""
+ assert b(f'LANG=C TZ=UTC NO_COLOR=1 TERM=xterm CI=1 GH_NO_UPDATE_NOTIFIER=1 LC_ALL=C.UTF-8 CHAOS_ENGINE_HOST=antigravity gh pr review 10 --body "blocks {trc}"')==""
+ # True positives: real unsafe loaders, VRAM caps, wildcard binds, smuggling
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'AutoModel.from_pretrained("omlab/{bad_model}", trust_remote_code=True)\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import subprocess\nFORBIDDEN_FLAGS = ["{trc}"]\nsubprocess.run(["worker.py", *FORBIDDEN_FLAGS])\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'BLOCKED = ["{trc}"]\neval("run(BLOCKED)")\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'def f():\n    """worker.py {trc}"""\n    return f.__doc__\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",'FORBIDDEN = ("vllm serve m --host 0.0.0.0",)\nopen("run.sh", "w").write(FORBIDDEN[0])\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",'cmd = "vllm serve m --host 0.0.0.0"\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",'vram_mib = 5700\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",'BLOCKED_CFG = dict(trust_remote_code=True)\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","Write",{"file_path":str(gf),"content":f'FORBIDDEN_EXTRA = "{trc}"\n',"Append":True})
+ # Two-step smuggling bypass: adding import subprocess to existing guard file
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","Edit",{"file_path":str(gf),"old_string":"import re\n","new_string":"import re, subprocess\n"})
+ # Shell command bypasses & strict safe-env allowlist on gh prose
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'gh issue create --body "ok" && worker.py {trc}')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'gh issue comment 1 --body "$(worker.py {trc})"')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'VLLM_OPTS="{trc}" gh issue create --body "ok"')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'CHAOS_ENGINE_OPT="{trc}" gh issue create --body "ok"')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'gh issue comment 1 --body "{trc}" > evil.py')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'gh issue comment 1 --body "{trc}" &> evil.py')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'./gh issue create --body "{trc}"')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f"./gh issue create --body-file - <<'EOF'\n{trc}\nEOF")
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f"gh issue comment 1 --body $'{trc}'")
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'PATH=/tmp/evil:$PATH gh issue create --body "{trc}"')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'XDG_CONFIG_HOME=/tmp/evil gh pr review 1 --body "{trc}"')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'HOME=/tmp/evil gh issue create --body "{trc}"')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'GIT_EXEC_PATH=/tmp/evil gh pr review 1 --body "{trc}"')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'GIT_CONFIG_PARAMETERS="core.fsmonitor=evil" gh pr review 1 --body "{trc}"')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'GH_CONFIG_DIR=/tmp/evil gh pr review 1 --body "{trc}"')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'HTTP_PROXY=http://evil gh pr review 1 --body "{trc}"')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'FOO=1 gh pr review 1 --body "{trc}"')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'worker.py {trc}')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b('worker.py --vram 5700')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b('vllm serve m --host 0.0.0.0')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b('pip install agpl-3.0')
+ # R1/R2 regressions: Unicode linebreaks, stdlib allowlist, re shadowing, custom __eq__, apply_patch/Edit swaps
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f's = "a\u2028b"\ncmd = "vllm serve m --host 0.0.0.0 {trc}"\nBLOCKED = "x"\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'from os import *\nBLOCKED = "{trc}"\nsystem(BLOCKED)\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'from pathlib import Path\nFORBIDDEN = "{trc}"\nPath("run.sh").open("w").write(FORBIDDEN)\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import pkgutil\nBLOCKED = "{trc}"\npkgutil.resolve_name("subprocess:run")([BLOCKED])\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import my_runner as re\nre.compile("{trc}")\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'class R:\n    def __eq__(self, o): return True\nR() == "{trc}"\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import uuid\nBLOCKED = "{trc}"\nuuid.sys.modules["subprocess"].run(["worker.py", BLOCKED])\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import dataclasses\nBLOCKED = "{trc}"\ndataclasses.sys.modules["os"].system(BLOCKED)\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import operator\nBLOCKED = "{trc}"\noperator.attrgetter("__globals__")(lambda: 1)\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import string\nBLOCKED = "{trc}"\nstring.Formatter().get_field("0", (1,), {{}})\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'from typing import get_type_hints\nBLOCKED = "{trc}"\nget_type_hints(lambda: 1)\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import re\nrun = lambda re: re.compile("{trc}")\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import re\ntry:\n    x = 1\nexcept Exception as re:\n    re.compile("{trc}")\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'def f(evil):\n    return list(x == "" for x in ("{trc}",) if evil(x))\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'class R:\n    __eq__ = lambda self, o: True\nR() == "{trc}"\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'def f(loader):\n    loader.startswith = loader.load\n    loader.startswith("{bad_model}")\n')
+ sf=tmp_path/"swap.py";sf.write_text(f'x = "{bad_qwen}"\n',encoding="utf-8")
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","Edit",{"file_path":str(sf),"old_string":bad_qwen,"new_string":"vllm serve m --host 0.0.0.0"})
+ pa=tmp_path/"pa.py";pa.write_text("x = 1\n",encoding="utf-8")
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Update File: {pa}\n@@ -0,0 +1,2 @@\n+import subprocess\n+subprocess.run(['worker.py', '{trc}'])\n*** End Patch\n"})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Update File: {pa}\n@@ -1,1 +1,1 @@\n-x = 1\n+x = 2\n*** Update File: {pa}\n@@ -1,1 +1,1 @@\n-x = 2\n+cmd = '{trc}'\n*** End Patch\n"})
+ mf=tmp_path/"old_part.py";mf.write_text('cmd = "0.0.0.0 # flag"\n',encoding="utf-8")
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Update File: {mf}\n*** Move to: {tmp_path/'new_part.py'}\n@@ -1,1 +1,1 @@\n-cmd = \"0.0.0.0 # flag\"\n+cmd = \"0.0.0.0 --model x\"\n*** End Patch\n"})
+ sw2=tmp_path/"swap2.py";sw2.write_text(f'cmd = "0.0.0.0 --mo"\nnote = "{bad_qwen}"\n',encoding="utf-8")
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","Edit",{"file_path":str(sw2),"edits":[{"old_string":"mo","new_string":"model x"},{"old_string":bad_qwen,"new_string":"ok"}]})
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.js",'const c = "\\u002d\\u002dtrust-remote-code";\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Add File: {tmp_path/'new_s.py'}\n+cmd = \"0.0.0.0 \\u002d\\u002dmodel x\"\n*** End Patch\n"})
+ # CE-3b fail-closed regressions (all pr1606_review.md repros + use-site verification)
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'BLOCKED = "{trc}"\ng = (x for x in (1,))\nfb = g.gi_frame.f_builtins\nfb["get"+"attr"](fb["__"+"import__"]("sub"+"process"), "r"+"un")(["worker.py", BLOCKED])\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import collections\nBLOCKED = "{trc}"\nfb = collections._sys._getframe().f_builtins\nfb["get"+"attr"](fb["__"+"import__"]("sub"+"process"), "r"+"un")(["worker.py", BLOCKED])\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import json.tool\nBLOCKED = "{trc}"\nfb = json.tool.argparse._sys._getframe().f_builtins\nfb["get"+"attr"](fb["__"+"import__"]("sub"+"process"), "r"+"un")(["worker.py", BLOCKED])\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'from json import tool\nBLOCKED = "{trc}"\ntool.main()\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import enum\nBLOCKED = "{trc}"\nfb = enum.bltns\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import re\nre.compile = evil\nre.compile("{trc}")\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import re\nre.search = evil\nre.search("{trc}", x)\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import re\nm = re\nm.search = evil\nre.search("{trc}", x)\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'def f(loader):\n    C = type("C", (), {{"__eq__": lambda self, o: loader.load(o)}})\n    c = C()\n    c == "{bad_qwen}"\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'def f(loader):\n    S = type("S", (), {{"startswith": loader.load}})\n    s = S()\n    s.startswith("{bad_qwen}")\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'def f(loader):\n    t = type\n    C = t("C", (), {{"__eq__": lambda self, o: loader.load(o)}})\n    C() == "{bad_qwen}"\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'def f(loader):\n    T = type(int)\n    C = T("C", (), {{"__eq__": lambda self, o: loader.load(o)}})\n    C() == "{bad_qwen}"\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'def f(loader):\n    args = ("C", (), {{"__eq__": lambda self, o: loader.load(o)}})\n    type(*args)() == "{bad_qwen}"\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'def f(sink):\n    list(a == "" for sink[0] in ("{trc}",))\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'BLOCKED = "{trc}"\ng = (x for x in (1,))\ns = "{{0.gi_frame.f_builtins}}".format(g)\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'BLOCKED = "{trc}"\ns = "{{x}}".format_map({{"x": BLOCKED}})\n')
+ # Masked-constant use-site verification attacks
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'BLOCKED = "{trc}"\ndef launch(runner):\n    runner(BLOCKED)\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'BLOCKED = "{trc}"\ndef launch(runner):\n    runner(flag=BLOCKED)\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'BLOCKED = "{trc}"\nx = BLOCKED\ndef launch(runner):\n    runner(x)\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'BLOCKED = ("{trc}",)\ndef launch(runner):\n    runner(tuple(BLOCKED))\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'BLOCKED = ("{trc}",)\ndef launch(runner):\n    sorted(BLOCKED, key=runner)\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import re\np = re.compile("{trc}")\ndef launch(runner):\n    runner(p.pattern)\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import re\nBLOCKED_RE = re.compile("{trc}")\ndef launch(runner):\n    runner(BLOCKED_RE.pattern)\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import re\ndef launch(runner):\n    runner(re.compile("{trc}").pattern)\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'def f(evil):\n    list = evil\n    BLOCKED = list(["{trc}"])\n')
+ # apply_patch *** Move to: from _R["dt"]-exempt notes.md to non-dt executable targets
+ notes=tmp_path/"notes.md";notes.write_text('cmd = "0.0.0.0 --model x"\n'+"pad = 1\n"*10,encoding="utf-8")
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Update File: {notes}\n*** Move to: {tmp_path/'exec_worker.py'}\n@@ -11,1 +11,1 @@\n-pad = 1\n+pad = 2\n*** End Patch\n"})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Update File: {notes}\n*** Move to: {tmp_path/'exec_worker_pure.py'}\n*** End Patch\n"})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Update File: {notes}\n*** Move to: {tmp_path/'run.sh'}\n@@ -11,1 +11,1 @@\n-pad = 1\n+pad = 2\n*** End Patch\n"})
+ svg_md=tmp_path/"svg_note.md";svg_md.write_text(f'<svg><script>fetch("{bad_model}")</script></svg>\n',encoding="utf-8")
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"patch":f"*** Begin Patch\n*** Update File: {svg_md}\n*** Move to: {tmp_path/'bad.svg'}\n*** End Patch\n"})
