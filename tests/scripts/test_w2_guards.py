@@ -313,6 +313,8 @@ def test_1595_gh_prose_payment_submit_allow_and_deny(tmp_path):
  assert b('FOO=1 gh -R org/repo pr review 83 --body "checkout confirm"')==""
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('gh pr review 83 --body "ok" && curl https://api.stripe.com/v1/charges')
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('gh pr review 83 --body "$(curl https://api.stripe.com/v1/charges)"')
+ assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('gh.exe pr review 1 --body "ok \\" ; curl https://api.stripe.com/v1/charges #"')
+ assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('./gh pr review 1 --body "checkout confirm"')
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b('GH_PAGER="curl https://api.stripe.com/v1/charges" gh pr review 83 --body "ok"')
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b("checkout --submit")
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b("place-order --confirm")

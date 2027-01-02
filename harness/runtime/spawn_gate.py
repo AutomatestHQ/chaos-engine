@@ -125,13 +125,13 @@ def collect_top_procs(limit:int=5):
  cap=min(max(1,_t(lambda:int(limit),(TypeError,ValueError))or 5),5)
  if os.name!="posix"or not(ps:=shutil.which("ps")):return []
  def r():
-  o=S.run([ps,"-eo","pid=,comm=,rss=,%cpu="],stdin=S.DEVNULL,capture_output=True,text=True,timeout=3,check=False)
+  o=S.run([ps,"-eo","pid=,comm=,rss=,%cpu="],stdin=S.DEVNULL,capture_output=True,text=True,timeout=3,check=False,env={**os.environ,"LC_ALL":"C"})
   if o.returncode!=0:return []
   rows=[]
   for ln in o.stdout.splitlines():
    pts=ln.split()
    if len(pts)<4:continue
-   pid=_t(lambda:int(pts[0]),ValueError);rss=_t(lambda:float(pts[-2]),ValueError);cpu=_t(lambda:float(pts[-1]),ValueError)
+   pid=_t(lambda:int(pts[0]),ValueError);rss=_t(lambda:float(pts[-2]),ValueError);cpu=_t(lambda:float(pts[-1].replace(",",".")),ValueError)
    nm=" ".join(pts[1:-2]).strip()
    if not nm or pid is None or pid<0 or rss is None or cpu is None:continue
    if not(math.isfinite(rss)and rss>=0 and math.isfinite(cpu)and cpu>=0):continue

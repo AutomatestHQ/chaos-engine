@@ -1588,3 +1588,10 @@ def test_1595_review_subject_lead_separation(tmp_path:Path)->None:
  assert GATE._review_subjects(repo)["foo-pr1"]==2
  blocked=GATE.record_review_round(r3,repo,tool_call_id="c1595-3",session_id="s1595")
  assert isinstance(blocked,str) and "(2/2)" in blocked and GATE._review_subjects(repo)["foo-pr1"]==2
+ lead_rev={"TypeName":"self","Role":"Delivery Lead","Prompt":"Read-only adversarial review of commit abc123.\nreview-subject: foo-pr1\nReport all P0/P1 findings and state PASS or FAIL."}
+ assert GATE.classify("invoke_subagent",lead_rev,())=="review"
+ lead_repo=tmp_path/"r1595-lead";(lead_repo/".git").mkdir(parents=True)
+ assert GATE.record_review_round(lead_rev,lead_repo,tool_call_id="c1595-l1",session_id="s1595-l") is None
+ assert GATE.record_review_round(lead_rev,lead_repo,tool_call_id="c1595-l2",session_id="s1595-l") is None
+ lead_blocked=GATE.record_review_round(lead_rev,lead_repo,tool_call_id="c1595-l3",session_id="s1595-l")
+ assert isinstance(lead_blocked,str) and "(2/2)" in lead_blocked and GATE._review_subjects(lead_repo)["foo-pr1"]==2

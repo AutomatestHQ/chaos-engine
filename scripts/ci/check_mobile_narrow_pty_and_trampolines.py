@@ -18,6 +18,8 @@ def strip_ansi(s: str) -> str:
     return ANSI_RE.sub("", s)
 
 def _read_nofollow(path: Path, cap: int) -> bytes:
+    if path.is_symlink() or getattr(path, "is_junction", lambda: False)():
+        raise ValueError(f"{path.name}: symlink")
     fd = os.open(str(path), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
     try:
         st = os.fstat(fd)
@@ -34,7 +36,7 @@ def _read_nofollow(path: Path, cap: int) -> bytes:
 
 class StageMetaV1Validator:
     """ADR-MOB-ARCH-002: .ce-stage-meta.json v1 & trampoline parity."""
-    KEYS = ("repository", "ref", "commit", "tarball_sha256")
+    KEYS = ("repo", "ref", "commit", "sha256")
 
     @classmethod
     def validate_payload(cls, d: Any) -> list[str]:
@@ -43,9 +45,9 @@ class StageMetaV1Validator:
         e = [f"missing:{k}" for k in cls.KEYS if not isinstance(d.get(k), str) or not d[k].strip()]
         if e:
             return e
-        if not REPO_RE.match(d["repository"]): e.append("bad repo")
+        if not REPO_RE.match(d["repo"]): e.append("bad repo")
         if not HEX40.match(d["commit"]): e.append("bad commit")
-        if not HEX64.match(d["tarball_sha256"]): e.append("bad tarball_sha256")
+        if not HEX64.match(d["sha256"]): e.append("bad sha256")
         return e
 
     @classmethod

@@ -871,28 +871,31 @@ def _resolve_from_stage_meta(repository: str, branch: str | None) -> tuple[str, 
  stage_root = Path(stage_env)
  try:
   import stat as _stat
-  parents_unsafe = any(
-   p.is_symlink() or bool(getattr(p, "is_junction", lambda: False)())
-   for p in (stage_root, *stage_root.parents)
-  )
   meta_path = stage_root / ".ce-stage-meta.json"
   tgz_path = stage_root / "src.tgz"
   if (
-   parents_unsafe
+   stage_root.is_symlink()
+   or _is_reparse(stage_root)
    or not stage_root.is_dir()
-   or not meta_path.is_file()
    or meta_path.is_symlink()
-   or not tgz_path.is_file()
+   or _is_reparse(meta_path)
+   or not meta_path.is_file()
    or tgz_path.is_symlink()
+   or _is_reparse(tgz_path)
+   or not tgz_path.is_file()
   ):
    return None
   flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
   meta_fd = os.open(str(meta_path), flags)
   try:
-   if not _stat.S_ISREG(os.fstat(meta_fd).st_mode):
+   meta_st = os.fstat(meta_fd)
+   if not _stat.S_ISREG(meta_st.st_mode) or meta_st.st_size > 8192:
     return None
    with os.fdopen(meta_fd, "rb", closefd=False) as mfh:
-    meta = json.loads(mfh.read(65536).decode("utf-8"))
+    raw_meta = mfh.read(8193)
+   if len(raw_meta) > 8192:
+    return None
+   meta = json.loads(raw_meta.decode("utf-8"))
   finally:
    os.close(meta_fd)
   if not isinstance(meta, dict):

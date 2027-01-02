@@ -57,7 +57,7 @@ if [ -n "$ce_bin" ] && [ -x "$ce_bin" ] && [ "${CHAOS_ENGINE_NO_NATIVE:-0}" != "
 fi
 if [ "$ce_off" = "1" ];then printf 'ChaosEngine: offline mode requires local chaos binary\n' >&2;exit 2;fi
 ce_py=""
-for _c in python3.14 python3 python "${HOME:-}/.local/bin/python3.14" ${XDG_DATA_HOME:-${HOME:-}/.local/share}/uv/python/cpython-3.14*/bin/python3.14 /usr/local/uv/python/cpython-3.14*/bin/python3.14; do
+for _c in python3.14 python3 python "${HOME:-}/.local/bin/python3.14" "${XDG_DATA_HOME:-${HOME:-}/.local/share}"/uv/python/cpython-3.14*/bin/python3.14 /usr/local/uv/python/cpython-3.14*/bin/python3.14; do
  if { command -v "$_c" >/dev/null 2>&1 || [ -x "$_c" ]; } && "$_c" -I -c 'import sys;raise SystemExit(0 if sys.version_info>=(3,14) else 1)' 2>/dev/null;then ce_py="$_c";break;fi
 done
 ce_stage="";ce_legacy=""

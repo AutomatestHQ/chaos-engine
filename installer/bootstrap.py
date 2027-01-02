@@ -3236,7 +3236,7 @@ class InstallReporter:
     return
    if self.cursor:
     self._render_locked()
-   elif self.current_operation == operation:
+   elif self._ephemeral_tty_log_enabled() and self.current_operation == operation:
     self._paint_ephemeral_log_status(operation, text)
    elif self._verbose:
     self.stream.write(self._truncate(f"  {operation}: {text}") + "\n")
@@ -3252,6 +3252,7 @@ class InstallReporter:
    if self.cursor:
     self._render_locked()
    elif self._verbose:
+    self._clear_ephemeral_log_status()
     self.stream.write(self._truncate(f"  {message}") + "\n")
     self.stream.flush()
 
@@ -3462,6 +3463,7 @@ class InstallReporter:
    and self._env.get("CHAOS_ENGINE_QUIET") != "1"
    ):
    # A pipe has no live frame. One line, not a tick per chunk (#67).
+    self._clear_ephemeral_log_status()
     self.stream.write(
     self._truncate(f"  ... download {self._byte_size(self._download_total, compact=self._width() < 64)}") + "\n"
     )
@@ -3864,6 +3866,7 @@ class InstallReporter:
   with self._lock:
    self._last_progress_at = self.clock()
    if not self.cursor or self._lines <= 0:
+    self._clear_ephemeral_log_status()
     self.stream.write(message + "\n")
     self.stream.flush()
     return
@@ -4236,6 +4239,8 @@ class InstallReporter:
    if self.cursor and self._lines:
     self.stream.write(f"\x1b[{self._lines}F\x1b[J")
     self.stream.flush()
+   else:
+    self._clear_ephemeral_log_status()
    self._lines = 0
    self._restore_cursor()
    self._remove_stderr_proxy()
@@ -6046,28 +6051,31 @@ def _resolve_from_stage_meta(repository: str, branch: str | None) -> tuple[str, 
  stage_root = Path(stage_env)
  try:
   import stat as _stat
-  parents_unsafe = any(
-   p.is_symlink() or bool(getattr(p, "is_junction", lambda: False)())
-   for p in (stage_root, *stage_root.parents)
-  )
   meta_path = stage_root / ".ce-stage-meta.json"
   tgz_path = stage_root / "src.tgz"
   if (
-   parents_unsafe
+   stage_root.is_symlink()
+   or _is_reparse(stage_root)
    or not stage_root.is_dir()
-   or not meta_path.is_file()
    or meta_path.is_symlink()
-   or not tgz_path.is_file()
+   or _is_reparse(meta_path)
+   or not meta_path.is_file()
    or tgz_path.is_symlink()
+   or _is_reparse(tgz_path)
+   or not tgz_path.is_file()
   ):
    return None
   flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
   meta_fd = os.open(str(meta_path), flags)
   try:
-   if not _stat.S_ISREG(os.fstat(meta_fd).st_mode):
+   meta_st = os.fstat(meta_fd)
+   if not _stat.S_ISREG(meta_st.st_mode) or meta_st.st_size > 8192:
     return None
    with os.fdopen(meta_fd, "rb", closefd=False) as mfh:
-    meta = json.loads(mfh.read(65536).decode("utf-8"))
+    raw_meta = mfh.read(8193)
+   if len(raw_meta) > 8192:
+    return None
+   meta = json.loads(raw_meta.decode("utf-8"))
   finally:
    os.close(meta_fd)
   if not isinstance(meta, dict):
@@ -7368,20 +7376,29 @@ def download_source(
  if stage_env and not manifest_failed and not pinned_env and local_clone is None and not (manifest_attempted and project is not None):
   stage_root = Path(stage_env)
   try:
-   parents_unsafe = any(
-    p.is_symlink() or bool(getattr(p, "is_junction", lambda: False)())
-    for p in (stage_root, *stage_root.parents)
-   )
+   stage_unsafe = stage_root.is_symlink() or bool(getattr(stage_root, "is_junction", lambda: False)())
    meta_path = stage_root / ".ce-stage-meta.json"
    if (
-    not parents_unsafe
+    not stage_unsafe
     and stage_root.is_dir()
     and meta_path.is_file()
     and not meta_path.is_symlink()
+    and not bool(getattr(meta_path, "is_junction", lambda: False)())
     and (stage_root / "harness/skills/chaos-engine/SKILL.md").is_file()
     and (stage_root / "installer" / "bootstrap.py").is_file()
    ):
-    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    import stat as _stat
+    mfd = os.open(str(meta_path), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    try:
+     mst = os.fstat(mfd)
+     if not _stat.S_ISREG(mst.st_mode) or mst.st_size > 8192:
+      raise ValueError("unsafe stage meta")
+     mraw = os.read(mfd, 8193)
+     if len(mraw) > 8192:
+      raise ValueError("unsafe stage meta")
+    finally:
+     os.close(mfd)
+    meta = json.loads(mraw.decode("utf-8"))
     meta_commit = str(meta.get("commit") or "").strip().casefold() if isinstance(meta, dict) else ""
     meta_repo = str(meta.get("repo") or "").strip() if isinstance(meta, dict) else ""
     meta_sha = str(meta.get("sha256") or "").strip().casefold() if isinstance(meta, dict) else ""

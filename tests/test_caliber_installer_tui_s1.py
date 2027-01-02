@@ -209,6 +209,83 @@ class CaliberInstallerTuiS1Tests(unittest.TestCase):
      vis = mod.strip_ansi_and_controls(wln)
      self.assertLessEqual(len(vis), cols - 1, f"cols={cols}: {vis!r} ({len(vis)})")
 
+ def test_verbose_pipe_and_dumb_term_emit_substeps_and_clear_ephemeral_wait(self) -> None:
+  mod = self._load_bootstrap_mod()
+  for label, env in (
+   ("pipe", {"TERM": "xterm-256color", "CHAOS_ENGINE_VERBOSE": "1", "COLUMNS": "80"}),
+   ("dumb", {"TERM": "dumb", "CHAOS_ENGINE_VERBOSE": "1", "COLUMNS": "80"}),
+  ):
+   buf = io.StringIO()
+   rep = mod.InstallReporter(stream=buf, environ=env)
+   rep.start("Install core")
+   rep.note_substep("Install core", "step-detail-visible")
+   rep.close()
+   self.assertIn("Install core: step-detail-visible", buf.getvalue(), label)
+  buf_ephem = io.StringIO()
+  rep_e = mod.InstallReporter(
+   stream=buf_ephem,
+   environ={"TERM": "tmux-256color", "TMUX": "/tmp/tmux-1,0,0", "COLUMNS": "69", "CHAOS_ENGINE_VERBOSE": "1"},
+  )
+  rep_e._tty = True
+  rep_e.cursor = False
+  for fn in (
+   lambda: rep_e.trace("trace-line"),
+   lambda: rep_e.begin_download(1024),
+   lambda: rep_e.note("stray-note"),
+   lambda: rep_e.close(),
+  ):
+   rep_e.start("Install core")
+   pos = buf_ephem.tell()
+   fn()
+   chunk = buf_ephem.getvalue()[pos:]
+   self.assertTrue(chunk.startswith("\r\x1b[2K"), f"WAIT line not cleared: {chunk!r}")
+
+ def test_verify_user_scope_install_hooks_probe_skip_guards(self) -> None:
+  import json as _json
+  from unittest.mock import patch as _patch
+  inst_mod = load_module("ce_inst_probe_skip", ROOT / "install.py")
+  commit = "a" * 40
+  shim_name = "chaosengine-harness.cmd" if __import__("os").name == "nt" else "chaosengine-harness"
+  def _run_case(write_receipt, *, symlink_receipt: bool = False) -> list[list[str]]:
+   calls: list[list[str]] = []
+   with tempfile.TemporaryDirectory() as td:
+    root = Path(td)
+    proj = root / "proj"
+    data = root / "data"
+    pay = data / "payload" / commit
+    (pay).mkdir(parents=True)
+    (data / "current").mkdir(parents=True)
+    (data / "bin").mkdir(parents=True)
+    proj.mkdir()
+    (data / "current" / "launch.py").write_text("# stub\n", encoding="utf-8")
+    (data / "bin" / shim_name).write_text("#!/bin/sh\n", encoding="utf-8")
+    rcpt = data / "user-receipt.json"
+    if symlink_receipt:
+     real = root / "real-receipt.json"
+     real.write_text(_json.dumps(write_receipt), encoding="utf-8")
+     try:
+      __import__("os").symlink(real, rcpt)
+     except OSError as exc:
+      self.skipTest(f"symlink unavailable: {exc}")
+    else:
+     rcpt.write_text(_json.dumps(write_receipt), encoding="utf-8")
+    def _fake_proc(argv, cwd, env, inp, fail):
+     calls.append(list(argv))
+    with _patch.object(inst_mod, "_proc", side_effect=_fake_proc):
+     inst_mod._verify_user_scope_install(proj, pay, data, root, skip_tools=True, provisioner=None, controller=None)
+   return calls
+  healthy_doc = {
+   "commit": commit,
+   "hooksProbe": {"passed": True, "commit": commit, "hosts": {"claude": {"passed": True}}},
+  }
+  self.assertEqual(_run_case(healthy_doc), [])
+  mismatch_doc = {
+   "commit": commit,
+   "hooksProbe": {"passed": True, "commit": "b" * 40, "hosts": {"claude": {"passed": True}}},
+  }
+  self.assertEqual(len(_run_case(mismatch_doc)), 1)
+  self.assertEqual(len(_run_case(healthy_doc, symlink_receipt=True)), 1)
+
 
 if __name__ == "__main__":
  unittest.main()

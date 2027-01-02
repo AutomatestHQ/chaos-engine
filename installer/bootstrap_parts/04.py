@@ -502,20 +502,29 @@ def download_source(
  if stage_env and not manifest_failed and not pinned_env and local_clone is None and not (manifest_attempted and project is not None):
   stage_root = Path(stage_env)
   try:
-   parents_unsafe = any(
-    p.is_symlink() or bool(getattr(p, "is_junction", lambda: False)())
-    for p in (stage_root, *stage_root.parents)
-   )
+   stage_unsafe = stage_root.is_symlink() or bool(getattr(stage_root, "is_junction", lambda: False)())
    meta_path = stage_root / ".ce-stage-meta.json"
    if (
-    not parents_unsafe
+    not stage_unsafe
     and stage_root.is_dir()
     and meta_path.is_file()
     and not meta_path.is_symlink()
+    and not bool(getattr(meta_path, "is_junction", lambda: False)())
     and (stage_root / "harness/skills/chaos-engine/SKILL.md").is_file()
     and (stage_root / "installer" / "bootstrap.py").is_file()
    ):
-    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    import stat as _stat
+    mfd = os.open(str(meta_path), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    try:
+     mst = os.fstat(mfd)
+     if not _stat.S_ISREG(mst.st_mode) or mst.st_size > 8192:
+      raise ValueError("unsafe stage meta")
+     mraw = os.read(mfd, 8193)
+     if len(mraw) > 8192:
+      raise ValueError("unsafe stage meta")
+    finally:
+     os.close(mfd)
+    meta = json.loads(mraw.decode("utf-8"))
     meta_commit = str(meta.get("commit") or "").strip().casefold() if isinstance(meta, dict) else ""
     meta_repo = str(meta.get("repo") or "").strip() if isinstance(meta, dict) else ""
     meta_sha = str(meta.get("sha256") or "").strip().casefold() if isinstance(meta, dict) else ""

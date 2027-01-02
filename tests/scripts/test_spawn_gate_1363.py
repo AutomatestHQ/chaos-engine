@@ -361,11 +361,19 @@ def test_1594_top_procs_on_pause_throttle_and_omitted_on_ok(monkeypatch,capsys):
  ])
  monkeypatch.setattr(SG.os,"name","posix")
  monkeypatch.setattr(SG.shutil,"which",lambda b:"/bin/ps" if b=="ps" else None)
- monkeypatch.setattr(SG.S,"run",lambda *a,**k:mock.Mock(returncode=0,stdout=ps_out))
+ seen_env=[]
+ def _fake_ps(*a,**k):
+  seen_env.append(k.get("env"))
+  return mock.Mock(returncode=0,stdout=ps_out)
+ monkeypatch.setattr(SG.S,"run",_fake_ps)
  parsed=SG.collect_top_procs(10)
+ assert seen_env and seen_env[0]["LC_ALL"]=="C"
  assert len(parsed)==5
  assert parsed[0]=={"name":"my helper","pid":102,"rss_mib":100.0,"cpu_pct":88.4}
  assert [p["pid"] for p in parsed]==[102,101,103,104,105]
+ monkeypatch.setattr(SG.S,"run",lambda *a,**k:mock.Mock(returncode=0,stdout="107 locale_proc 20480 42,7\n108 ok_proc 10240 1,5\n"))
+ loc_parsed=SG.collect_top_procs(5)
+ assert loc_parsed==[{"name":"locale_proc","pid":107,"rss_mib":20.0,"cpu_pct":42.7},{"name":"ok_proc","pid":108,"rss_mib":10.0,"cpu_pct":1.5}]
  monkeypatch.setattr(SG.S,"run",mock.Mock(side_effect=SG.S.TimeoutExpired(["ps"],3)))
  assert SG.collect_top_procs()==[]
  monkeypatch.setattr(SG.os,"name","nt")

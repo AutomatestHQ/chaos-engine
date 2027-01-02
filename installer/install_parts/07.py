@@ -1844,9 +1844,18 @@ def _verify_user_scope_install(project,pay,data,source,*,skip_tools,provisioner,
  cwd=project if project.exists()else data
  _claude_verified=False
  try:
-  _rcpt_doc=json.loads(receipt.read_text(encoding='utf-8'))
-  _hp=((_rcpt_doc.get('hookProbes') or _rcpt_doc.get('probes') or {}).get('claude')) if isinstance(_rcpt_doc,dict) else None
-  _claude_verified=bool(isinstance(_hp,dict) and (_hp.get('healthy') is True or _hp.get('status') in {'ok','healthy','verified'}))
+  if not receipt.is_symlink():
+   _rcpt_doc=json.loads(receipt.read_text(encoding='utf-8'))
+   _hp=_rcpt_doc.get('hooksProbe') if isinstance(_rcpt_doc,dict) and _rcpt_doc.get('commit')==pay.name else None
+   _hosts=_hp.get('hosts') if isinstance(_hp,dict) else None
+   _claude_host=_hosts.get('claude') if isinstance(_hosts,dict) else None
+   _claude_verified=bool(
+    isinstance(_hp,dict)
+    and _hp.get('passed') is True
+    and _hp.get('commit')==pay.name
+    and isinstance(_claude_host,dict)
+    and _claude_host.get('passed') is True
+   )
  except Exception:
   _claude_verified=False
  if not _claude_verified:

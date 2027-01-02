@@ -222,15 +222,17 @@ def _is_git_rm_cached_only(seg,sl=None):
   if t.startswith("-") and t!="-":return False
  return cached
 def _is_gh_prose_cmd(seg,sl=None):
- if not seg:return False
- if (sl.has_command_substitution(seg) if sl is not None else any(t in seg for t in ("$(","`","<(",">("))):return False
+ if not seg or any(t in seg for t in (r'\"',"`","$(","<(",">(")):return False
+ if sl is not None and sl.has_command_substitution(seg):return False
  try:parts=shlex.split(seg)
  except ValueError:return False
  i=0
  while i<len(parts) and re.match(r"^[A-Za-z_]\w*=",parts[i]):
   if _R["pay"].search(parts[i]):return False
   i+=1
- if i>=len(parts) or parts[i].replace("\\","/").rsplit("/",1)[-1].casefold() not in {"gh","gh.exe"}:return False
+ if i>=len(parts):return False
+ exe=parts[i]
+ if "/" in exe or "\\" in exe or exe.casefold() not in {"gh","gh.exe"}:return False
  i+=1
  while i<len(parts):
   t=parts[i]

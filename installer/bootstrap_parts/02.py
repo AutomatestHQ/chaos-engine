@@ -125,7 +125,7 @@ class InstallReporter:
     return
    if self.cursor:
     self._render_locked()
-   elif self.current_operation == operation:
+   elif self._ephemeral_tty_log_enabled() and self.current_operation == operation:
     self._paint_ephemeral_log_status(operation, text)
    elif self._verbose:
     self.stream.write(self._truncate(f"  {operation}: {text}") + "\n")
@@ -141,6 +141,7 @@ class InstallReporter:
    if self.cursor:
     self._render_locked()
    elif self._verbose:
+    self._clear_ephemeral_log_status()
     self.stream.write(self._truncate(f"  {message}") + "\n")
     self.stream.flush()
 
@@ -351,6 +352,7 @@ class InstallReporter:
    and self._env.get("CHAOS_ENGINE_QUIET") != "1"
    ):
    # A pipe has no live frame. One line, not a tick per chunk (#67).
+    self._clear_ephemeral_log_status()
     self.stream.write(
     self._truncate(f"  ... download {self._byte_size(self._download_total, compact=self._width() < 64)}") + "\n"
     )
@@ -753,6 +755,7 @@ class InstallReporter:
   with self._lock:
    self._last_progress_at = self.clock()
    if not self.cursor or self._lines <= 0:
+    self._clear_ephemeral_log_status()
     self.stream.write(message + "\n")
     self.stream.flush()
     return
@@ -1125,6 +1128,8 @@ class InstallReporter:
    if self.cursor and self._lines:
     self.stream.write(f"\x1b[{self._lines}F\x1b[J")
     self.stream.flush()
+   else:
+    self._clear_ephemeral_log_status()
    self._lines = 0
    self._restore_cursor()
    self._remove_stderr_proxy()
