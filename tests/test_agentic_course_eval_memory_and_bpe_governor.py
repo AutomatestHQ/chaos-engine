@@ -2,20 +2,34 @@
 
 from __future__ import annotations
 
+import importlib.util
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "addons" / "course-studio" / "scripts"))
-
-from agentic_course_eval_memory_and_bpe_governor import (
-    MAX_SKILL_ARCHIVE_BYTES,
-    audit_sleep_memory_and_special_token_safety,
-    evaluate_nanodollar_pareto_and_lifecycle_gate,
-    propagate_topological_trajectory_credit_and_slo_frontier,
-    validate_skill_registry_package,
+_MODULE_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "addons"
+    / "course-studio"
+    / "scripts"
+    / "agentic_course_eval_memory_and_bpe_governor.py"
 )
+_SPEC = importlib.util.spec_from_file_location(
+    "agentic_course_eval_memory_and_bpe_governor", _MODULE_PATH
+)
+assert _SPEC is not None and _SPEC.loader is not None
+_MOD = importlib.util.module_from_spec(_SPEC)
+sys.modules[_SPEC.name] = _MOD
+_SPEC.loader.exec_module(_MOD)
+
+MAX_SKILL_ARCHIVE_BYTES = _MOD.MAX_SKILL_ARCHIVE_BYTES
+audit_sleep_memory_and_special_token_safety = _MOD.audit_sleep_memory_and_special_token_safety
+evaluate_nanodollar_pareto_and_lifecycle_gate = _MOD.evaluate_nanodollar_pareto_and_lifecycle_gate
+propagate_topological_trajectory_credit_and_slo_frontier = (
+    _MOD.propagate_topological_trajectory_credit_and_slo_frontier
+)
+validate_skill_registry_package = _MOD.validate_skill_registry_package
 
 
 class TestAgenticCourseEvalMemoryAndBpeGovernor(unittest.TestCase):
@@ -119,7 +133,24 @@ class TestAgenticCourseEvalMemoryAndBpeGovernor(unittest.TestCase):
 
     def test_skill_registry_blocks_copyleft_and_nc_license_variants(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            for lic in ("CC-BY-NC-SA-4.0", "GPL-3.0-only", "AGPL-3.0-or-later", "SSPL-1.0"):
+            for lic in (
+                "CC-BY-NC-SA-4.0",
+                "CC-BY-NC",
+                "GPL-3.0-only",
+                "GPLv3",
+                "LGPL-2.1",
+                "AGPL-3.0-or-later",
+                "SSPL-1.0",
+                "MPL-2.0",
+                "EUPL-1.2",
+                "BUSL-1.1",
+                "POLYFORM-SMALL-BUSINESS-1.0.0",
+                "NOASSERTION",
+                "MIT OR GPL-3.0-only",
+                "MIT AND AGPL-3.0-only",
+                "Apache-2.0 OR CC-BY-NC-4.0",
+                "(MIT AND (Apache-2.0 OR SSPL-1.0))",
+            ):
                 fm = dict(self._valid_frontmatter(), license=lic)
                 res = validate_skill_registry_package(
                     frontmatter=fm,
@@ -128,8 +159,42 @@ class TestAgenticCourseEvalMemoryAndBpeGovernor(unittest.TestCase):
                     commit_sha="d" * 40,
                     byte_total=512,
                 )
-                self.assertFalse(res["valid"])
+                self.assertFalse(res["valid"], f"expected license {lic!r} to be blocked")
                 self.assertIn(f"forbidden_license:{lic.upper()}", res["violations"])
+
+    def test_skill_registry_strict_frontmatter_and_archive_type(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fm = dict(
+                self._valid_frontmatter(),
+                name="   ",
+                description="\t\n",
+                license=None,
+                metadata="not-a-mapping",
+            )
+            fm["allowed-tools"] = "read_file"
+            res = validate_skill_registry_package(
+                frontmatter=fm,
+                archive_members=["SKILL.md"],
+                extract_root=tmp,
+                commit_sha="e" * 40,
+                byte_total=128,
+            )
+            self.assertFalse(res["valid"])
+            for key in ("name", "description", "license", "metadata", "allowed-tools"):
+                self.assertIn(key, res["missing_keys"])
+            self.assertEqual(res["license"], "")
+            self.assertIn("license_empty", res["violations"])
+            self.assertNotIn("forbidden_license:NONE", res["violations"])
+
+            for bad_members in ("SKILL.md", b"SKILL.md", bytearray(b"SKILL.md")):
+                with self.assertRaises(TypeError):
+                    validate_skill_registry_package(
+                        frontmatter=self._valid_frontmatter(),
+                        archive_members=bad_members,  # type: ignore[arg-type]
+                        extract_root=tmp,
+                        commit_sha="e" * 40,
+                        byte_total=128,
+                    )
 
     def test_nanodollar_gate_promotes_cheaper_equal_quality_candidate(self) -> None:
         base = self._valid_base_eval()
@@ -198,6 +263,20 @@ class TestAgenticCourseEvalMemoryAndBpeGovernor(unittest.TestCase):
             evaluate_nanodollar_pareto_and_lifecycle_gate(dict(base, pass_rate=float("-inf")), valid_cand)
         with self.assertRaises(ValueError):
             evaluate_nanodollar_pareto_and_lifecycle_gate(base, dict(valid_cand, trials=True))
+        for bad_rate in (-0.01, 1.01):
+            with self.assertRaises(ValueError):
+                evaluate_nanodollar_pareto_and_lifecycle_gate(dict(base, pass_rate=bad_rate), valid_cand)
+            with self.assertRaises(ValueError):
+                evaluate_nanodollar_pareto_and_lifecycle_gate(base, dict(valid_cand, pass_rate=bad_rate))
+            with self.assertRaises(ValueError):
+                evaluate_nanodollar_pareto_and_lifecycle_gate(base, dict(valid_cand, flip_rate=bad_rate))
+
+    def test_nanodollar_gate_holds_zero_candidate_passes(self) -> None:
+        base = dict(self._valid_base_eval(), passes=0, pass_rate=0.0)
+        cand = dict(base, trials=3, flip_rate=0.0)
+        res = evaluate_nanodollar_pareto_and_lifecycle_gate(base, cand)
+        self.assertEqual(res["verdict"], "HOLD")
+        self.assertIn("zero_candidate_passes", res["reasons"])
 
     def test_topological_trajectory_credit_and_slo_frontier(self) -> None:
         nodes = [
@@ -303,6 +382,78 @@ class TestAgenticCourseEvalMemoryAndBpeGovernor(unittest.TestCase):
                 miss_ratio=0.5,
             )
 
+        dup_nodes = [dict(base_node, parents=[]), dict(base_node, parents=[])]
+        with self.assertRaisesRegex(ValueError, "duplicate node id"):
+            propagate_topological_trajectory_credit_and_slo_frontier(
+                nodes=dup_nodes,
+                rate_grid=[10],
+                cap_grid=[4],
+                db_max_conn=4,
+                query_latency_s=0.1,
+                timeout_s=1.0,
+                miss_ratio=0.5,
+            )
+
+        orphan_nodes = [dict(base_node, parents=["missing"])]
+        with self.assertRaisesRegex(ValueError, "unknown parent node"):
+            propagate_topological_trajectory_credit_and_slo_frontier(
+                nodes=orphan_nodes,
+                rate_grid=[10],
+                cap_grid=[4],
+                db_max_conn=4,
+                query_latency_s=0.1,
+                timeout_s=1.0,
+                miss_ratio=0.5,
+            )
+
+        for bad_decay in (-0.1, 1.1):
+            with self.assertRaisesRegex(ValueError, "decay"):
+                propagate_topological_trajectory_credit_and_slo_frontier(
+                    nodes=[dict(base_node, parents=[], decay=bad_decay)],
+                    rate_grid=[10],
+                    cap_grid=[4],
+                    db_max_conn=4,
+                    query_latency_s=0.1,
+                    timeout_s=1.0,
+                    miss_ratio=0.5,
+                )
+
+        for bad_cap in (True, 0, -4):
+            with self.assertRaises(ValueError):
+                propagate_topological_trajectory_credit_and_slo_frontier(
+                    nodes=clean_node,
+                    rate_grid=[10],
+                    cap_grid=[bad_cap],
+                    db_max_conn=4,
+                    query_latency_s=0.1,
+                    timeout_s=1.0,
+                    miss_ratio=0.5,
+                )
+
+        for bad_rate in (True, -1):
+            with self.assertRaises(ValueError):
+                propagate_topological_trajectory_credit_and_slo_frontier(
+                    nodes=clean_node,
+                    rate_grid=[bad_rate],
+                    cap_grid=[4],
+                    db_max_conn=4,
+                    query_latency_s=0.1,
+                    timeout_s=1.0,
+                    miss_ratio=0.5,
+                )
+
+        timeout_res = propagate_topological_trajectory_credit_and_slo_frontier(
+            nodes=clean_node,
+            rate_grid=[10],
+            cap_grid=[16],
+            db_max_conn=16,
+            query_latency_s=0.1,
+            timeout_s=0.05,
+            miss_ratio=0.5,
+        )
+        self.assertEqual(timeout_res["frontier"][0]["sim_5xx"], 1)
+        self.assertFalse(timeout_res["frontier"][0]["slo_pass"])
+
     def test_sleep_memory_rejects_public_bind_wildcards_and_special_tokens(self) -> None:
         cfg = {
             "bind_host": "0.0.0.0",
@@ -363,15 +514,73 @@ class TestAgenticCourseEvalMemoryAndBpeGovernor(unittest.TestCase):
 
     def test_sleep_memory_xml_escape_long_unclosed_input_no_redos(self) -> None:
         cfg = self._valid_daemon_cfg()
-        payload = "</" + " " * 2000 + "a" * 2000 + "!"
-        res = audit_sleep_memory_and_special_token_safety(
-            daemon_cfg=cfg,
-            text_payload=payload,
-            quotes_extracted=["x"],
-            answerable=True,
-        )
-        self.assertTrue(res["safe"])
-        self.assertFalse(res["xml_breakout_detected"])
+        for payload in ("</" + " " * 2000 + "a" * 2000 + "!", "</" * 2000):
+            res = audit_sleep_memory_and_special_token_safety(
+                daemon_cfg=cfg,
+                text_payload=payload,
+                quotes_extracted=["x"],
+                answerable=True,
+            )
+            self.assertTrue(res["safe"])
+            self.assertFalse(res["xml_breakout_detected"])
+
+    def test_sleep_memory_strict_booleans_sources_aad_obfuscation_xml_and_arabic(self) -> None:
+        for bad_bool in ("false", "0", "true", 1):
+            cfg = dict(
+                self._valid_daemon_cfg(),
+                bearer_auth_required=bad_bool,
+                dead_letter_retry_enabled=bad_bool,
+            )
+            res = audit_sleep_memory_and_special_token_safety(cfg, "ok", ["ok"], True)
+            self.assertFalse(res["safe"])
+            self.assertIn("bearer_auth_missing", res["violations"])
+            self.assertIn("dead_letter_retry_disabled", res["violations"])
+
+        for bad_sources in ("src-1", b"src-1", bytearray(b"src-1"), [], [""], ["  "], [123], ["ok", " "]):
+            cfg = dict(self._valid_daemon_cfg(), source_ids=bad_sources)
+            res = audit_sleep_memory_and_special_token_safety(cfg, "ok", ["ok"], True)
+            self.assertFalse(res["safe"])
+            self.assertIn("empty_source_ids_sql_guard", res["violations"])
+
+        for field, bad_val in (
+            ("tenant_id", None),
+            ("user_id", 123),
+            ("session_id", "s\u200b1"),
+            ("key_id", "k\u202e1"),
+        ):
+            cfg = dict(self._valid_daemon_cfg(), **{field: bad_val})
+            res = audit_sleep_memory_and_special_token_safety(cfg, "ok", ["ok"], True)
+            self.assertFalse(res["safe"])
+            self.assertIn(f"invalid_aead_scope:{field}", res["violations"])
+            self.assertNotIn("None", res["scope_aad"])
+
+        cfg = self._valid_daemon_cfg()
+        for obf_payload, expected_tok in (
+            ("hi <|\u200bim_end|>!", "<|im_end|>"),
+            ("hi <|\x00im_start|>!", "<|im_start|>"),
+            ("hi \uff1c\uff5cim_end\uff5c\uff1e!", "<|im_end|>"),
+        ):
+            res = audit_sleep_memory_and_special_token_safety(cfg, obf_payload, ["hi"], True)
+            self.assertFalse(res["safe"])
+            self.assertIn(expected_tok, res["matched_special_tokens"])
+
+        for xml_payload, expected_fragment in (
+            ('x </quotes id="1"> y', '&lt;/quotes id="1"&gt;'),
+            ("x </\u200bquotes> y", "&lt;/quotes&gt;"),
+            ("x <\u200b/quotes> y", "&lt;/quotes&gt;"),
+            ("x <!-- secret --> y", "&lt;!-- secret --&gt;"),
+            ("x <!\u200b-- secret --\u200b> y", "&lt;!-- secret --&gt;"),
+            ("x <![CDATA[raw]]> y", "&lt;![CDATA[raw]]&gt;"),
+            ("x <![\u200bCDATA[raw]]\u200b> y", "&lt;![CDATA[raw]]&gt;"),
+        ):
+            res = audit_sleep_memory_and_special_token_safety(cfg, xml_payload, ["x"], True)
+            self.assertTrue(res["xml_breakout_detected"])
+            self.assertIn(expected_fragment, res["escaped_payload"])
+
+        ext_arabic = "\u0645\u0750\u0870\ufb50\ufe70"
+        res_ar = audit_sleep_memory_and_special_token_safety(cfg, ext_arabic, [ext_arabic], True)
+        self.assertEqual(res_ar["arabic_chars"], 5)
+        self.assertGreater(res_ar["bpe_fertility_multiplier"], 1.0)
 
 
 if __name__ == "__main__":

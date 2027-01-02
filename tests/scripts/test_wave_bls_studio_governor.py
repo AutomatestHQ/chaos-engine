@@ -23,14 +23,16 @@ class WaveBlsStudioGovernorTests(unittest.TestCase):
         self.assertEqual(grid.step_to_ns(1, 0, 0), 2_000_000_000)
         self.assertAlmostEqual(grid.nearest_grid_drift_ms(2_000_000_000), 0.0)
         self.assertAlmostEqual(grid.nearest_grid_drift_ms(2_004_000_000), 4.0)
+        triplet = MOD.BeatGridClock(bpm=120.0, beats_per_bar=4, subdivisions=3)
+        self.assertEqual(triplet.step_to_ns(100, 0, 0), 200_000_000_000)
+        self.assertAlmostEqual(triplet.nearest_grid_drift_ms(200_000_000_000), 0.0)
 
     def test_invalid_beatgrid_rejected(self) -> None:
-        with self.assertRaises(ValueError):
-            MOD.BeatGridClock(bpm=0.0)
-        with self.assertRaises(ValueError):
-            MOD.BeatGridClock(bpm=float("nan"))
-        with self.assertRaises(ValueError):
-            MOD.BeatGridClock(bpm=float("inf"))
+        for bad_bpm in (0.0, 0.5, 1e-308, 400.1, float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                MOD.BeatGridClock(bpm=bad_bpm)
+        self.assertEqual(MOD.BeatGridClock(bpm=1.0).beat_duration_ns, 60_000_000_000)
+        self.assertEqual(MOD.BeatGridClock(bpm=400.0).beat_duration_ns, 150_000_000)
         with self.assertRaises(ValueError):
             MOD.BeatGridClock(bpm=120.0).step_to_ns(-1, 0, 0)
         with self.assertRaises(ValueError):
@@ -96,6 +98,33 @@ class WaveBlsStudioGovernorTests(unittest.TestCase):
         self.assertFalse(res["l1_budget_ok"])
         self.assertFalse(res["archive_cap_ok"])
         self.assertFalse(res["vram_ok"])
+
+    def test_bare_str_bytes_rejected_and_rule_count_deduped(self) -> None:
+        for bad in ("musetalk", b"musetalk", bytearray(b"musetalk")):
+            with self.assertRaises(TypeError):
+                MOD.evaluate_studio_governance(
+                    l1_bytes=7083,
+                    design_skills_entries=33,
+                    requested_surfaces=bad,  # type: ignore[arg-type]
+                    vram_peak_mib=2048,
+                )
+            with self.assertRaises(TypeError):
+                MOD.evaluate_studio_governance(
+                    l1_bytes=7083,
+                    design_skills_entries=33,
+                    requested_surfaces=[],
+                    vram_peak_mib=2048,
+                    active_rules=bad,  # type: ignore[arg-type]
+                )
+        res = MOD.evaluate_studio_governance(
+            l1_bytes=7083,
+            design_skills_entries=33,
+            requested_surfaces=[],
+            vram_peak_mib=2048,
+            active_rules=list(MOD.THIRTY_PRERENDER_RULES) + ["PopIn", "PopIn"],
+        )
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["rule_count"], 30)
 
 
 if __name__ == "__main__":

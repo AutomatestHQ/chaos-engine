@@ -87,13 +87,14 @@ def attest_and_verify_manifest(
     elif not isinstance(expected_digest, str):
         ok = False
     else:
-        ok = hmac.compare_digest(sig, expected_digest)
+        ok = hmac.compare_digest(sig.encode("ascii"), expected_digest.encode("utf-8"))
 
     authenticated = bool(
-        ok
+        expected_digest is not None
         and isinstance(pinned_key_id, str)
         and pinned_key_id
         and pinned_key_id in trusted_pins
+        and ok
     )
     return {
         "scheme": "sorted-keys-v1",

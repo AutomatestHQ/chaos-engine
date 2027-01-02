@@ -87,9 +87,9 @@ class BeatGridClock:
 
     def __post_init__(self) -> None:
         if isinstance(self.bpm, bool) or not isinstance(self.bpm, (int, float)):
-            raise ValueError("bpm must be in (0, 400]")
-        if not math.isfinite(self.bpm) or self.bpm <= 0.0 or self.bpm > 400.0:
-            raise ValueError("bpm must be in (0, 400]")
+            raise ValueError("bpm must be in [1.0, 400.0]")
+        if not math.isfinite(self.bpm) or self.bpm < 1.0 or self.bpm > 400.0:
+            raise ValueError("bpm must be in [1.0, 400.0]")
         bpb = _require_non_bool_int(self.beats_per_bar, "beats_per_bar")
         subs = _require_non_bool_int(self.subdivisions, "subdivisions")
         if bpb < 1 or subs < 1:
@@ -106,17 +106,16 @@ class BeatGridClock:
         if bar_i < 0 or beat_i < 0 or sub_i < 0:
             raise ValueError("bar, beat, and sub must be non-negative")
         total_subs = ((bar_i * self.beats_per_bar + beat_i) * self.subdivisions) + sub_i
-        sub_ns = self.beat_duration_ns // self.subdivisions
-        return total_subs * sub_ns
+        return int(round((total_subs * 60.0 / (self.bpm * self.subdivisions)) * NS_PER_SECOND))
 
     def nearest_grid_drift_ms(self, timestamp_ns: int) -> float:
         ts = _require_non_bool_int(timestamp_ns, "timestamp_ns")
         if ts < 0:
             raise ValueError("timestamp_ns must be >= 0")
-        sub_ns = max(1, self.beat_duration_ns // self.subdivisions)
-        rem = ts % sub_ns
-        dist_ns = min(rem, sub_ns - rem)
-        return dist_ns / 1_000_000.0
+        sub_ns_f = (60.0 / (self.bpm * self.subdivisions)) * NS_PER_SECOND
+        nearest_idx = round(ts / sub_ns_f)
+        nearest_ns = int(round(nearest_idx * sub_ns_f))
+        return abs(ts - nearest_ns) / 1_000_000.0
 
 
 def evaluate_studio_governance(
@@ -127,12 +126,17 @@ def evaluate_studio_governance(
     vram_peak_mib: int,
     active_rules: Sequence[str] = THIRTY_PRERENDER_RULES,
 ) -> dict[str, object]:
+    if isinstance(requested_surfaces, (str, bytes, bytearray)):
+        raise TypeError("requested_surfaces must be a sequence of strings, not str/bytes")
+    if isinstance(active_rules, (str, bytes, bytearray)):
+        raise TypeError("active_rules must be a sequence of strings, not str/bytes")
+    active_rule_set = set(active_rules)
     blocked = sorted(
         norm
         for s in requested_surfaces
         if (norm := s.strip().lower()) in HARD_FIREWALLED_SURFACES
     )
-    missing_rules = sorted(set(THIRTY_PRERENDER_RULES) - set(active_rules))
+    missing_rules = sorted(set(THIRTY_PRERENDER_RULES) - active_rule_set)
     l1_ok = not isinstance(l1_bytes, bool) and isinstance(l1_bytes, int) and l1_bytes == L1_BUDGET_BYTES
     archive_ok = (
         not isinstance(design_skills_entries, bool)
@@ -152,5 +156,5 @@ def evaluate_studio_governance(
         "vram_ok": vram_ok,
         "blocked_surfaces": blocked,
         "missing_rules": missing_rules,
-        "rule_count": len(active_rules),
+        "rule_count": len(active_rule_set),
     }

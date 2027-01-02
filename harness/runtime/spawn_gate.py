@@ -125,10 +125,10 @@ def collect_top_procs(limit:int=5):
  cap=min(max(1,_t(lambda:int(limit),(TypeError,ValueError))or 5),5)
  if os.name!="posix"or not(ps:=shutil.which("ps")):return []
  def r():
-  with S.Popen([ps,"-eo","pid=,comm=,rss=,%cpu="],stdin=S.DEVNULL,stdout=S.PIPE,stderr=S.PIPE,text=True,env={**os.environ,"LC_ALL":"C"}) as p:
+  with S.Popen([ps,"-eo","pid=,comm=,rss=,%cpu="],stdin=S.DEVNULL,stdout=S.PIPE,stderr=S.PIPE,text=True,errors="replace",env={**os.environ,"LC_ALL":"C"}) as p:
    ps_pid=p.pid
    try:out,_=p.communicate(timeout=3)
-   except S.TimeoutExpired:p.kill();p.communicate();return []
+   except S.TimeoutExpired:p.kill();p.communicate(timeout=2);return []
    if p.returncode!=0:return []
   rows=[]
   for ln in out.splitlines():

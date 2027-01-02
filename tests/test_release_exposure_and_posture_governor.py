@@ -1,12 +1,20 @@
+import importlib.util
 import struct
 import sys
 import unittest
 from pathlib import Path
 
-SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "addons" / "release-shield" / "scripts"
-sys.path.insert(0, str(SCRIPTS_DIR))
-
-import release_exposure_and_posture_governor as g
+SCRIPT_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "addons"
+    / "release-shield"
+    / "scripts"
+    / "release_exposure_and_posture_governor.py"
+)
+SPEC = importlib.util.spec_from_file_location("release_exposure_and_posture_governor", SCRIPT_PATH)
+g = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = g
+SPEC.loader.exec_module(g)
 
 
 class TestReleaseExposureAndPostureGovernor(unittest.TestCase):
@@ -73,6 +81,51 @@ class TestReleaseExposureAndPostureGovernor(unittest.TestCase):
             with self.assertRaises(ValueError):
                 g.audit_release_exposure([], inline_map_hits=bad)
 
+    def test_dts_extension_cannot_mask_binary_magic(self):
+        c = g.classify_artifact_prefix
+        self.assertEqual(c("evil.d.ts", b"MZBSJB"), "pe-clr")
+        self.assertEqual(c("evil.d.ts", b"MZplain"), "pe-native")
+        self.assertEqual(c("evil.d.ts", b"\0asm\1\0\0\0"), "wasm")
+        self.assertEqual(c("evil.d.ts", b"dex\n035\0"), "dex")
+        self.assertEqual(c("evil.d.ts", b"SQLite format 3\0"), "sqlite")
+        self.assertEqual(c("evil.d.ts", b"\xca\xfe\xba\xbe\0\0\0\2"), "macho-fat")
+        self.assertEqual(c("evil.d.ts", b"\xca\xfe\xba\xbe\0\0\0A"), "jvm-class")
+        self.assertEqual(c("evil.d.ts", b"GGUF\3\0\0\0"), "gguf")
+        self.assertEqual(c("evil.d.ts", struct.pack("<Q", 8) + b'{"'), "safetensors")
+        self.assertEqual(c("evil.d.ts", b"PK\3\4abc"), "zip")
+        self.assertEqual(c("types.d.ts", b"export declare const x: number;"), "dts-bypass")
+
+    def test_exposure_rejects_bare_strings_and_bytes(self):
+        for bad in ("a.js", b"a.js", bytearray(b"a.js")):
+            with self.assertRaises(TypeError):
+                g.audit_release_exposure(bad)
+            with self.assertRaises(TypeError):
+                g.audit_debug_posture(bad)
+
+    def test_exposure_normalization_and_extended_blocks(self):
+        for entry in (
+            ".env.local",
+            "config/.env.production",
+            "config/.env.production. ",
+            "app.js.map. ",
+            "app.js.map/",
+            "keys/cert.p12",
+            "keys/cert.pfx.",
+            "keys/store.jks / ",
+            "keys/app.keystore\\ ",
+        ):
+            res = g.audit_release_exposure([entry])
+            self.assertFalse(res["ok"], entry)
+            self.assertEqual(res["blocked"], 1, entry)
+
+        # allow_public_maps exempts only .map (even with trailing normalization chars)
+        self.assertTrue(g.audit_release_exposure(["app.js.map. "], allow_public_maps=True)["ok"])
+        self.assertFalse(g.audit_release_exposure([".env.local"], allow_public_maps=True)["ok"])
+        self.assertFalse(g.audit_release_exposure([".env.map"], allow_public_maps=True)["ok"])
+        self.assertFalse(g.audit_release_exposure(["cert.p12"], allow_public_maps=True)["ok"])
+        self.assertFalse(g.audit_release_exposure(["cert.pfx"], allow_public_maps=True)["ok"])
+        self.assertFalse(g.audit_release_exposure(["store.jks"], allow_public_maps=True)["ok"])
+
     def test_debug_posture_case_and_quotes(self):
         self.assertFalse(g.audit_debug_posture(["--inspect"])["ok"])
         self.assertFalse(g.audit_debug_posture(["--INSPECT-BRK=9229"])["ok"])
@@ -81,6 +134,8 @@ class TestReleaseExposureAndPostureGovernor(unittest.TestCase):
         self.assertFalse(g.audit_debug_posture(["GET-TASK-ALLOW"])["ok"])
         self.assertFalse(g.audit_debug_posture(["android:debuggable=true"])["ok"])
         self.assertFalse(g.audit_debug_posture(['android:debuggable="true"'])["ok"])
+        self.assertFalse(g.audit_debug_posture(['android:debuggable=" true "'])["ok"])
+        self.assertFalse(g.audit_debug_posture(["android:debuggable=' true '"])["ok"])
         self.assertFalse(g.audit_debug_posture(["ANDROID:DEBUGGABLE='TRUE'"])["ok"])
         self.assertTrue(g.audit_debug_posture(['android:debuggable="false"', "--production"])["ok"])
         self.assertTrue(g.audit_debug_posture(['android:debuggable="trueish"'])["ok"])

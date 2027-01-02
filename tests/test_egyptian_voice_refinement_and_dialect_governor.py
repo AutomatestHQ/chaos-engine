@@ -1,9 +1,17 @@
+import importlib.util
 import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness/skills/local-runtimes/scripts"))
-import egyptian_voice_refinement_and_dialect_governor as mod
+MOD_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "harness/skills/local-runtimes/scripts/egyptian_voice_refinement_and_dialect_governor.py"
+)
+SPEC = importlib.util.spec_from_file_location("egyptian_voice_refinement_and_dialect_governor", MOD_PATH)
+assert SPEC is not None and SPEC.loader is not None
+mod = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = mod
+SPEC.loader.exec_module(mod)
 
 
 class TestEgyptianVoiceRefinementGovernor(unittest.TestCase):
@@ -27,6 +35,11 @@ class TestEgyptianVoiceRefinementGovernor(unittest.TestCase):
         res = mod.check_spdx_commercial_gate("silma-ai/silma-tts")
         self.assertTrue(res["allowed"])
 
+    def test_spdx_rejects_bare_string_or_bytes_archives(self):
+        for bad_archives in ("espeak-ng-arz.tar.gz", "gpl", b"gpl.tar.gz", bytearray(b"gpl")):
+            with self.assertRaises(TypeError):
+                mod.check_spdx_commercial_gate("silma-ai/silma-tts", bad_archives)  # type: ignore[arg-type]
+
     def test_arch1_tokenizer_bounds(self):
         ok = mod.evaluate_arch1_tokenizer_ids([0, 721, 2351])
         self.assertTrue(ok["valid"])
@@ -44,6 +57,15 @@ class TestEgyptianVoiceRefinementGovernor(unittest.TestCase):
         self.assertTrue(mod.evaluate_vram_budget(2150, gradient_checkpointing=True, aux_models_on_cpu=True).allowed)
         self.assertFalse(mod.evaluate_vram_budget(2150, gradient_checkpointing=False, aux_models_on_cpu=True).allowed)
         self.assertFalse(mod.evaluate_vram_budget(5100, gradient_checkpointing=True, aux_models_on_cpu=True).allowed)
+        v_gc = mod.evaluate_vram_budget(2150, gradient_checkpointing="false", aux_models_on_cpu=True)  # type: ignore[arg-type]
+        self.assertFalse(v_gc.allowed)
+        self.assertIs(v_gc.gradient_checkpointing, False)
+        v_aux = mod.evaluate_vram_budget(2150, gradient_checkpointing=True, aux_models_on_cpu="false")  # type: ignore[arg-type]
+        self.assertFalse(v_aux.allowed)
+        self.assertIs(v_aux.evicted_aux_models, False)
+        self.assertFalse(
+            mod.evaluate_vram_budget(2150, gradient_checkpointing=1, aux_models_on_cpu=True).allowed  # type: ignore[arg-type]
+        )
         for bad_mib in (True, False, -1):
             with self.assertRaises(ValueError):
                 mod.evaluate_vram_budget(bad_mib, gradient_checkpointing=True, aux_models_on_cpu=True)
@@ -54,9 +76,22 @@ class TestEgyptianVoiceRefinementGovernor(unittest.TestCase):
     def test_log_scrub_schema_budget_and_residency(self):
         self.assertEqual(mod.scrub_home_paths("err at /home/alice/model.pt"), "err at $HOME/model.pt")
         self.assertEqual(mod.scrub_home_paths("err at /Users/alice/model.pt"), "err at $HOME/model.pt")
+        self.assertEqual(mod.scrub_home_paths("err at /root/model.pt"), "err at $HOME/model.pt")
+        self.assertEqual(mod.scrub_home_paths("err at /root"), "err at $HOME")
+        self.assertEqual(mod.scrub_home_paths("err at /rootdir/model.pt"), "err at /rootdir/model.pt")
         self.assertEqual(mod.scrub_home_paths(r"err at C:\Users\alice\model.pt"), r"err at $HOME\model.pt")
         self.assertEqual(mod.scrub_home_paths("err at C:/Users/alice/model.pt"), "err at $HOME/model.pt")
         self.assertEqual(mod.scrub_home_paths(r"err at c:\users\alice\model.pt"), r"err at $HOME\model.pt")
+        self.assertEqual(mod.scrub_home_paths(r"err at C:\Users\John Doe\model.pt"), r"err at $HOME\model.pt")
+        self.assertEqual(mod.scrub_home_paths("err at C:/Users/John Doe/model.pt"), "err at $HOME/model.pt")
+        self.assertEqual(
+            mod.scrub_home_paths(r"err at C:\Users\alice failed with /tmp/out"),
+            "err at $HOME failed with /tmp/out",
+        )
+        self.assertEqual(
+            mod.scrub_home_paths(r"err at C:\Users\alice and C:\Users\bob\model.pt"),
+            r"err at $HOME and $HOME\model.pt",
+        )
         self.assertEqual(mod.scrub_home_paths(""), "")
         self.assertTrue(mod.enforce_mcp_schema_budget(0))
         self.assertTrue(mod.enforce_mcp_schema_budget(15000))

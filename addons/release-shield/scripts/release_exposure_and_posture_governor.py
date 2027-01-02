@@ -11,11 +11,11 @@ BAD = (
     "get-task-allow",
     "android:debuggable=true",
 )
-_BLOCKED_EXTENSIONS = (".map", ".env", ".pem", ".keystore")
+_BLOCKED_EXTENSIONS = (".map", ".env", ".pem", ".keystore", ".p12", ".pfx", ".jks")
 _WIN_DRIVE_RE = re.compile(r"^[A-Za-z]:")
 _BAD_LOWER = tuple(d.lower() for d in BAD if d != "android:debuggable=true")
 _ANDROID_DEBUGGABLE_RE = re.compile(
-    r"android:debuggable\s*=\s*['\"]?true['\"]?(?![A-Za-z0-9_])",
+    r"android:debuggable\s*=\s*(?:(['\"])\s*true\s*\1|true(?![A-Za-z0-9_]))",
     re.IGNORECASE,
 )
 
@@ -40,12 +40,25 @@ def _is_traversal_entry(entry):
     return ".." in norm.split("/")
 
 
+def _is_blocked_entry(entry, allow_public_maps=False):
+    norm = entry.strip().rstrip("./\\ ").replace("\\", "/")
+    name = norm.rsplit("/", 1)[-1].lower()
+    if not name:
+        return False
+    if name == ".env" or name.startswith(".env."):
+        return True
+    for ext in _BLOCKED_EXTENSIONS:
+        if ext == ".map" and allow_public_maps:
+            continue
+        if name.endswith(ext):
+            return True
+    return False
+
+
 def classify_artifact_prefix(path, b):
     """Classify an artifact from its path and up to a 4,096 B prefix."""
     p = path.lower()
     prefix = _to_bytes(b, 4096)
-    if p.endswith(".d.ts"):
-        return "dts-bypass"
     if prefix[:4] == b"\xca\xfe\xba\xbe" and len(prefix) >= 8:
         return "jvm-class" if 45 <= struct.unpack(">H", prefix[6:8])[0] <= 90 else "macho-fat"
     if prefix[:2] == b"MZ":
@@ -62,27 +75,27 @@ def classify_artifact_prefix(path, b):
         return "safetensors"
     if prefix[:4] == b"PK\3\4":
         return "apk" if p.endswith(".apk") else "zip"
+    if p.endswith(".d.ts"):
+        return "dts-bypass"
     return "excluded" if p.endswith(".db") else "unknown"
 
 
 def audit_release_exposure(entries, inline_map_hits=0, allow_public_maps=False):
     """Audit archive/bundle entries for path traversal and blocked release files."""
+    if isinstance(entries, (str, bytes, bytearray)):
+        raise TypeError(f"entries must be a collection of paths, not {type(entries).__name__}")
     if isinstance(inline_map_hits, bool) or not isinstance(inline_map_hits, int) or inline_map_hits < 0:
         raise ValueError("inline_map_hits must be a non-negative int")
     traversal = sum(_is_traversal_entry(e) for e in entries)
-    blocked = sum(
-        any(
-            e.lower().endswith(ext) and not (ext == ".map" and allow_public_maps)
-            for ext in _BLOCKED_EXTENSIONS
-        )
-        for e in entries
-    )
+    blocked = sum(_is_blocked_entry(e, allow_public_maps=allow_public_maps) for e in entries)
     ok = not (traversal or blocked or (not allow_public_maps and inline_map_hits))
     return {"ok": ok, "traversal": traversal, "blocked": blocked, "inline": inline_map_hits}
 
 
 def audit_debug_posture(flags):
     """Check runtime flags and manifest snippets for forbidden debug settings."""
+    if isinstance(flags, (str, bytes, bytearray)):
+        raise TypeError(f"flags must be a collection of strings, not {type(flags).__name__}")
     blocked = 0
     for flag in flags:
         low = flag.lower()

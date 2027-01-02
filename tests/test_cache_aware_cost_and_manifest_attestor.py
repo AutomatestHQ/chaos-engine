@@ -1,12 +1,20 @@
+import importlib.util
 import math
 import sys
 import unittest
 from pathlib import Path
 
-SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "addons" / "release-shield" / "scripts"
-sys.path.insert(0, str(SCRIPTS_DIR))
-
-import cache_aware_cost_and_manifest_attestor as m
+SCRIPT_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "addons"
+    / "release-shield"
+    / "scripts"
+    / "cache_aware_cost_and_manifest_attestor.py"
+)
+SPEC = importlib.util.spec_from_file_location("cache_aware_cost_and_manifest_attestor", SCRIPT_PATH)
+m = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = m
+SPEC.loader.exec_module(m)
 
 
 class TestCacheAwareCostAndManifestAttestor(unittest.TestCase):
@@ -72,6 +80,20 @@ class TestCacheAwareCostAndManifestAttestor(unittest.TestCase):
         non_str_digest = m.attest_and_verify_manifest({"a": 1}, "k", expected_digest=12345)
         self.assertFalse(non_str_digest["integrity_ok"])
         self.assertFalse(non_str_digest["authenticated_pinned"])
+
+        # Non-ASCII expected_digest fails closed instead of raising TypeError
+        non_ascii_digest = m.attest_and_verify_manifest(
+            {"a": 1}, "k", expected_digest="caf\u00e9", pinned_key_id="p1", trusted_pins=("p1",)
+        )
+        self.assertFalse(non_ascii_digest["integrity_ok"])
+        self.assertFalse(non_ascii_digest["authenticated_pinned"])
+
+        # Signing mode (expected_digest=None) never reports authenticated_pinned=True
+        sign_only = m.attest_and_verify_manifest(
+            {"a": 1}, "k", expected_digest=None, pinned_key_id="p1", trusted_pins=("p1",)
+        )
+        self.assertTrue(sign_only["integrity_ok"])
+        self.assertFalse(sign_only["authenticated_pinned"])
 
         # Valid integrity without matching pin keeps flags separated
         valid = m.attest_and_verify_manifest({"a": 1}, "k")

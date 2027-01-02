@@ -13,6 +13,7 @@ import math
 from pathlib import Path, PurePosixPath
 import re
 from typing import Any
+import unicodedata
 
 REQUIRED_SKILL_KEYS: tuple[str, ...] = (
     "name",
@@ -33,12 +34,11 @@ FORBIDDEN_LICENSES: frozenset[str] = frozenset(
     }
 )
 
-_FORBIDDEN_LICENSE_PREFIXES: tuple[str, ...] = (
-    "CC-BY-NC-",
-    "GPL-",
-    "AGPL-",
-    "SSPL-",
+_FORBIDDEN_LICENSE_TOKEN_RE = re.compile(
+    r"^(?:CC-BY-NC|GPL|AGPL|LGPL|SSPL|MPL|EUPL|BUSL|POLYFORM|NOASSERTION)(?:$|[-_+.].*|V?\d.*)$"
 )
+_SPDX_OPERATORS: frozenset[str] = frozenset({"AND", "OR", "WITH"})
+_SPDX_SPLIT_RE = re.compile(r"[\s()]+")
 
 MAX_SKILL_ARCHIVE_BYTES: int = 10_485_760
 _COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -55,9 +55,15 @@ CONTROL_SPECIAL_TOKENS: tuple[str, ...] = (
     "<|constrain|>",
 )
 
-_XML_CLOSING_TAG_RE = re.compile(r"</\s*([a-zA-Z0-9_:-]+)\s*>")
-_ARABIC_RANGE_START = 0x0600
-_ARABIC_RANGE_END = 0x06FF
+_XML_CLOSING_TAG_RE = re.compile(r"</([^<>]+)>")
+_XML_TAG_NAME_RE = re.compile(r"^([a-zA-Z0-9_:-]+)(?:\s+(.*))?$", re.DOTALL)
+_ARABIC_RANGES: tuple[tuple[int, int], ...] = (
+    (0x0600, 0x06FF),
+    (0x0750, 0x077F),
+    (0x0870, 0x08FF),
+    (0xFB50, 0xFDFF),
+    (0xFE70, 0xFEFF),
+)
 
 
 def _clip(value: float, low: float, high: float) -> float:
@@ -86,6 +92,35 @@ def _format_utc_skill_id(prefix: str = "skill") -> str:
     return f"{clean_prefix}-{ts}"
 
 
+def _is_missing_frontmatter_value(key: str, value: Any) -> bool:
+    if value is None:
+        return True
+    if key == "metadata":
+        return not isinstance(value, Mapping) or len(value) == 0
+    if key == "allowed-tools":
+        return (
+            not isinstance(value, Sequence)
+            or isinstance(value, (str, bytes, bytearray))
+            or len(value) == 0
+        )
+    if isinstance(value, str):
+        return not value.strip()
+    if isinstance(value, (list, dict, tuple, set, frozenset)):
+        return len(value) == 0
+    return False
+
+
+def _is_forbidden_license(license_upper: str) -> bool:
+    if license_upper in FORBIDDEN_LICENSES:
+        return True
+    for token in _SPDX_SPLIT_RE.split(license_upper):
+        if not token or token in _SPDX_OPERATORS:
+            continue
+        if token in FORBIDDEN_LICENSES or _FORBIDDEN_LICENSE_TOKEN_RE.fullmatch(token) is not None:
+            return True
+    return False
+
+
 def validate_skill_registry_package(
     frontmatter: Mapping[str, Any],
     archive_members: Sequence[str],
@@ -97,25 +132,29 @@ def validate_skill_registry_package(
 
     Enforces:
       - All 6 required agentskills.io frontmatter keys.
-      - Commercial license firewall (blocks NOASSERTION, CC-BY-NC-*, GPL-*, AGPL-*, SSPL-*, PolyForm-NC, CC-BY-4.0).
+      - Commercial license firewall (blocks NOASSERTION, CC-BY-NC*, GPL*, AGPL*, LGPL*, SSPL*, MPL*, EUPL*, BUSL*, PolyForm*, CC-BY-4.0).
       - Non-empty archive check (fails closed on empty_skill_archive).
       - Cross-OS Zip-Slip path traversal prevention under extract_root and 10 MiB size cap.
       - Exact 40-hex lowercase commit_sha.
       - Collision-free UTC %Y%m%dT%H%M%SZ skill ID (never %H%m%S month-for-minute).
     """
+    if not isinstance(archive_members, Sequence) or isinstance(archive_members, (str, bytes, bytearray)):
+        raise TypeError("archive_members must be a sequence of path strings, not str/bytes/bytearray")
+
     violations: list[str] = []
 
     missing_keys = [
-        k for k in REQUIRED_SKILL_KEYS if k not in frontmatter or frontmatter[k] in (None, "", [], {})
+        k for k in REQUIRED_SKILL_KEYS if k not in frontmatter or _is_missing_frontmatter_value(k, frontmatter[k])
     ]
     if missing_keys:
         violations.append(f"missing_frontmatter_keys:{','.join(missing_keys)}")
 
-    license_raw = str(frontmatter.get("license", "")).strip()
+    raw_license = frontmatter.get("license")
+    license_raw = "" if raw_license is None else str(raw_license).strip()
     license_upper = license_raw.upper()
     if not license_raw:
         violations.append("license_empty")
-    elif license_upper in FORBIDDEN_LICENSES or license_upper.startswith(_FORBIDDEN_LICENSE_PREFIXES):
+    elif _is_forbidden_license(license_upper):
         violations.append(f"forbidden_license:{license_upper}")
 
     if not isinstance(byte_total, int) or isinstance(byte_total, bool) or byte_total < 0:
@@ -215,6 +254,12 @@ def evaluate_nanodollar_pareto_and_lifecycle_gate(
     )
     trials = _require_int(candidate.get("trials", 0), "candidate.trials")
     flip_rate = _require_finite_float(candidate.get("flip_rate", 1.0), "candidate.flip_rate")
+    if not (0.0 <= base_pass_rate <= 1.0):
+        raise ValueError(f"baseline.pass_rate must be in [0.0, 1.0], got {base_pass_rate!r}")
+    if not (0.0 <= cand_pass_rate <= 1.0):
+        raise ValueError(f"candidate.pass_rate must be in [0.0, 1.0], got {cand_pass_rate!r}")
+    if not (0.0 <= flip_rate <= 1.0):
+        raise ValueError(f"candidate.flip_rate must be in [0.0, 1.0], got {flip_rate!r}")
 
     reasons: list[str] = []
     if harm_failures != 0:
@@ -227,6 +272,8 @@ def evaluate_nanodollar_pareto_and_lifecycle_gate(
         reasons.append(f"flip_rate_exceeded:{flip_rate:.4f}>0.0500")
     if cand_pass_rate < base_pass_rate:
         reasons.append(f"pass_rate_regression:{cand_pass_rate:.4f}<{base_pass_rate:.4f}")
+    if int(cand_cost["passes"]) <= 0:
+        reasons.append("zero_candidate_passes")
 
     base_cpp = float(base_cost["cost_per_pass_nanodollars"])
     cand_cpp = float(cand_cost["cost_per_pass_nanodollars"])
@@ -271,7 +318,22 @@ def propagate_topological_trajectory_credit_and_slo_frontier(
     if db_max_conn <= 0 or query_latency_s <= 0.0 or timeout_s <= 0.0:
         raise ValueError("db_max_conn, query_latency_s, and timeout_s must be positive")
 
-    node_map: dict[str, Mapping[str, Any]] = {str(n["id"]): n for n in nodes}
+    caps = [_require_int(c, "cap") for c in cap_grid]
+    rates = [_require_int(r, "rate") for r in rate_grid]
+    for cap_i in caps:
+        if cap_i <= 0:
+            raise ValueError(f"cap must be positive, got {cap_i}")
+    for rate_i in rates:
+        if rate_i < 0:
+            raise ValueError(f"rate must be non-negative, got {rate_i}")
+
+    node_map: dict[str, Mapping[str, Any]] = {}
+    for n in nodes:
+        nid = str(n["id"])
+        if nid in node_map:
+            raise ValueError(f"duplicate node id: {nid}")
+        node_map[nid] = n
+
     topo_order: list[str] = []
     visited: set[str] = set()
     visiting: set[str] = set()
@@ -284,8 +346,9 @@ def propagate_topological_trajectory_credit_and_slo_frontier(
         visiting.add(node_id)
         for parent in node_map[node_id].get("parents", ()):
             pid = str(parent)
-            if pid in node_map:
-                dfs(pid)
+            if pid not in node_map:
+                raise ValueError(f"unknown parent node {pid!r} referenced by {node_id!r}")
+            dfs(pid)
         visiting.remove(node_id)
         visited.add(node_id)
         topo_order.append(node_id)
@@ -316,24 +379,30 @@ def propagate_topological_trajectory_credit_and_slo_frontier(
     total_credit: dict[str, float] = {nid: local_credit[nid] for nid in topo_order}
     for nid in reversed(topo_order):
         decay = _require_finite_float(node_map[nid].get("decay", 0.9), f"{nid}.decay")
+        if not (0.0 <= decay <= 1.0):
+            raise ValueError(f"{nid}.decay must be in [0.0, 1.0], got {decay!r}")
         upstream_signal = total_credit[nid] * decay
         for parent in node_map[nid].get("parents", ()):
             pid = str(parent)
-            if pid in total_credit:
-                total_credit[pid] += upstream_signal
+            total_credit[pid] += upstream_signal
 
     frontier: list[dict[str, Any]] = []
     safe_points: list[dict[str, Any]] = []
-    for cap in cap_grid:
-        for rate in rate_grid:
-            eff_cap = max(1, min(int(cap), db_max_conn))
-            effective_rps = float(rate) * _clip(miss_ratio, 0.0, 1.0)
+    for cap_i in caps:
+        for rate_i in rates:
+            eff_cap = max(1, min(cap_i, db_max_conn))
+            effective_rps = float(rate_i) * _clip(miss_ratio, 0.0, 1.0)
             load = (effective_rps * query_latency_s) / eff_cap
-            queue_overflow = effective_rps * timeout_s > eff_cap * (1.0 / query_latency_s) * timeout_s
-            sim_5xx = 1 if (load > 1.0 or queue_overflow) else 0
+            est_wait_s = (
+                (load * query_latency_s) / max(1e-9, 1.0 - load)
+                if load < 1.0
+                else float("inf")
+            )
+            queue_overflow = (load >= 1.0) or (est_wait_s + query_latency_s > timeout_s)
+            sim_5xx = 1 if queue_overflow else 0
             point = {
-                "cap": int(cap),
-                "rate": int(rate),
+                "cap": cap_i,
+                "rate": rate_i,
                 "load": round(load, 4),
                 "sim_5xx": sim_5xx,
                 "slo_pass": sim_5xx == 0 and load <= 0.85,
@@ -367,7 +436,47 @@ def _is_loopback(host: str) -> bool:
 
 
 def _has_control_or_whitespace(val: str) -> bool:
-    return any(ord(ch) < 32 or ord(ch) == 127 or ch.isspace() for ch in val)
+    return any(unicodedata.category(ch) in {"Cc", "Cf"} or ch.isspace() for ch in val)
+
+
+def _strip_cf(text: str) -> str:
+    return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+
+
+def _normalize_for_token_scan(text: str) -> str:
+    nfkc = unicodedata.normalize("NFKC", text)
+    return "".join(ch for ch in nfkc if unicodedata.category(ch) not in {"Cc", "Cf"})
+
+
+def _escape_xml_breakouts(text: str) -> tuple[str, bool]:
+    def _repl_close(m: re.Match[str]) -> str:
+        inner = _strip_cf(m.group(1)).strip()
+        tag_m = _XML_TAG_NAME_RE.match(inner)
+        if tag_m is None:
+            return m.group(0)
+        name, attrs = tag_m.group(1), tag_m.group(2)
+        if attrs:
+            return f"&lt;/{name} {attrs}&gt;"
+        return f"&lt;/{name}&gt;"
+
+    has_cf = any(unicodedata.category(ch) == "Cf" for ch in text)
+    work = _strip_cf(text) if has_cf else text
+    escaped = _XML_CLOSING_TAG_RE.sub(_repl_close, work)
+    for needle, repl in (
+        ("<![CDATA[", "&lt;![CDATA["),
+        ("]]>", "]]&gt;"),
+        ("<!--", "&lt;!--"),
+        ("-->", "--&gt;"),
+    ):
+        if needle in escaped:
+            escaped = escaped.replace(needle, repl)
+    detected = escaped != work
+    return (escaped if detected else text), detected
+
+
+def _is_arabic_char(ch: str) -> bool:
+    cp = ord(ch)
+    return any(start <= cp <= end for start, end in _ARABIC_RANGES)
 
 
 def audit_sleep_memory_and_special_token_safety(
@@ -383,20 +492,29 @@ def audit_sleep_memory_and_special_token_safety(
     if not _is_loopback(bind_host):
         violations.append(f"non_loopback_bind:{bind_host or 'empty'}")
 
-    if not bool(daemon_cfg.get("bearer_auth_required", False)):
+    if daemon_cfg.get("bearer_auth_required") is not True:
         violations.append("bearer_auth_missing")
 
     source_ids = daemon_cfg.get("source_ids", ())
-    if not isinstance(source_ids, Sequence) or isinstance(source_ids, (str, bytes)) or len(source_ids) == 0:
+    if (
+        not isinstance(source_ids, Sequence)
+        or isinstance(source_ids, (str, bytes, bytearray))
+        or len(source_ids) == 0
+        or not all(isinstance(x, str) and bool(x.strip()) for x in source_ids)
+    ):
         violations.append("empty_source_ids_sql_guard")
 
-    if not bool(daemon_cfg.get("dead_letter_retry_enabled", False)):
+    if daemon_cfg.get("dead_letter_retry_enabled") is not True:
         violations.append("dead_letter_retry_disabled")
 
     aad_fields = ("tenant_id", "user_id", "session_id", "key_id")
     aad_parts: list[str] = []
     for field in aad_fields:
-        raw_val = str(daemon_cfg.get(field, ""))
+        raw_val = daemon_cfg.get(field)
+        if not isinstance(raw_val, str):
+            violations.append(f"invalid_aead_scope:{field}")
+            aad_parts.append("")
+            continue
         val = raw_val.strip()
         if (
             not val
@@ -409,17 +527,17 @@ def audit_sleep_memory_and_special_token_safety(
         aad_parts.append(val)
     scope_aad = "|".join(aad_parts)
 
-    matched_special_tokens = [tok for tok in CONTROL_SPECIAL_TOKENS if tok in text_payload]
+    normalized_payload = _normalize_for_token_scan(text_payload)
+    matched_special_tokens = [tok for tok in CONTROL_SPECIAL_TOKENS if tok in normalized_payload]
     if matched_special_tokens:
         violations.append(f"special_token_none_raise:{','.join(matched_special_tokens)}")
 
-    escaped_payload = _XML_CLOSING_TAG_RE.sub(lambda m: f"&lt;/{m.group(1)}&gt;", text_payload)
-    xml_breakout_detected = escaped_payload != text_payload
+    escaped_payload, xml_breakout_detected = _escape_xml_breakouts(text_payload)
 
     clean_quotes = [q.strip() for q in quotes_extracted if isinstance(q, str) and q.strip()]
     abstain = (not answerable) or (len(clean_quotes) == 0)
 
-    arabic_chars = sum(1 for ch in text_payload if _ARABIC_RANGE_START <= ord(ch) <= _ARABIC_RANGE_END)
+    arabic_chars = sum(1 for ch in text_payload if _is_arabic_char(ch))
     ascii_chars = sum(1 for ch in text_payload if ch.isascii() and not ch.isspace())
     utf8_bytes = len(text_payload.encode("utf-8"))
     if ascii_chars > 0:

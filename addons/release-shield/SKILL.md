@@ -15,7 +15,7 @@ Opt-in pure-stdlib release hygiene, inbound analyzer resilience, and attestation
 - `addons/release-shield/scripts/analyzer_budget_and_directive_firewall.py`
   Deterministic analyzer caps (`16,777,216 B` header, `32` JSON depth, `250,000` graph visits), defensive SQLite pragma tuple (`trusted_schema=OFF`, `query_only=ON`, `cell_size_check=ON`), `enclave_unseal_payload` UDF safety check, and invisible-character-hardened fake-legal/canary/prompt-injection directive quarantine.
 - `addons/release-shield/scripts/cache_aware_cost_and_manifest_attestor.py`
-  Modeled prompt-cache (`90%` prefix discount) and middle-compaction (`90%` delta compaction) analyzer cost estimator, `sorted-keys-v1` HMAC-SHA256 manifest attestor separating `integrity_ok` from out-of-band `authenticated_pinned`, and `RELEASE-SHIELD-INCOMPLETE` SARIF 2.1.0 warning emitter.
+  Modeled prompt-cache (`90%` prefix discount) and middle-compaction (`10%` delta compaction, default `compaction_ratio=0.10`) analyzer cost estimator, `sorted-keys-v1` HMAC-SHA256 manifest attestor separating `integrity_ok` from out-of-band `authenticated_pinned`, and `RELEASE-SHIELD-INCOMPLETE` SARIF 2.1.0 warning emitter.
 
 ## Clean-Room Firewalls
 

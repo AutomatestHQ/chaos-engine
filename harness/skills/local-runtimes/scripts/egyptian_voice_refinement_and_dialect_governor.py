@@ -54,7 +54,13 @@ COMMERCIAL_SAFE_ALLOWLIST = frozenset({
     "reomar15/qwencleo-asr-transcribe-cpp-gguf",
 })
 
-_HOME_RE = re.compile(r"(?:[A-Za-z]:[/\\](?i:Users)[/\\][^/\\\s]+|/(?:home|Users)/[^/\s]+)")
+_HOME_RE = re.compile(
+    r"[A-Za-z]:\\[Uu][Ss][Ee][Rr][Ss]\\[^\\/\r\n:<>\"|?*]+(?=\\)"
+    r"|[A-Za-z]:/[Uu][Ss][Ee][Rr][Ss]/[^\\/\r\n:<>\"|?*]+(?=/)"
+    r"|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/][^\\/\s]+"
+    r"|/(?:home|Users)/[^/\s]+"
+    r"|/root(?=/|\s|$)"
+)
 
 
 @dataclass(frozen=True)
@@ -141,10 +147,12 @@ def evaluate_vram_budget(
         raise ValueError("estimated_peak_mib must be non-negative")
     if isinstance(ceiling_mib, bool) or not isinstance(ceiling_mib, int) or ceiling_mib < 0:
         raise ValueError("ceiling_mib must be a non-negative int")
-    allowed = estimated_peak_mib <= ceiling_mib and gradient_checkpointing and aux_models_on_cpu
-    if not gradient_checkpointing:
+    gc = gradient_checkpointing is True
+    aux_cpu = aux_models_on_cpu is True
+    allowed = estimated_peak_mib <= ceiling_mib and gc and aux_cpu
+    if not gc:
         reason = "gradient_checkpointing must be enabled (prevents Arch 1 / Silma 6GB OOM)"
-    elif not aux_models_on_cpu:
+    elif not aux_cpu:
         reason = "S3Gen/VoiceEncoder must be evicted to CPU before T3 backward pass"
     elif estimated_peak_mib > ceiling_mib:
         reason = f"Estimated peak {estimated_peak_mib} MiB exceeds hard ceiling {ceiling_mib} MiB"
@@ -154,14 +162,16 @@ def evaluate_vram_budget(
         allowed=allowed,
         peak_mib=estimated_peak_mib,
         ceiling_mib=ceiling_mib,
-        gradient_checkpointing=gradient_checkpointing,
-        evicted_aux_models=aux_models_on_cpu,
+        gradient_checkpointing=gc,
+        evicted_aux_models=aux_cpu,
         reason=reason,
     )
 
 
 def check_spdx_commercial_gate(model_id: str, bundled_archives: Sequence[str] = ()) -> dict[str, object]:
     """Enforce commercial SPDX firewall across model IDs and bundled archives."""
+    if isinstance(bundled_archives, (str, bytes, bytearray)):
+        raise TypeError("bundled_archives must be a sequence of archive names, not str/bytes")
     mid = (model_id or "").strip().lower()
     blocked_archives = [a for a in bundled_archives if "espeak-ng-arz" in a.lower() or "gpl" in a.lower()]
     is_firewalled = any(mid.startswith(p) for p in FIREWALLED_MODEL_PREFIXES)

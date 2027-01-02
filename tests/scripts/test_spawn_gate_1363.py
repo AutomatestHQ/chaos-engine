@@ -364,21 +364,24 @@ def test_1594_top_procs_on_pause_throttle_and_omitted_on_ok(monkeypatch,capsys):
  monkeypatch.setattr(SG.shutil,"which",lambda b:"/bin/ps" if b=="ps" else None)
  class _FakePopen:
   def __init__(self,stdout="",rc=0,pid=999,timeout=False):
-   self.pid,self.returncode,self._out,self._timeout,self.killed,self.comms=pid,rc,stdout,timeout,False,0
+   self.pid,self.returncode,self._out,self._timeout,self.killed,self.comms,self.timeouts=pid,rc,stdout,timeout,False,0,[]
   def __enter__(self):return self
   def __exit__(self,*_):return False
   def kill(self):self.killed=True;self._timeout=False
   def communicate(self,timeout=None):
-   self.comms+=1
+   self.comms+=1;self.timeouts.append(timeout)
    if self._timeout:raise SG.S.TimeoutExpired(["ps"],timeout)
    return self._out,""
  seen_env=[]
+ seen_kwargs=[]
  def _fake_popen(*a,**k):
   seen_env.append(k.get("env"))
+  seen_kwargs.append(k)
   return _FakePopen(ps_out,pid=999)
  monkeypatch.setattr(SG.S,"Popen",_fake_popen)
  parsed=SG.collect_top_procs(10)
  assert seen_env and seen_env[0]["LC_ALL"]=="C"
+ assert seen_kwargs and seen_kwargs[0].get("errors")=="replace"
  assert len(parsed)==5
  assert parsed[0]=={"name":"my helper","pid":102,"rss_mib":100.0,"cpu_pct":88.4}
  assert [p["pid"] for p in parsed]==[102,101,103,104,105]
@@ -389,7 +392,7 @@ def test_1594_top_procs_on_pause_throttle_and_omitted_on_ok(monkeypatch,capsys):
  timed=_FakePopen(timeout=True,pid=999)
  monkeypatch.setattr(SG.S,"Popen",lambda *a,**k:timed)
  assert SG.collect_top_procs()==[]
- assert timed.killed and timed.comms==2
+ assert timed.killed and timed.comms==2 and timed.timeouts==[3,2]
  monkeypatch.setattr(SG.os,"name","nt")
  assert SG.collect_top_procs()==[]
  with mock.patch.object(SG,"probe_sensors",return_value=OK):
