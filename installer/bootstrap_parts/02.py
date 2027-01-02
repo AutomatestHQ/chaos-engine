@@ -447,6 +447,7 @@ class InstallReporter:
   return bool(
    not self.cursor
    and getattr(self, "_tty", False)
+   and not (getattr(self._caps, "tty", False) and not getattr(self._caps, "cursor", True))
    and self.mode not in {"quiet", "json"}
    and self._env.get("CHAOS_ENGINE_QUIET") != "1"
    and (self._env.get("TERM") or "").lower() != "dumb"
@@ -772,6 +773,7 @@ class InstallReporter:
  def _render_locked(self) -> None:
   if self._env.get("CHAOS_ENGINE_QUIET") == "1" or self.mode == "quiet":
    return
+  self._clear_ephemeral_log_status()
   operations = self._operations()
   now = self.clock()
   elapsed = max(0.0, now - self.started)

@@ -168,7 +168,7 @@ Full text: [settings](../reference/settings.md).
 |`CHAOS_ENGINE_MEMPALACE_BACKEND`|value|`unset`|Palace back…|[owner](../../harness/runtime/stores_parts/00.py#L255)|
 |`CHAOS_ENGINE_MEMPALACE_MINE_CODE`|opt-in|`unset`|Set to 0 to…|[owner](../../harness/runtime/corpus_split.py#L27)|
 |`CHAOS_ENGINE_MODEL_SLOTS`|value|`unset`|Defers stor…|[owner](../../harness/runtime/stores_parts/01.py#L1415)|
-|`CHAOS_ENGINE_NO_INPUT`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/02.py#L1940)|
+|`CHAOS_ENGINE_NO_INPUT`|value|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/02.py#L1942)|
 |`CHAOS_ENGINE_NO_OPTIMIZE`|opt-in|`unset`|Set to 1 to…|[owner](../../installer/bootstrap_parts/05.py#L223)|
 |`CHAOS_ENGINE_OPENCODE_WINDOWS_MIRROR`|opt-in|`unset`|Set to 1 to…|[owner](../../harness/runtime/user_layer.py#L1455)|
 |`CHAOS_ENGINE_ORG_HUB`|opt-out|`unset`|Set to off…|[owner](../../harness/runtime/org_lessons_parts/constants.py#L44)|

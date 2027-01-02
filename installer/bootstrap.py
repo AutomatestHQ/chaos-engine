@@ -2694,7 +2694,7 @@ def brand_lines(
  rights = [word, *(header or [])]
  if tier in {1, 2, 3}: return [*mark, _fit_visible(word, width, unicode=True), *(_fit_visible(h, width, unicode=True) for h in (header or []))]
  safe_w = max(1, width - 1)
- clear = min(mark_clear_space(table), 2) if width < 88 else mark_clear_space(table)
+ clear = min(mark_clear_space(table), 2) if width < 80 else mark_clear_space(table)
  gutter = "  "
  if width >= 64 and len(gutter) + mark_width + clear < safe_w:
   gap = " " * clear
@@ -3558,6 +3558,7 @@ class InstallReporter:
   return bool(
    not self.cursor
    and getattr(self, "_tty", False)
+   and not (getattr(self._caps, "tty", False) and not getattr(self._caps, "cursor", True))
    and self.mode not in {"quiet", "json"}
    and self._env.get("CHAOS_ENGINE_QUIET") != "1"
    and (self._env.get("TERM") or "").lower() != "dumb"
@@ -3883,6 +3884,7 @@ class InstallReporter:
  def _render_locked(self) -> None:
   if self._env.get("CHAOS_ENGINE_QUIET") == "1" or self.mode == "quiet":
    return
+  self._clear_ephemeral_log_status()
   operations = self._operations()
   now = self.clock()
   elapsed = max(0.0, now - self.started)

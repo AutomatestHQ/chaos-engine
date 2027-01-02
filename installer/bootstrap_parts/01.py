@@ -949,7 +949,7 @@ def brand_lines(
  rights = [word, *(header or [])]
  if tier in {1, 2, 3}: return [*mark, _fit_visible(word, width, unicode=True), *(_fit_visible(h, width, unicode=True) for h in (header or []))]
  safe_w = max(1, width - 1)
- clear = min(mark_clear_space(table), 2) if width < 88 else mark_clear_space(table)
+ clear = min(mark_clear_space(table), 2) if width < 80 else mark_clear_space(table)
  gutter = "  "
  if width >= 64 and len(gutter) + mark_width + clear < safe_w:
   gap = " " * clear

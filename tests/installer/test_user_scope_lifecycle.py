@@ -147,7 +147,7 @@ def test_fresh_user_scope(bootstrap,tmp_path):
   plain_argv=[a for a in _argv(c.p,"--scope","user")if a!="--json"]
   code_p,o_p,e_p=life.run(bootstrap,plain_argv,commit=A,source=ROOT)
  assert code_p==0,e_p
- assert"Global (user"in e_p and"Open your AI coding host in this folder"in e_p
+ assert"Global (user"in e_p and"Open your AI coding host in any project folder"in e_p
  assert"bin/chaosengine-harness"not in e_p
  assert list(c.p.iterdir())==[]
  rc,ln,shim=c.d/"user-receipt.json",c.d/"current/launch.py",_shim(c.d)
