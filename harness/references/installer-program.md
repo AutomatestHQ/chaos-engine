@@ -524,7 +524,7 @@ description: Use when CE install/upgrade is slow across worktrees.
 
 ### Rule
 
-1. When install / `upgrade-session` exceeds 30 s per directory (Designer slow mark) under normal
+1. When install / `upgrade-session` exceeds 30 s per directory (design slow mark) under normal
    load (or 40–80 s outliers), record **per-dir elapsed** from the JSON
    receipt (`elapsed_s`) or `tool.py` / installer logs under
    `.chaos-engine-state/logs/`.
@@ -569,7 +569,7 @@ contract so workers do not spin on quota.
 
 ### Sources
 
-Owner via Coordinator + Designer UI note 2026-10-30.
+Owner via coordinator + design UI note 2026-10-30.
 
 ## Moving-channel version pin policy
 

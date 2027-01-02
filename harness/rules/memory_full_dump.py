@@ -1,5 +1,5 @@
 """Memory full-dump: multi-query recall beyond top-50 with shard count check.
-CE 2026.10.31.8 field-report fixes (Designer 82/209, Coordinator 123/126, Writer 66−1):
+CE 2026.10.31.8 field-report fixes (design lane 82/209, coordinator 123/126, Writer 66−1):
 - expected total = the bot's OWN shard only (exclude shared/other bots)
 - dedupe by fact text + date + type
 - host-truncated long facts: match by prefix / normalized id, flag truncated,
@@ -145,7 +145,7 @@ def shard_expected_total(
  """Expected dump size.
     When ``require_shard`` (bot filter on): prefer ``shard_total``; else derive
     from host_total minus shared/other. Never treat the cross-bot host pool as
-    the expected count for a bot dump (Designer 82/209, Coordinator 123/126).
+    the expected count for a bot dump (design lane 82/209, coordinator 123/126).
     When ``require_shard`` is false (legacy / team-wide dump): ``host_total``
     alone is accepted as the expected count.
     """
@@ -309,7 +309,7 @@ def host_derived_shard_total(
  """Derive own-shard expected from host-supplied inventory only.
     ``known_shard_ids`` (exhaustive host / ReadTranscript id list) is the only
     source here. Never derive from exported ``by_id`` — that makes
-    ``exported == expected`` tautological (Designer 82/209 forge). ``by_id`` and
+    ``exported == expected`` tautological (design lane 82/209 forge). ``by_id`` and
     ``cap_incomplete`` are accepted for call-compat but ignored for derivation.
     """
  del by_id, cap_incomplete  # never circular-derive from the export

@@ -47,7 +47,7 @@ In orchestrated mode the orchestrator **never implements media
 generation** (video, talking-avatar / lip-sync, stills, voice renders,
 or their QC pipelines) and never drives that generation through its
 own executors. It plans, delegates to the design-capable implementer
-(the Designer in multi-bot teams), accepts or rejects, and follows
+(Coach), accepts or rejects, and follows
 through. Generation ownership stays with that design implementer;
 see [design-loop](design-loop.md).
 

@@ -1,6 +1,6 @@
 """
-Fail-closed gates for CE 2026.11.01 batch (L98–L101, H1–H6, C1–C6, E1–E4, Designer L5–L8).
-Designer L1–L4/L9 and Writer stop-all prose dedupe to L90/L93/L96 (already shipped).
+Fail-closed gates for CE 2026.11.01 batch (L98–L101, H1–H6, C1–C6, E1–E4, Design L5–L8).
+Design L1–L4/L9 and Writer stop-all prose dedupe to L90/L93/L96 (already shipped).
 Each evaluate_* returns {"ok": bool, "hits": list, "error": str|None}.
 """
 from __future__ import annotations
@@ -44,7 +44,7 @@ def evaluate_alias_audit(aliases: list[dict[str, Any]] | None, *, aliases_md: st
  hits: list[str] = []
  if not aliases_md and not aliases:
   hits.append("missing-aliases-md")
-  return _result(hits, "Designer L5 alias-audit gate failed")
+  return _result(hits, "Design L5 alias-audit gate failed")
  for row in aliases or []:
   kind = str(row.get("kind") or row.get("type") or "").lower()
   if kind and kind not in {"en-ar-transliteration", "ar-en-transliteration", "transliteration"}:
@@ -53,20 +53,20 @@ def evaluate_alias_audit(aliases: list[dict[str, Any]] | None, *, aliases_md: st
    hits.append(f"wer-bypass:{row.get('from') or row.get('src')}")
  if aliases_md and "transliteration" not in aliases_md.lower():
   hits.append("aliases-md-missing-transliteration-policy")
- return _result(hits, "Designer L5 alias-audit gate failed")
+ return _result(hits, "Design L5 alias-audit gate failed")
 def evaluate_script_delta_reack(record: dict[str, Any]) -> dict[str, Any]:
  hits: list[str] = []
  if not isinstance(record, dict):
-  return _result(["record"], "Designer L6 script-delta gate failed")
+  return _result(["record"], "Design L6 script-delta gate failed")
  if record.get("script_changed_after_accept") and not (
  record.get("orchestrator_reack") or record.get("script_delta_acked")
  ):
   hits.append("missing-orchestrator-reack")
- return _result(hits, "Designer L6 script-delta gate failed")
+ return _result(hits, "Design L6 script-delta gate failed")
 def evaluate_resumable_steps(plan: dict[str, Any]) -> dict[str, Any]:
  hits: list[str] = []
  if not isinstance(plan, dict):
-  return _result(["plan"], "Designer L7 resumable-steps gate failed")
+  return _result(["plan"], "Design L7 resumable-steps gate failed")
  minutes = plan.get("step_minutes") or plan.get("max_step_minutes")
  try:
   minutes_f = float(minutes) if minutes is not None else None
@@ -79,7 +79,7 @@ def evaluate_resumable_steps(plan: dict[str, Any]) -> dict[str, Any]:
   hits.append("missing-commit-each-step")
  if not plan.get("resume_from_git"):
   hits.append("missing-resume-from-git")
- return _result(hits, "Designer L7 resumable-steps gate failed")
+ return _result(hits, "Design L7 resumable-steps gate failed")
 def evaluate_stop_scope(payload: dict[str, Any]) -> dict[str, Any]:
  hits: list[str] = []
  if not isinstance(payload, dict):

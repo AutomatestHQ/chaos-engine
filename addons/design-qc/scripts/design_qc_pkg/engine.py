@@ -236,7 +236,7 @@ def extract_proper_nouns(script: str) -> list[str]:
  """
     Auto-extract TitleCase / CamelCase proper nouns from *script* (L96 fail-closed).
     Sentence-initial Capitalized tokens are kept unless they match the common
-    English starter denylist (Designer L4: leading TitleCase names).
+    English starter denylist (Design L4: leading TitleCase names).
     Explicit ``--proper-noun`` values are merged by the caller.
     """
  found: list[str] = []
