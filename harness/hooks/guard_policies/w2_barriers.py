@@ -64,7 +64,7 @@ def _git_unquote(s):
   esc={"a":7,"b":8,"f":12,"n":10,"r":13,"t":9,"v":11,"\\":92,'"':34}
   while j<len(raw):
    if raw[j]=="\\" and j+1<len(raw):
-    if j+3<len(raw) and all(c in "01234567" for c in raw[j+1:j+4]):buf.append(int(raw[j+1:j+4],8));j+=4;continue
+    if j+3<len(raw) and raw[j+1] in "0123" and raw[j+2] in "01234567" and raw[j+3] in "01234567":buf.append(int(raw[j+1:j+4],8));j+=4;continue
     if raw[j+1] in esc:buf.append(esc[raw[j+1]]);j+=2;continue
    buf.extend(raw[j].encode("utf-8"));j+=1
   return buf.decode("utf-8","replace")
@@ -1271,7 +1271,7 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
  _2s_hit=False;_tos_mv=False
  if wr and (ps or any(isinstance(d.get(k),str) and d.get(k) for k in _PK)) and (add or d.get("Append") or d.get("append") or any(d.get(k) for k in (*_OK,*_EK,*_PK))):
   _is_ef=tn.casefold()=="edit_file";_ra=bool(d.get("replace_all") is True or d.get("AllowMultiple") is True)
-  _pint=lambda v:v if _oi(v) else (int(v.strip()) if isinstance(v,str) and v.strip().isdigit() else None)
+  _pint=lambda v:v if _oi(v) else (int(v.strip()) if isinstance(v,str) and v.strip().isascii() and v.strip().isdigit() else None)
   _lb=lambda m:(_pint(m.get("StartLine") if "StartLine" in m else m.get("start_line")),_pint(m.get("EndLine") if "EndLine" in m else m.get("end_line")),any(k in m for k in ("StartLine","EndLine","start_line","end_line")))
   _dlb=_lb(d)
   _pairs=[(str(d[a]),str(d[b]),_is_ef or a=="Target" or _ra,*_dlb) for a,b in _PAIR_K if isinstance(d.get(a),str) and isinstance(d.get(b),str) and d[a]]
@@ -1361,11 +1361,11 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
       sp,eb=_probe_read(rp)
       if eb is None:
        if sp.exists() or sp.is_symlink():
-        dsl=_sl(rp)
+        dsl=_sl(sp)
         if not _R["dt"].search(dsl) or dsl.casefold().endswith(".svg"):_2s_hit=True;break
        _bad_delta("",_patch_added(sec),rp,moved=True)
       else:
-       old_s=eb.decode("utf-8","replace");_bad_delta(old_s,_apply_hunks(old_s,sec),rp)
+       old_s=eb.decode("utf-8","replace");_bad_delta(old_s,_apply_hunks(old_s,sec),sp)
       if _2s_hit:break
      if _2s_hit:break
    if _is_app:
@@ -1382,9 +1382,9 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
     _lb_ps=[p for p in _pairs if p[5] and not p[2]];_other_ps=[p for p in _pairs if not (p[5] and not p[2])]
     _lb_ok=all(p[3] is not None and p[3]>=1 and (p[4] is None or p[4]>=p[3]) for p in _lb_ps)
     if _lb_ok and len(_lb_ps)>1:
-     _sr=sorted(((p[3],p[4] if p[4] is not None else p[3]) for p in _lb_ps),key=lambda x:x[0])
+     _sr=sorted(((p[3],p[4] if p[4] is not None else float("inf")) for p in _lb_ps),key=lambda x:x[0])
      if any(_sr[i][1]>=_sr[i+1][0] for i in range(len(_sr)-1)):_lb_ok=False
-    _ordered=(sorted(_lb_ps,key=lambda p:p[3],reverse=True) if _lb_ok else _lb_ps)+_other_ps
+    _ordered=(sorted(_lb_ps,key=lambda p:p[3],reverse=True) if (_lb_ok and not _other_ps) else _pairs)
     for _rp in ps:
      if (_eb:=_rb(Path(_rp) if Path(_rp).is_absolute() else cp/_rp,524288)) is None:continue
      _old_src=_eb.decode("utf-8","replace");_post=_old_src
@@ -1397,7 +1397,8 @@ def check_event(ev,tn,ti,raw_cmds,cwd):
         _seg="".join(_ls[_lo:_hi]);_ns=_seg.replace(_old,_new,1)
         _post=("".join(_ls[:_lo])+_ns+"".join(_ls[_hi:])) if _ns!=_seg else _post.replace(_old,_new,-1)
       else:_post=_post.replace(_old,_new,-1 if _all else 1)
-     _bad_delta(_old_src,_post,_rp)
+      _bad_delta(_old_src,_post,_rp)
+      if _2s_hit:break
      if _2s_hit:break
    for _pt in (_pts if not _2s_hit else ()):
     _has_cdx=bool(re.search(r"(?m)^\*\*\* (?:Update|Add|Delete) File:\s*",_pt))

@@ -502,3 +502,10 @@ def test_1605_policy_denylist_json_gh_prose_and_parser_fixes(tmp_path):
  cafe_md=tmp_path/"café.md";cafe_md.write_text(f"{bad_model}\nsk-ant-oa123\n",encoding="utf-8")
  assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"diff":'diff --git "a/caf\\303\\251.md" b/evil_u.py\nsimilarity index 100%\nrename from "caf\\303\\251.md"\nrename to evil_u.py\n'})
  assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"diff":f"--- a/{isvg2.name} 2026-01-01 00:00:00 +0000\n+++ b/{isvg2.name} 2026-01-01 00:00:00 +0000\n@@ -3,0 +3,1 @@\n+<script>1</script>\n"})
+ # 8. Final micro-verifier fixes (F1 non-ISO space timestamp SVG, F2 open EndLine / mixed chunk reorder, F3 unicode digit & >377 octal)
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","apply_patch",{"diff":f"--- a/{isvg2.name} Thu Jan  1 00:00:00 2026\n+++ b/{isvg2.name} Thu Jan  1 00:00:00 2026\n@@ -3,0 +3,1 @@\n+<script>1</script>\n"})
+ f2_py=tmp_path/"f2_scrub.py";f2_py.write_text('# pad\ncmd = "0.0.0.0 # flag"\n# dummy --model x\n',encoding="utf-8")
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","multi_replace_file_content",{"TargetFile":str(f2_py),"ReplacementChunks":[{"StartLine":1,"TargetContent":"--model x","ReplacementContent":"clean","AllowMultiple":False},{"StartLine":2,"EndLine":2,"TargetContent":"# flag","ReplacementContent":"--model x","AllowMultiple":False}]})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","multi_replace_file_content",{"TargetFile":str(f2_py),"ReplacementChunks":[{"TargetContent":"--model x","ReplacementContent":"clean","AllowMultiple":False},{"StartLine":2,"EndLine":2,"TargetContent":"# flag","ReplacementContent":"--model x","AllowMultiple":False}]})
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","replace_file_content",{"TargetFile":str(sl_py),"StartLine":"\u00b2","EndLine":"\u00b2","TargetContent":"# flag","ReplacementContent":"--model x","AllowMultiple":False})
+ assert _run(tmp_path,"PreToolUse","apply_patch",{"diff":'diff --git "a/foo\\777.md" "b/bar\\777.md"\n--- "a/foo\\777.md"\n+++ "b/bar\\777.md"\n@@ -1,1 +1,1 @@\n-a\n+b\n'})==""
