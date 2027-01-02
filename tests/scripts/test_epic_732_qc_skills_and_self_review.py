@@ -151,6 +151,22 @@ class TestEpic732SkillsAndSelfReview(unittest.TestCase):
   report = self_review.run_self_review(ROOT)
   self.assertEqual("PASS", report["status"], report)
   self.assertEqual(0, report["total_findings"], report)
+  self.assertIn("marketplace_parity", report["checks"])
+  with _TD() as td:
+   fake = Path(td)
+   (fake / ".claude-plugin").mkdir()
+   (fake / "harness" / "skills" / "s1").mkdir(parents=True)
+   (fake / "harness" / "skills" / "s1" / "SKILL.md").write_text("---\nname: s1\n---\n", encoding="utf-8")
+   (fake / "addons" / "a1").mkdir(parents=True)
+   (fake / "addons" / "a1" / "SKILL.md").write_text("---\nname: a1\n---\n", encoding="utf-8")
+   (fake / "addons" / "a2").mkdir(parents=True)
+   (fake / "addons" / "a2" / "SKILL.md").write_text("---\nname: a2\n---\n", encoding="utf-8")
+   (fake / ".claude-plugin" / "marketplace.json").write_text(
+    json.dumps({"plugins": [{"name": "chaos-engine-core", "skills": ["./s1"]}, {"name": "chaos-engine-addons", "skills": ["./a1"]}]}),
+    encoding="utf-8",
+   )
+   findings = self_review.audit_marketplace_parity(fake)
+   self.assertTrue(any("./a2" in f for f in findings), findings)
   inst = _load(ROOT / "installer" / "install.py", "ce_inst_732")
   self.assertTrue(inst.is_origin_only(Path("scripts/maint/harness_self_review.py")))
   self.assertTrue(inst.is_origin_only(Path("docs/maintainers/self-review-and-enhancement-playbook.md")))

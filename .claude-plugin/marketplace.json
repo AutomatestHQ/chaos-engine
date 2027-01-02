@@ -60,6 +60,8 @@
         "./design-skills",
         "./diagram-studio",
         "./job-search",
+        "./lastkv-crosslayer-governance",
+        "./longlive-wave-preflight",
         "./mcp-governance",
         "./ontology-observability",
         "./owned-channel-comms",
@@ -67,7 +69,8 @@
         "./release-shield",
         "./secure-by-design",
         "./skill-curator",
-        "./voice-asr-skills"
+        "./voice-asr-skills",
+        "./voice-harness"
       ],
       "license": "MIT",
       "strict": false

@@ -193,6 +193,8 @@ class CalVerTagParityAndCodeQL1458Test(unittest.TestCase):
    subprocess.run([*git, "tag", "2.20261229.20"], check=True)
    same_day = subprocess.run([sys.executable, str(MOD), "check", "--root", str(repo), "--check-tags", "--require-tags"], capture_output=True, text=True, check=False, timeout=30)
    self.assertEqual(0, same_day.returncode, same_day.stderr)
+   self.assertIn("derive+1 (2.20261229.21)", same_day.stdout)
+   self.assertIn("ce_version.py sync --version 2.20261229.21 --all-mirrors", same_day.stdout)
  def test_codeql_and_release_workflows_supply_chain_and_parity_contracts(self) -> None:
   import re as _re, yaml
   wf = ROOT / ".github" / "workflows" / "codeql.yml"

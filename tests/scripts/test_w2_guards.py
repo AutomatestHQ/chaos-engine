@@ -319,3 +319,57 @@ def test_1595_gh_prose_payment_submit_allow_and_deny(tmp_path):
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b("checkout --submit")
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b("place-order --confirm")
  assert "EXPLORATORY_PAYMENT_SUBMIT_DENY" in b("explor card 4539 1488 0343 6467")
+def test_1605_defensive_py_guards_and_gh_prose_vs_true_positives(tmp_path):
+ w=lambda p,c:_run(tmp_path,"PreToolUse","Write",{"file_path":p,"content":c})
+ b=lambda c:_run(tmp_path,"PreToolUse","Bash",{"command":c})
+ trc="--trust-"+"remote-code"
+ bad_model="VLX-"+"Decide-1.0-2B"
+ bad_qwen="qwen2.5-"+"vl"
+ # False positives: defensive pure-Python security guard & deny-list module must be allowed
+ guard_src=(
+  f'"""Admission guard blocking `{trc}` RCE and `{bad_model}`."""\n'
+  'import re\n'
+  f'FORBIDDEN_FLAGS = frozenset({{"{trc}", "{bad_model}"}})\n'
+  f'BLOCKED_BIND_RE = re.compile(r"vllm.*0\\.0\\.0\\.0")\n'
+  'def check(argv: list[str], text: str) -> list[str]:\n'
+  '    # Reject unsafe flags or vram_mib = 6000 configs\n'
+  '    reasons = []\n'
+  '    joined = " ".join(argv).lower()\n'
+  f'    if "{trc}" in joined:\n'
+  '        reasons.append("TRUST_REMOTE_CODE_BLOCKED")\n'
+  f'    if any(tok in joined for tok in ("{bad_qwen}", "{trc}")):\n'
+  '        reasons.append("UNSAFE_MODEL_BLOCKED")\n'
+  '    if re.search(r"vllm.*0\\.0\\.0\\.0", text):\n'
+  '        reasons.append("WILDCARD_BIND_BLOCKED")\n'
+  '    return reasons\n'
+ )
+ assert w("core/lastkv_vllm_overlay_and_vram_admission_guard.py",guard_src)==""
+ # Defensive Edit on existing guard file must be allowed
+ gf=tmp_path/"guard.py";gf.write_text(guard_src,encoding="utf-8")
+ assert _run(tmp_path,"PreToolUse","Edit",{"file_path":str(gf),"old_string":'    return reasons\n',"new_string":f'    if "{bad_model}" in text:\n        reasons.append("BLOCKED")\n    return reasons\n'})==""
+ # False positives: gh issue/pr prose quoting unsafe flags/models/AGPL/VRAM must be allowed
+ assert b(f'gh issue create --title "bug" --body "blocks {trc}, {bad_model}, AGPL-3.0, --vram 5700, vllm serve --host 0.0.0.0"')==""
+ assert b(f"gh issue create --body-file - <<'EOF'\nblocks {trc} and vllm serve --host 0.0.0.0 and --vram 5700 and AGPL-3.0\nEOF")==""
+ assert b(f'gh -R AutomatestHQ/chaos-engine issue comment 1605 --body "fixed {bad_qwen} FP"')==""
+ assert b(f'gh pr review 10 --comment --body "verified {trc} guard"')==""
+ # True positives: real unsafe loaders, VRAM caps, wildcard binds, bypasses must stay strictly blocked
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'AutoModel.from_pretrained("omlab/{bad_model}", trust_remote_code=True)\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'import subprocess\nFORBIDDEN_FLAGS = ["{trc}"]\nsubprocess.run(["worker.py", *FORBIDDEN_FLAGS])\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'BLOCKED = ["{trc}"]\neval("run(BLOCKED)")\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",f'def f():\n    """worker.py {trc}"""\n    return f.__doc__\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",'FORBIDDEN = ("vllm serve m --host 0.0.0.0",)\nopen("run.sh", "w").write(FORBIDDEN[0])\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",'cmd = "vllm serve m --host 0.0.0.0"\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",'vram_mib = 5700\n')
+ assert "UNSAFE_WORKER_MODEL_DENY" in w("serve.py",'BLOCKED_CFG = dict(trust_remote_code=True)\n')
+ # Two-step smuggling bypass: adding import subprocess to existing guard file must be blocked
+ assert "UNSAFE_WORKER_MODEL_DENY" in _run(tmp_path,"PreToolUse","Edit",{"file_path":str(gf),"old_string":"import re\n","new_string":"import re, subprocess\n"})
+ # Shell command bypasses on gh prose must stay strictly blocked
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'gh issue create --body "ok" && worker.py {trc}')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'gh issue comment 1 --body "$(worker.py {trc})"')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'VLLM_OPTS="{trc}" gh issue create --body "ok"')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'gh issue comment 1 --body "{trc}" > evil.py')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'./gh issue create --body "{trc}"')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b(f'worker.py {trc}')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b('worker.py --vram 5700')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b('vllm serve m --host 0.0.0.0')
+ assert "UNSAFE_WORKER_MODEL_DENY" in b('pip install agpl-3.0')
